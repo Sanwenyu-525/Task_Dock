@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Dialog, InlineDisclosure } from "../../../../components/ui";
-import { projectHubDeliverableHistory, projectHubGetProject } from "../../../../lib/bridge";
+import { projectHubDeliverableHistory, projectHubGetProject, workspaceItemList } from "../../../../lib/bridge";
 import { queryLifecycleObject, type EntityRef } from "../../../../lib/developmentLifecycle";
 import { errorMessage } from "../../../../lib/errors";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
 import { WorkbenchDetailFacts } from "../../../pageDetail";
 import { deliverableKindLabel, deliverableStatusLabel } from "../../../projectManagement/labels";
 import LifecycleEvidenceDetail from "./LifecycleEvidenceDetail";
+import { ITEM_STATUS_LABELS } from "./lifecycleStatus";
 import { LifecycleObjectDetail } from "./LifecycleObjectDetail";
 import { useLifecycleResource } from "./useLifecycleResource";
 
@@ -41,6 +42,7 @@ function SnapshotSourcePanel({ root, source, onClose }: SourceProps) {
       setOrigins((values) => [...values, current]); setSelected(ref);
     }} />;
   if (source.kind === "deliverable") return <SnapshotDeliverable root={root} source={source} onClose={onClose} />;
+  if (source.kind === "item") return <SnapshotItem root={root} source={source} onClose={onClose} />;
   const evidenceKind = source.kind === "evidence" ? "collab" : source.kind;
   if (["collab", "build", "review", "acceptance", "handoff"].includes(evidenceKind)) {
     return <LifecycleEvidenceDetail workspaceProjectId={root} evidence={{ ...source, kind: evidenceKind }}
@@ -74,6 +76,28 @@ function SnapshotObject({ root, target, title, returnLabel, onReturn, onClose, o
     {detail.busy && <p role="status">正在读取原对象的当前信息…</p>}
     {detail.error && <><p role="alert">原对象已删除、不可访问或读取失败：{errorMessage(detail.error)}。版本快照仍保留。</p>
       <button className="btn small" type="button" disabled={detail.busy} onClick={() => setRefresh((value) => value + 1)}>重试读取原对象</button></>}
+  </Dialog>;
+}
+
+function SnapshotItem({ root, source, onClose }: SourceProps) {
+  const [refresh, setRefresh] = useState(0);
+  const identity = JSON.stringify([root, source.id]);
+  const list = useLifecycleResource(identity, () => workspaceItemList(root), true, refresh);
+  const item = list.data?.items.find((entry) => entry.id === source.id);
+  return <Dialog open title={item?.title || source.title || "开发事项当前详情"} ariaLabel="开发事项当前详情" size="lg" onClose={onClose}
+    footer={<button className="btn" type="button" onClick={onClose}>返回版本快照</button>}>
+    <div className="lifecycle-detail-body">
+      <p className="lifecycle-meta">当前开发事项状态 · 只读查看。返回后仍是版本保存时的快照。</p>
+      {list.busy && !list.data && <p role="status">正在读取当前开发事项…</p>}
+      {list.error && <><p role="alert">开发事项已删除、不可访问或读取失败：{errorMessage(list.error)}</p>
+        <button className="btn small" type="button" disabled={list.busy} onClick={() => setRefresh((value) => value + 1)}>重试读取原对象</button></>}
+      {list.data && !list.error && !item && <p role="alert">开发事项已删除或不在当前项目中，版本快照仍保留。</p>}
+      {item && <dl className="lifecycle-delivery-facts" aria-label="当前事项状态">
+        <div><dt>当前状态</dt><dd>{ITEM_STATUS_LABELS[item.status] ?? item.status}</dd></div>
+        <div><dt>阶段</dt><dd>{item.stage || "未分阶段"}</dd></div>
+        <div><dt>最近更新</dt><dd>{formatLocalizedDateTime(item.updatedAt)}</dd></div>
+      </dl>}
+    </div>
   </Dialog>;
 }
 

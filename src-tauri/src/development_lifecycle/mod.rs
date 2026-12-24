@@ -16,6 +16,7 @@ pub mod graph;
 pub mod import;
 pub mod item_write;
 pub mod intake;
+pub mod item_quality;
 pub mod links;
 mod projection;
 pub mod quality;

@@ -46,6 +46,7 @@ import type { DwsTaskHandoff, DwsTaskRef } from "./types";
 import { VERDICT_LABELS } from "./types";
 import { TaskExecutionButton, executionTaskStatus } from "./TaskExecutionButton";
 import { D1Card, D1Chip, D1Empty, D1Note, D1Stat, formatDateTime, relativeTime, verdictTone } from "./ui";
+import { DevModuleHead } from "./DevModuleHead";
 import "../../../components/workbench/devWorkbenchPanel.css";
 import "./d1.css";
 import "./agents-console.css";
@@ -398,20 +399,22 @@ function ProjectAgentsPanel({
 
   return (
     <div className="d1-page d1-metrics-page d1-agent-console d1-agent-page" aria-label="Agent 接续">
-      <header className="d1-agent-console-heading">
-        <h2>Agent 接续</h2>
-        <div className="d1-agent-console-tools">
-          {rootPath ? (
-            <button type="button" className="d1-icon-btn" aria-label="复制工作目录" data-tip="复制工作目录"
-              onClick={() => void copyRoot()}>
-              <Copy size={15} aria-hidden="true" />
+      <DevModuleHead
+        title="Agent 接续"
+        actions={
+          <>
+            {rootPath ? (
+              <button type="button" className="d1-icon-btn" aria-label="复制工作目录" data-tip="复制工作目录"
+                onClick={() => void copyRoot()}>
+                <Copy size={15} aria-hidden="true" />
+              </button>
+            ) : null}
+            <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()} disabled={loadingSummary}>
+              <RefreshCw size={13} aria-hidden="true" /> 刷新
             </button>
-          ) : null}
-          <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()} disabled={loadingSummary}>
-            <RefreshCw size={13} aria-hidden="true" /> 刷新
-          </button>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <div className="d1-metrics" data-count="4" role="group" aria-label="接续统计">
         <D1Stat size="sm" icon={Users} tone="brand" label="Agent 轮次候选" value={metricsUnknown ? "—" : sessionRows.length} />

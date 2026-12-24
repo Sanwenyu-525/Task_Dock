@@ -1,4 +1,4 @@
-use super::{artifact_tests::review, projection, scope, EntityRef, LifecycleRequest, NativeStatus};
+use super::{artifact_tests::review, item_quality, projection, scope, EntityRef, LifecycleRequest, NativeStatus};
 use crate::{collab::util::sha256_bytes, db::Db, error::AppResult};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -133,11 +133,28 @@ pub struct QueueStatistics {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemQueueEntry {
+    pub r#ref: EntityRef,
+    pub title: String,
+    pub native_status: NativeStatus,
+    pub quality_state: &'static str,
+    pub last_at: Option<String>,
+    pub revision: String,
+    pub reviewed_revision: Option<String>,
+    pub stale_reason: Option<String>,
+}
+
+#[derive(Serialize)]
 pub struct Queue {
     pub statistics: QueueStatistics,
     pub features: Vec<QueueEntry>,
     pub total: usize,
     pub truncated: bool,
+    /// 开发事项验收（v168）：项目级，不随计划范围变化。
+    pub items: Vec<ItemQueueEntry>,
+    pub items_total: usize,
+    pub items_truncated: bool,
 }
 
 pub fn read(db: &Db, request: &LifecycleRequest) -> AppResult<Queue> {
@@ -261,13 +278,85 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
         })
         .collect::<Vec<_>>();
     let statistics = statistics(&tx, &features)?;
+    let (items, items_total, items_truncated) = item_entries(&tx, &scope.root, limit as usize)?;
     tx.commit()?;
     Ok(Queue {
         statistics,
         truncated: total > features.len(),
         total,
         features,
+        items,
+        items_total,
+        items_truncated,
     })
+}
+
+fn item_entries(
+    conn: &Connection,
+    root: &str,
+    limit: usize,
+) -> AppResult<(Vec<ItemQueueEntry>, usize, bool)> {
+    let total: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM workspace_items WHERE project_id=?1 AND status<>'archived'",
+        [root],
+        |r| r.get(0),
+    )?;
+    let mut stmt = conn.prepare(
+        "SELECT i.id,i.title,i.stage,i.status,i.updated_at,r.item_revision,r.scope_version,r.created_at
+         FROM workspace_items i
+         LEFT JOIN development_item_reviews r ON r.id=(SELECT v.id FROM development_item_reviews v
+           WHERE v.item_id=i.id AND v.workspace_project_id=?1 ORDER BY v.created_at DESC,v.rowid DESC LIMIT 1)
+         WHERE i.project_id=?1 AND i.status<>'archived'
+         ORDER BY (i.status='done') ASC,i.updated_at DESC,i.id LIMIT ?2",
+    )?;
+    let mut rows = stmt.query(params![root, limit as i64])?;
+    let mut items = Vec::new();
+    while let Some(r) = rows.next()? {
+        let id: String = r.get(0)?;
+        let title: String = r.get(1)?;
+        let stage: String = r.get(2)?;
+        let status: String = r.get(3)?;
+        let updated_at: String = r.get(4)?;
+        let reviewed_revision: Option<String> = r.get(5)?;
+        let saved_scope: Option<String> = r.get(6)?;
+        let last_at: Option<String> = r.get(7)?;
+        let scope_now = item_quality::scope_version(&title, &stage, &status, &updated_at);
+        let current = reviewed_revision.as_deref() == Some(updated_at.as_str())
+            && saved_scope.as_deref() == Some(scope_now.as_str());
+        let quality_state = if reviewed_revision.is_none() {
+            "unrecorded"
+        } else if current {
+            "current"
+        } else {
+            "stale"
+        };
+        items.push(ItemQueueEntry {
+            r#ref: EntityRef {
+                workspace_project_id: root.to_string(),
+                kind: "item".into(),
+                id,
+                planning_project_id: None,
+            },
+            title,
+            native_status: NativeStatus {
+                namespace: "item".into(),
+                label: item_quality::status_label(&status).into(),
+                value: status,
+            },
+            quality_state,
+            last_at,
+            revision: updated_at,
+            reviewed_revision,
+            stale_reason: if quality_state == "stale" {
+                Some("事项内容或修订已变化，待复验".into())
+            } else {
+                None
+            },
+        });
+    }
+    let items_total = total as usize;
+    let items_truncated = items_total > items.len();
+    Ok((items, items_total, items_truncated))
 }
 
 fn statistics(conn: &Connection, entries: &[QueueEntry]) -> AppResult<QueueStatistics> {

@@ -35,7 +35,7 @@ export function LifecycleQualityPage({ root, active, readOnly, feature, onFeatur
   const hasFilters = filters.planScope !== "project" || Boolean(filters.query);
   const [selected, setSelected] = useState<EntityRef | null>(feature ?? null);
   useEffect(() => { setSelected(feature ?? null); }, [feature]);
-  const scopedFeature = selected?.workspaceProjectId === root && selected.kind === "feature" ? selected : null;
+  const scopedFeature = selected?.workspaceProjectId === root && (selected.kind === "feature" || selected.kind === "item") ? selected : null;
   return <>
     {!detail && <LifecycleToolbar filters={filters} onFiltersChange={setFilters} plans={[]}
       typeLocked statusOptions={[]} priorityOptions={[]}

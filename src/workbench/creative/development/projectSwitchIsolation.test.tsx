@@ -548,6 +548,77 @@ describe("OverviewPanel 项目切换隔离", () => {
     expect(screen.getByText(/还没有关联任务/)).toBeTruthy();
     expect(api.dwsTaskHandoff).toHaveBeenCalledTimes(1);
   });
+
+  it("刷新 Git 探测失败时保留上次结果并在卡片内提示重试，不退回空态", async () => {
+    api.dwsGitRiskProbe
+      .mockResolvedValueOnce(risk("p1", "branch-A"))
+      .mockRejectedValueOnce(new Error("刷新失败"))
+      .mockResolvedValueOnce(risk("p1", "branch-B"));
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+    api.dwsTaskHandoff.mockResolvedValue(handoff("t1", "任务-A"));
+
+    render(
+      <OverviewPanel
+        key="dev-overview:p1"
+        {...overviewProps("p1", { links: [linkedTask("p1", "t1", "任务-A")] })}
+      />,
+    );
+    await screen.findByText("branch-A");
+
+    fireEvent.click(screen.getByRole("button", { name: "刷新仓库状态" }));
+
+    await screen.findByText("Git 探测失败：刷新失败。下方保留上次探测结果。");
+    // 上次探测结果仍在，字段不退回「未读取」空态。
+    expect(screen.getByText("branch-A")).toBeTruthy();
+    expect(screen.getByText("1 处")).toBeTruthy();
+    expect(screen.queryByText(/仓库状态暂未读取/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByText("branch-B");
+    expect(screen.queryByText(/Git 探测失败/)).toBeNull();
+  });
+
+  it("仓库目录不存在时提示路径失效、不展示过期探测值，恢复后重读分支", async () => {
+    const base = risk("p1", "branch-A");
+    const missing = {
+      ...base,
+      risk: {
+        ...base.risk,
+        repos: [{
+          ...base.risk.repos[0],
+          exists: false,
+          changedFilesKnown: false,
+          git: {
+            status: "path_missing", branch: null, detached: false, isWorktree: false,
+            mainRepoPath: null, headSha: null, dirtyCount: null, probedAt: "2026-12-01T00:05:00+00:00",
+          },
+        }],
+      },
+    };
+    api.dwsGitRiskProbe
+      .mockResolvedValueOnce(risk("p1", "branch-A"))
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(risk("p1", "branch-B"));
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+    api.dwsTaskHandoff.mockResolvedValue(handoff("t1", "任务-A"));
+    const props = overviewProps("p1", {
+      links: [linkedTask("p1", "t1", "任务-A")],
+      devProbe: { headSha: "p1abcdef123456", isWorktree: false } as never,
+    });
+    render(<OverviewPanel key="dev-overview:p1" {...props} />);
+    await screen.findByText("branch-A");
+
+    fireEvent.click(screen.getByRole("button", { name: "刷新仓库状态" }));
+
+    await screen.findByText(/仓库目录不存在或已失效，Git 状态暂未读取/);
+    expect(screen.queryByText("p1abcdef")).toBeNull();
+    expect(screen.getAllByText("未读取").length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByText("branch-A")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByText("branch-B");
+    expect(screen.queryByText(/仓库目录不存在或已失效/)).toBeNull();
+  });
 });
 
 describe("ItemsPanel 项目切换隔离", () => {

@@ -46,6 +46,7 @@ import type { ArtifactTestTarget } from "./artifactTestApi";
 import { VERDICT_LABELS } from "./types";
 import { buildStatusTone, describeBuildStatus } from "./buildStatus";
 import { D1Card, D1Chip, D1Empty, D1Note, D1Stat, formatDateTime, verdictTone } from "./ui";
+import { DevModuleHead } from "./DevModuleHead";
 import { buildGroup, summarizeBuilds } from "./buildSummary";
 import { duplicateTaskTitles, taskLabel } from "../../../lib/taskDisplay";
 import "./d1.css";
@@ -403,6 +404,7 @@ function ProjectTrace({
   if (!trace && loading) {
     return (
       <div className="d1-page">
+        <DevModuleHead title="构建与验收" />
         <LoadingState density="block" title="正在解析集成台账…" />
       </div>
     );
@@ -411,6 +413,7 @@ function ProjectTrace({
   if (error && !trace) {
     return (
       <div className="d1-page">
+        <DevModuleHead title="构建与验收" />
         <D1Note
           tone="danger"
           icon={AlertTriangle}
@@ -428,6 +431,14 @@ function ProjectTrace({
 
   return (
     <div className="d1-page d1-build-trace" aria-label="构建与验收">
+      <DevModuleHead
+        title="构建与验收"
+        actions={
+          <button type="button" className="d1-btn" data-size="sm" onClick={load} disabled={loading}>
+            <RefreshCw size={12} /> 刷新台账
+          </button>
+        }
+      />
       {trace && loading ? (
         <D1Note tone="brand" icon={Spinner}>
           <span role="status">正在刷新台账，当前仍显示上次读取的数据。</span>

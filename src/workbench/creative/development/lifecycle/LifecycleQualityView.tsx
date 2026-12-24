@@ -6,6 +6,7 @@ import { queryLifecycleQualityQueue } from "../../../../lib/developmentLifecycle
 import { errorMessage } from "../../../../lib/errors";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
 import LifecycleQualityPanel from "./LifecycleQualityPanel";
+import LifecycleItemQualityPanel from "./LifecycleItemQualityPanel";
 import CapabilityGapsHint from "./CapabilityGapsHint";
 import { useLifecycleResource } from "./useLifecycleResource";
 import "./lifecycleQualityRelease.css";
@@ -38,10 +39,13 @@ export default function LifecycleQualityView({ request, selected, active, revisi
   const [qualityFilter, setQualityFilter] = useState("all");
   const [nativeFilter, setNativeFilter] = useState("all");
   const feature = selected?.kind === "feature" ? selected : null;
+  const item = selected?.kind === "item" ? selected : null;
   const [refresh, setRefresh] = useState(0);
   const queue = useLifecycleResource(JSON.stringify(request), () => queryLifecycleQualityQueue(request), active, revision + refresh);
   const data = queue.data;
   const features = data?.features ?? [];
+  const items = data?.items ?? [];
+  const itemsTotal = data?.itemsTotal ?? items.length;
   const nativeOptions = useMemo(() => {
     const seen = new Map<string, string>();
     for (const row of features) if (!seen.has(row.nativeStatus.value)) seen.set(row.nativeStatus.value, row.nativeStatus.label);
@@ -56,8 +60,10 @@ export default function LifecycleQualityView({ request, selected, active, revisi
   const statistics = data?.statistics;
   const emptyProject = Boolean(data) && data!.total === 0;
   const showingPrevious = data !== null && (queue.busy || Boolean(queue.error));
-  const detailOpen = active && Boolean(feature);
+  const detailOpen = active && Boolean(feature || item);
   useEffect(() => { onDetailChange?.(detailOpen); }, [detailOpen, onDetailChange]);
+  if (active && item) return <LifecycleItemQualityPanel key={item.id} workspaceProjectId={request.workspaceProjectId} itemId={item.id}
+    readOnly={readOnly} onClose={onClear} onChanged={() => { setRefresh((value) => value + 1); onChanged(); }} />;
   if (active && feature) return <LifecycleQualityPanel key={feature.id} workspaceProjectId={request.workspaceProjectId} featureId={feature.id}
     readOnly={readOnly} onClose={onClear} onFeature={() => onFeature(feature)} onEvidence={onEvidence}
     onChanged={() => { setRefresh((value) => value + 1); onChanged(); }} />;
@@ -147,6 +153,26 @@ export default function LifecycleQualityView({ request, selected, active, revisi
               <span className="lq-row-time">{row.lastAt ? formatLocalizedDateTime(row.lastAt) : "尚无记录"}</span>
               <button className="btn ghost small lq-row-open" type="button" aria-label={`进入功能验收：${row.title}`} onClick={() => onSelect(row.ref)}>查看验收</button>
             </li>)}</ul>}
+      <section className="lq-section" aria-label="开发事项验收">
+        <header className="lq-section-head"><h4>开发事项验收</h4>
+          <p className="lq-section-note">项目级，不随计划范围变化：共 {itemsTotal} 项{data.itemsTruncated ? `，当前只读取前 ${items.length} 项` : ""}。事项验收记录独立留存，不替代功能验收或制品结论。</p></header>
+        {!items.length
+          ? <div className="lq-section-empty"><p>当前项目还没有可验收的开发事项；在「开发事项」新建后可在这里登记逐条验收。</p></div>
+          : <ul className="lq-rows" aria-label="事项验收待办">
+            <li className="lq-row lq-row-head" aria-hidden="true"><span>事项</span><span>原生状态</span><span>人工验收</span><span>最近记录</span><span /></li>
+            {items.map((row) => <li className="lq-row" key={row.ref.id} data-state={row.qualityState}>
+              <div className="lq-row-main">
+                <button className="dwl-item-title" type="button" onClick={() => onSelect(row.ref)}>{row.title}</button>
+                <p className="lq-section-note">事项更新 {formatLocalizedDateTime(row.revision)}
+                  {row.reviewedRevision && ` · 上次验收更新 ${formatLocalizedDateTime(row.reviewedRevision)}`}</p>
+                {row.staleReason && <p className="lq-section-note lq-stale">{row.staleReason}</p>}
+              </div>
+              <span className="lq-row-native"><StatusBadge tone="neutral" size="sm">{row.nativeStatus.label}</StatusBadge></span>
+              <span className="lq-row-state"><StatusBadge tone={QUALITY_STATES[row.qualityState]?.tone ?? "neutral"} size="sm">{QUALITY_STATES[row.qualityState]?.label ?? row.qualityState}</StatusBadge></span>
+              <span className="lq-row-time">{row.lastAt ? formatLocalizedDateTime(row.lastAt) : "尚无记录"}</span>
+              <button className="btn ghost small lq-row-open" type="button" aria-label={`进入事项验收：${row.title}`} onClick={() => onSelect(row.ref)}>查看验收</button>
+            </li>)}</ul>}
+      </section>
     </>}
   </section>;
 }

@@ -42,7 +42,33 @@ export interface LifecycleQualityQueue {
     revision?: number; reviewedRevision?: number | null; staleReason?: string | null; artifactName?: string | null;
     qualityState: "unrecorded" | "current" | "stale" | "unverified"; lastAt: string | null }[];
   total: number; truncated: boolean;
+  /** 开发事项验收（v168）：项目级，不随计划范围变化。 */
+  items?: LifecycleItemQueueEntry[]; itemsTotal?: number; itemsTruncated?: boolean;
 }
+export interface LifecycleItemCriterionResult {
+  criterion: string; verdict: "pass" | "fail" | "blocked" | "waived"; note: string;
+}
+export interface LifecycleItemReview {
+  id: string; itemRevision: string; criteriaVersion: string; codeSnapshot: string;
+  results: LifecycleItemCriterionResult[]; actor: string; at: string;
+  current: boolean; staleReason: string | null;
+}
+export interface LifecycleItemQuality {
+  itemId: string; title: string; stage: string; status: string; statusLabel: string;
+  revision: string; scopeVersion: string; codeSnapshot: string | null;
+  history: LifecycleItemReview[]; truncated: boolean; readOnly: boolean;
+}
+export interface LifecycleItemQueueEntry {
+  ref: EntityRef; title: string; nativeStatus: { namespace: string; value: string; label: string };
+  qualityState: "unrecorded" | "current" | "stale"; lastAt: string | null;
+  revision: string; reviewedRevision: string | null; staleReason?: string | null;
+}
+export const queryLifecycleItemQuality = (workspaceProjectId: string, itemId: string) =>
+  invokeCommand<LifecycleItemQuality>("development_lifecycle_item_quality", { workspaceProjectId, itemId });
+export const acceptLifecycleItem = (workspaceProjectId: string, itemId: string, input: {
+  operationId: string; expectedRevision: string; expectedScopeVersion: string;
+  codeSnapshot: string; results: LifecycleItemCriterionResult[];
+}) => invokeCommand<string>("development_lifecycle_accept_item", { workspaceProjectId, itemId, input });
 export const queryLifecycleQualityQueue = (request: LifecycleRequest) =>
   invokeCommand<LifecycleQualityQueue>("development_lifecycle_quality_queue", { request });
 /**
@@ -68,7 +94,7 @@ export const acceptLifecycleFeature = (workspaceProjectId: string, featureId: st
   artifact?: Pick<ReviewRun, "buildLinkId" | "runId" | "digest">;
 }) => invokeCommand<string>("development_lifecycle_accept", { workspaceProjectId, featureId, input });
 
-export type LifecycleReleaseKind = "feature" | "bug" | "deliverable" | "build";
+export type LifecycleReleaseKind = "feature" | "bug" | "deliverable" | "build" | "item";
 export interface ReleaseReview {
   reviewId: string; featureRevision: number; reviewedAt: string; reviewer: string; criteriaVersion: string;
   artifact: NonNullable<LifecycleQuality["history"][number]["artifact"]>;

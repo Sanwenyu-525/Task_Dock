@@ -57,6 +57,7 @@ import {
 } from "./ui";
 import type { DevPageProps } from "./pageProps";
 import ItemIssueLinks from "./ItemIssueLinks";
+import { DevModuleHead } from "./DevModuleHead";
 import Spinner from "../../../components/ui/Spinner";
 import { ConfirmDialog, Dialog } from "../../../components/ui";
 import Select from "../../../components/ui/Select";
@@ -80,10 +81,64 @@ const LANE_ICON = {
   archived: Archive,
 } as const;
 
+const STAGE_DONUT_TONES = ["brand", "info", "success", "warning", "danger", "neutral"] as const;
+
 type ViewMode = "board" | "list" | "stats";
 
 function matchesStage(item: WorkspaceItem, stage: string): boolean {
   return item.stage.trim() === stage || itemTags(item).includes(stage);
+}
+
+type DonutSegment = { key: string; label: string; count: number; percent: number; tone: string };
+
+function DistributionDonut({ label, segments }: { label: string; segments: DonutSegment[] }) {
+  const total = segments.reduce((sum, segment) => sum + segment.count, 0);
+  const radius = 60;
+  const circumference = 2 * Math.PI * radius;
+  const positive = segments.filter((segment) => segment.count > 0);
+  const gap = positive.length > 1 ? 2.4 : 0;
+  let offsetAcc = 0;
+  const ariaDetail = positive.length
+    ? positive.map((segment) => `${segment.label} ${segment.count} 项 ${segment.percent}%`).join("，")
+    : "暂无事项";
+  return (
+    <div className="d1-donut">
+      <div className="d1-donut-chart" role="img" aria-label={`${label}：${ariaDetail}`}>
+        <svg viewBox="0 0 156 156" aria-hidden="true">
+          <circle className="d1-donut-track" cx="78" cy="78" r={radius} />
+          {positive.map((segment) => {
+            const raw = (segment.count / total) * circumference;
+            const length = Math.max(0.5, raw - gap);
+            const offset = -offsetAcc;
+            offsetAcc += raw;
+            return (
+              <circle
+                key={segment.key}
+                className="d1-donut-slice"
+                data-tone={segment.tone}
+                cx="78"
+                cy="78"
+                r={radius}
+                strokeDasharray={`${length.toFixed(2)} ${(circumference - length).toFixed(2)}`}
+                strokeDashoffset={offset.toFixed(2)}
+                transform="rotate(-90 78 78)"
+              />
+            );
+          })}
+        </svg>
+        <span className="d1-donut-center"><b>{total}</b><span>事项</span></span>
+      </div>
+      <div className="d1-donut-legend" role="list" aria-label={`${label}明细`}>
+        {segments.map((segment) => (
+          <div className="d1-donut-row" key={segment.key} data-tone={segment.tone} data-zero={segment.count === 0 || undefined} role="listitem">
+            <span className="d1-donut-dot" aria-hidden="true" />
+            <span className="d1-donut-name">{segment.label}</span>
+            <span className="d1-donut-meta">{segment.count} 项 · {segment.percent}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function ItemsPanel({
@@ -344,21 +399,53 @@ export default function ItemsPanel({
     return stageOptions.filter((stage) => totals.has(stage)).map((stage) => {
       const count = totals.get(stage)!;
       return { stage, count, percent: Math.round((count / visible.length) * 100) };
-    });
+    }).sort((a, b) => b.count - a.count);
   }, [visible, stageOptions]);
+  const statusSegments: DonutSegment[] = lanes.map(({ status, label, tone, total }) => ({
+    key: status,
+    label,
+    count: total,
+    percent: visible.length ? Math.round((total / visible.length) * 100) : 0,
+    tone,
+  }));
+  const stageSegments: DonutSegment[] = stagePercent.map(({ stage, count, percent }, index) => ({
+    key: stage,
+    label: stage,
+    count,
+    percent,
+    tone: STAGE_DONUT_TONES[index % STAGE_DONUT_TONES.length],
+  }));
 
   return (
     <div className="d1-page d1-metrics-page d1-items-page" aria-label="开发事项">
-      <div className="d1-metrics" data-count="5" role="group" aria-label="事项统计">
-        <D1Stat size="sm" icon={LayoutGrid} tone="brand" label={filtered ? "筛选结果" : "全部事项"}
-          value={loadStatus === "ready" ? visible.length : "—"}
-          onClick={() => filterByStatus("all")} pressed={statusFilter === "all"} />
-        {lanes.filter(({ status }) => status !== "todo").map(({ status, label, tone, total }) => (
-          <D1Stat key={status} size="sm" icon={LANE_ICON[status]} tone={tone} label={label}
-            value={loadStatus === "ready" ? total : "—"}
-            onClick={() => filterByStatus(status)} pressed={statusFilter === status} />
-        ))}
-      </div>
+      <DevModuleHead
+        title="开发事项"
+        actions={
+          <button
+            type="button"
+            className="d1-btn"
+            data-variant="primary"
+            data-size="sm"
+            onClick={() => openComposer()}
+            disabled={archived || busy}
+            data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
+          >
+            <Plus size={13} /> 新建事项
+          </button>
+        }
+      />
+      {view !== "stats" && (
+        <div className="d1-metrics" data-count="6" role="group" aria-label="事项统计">
+          <D1Stat size="sm" icon={LayoutGrid} tone="brand" label={filtered ? "筛选结果" : "全部事项"}
+            value={loadStatus === "ready" ? visible.length : "—"}
+            onClick={() => filterByStatus("all")} pressed={statusFilter === "all"} />
+          {lanes.map(({ status, label, tone, total }) => (
+            <D1Stat key={status} size="sm" icon={LANE_ICON[status]} tone={tone} label={label}
+              value={loadStatus === "ready" ? total : "—"}
+              onClick={() => filterByStatus(status)} pressed={statusFilter === status} />
+          ))}
+        </div>
+      )}
 
       <Dialog
         open={!!composer}
@@ -440,17 +527,9 @@ export default function ItemsPanel({
             <Gauge size={13} /> 统计
           </button>
         </div>
-        <span className="d1-toolbar-spacer" />
-        <button
-          type="button"
-          className="d1-btn"
-          data-variant="primary"
-          onClick={() => openComposer()}
-          disabled={archived || busy}
-          data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
-        >
-          <Plus size={13} /> 新建事项
-        </button>
+        <span className="d1-toolbar-note">
+          当前筛选 {loadStatus === "ready" ? `${visible.length} / ${items.length}` : "—"} 项
+        </span>
       </div>
 
       <div className="d1-filterbar d1-items-filterbar">
@@ -924,41 +1003,20 @@ export default function ItemsPanel({
         </D1Card>
       ) : (
         <div className="d1-cols" data-cols="2">
-          <D1Card title="状态分布" ariaLabel="事项状态分布">
+          <D1Card title="按阶段分布" ariaLabel="事项阶段分布">
+            {visible.length === 0 ? (
+              <D1Empty>还没有事项，暂无可统计数据。</D1Empty>
+            ) : stageSegments.length === 0 ? (
+              <D1Empty>当前事项没有阶段标签。</D1Empty>
+            ) : (
+              <DistributionDonut label="按阶段分布" segments={stageSegments} />
+            )}
+          </D1Card>
+          <D1Card title="按状态分布" ariaLabel="事项状态分布">
             {visible.length === 0 ? (
               <D1Empty>还没有事项，暂无可统计数据。</D1Empty>
             ) : (
-              <div className="d1-ranking">
-                {lanes.map(({ status, total: count }) => {
-                  const percent = Math.round((count / visible.length) * 100);
-                  return (
-                    <div className="d1-ranking-row" key={status} data-tone={LANE_TONE[status]}>
-                      <span className="d1-ranking-name">{ITEM_STATUS_META[status].label}</span>
-                      <span className="d1-meter" aria-hidden="true">
-                        <span className="d1-meter-fill" style={{ width: `${percent}%` }} />
-                      </span>
-                      <span className="d1-ranking-pct">{count} 项 · {percent}%</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </D1Card>
-          <D1Card title="阶段分布" ariaLabel="事项阶段分布">
-            {stagePercent.length === 0 ? (
-              <D1Empty>当前事项没有阶段标签。</D1Empty>
-            ) : (
-              <div className="d1-ranking">
-                {stagePercent.map(({ stage, count, percent }) => (
-                  <div className="d1-ranking-row" key={stage}>
-                    <span className="d1-ranking-name" data-tip={stage}>{stage}</span>
-                    <span className="d1-meter" aria-hidden="true">
-                      <span className="d1-meter-fill" style={{ width: `${percent}%` }} />
-                    </span>
-                    <span className="d1-ranking-pct">{count} 项 · {percent}%</span>
-                  </div>
-                ))}
-              </div>
+              <DistributionDonut label="按状态分布" segments={statusSegments} />
             )}
           </D1Card>
         </div>

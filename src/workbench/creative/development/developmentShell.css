@@ -10,17 +10,18 @@
 }
 
 .wb-project-dev .wb-project-main .wb-ph-icon {
-  width: calc(var(--space-6) * 2);
-  height: calc(var(--space-6) * 2);
+  width: var(--d1-header-icon-size);
+  height: var(--d1-header-icon-size);
 }
 
 .wb-project-dev .wb-project-main .wb-ph-title {
-  font-size: var(--font-size-section-title);
+  font-size: var(--d1-font-page-title);
+  font-weight: var(--font-weight-bold);
 }
 
 .wb-project-dev .wb-project-main .wb-ph-sub {
-  margin-block-start: var(--space-1);
-  font-size: var(--font-size-secondary);
+  margin-block-start: var(--space-0-5);
+  font-size: var(--font-size-caption);
 }
 
 /* 先压缩装饰，再交给公共导航横滚。按钮与导航独立，焦点仍由 SectionNavigation 管理。 */
@@ -49,4 +50,11 @@
 
 @container ui-page (max-width: 52rem) {
   .wb-project-dev .ws-tabs .section-nav-icon { display: none; }
+}
+
+/* 右侧上下文栏常驻时内容列约 39rem，九个模块按默认内边距一行放不下，「设置」被挤出可视区。
+   内容列 ≤40rem 再收一档项间距与内边距，让九个模块完整可见；更窄时仍交给横向滚动。 */
+@container ui-page (max-width: 40rem) {
+  .wb-project-dev .wb-project-main > .ws-tabs > .section-nav { gap: 0; }
+  .wb-project-dev .wb-project-main > .ws-tabs > .section-nav > .section-nav-item { padding-inline: var(--space-1); }
 }

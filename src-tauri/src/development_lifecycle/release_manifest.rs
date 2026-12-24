@@ -72,6 +72,7 @@ pub fn snapshot(conn: &Connection, root: &str, refs: &[ItemRef]) -> AppResult<Ve
             "bug"=>"SELECT i.title,i.status||' · r'||i.revision FROM collab_issues i JOIN planning_projects p ON p.id=i.project_id WHERE i.id=?2 AND i.kind='bug' AND i.status<>'archived' AND p.archived=0 AND p.workspace_project_id=?1 AND (i.workspace_project_id='' OR i.workspace_project_id=?1)",
             "deliverable"=>"SELECT title,status||CASE WHEN target_path<>'' THEN ' · '||target_path ELSE '' END||CASE WHEN external_url<>'' THEN ' · '||external_url ELSE '' END||CASE WHEN evidence<>'' THEN ' · '||evidence ELSE '' END FROM project_deliverables WHERE id=?2 AND project_id=?1",
             "build"=>"SELECT l.build_id,'构建关联 '||coalesce(d.name,'')||' · '||l.note FROM dws_task_links l JOIN workspace_projects w ON w.id=l.project_id LEFT JOIN dev_projects d ON d.id=COALESCE(l.dev_project_id,w.dev_project_id) WHERE l.id=?2 AND l.project_id=?1 AND l.build_id<>''",
+            "item"=>"SELECT title, status||CASE WHEN stage<>'' THEN ' · '||stage ELSE '' END||' · 更新 '||updated_at FROM workspace_items WHERE id=?2 AND project_id=?1 AND status<>'archived'",
             _=>return Err(AppError::Validation("不支持的版本清单对象".into())),
         };
         let (title, detail) = conn
@@ -120,6 +121,18 @@ fn trace(conn: &Connection, root: &str, item: &ItemRef) -> AppResult<Vec<Trace>>
           UNION ALL SELECT 'feature',f.id,f.title,l.relation FROM collab_issue_feature_links l JOIN planning_features f ON f.id=l.feature_id JOIN planning_projects p ON p.id=f.project_id AND p.workspace_project_id=?1 WHERE l.workspace_project_id=?1 AND l.issue_id=?2
           UNION ALL SELECT 'evidence',e.id,e.title,e.kind||' · '||e.sha256 FROM collab_evidence e JOIN collab_issues i ON i.id=e.subject_id AND i.project_id=e.project_id
             WHERE e.subject_kind IN('issue','bug') AND i.id=?2 AND (e.workspace_project_id='' OR e.workspace_project_id=?1) ORDER BY 1,2 LIMIT 1001",
+        "item"=>"SELECT CASE WHEN i.kind='bug' THEN 'bug' ELSE 'requirement' END,i.id,i.title,l.relation||' · r'||i.revision FROM collab_issue_item_links l
+            JOIN collab_issues i ON i.id=l.issue_id JOIN planning_projects p ON p.id=i.project_id AND p.workspace_project_id=?1
+            WHERE l.workspace_project_id=?1 AND l.item_id=?2 AND (i.workspace_project_id='' OR i.workspace_project_id=?1)
+          UNION ALL SELECT 'item_review',v.id,'事项验收 · 更新 '||v.item_revision,
+            v.code_snapshot||' · '||v.actor||' · '||v.created_at||char(10)||COALESCE((
+              SELECT group_concat(
+                json_extract(j.value,'$.criterion')||'：'||CASE json_extract(j.value,'$.verdict')
+                  WHEN 'pass' THEN '通过' WHEN 'fail' THEN '未通过' WHEN 'blocked' THEN '阻塞' WHEN 'waived' THEN '豁免' END||
+                CASE WHEN COALESCE(json_extract(j.value,'$.note'),'')<>'' THEN ' · '||json_extract(j.value,'$.note') ELSE '' END,
+                char(10)) FROM json_each(v.results_json) j),'')
+            FROM development_item_reviews v
+            WHERE v.workspace_project_id=?1 AND v.item_id=?2 ORDER BY 1,2 LIMIT 1001",
         _=>return Ok(Vec::new()),
     };
     let mut stmt = conn.prepare(sql)?;

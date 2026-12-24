@@ -23,6 +23,15 @@
   --d1-strong: var(--color-text-primary);
   --d1-secondary: var(--color-text-secondary);
   --d1-ring: color-mix(in srgb, var(--color-brand) 32%, transparent);
+  /* 对齐原型最终字体层级：28 / 24 / 20 / 17 / 15 / 14 / 13 / 12 / 11。 */
+  --d1-font-page-title: calc(var(--font-size-page-title) + var(--space-1));
+  --d1-font-metric-value: var(--font-size-page-title);
+  --d1-font-module-title: calc(var(--font-size-section-title) + var(--space-0-5));
+  --d1-font-detail-title: calc(var(--font-size-card-title) + var(--space-0-5));
+  --d1-font-card-title: var(--font-size-card-title);
+  --d1-font-control-strong: var(--font-size-body);
+  --d1-header-icon-size: 40px;
+  --d1-header-icon-glyph: 19px;
 }
 
 /* ── 色调变量：每个 [data-tone] 提供描边色 / 淡底 / 文字色三件套 ───────── */
@@ -89,16 +98,17 @@
 
 /* ── 页头（沿用 WorkbenchPageHeader 的 DOM，仅开发类换肤）───────────── */
 .wb-project-dev .wb-page-header {
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: var(--space-1) 2px 2px;
-  /* 操作按钮与标题行顶对齐：页头变高后仍停在第一行，不随整体垂直居中漂移。 */
-  align-items: flex-start;
+  /* 与原型页头一致：图标、标题与状态行作为整体垂直居中对齐。 */
+  align-items: center;
 }
 
 .wb-project-dev .wb-ph-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--d1-radius);
+  width: var(--d1-header-icon-size);
+  height: var(--d1-header-icon-size);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--d1-border);
   background: color-mix(in srgb, var(--color-brand) 10%, var(--color-bg-surface));
   color: var(--color-brand);
   box-shadow: none;
@@ -108,43 +118,56 @@
 }
 
 .wb-project-dev .wb-ph-icon svg {
-  width: 26px;
-  height: 26px;
+  width: var(--d1-header-icon-glyph);
+  height: var(--d1-header-icon-glyph);
 }
 
-/* 标题沿用全局页头字号（--font-size-page-title 24px），不再单独写小一号。 */
+/* 对齐原型最终覆盖：项目页标题 28px / 700。 */
 .wb-project-dev .wb-ph-title {
-  letter-spacing: -0.015em;
+  font-size: var(--d1-font-page-title);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.01em;
 }
 
 .wb-project-dev .wb-ph-meta {
-  gap: var(--space-2);
+  gap: var(--space-1-5);
 }
 
 .wb-project-dev .wb-ph-sub {
-  font-size: var(--font-size-body);
+  margin-top: var(--space-0-5);
+  font-size: var(--font-size-caption);
+  line-height: 1.55;
   color: var(--d1-secondary);
-  margin-top: var(--space-1-5);
 }
 
-/* 目标 / 工作目录：目标最多两行（完整内容仍可悬停查看），目录单独一行，
-   不再用竖线把两段信息挤在同一行里互相截断。 */
+/* 目标 / 工作目录：标签块 + 文本同行排布，空间不足时整组换行。 */
 .d1-hero-meta {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5) var(--space-4);
   min-width: 0;
 }
 
-.d1-hero-goal {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-width: 0;
-  overflow: hidden;
-  white-space: normal;
-  max-width: 100%;
+.d1-hero-k {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-5);
+  background: var(--color-bg-hover);
+  color: var(--d1-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.d1-hero-k svg {
+  color: var(--color-text-muted);
+  flex: 0 0 auto;
 }
 
 .d1-hero-path {
@@ -152,12 +175,7 @@
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
-  color: var(--d1-secondary);
-}
-
-.d1-hero-path svg {
-  color: var(--icon-accent);
-  flex: 0 0 auto;
+  max-width: 100%;
 }
 
 button.d1-hero-path {
@@ -166,13 +184,14 @@ button.d1-hero-path {
   padding: 0 var(--space-1);
   margin-inline-start: calc(-1 * var(--space-1));
   border-width: 0;
+  border-radius: var(--radius-sm);
 }
 
 .d1-hero-path-text {
   min-inline-size: 0;
   font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
-  font-size: var(--font-size-12-5);
-  max-width: 420px;
+  font-size: var(--font-size-caption);
+  color: var(--d1-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -208,6 +227,58 @@ button.d1-hero-path {
 /* 页面占满内容列的剩余高度：内容不足一屏时不再在窗口下方留出大块空白。 */
 .wb-project-dev .d1-page {
   flex: 1 1 auto;
+}
+
+/* ── 模块抬头（对齐原型 .mod-head：纯标题 + 右侧操作）──────────────────── */
+.d1-modhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  flex-wrap: wrap;
+  margin-block: 0;
+  padding-inline: var(--space-0-5);
+  min-width: 0;
+}
+
+.d1-modhead-main {
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.d1-modhead-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2-5);
+  flex-wrap: wrap;
+}
+
+.d1-modhead-title {
+  margin: 0;
+  font-size: var(--d1-font-module-title);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--d1-strong);
+}
+
+.d1-modhead-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .d1-modhead {
+    align-items: flex-start;
+  }
+
+  .d1-modhead-actions {
+    justify-content: flex-start;
+  }
 }
 
 .d1-cols {
@@ -267,9 +338,9 @@ button.d1-hero-path {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-size-section-title);
+  font-size: var(--d1-font-card-title);
   line-height: var(--line-height-section-title);
-  font-weight: var(--font-weight-section-title);
+  font-weight: var(--font-weight-bold);
   letter-spacing: -0.01em;
   color: var(--d1-strong);
   min-width: 0;
@@ -278,7 +349,7 @@ button.d1-hero-path {
 .d1-card-title svg { color: var(--icon-accent); flex: 0 0 auto; }
 
 .d1-card-sub {
-  font-size: var(--font-size-12-5);
+  font-size: var(--font-size-caption);
   color: var(--d1-muted);
   line-height: 1.6;
 }
@@ -371,9 +442,9 @@ button.d1-stat[aria-pressed="true"] {
 }
 
 .d1-stat-value {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.1;
+  font-size: var(--d1-font-metric-value);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.15;
   letter-spacing: -0.02em;
   color: var(--d1-strong);
   font-variant-numeric: tabular-nums;
@@ -382,7 +453,7 @@ button.d1-stat[aria-pressed="true"] {
 .d1-stat[data-size="sm"] { padding: var(--space-3) var(--space-3-5); gap: var(--space-3); }
 .d1-stat[data-size="sm"] .d1-stat-icon { width: 34px; height: 34px; border-radius: var(--radius-md); }
 .d1-stat[data-size="sm"] .d1-stat-icon svg { width: 17px; height: 17px; }
-.d1-stat[data-size="sm"] .d1-stat-value { font-size: 21px; }
+.d1-stat[data-size="sm"] .d1-stat-value { font-size: var(--d1-font-module-title); }
 .d1-stat[data-size="sm"] .d1-stat-label { font-size: var(--font-size-caption); }
 
 .d1-stat-note {
@@ -607,8 +678,8 @@ button.d1-stat[aria-pressed="true"] {
 }
 
 .d1-board-col {
-  background: var(--d1-tone-soft);
-  border: 1px solid var(--d1-tone-line);
+  background: var(--color-brand-subtle);
+  border: 1px solid color-mix(in srgb, var(--color-brand) 26%, transparent);
   border-radius: var(--d1-radius);
   padding: var(--space-2-5);
   display: flex;
@@ -626,14 +697,15 @@ button.d1-stat[aria-pressed="true"] {
 }
 
 .d1-board-col-title {
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-micro);
   font-weight: 600;
   color: var(--d1-strong);
   white-space: nowrap;
 }
 
 .d1-board-count {
-  font-size: var(--font-size-12-5);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
   color: var(--d1-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -670,10 +742,10 @@ button.d1-stat[aria-pressed="true"] {
   align-items: baseline;
   gap: var(--space-1-5);
   min-width: 0;
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--d1-strong);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .d1-task-card-title .d1-idchip { flex: 0 0 auto; background: transparent; padding: 0; }
@@ -695,7 +767,7 @@ button.d1-stat[aria-pressed="true"] {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: var(--font-size-11-5);
+  font-size: var(--font-size-micro);
   color: var(--d1-muted);
 }
 
@@ -716,7 +788,7 @@ button.d1-stat[aria-pressed="true"] {
   border: none;
   background: transparent;
   color: var(--d1-muted);
-  font-size: var(--font-size-12-5);
+  font-size: var(--font-size-caption);
   height: 30px;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -736,6 +808,24 @@ button.d1-stat[aria-pressed="true"] {
   gap: var(--space-2);
   min-width: 0;
   flex-wrap: wrap;
+}
+
+.d1-toolbar-note {
+  margin-inline-start: auto;
+  font-size: var(--font-size-caption);
+  color: var(--d1-muted);
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 720px) {
+  .d1-toolbar-note {
+    margin-inline-start: 0;
+    white-space: normal;
+    flex-basis: 100%;
+  }
 }
 
 .d1-viewswitch {
@@ -871,9 +961,9 @@ button.d1-stat[aria-pressed="true"] {
 .d1-drawer-head .d1-drawer-close { margin-left: auto; }
 
 .d1-drawer-title {
-  font-size: var(--font-size-section-title);
-  font-weight: 700;
-  line-height: 1.35;
+  font-size: var(--d1-font-detail-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.4;
   letter-spacing: -0.015em;
   color: var(--d1-strong);
 }
@@ -889,7 +979,8 @@ button.d1-stat[aria-pressed="true"] {
   grid-template-columns: 96px minmax(0, 1fr);
   align-items: center;
   gap: var(--space-2-5);
-  font-size: var(--font-size-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
   min-width: 0;
 }
 
@@ -897,14 +988,17 @@ button.d1-stat[aria-pressed="true"] {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
-  color: var(--d1-muted);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-bold);
+  color: var(--d1-strong);
   min-width: 0;
 }
 
 .d1-field-label svg { width: 14px; height: 14px; color: var(--d1-muted); }
 
 .d1-field-value {
-  color: var(--d1-strong);
+  font-weight: 500;
+  color: var(--d1-secondary);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -912,6 +1006,10 @@ button.d1-stat[aria-pressed="true"] {
 }
 
 .d1-field-value[data-muted="true"] { color: var(--d1-muted); }
+
+.d1-field-value[data-mono="true"] {
+  font-size: var(--font-size-caption);
+}
 
 .d1-divider {
   height: 1px;
@@ -931,8 +1029,8 @@ button.d1-stat[aria-pressed="true"] {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-size-card-title);
-  font-weight: 600;
+  font-size: var(--d1-font-card-title);
+  font-weight: var(--font-weight-bold);
   color: var(--d1-strong);
 }
 
@@ -1264,12 +1362,12 @@ button.d1-stat[aria-pressed="true"] {
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
-  font-size: var(--font-size-12-5);
+  font-size: var(--font-size-caption);
   color: var(--d1-secondary);
   padding: var(--space-1) 0;
 }
 
-.d1-filegroup-head strong { font-weight: 600; color: var(--d1-strong); font-size: var(--font-size-12-5); }
+.d1-filegroup-head strong { font-weight: 600; color: var(--d1-strong); font-size: var(--font-size-caption); }
 .d1-filegroup-head .d1-count { color: var(--d1-muted); }
 
 .d1-file-row {
@@ -1280,7 +1378,7 @@ button.d1-stat[aria-pressed="true"] {
   min-height: 30px;
   padding: 2px var(--space-1-5);
   border-radius: var(--radius-xs);
-  font-size: var(--font-size-12-5);
+  font-size: var(--font-size-secondary);
   cursor: pointer;
   min-width: 0;
   appearance: none;
@@ -1317,7 +1415,8 @@ button.d1-stat[aria-pressed="true"] {
 
 .d1-file-stat {
   font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
-  font-size: var(--font-size-11-5);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1339,7 +1438,7 @@ button.d1-stat[aria-pressed="true"] {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-12-5);
+  font-size: var(--font-size-secondary);
   background: var(--d1-surface-soft);
   border-bottom: 1px solid var(--color-border-subtle);
   min-width: 0;
@@ -1583,7 +1682,6 @@ button.d1-stat[aria-pressed="true"] {
 
 /* ── 响应式 ───────────────────────────────────────────────── */
 @media (max-width: 1400px) {
-  .d1-hero-path-text { max-width: 280px; }
   .d1-drawer { width: 340px; flex-basis: 340px; }
 }
 
@@ -1634,7 +1732,6 @@ button.d1-stat[aria-pressed="true"] {
     text-overflow: clip;
     white-space: normal;
   }
-  .wb-project-dev .d1-hero-goal { overflow-wrap: anywhere; }
   .wb-project-dev .d1-hero-path-text {
     overflow: visible;
     text-overflow: clip;
@@ -1642,7 +1739,6 @@ button.d1-stat[aria-pressed="true"] {
     overflow-wrap: anywhere;
   }
   .wb-project-dev .d1-hero-path { max-width: 100%; }
-  .wb-project-dev .d1-hero-path-text { max-width: none; }
   /* Windows 路径与台账根没有自然断点；窄窗按需断行，避免把卡片撑出 1–2 个字符宽。 */
   .wb-project-dev .d1-page { overflow-wrap: anywhere; }
   .wb-project-dev .d1-setting-label,
@@ -1860,7 +1956,8 @@ button.d1-stat[aria-pressed="true"] {
 .d1-drawer-sub { font-size: var(--font-size-caption); color: var(--color-text-muted); }
 .d1-close-glyph { font-size: 16px; line-height: 1; }
 
-/* 来源表有自己的列定义。半栏不足以容纳五列时，先让可关联任务移到下方。 */
+/* 来源表有自己的列定义。半栏不足以容纳五列时，先让可关联任务移到下方；
+   指标行随之恢复等分两列（不再与单列双表共享列轨）。 */
 @container ui-page (max-width: 78rem) {
   .wb-project-dev .ws-links-grid { grid-template-columns: minmax(0, 1fr); }
 }
@@ -1988,7 +2085,12 @@ button.d1-stat[aria-pressed="true"] {
 }
 
 .d1-metrics[data-count="5"] { --d1-metric-cols: 5; }
+.d1-metrics[data-count="6"] { --d1-metric-cols: 6; }
 .d1-metrics .d1-stat-value { overflow-wrap: anywhere; }
+
+@container d1-metrics (max-width: 50rem) {
+  .d1-metrics[data-count="6"] { --d1-metric-cols: 3; }
+}
 
 @container d1-metrics (max-width: 42rem) {
   .d1-metrics[data-count="5"] { --d1-metric-cols: 3; }
@@ -1999,11 +2101,22 @@ button.d1-stat[aria-pressed="true"] {
 }
 
 @container d1-metrics (max-width: 32rem) {
-  .d1-metrics[data-count="5"] { --d1-metric-cols: 2; }
+  .d1-metrics[data-count="5"],
+  .d1-metrics[data-count="6"] { --d1-metric-cols: 2; }
 }
 
 @container d1-metrics (max-width: 20rem) {
-  .d1-metrics:is([data-count="4"], [data-count="5"]) { --d1-metric-cols: 1; }
+  .d1-metrics:is([data-count="4"], [data-count="5"], [data-count="6"]) { --d1-metric-cols: 1; }
+}
+
+/* Agent 接续：常驻右侧上下文栏时四张卡每张只有约 140px，长标签（Agent 轮次候选 /
+   待人工验收任务）会在词中间折成两行。内容列 ≤46rem 时改为两列，让标签完整单行。 */
+@container d1-metrics (max-width: 46rem) {
+  .d1-agent-page .d1-metrics[data-count="4"] { --d1-metric-cols: 2; }
+}
+
+@container d1-metrics (max-width: 20rem) {
+  .d1-agent-page .d1-metrics[data-count="4"] { --d1-metric-cols: 1; }
 }
 
 /* 筛选条只保留控件表面，不再给整行套白底。 */

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, InlineDisclosure } from "../../../../components/ui";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
-import { queryLifecycleQuality, type LifecycleQuality, type LifecycleRelease, type ReleaseReview } from "../../../../lib/developmentLifecycleDelivery";
+import { queryLifecycleItemQuality, queryLifecycleQuality, type LifecycleQuality, type LifecycleRelease, type ReleaseReview } from "../../../../lib/developmentLifecycleDelivery";
 import { errorMessage } from "../../../../lib/errors";
 import { ReviewArtifact } from "./ReviewArtifact";
 import { useLifecycleResource } from "./useLifecycleResource";
@@ -84,6 +84,37 @@ export function missingArtifacts(release: LifecycleRelease) {
   const builds = new Set(release.items.flatMap(item => item.review ? [item.review.artifact.buildLinkId] : []));
   return release.items.filter(item => item.kind === "feature" ? item.requiresArtifact && !item.review
     : item.kind === "build" && !builds.has(item.id));
+}
+
+/** 发布前提示清单中事项的验收状态：只陈述事实，不阻断发布登记。 */
+export function ItemReviewHints({ root, items }: { root: string; items: LifecycleRelease["items"] }) {
+  const targets = items.filter((item) => item.kind === "item");
+  const key = targets.map((item) => item.id).join(",");
+  const [state, setState] = useState<{ key: string; result: { id: string; title: string; label: string; ok: boolean }[] | null; error: boolean }>({ key: "", result: null, error: false });
+  useEffect(() => {
+    if (!targets.length) return;
+    let alive = true;
+    setState({ key, result: null, error: false });
+    void Promise.all(targets.map(async (item) => {
+      const quality = await queryLifecycleItemQuality(root, item.id);
+      const latest = quality.history[0];
+      const allPass = Boolean(latest?.current && latest.results.length > 0 && latest.results.every((row) => row.verdict === "pass"));
+      const label = !latest ? "未登记验收" : !latest.current ? "验收已过期，待复验"
+        : allPass ? "已验收通过" : "当前验收未全部通过";
+      return { id: item.id, title: item.title, label, ok: allPass };
+    })).then((result) => { if (alive) setState({ key, result, error: false }); })
+      .catch(() => { if (alive) setState({ key, result: null, error: true }); });
+    return () => { alive = false; };
+  }, [root, key]);
+  if (!targets.length) return null;
+  return <section className="lifecycle-delivery-section" aria-label="事项验收提示">
+    <h5>事项验收提示（不阻断发布） · {targets.length} 项</h5>
+    {state.key !== key && <p role="status">正在读取事项验收状态…</p>}
+    {state.key === key && state.error && <p className="lifecycle-release-note" role="status">事项验收状态暂未读取；不影响发布登记，请到「质量与验收」核对。</p>}
+    {state.key === key && state.result && <ul className="lifecycle-records">{state.result.map((row) => <li key={row.id}>
+      <span className="lifecycle-delivery-record">事项 · {row.title} · {row.label}</span></li>)}</ul>}
+    <p className="lifecycle-delivery-hint">仅作发布前提示，不阻止登记发布；验收结论仍在「质量与验收」逐条维护。</p>
+  </section>;
 }
 
 export function ReleaseArtifactSummary({ release }: { release: LifecycleRelease }) {

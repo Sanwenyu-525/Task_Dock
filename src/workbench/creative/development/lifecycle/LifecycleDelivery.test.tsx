@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lifecycleItem, lifecyclePage, lifecycleQuality, lifecycleRelease } from "./lifecycleFixtures.testHelpers";
 
 const api = vi.hoisted(() => ({ queryLifecycleRoadmap: vi.fn(), queryLifecycleQuality: vi.fn(), queryLifecycleQualityQueue: vi.fn(),
-  acceptLifecycleFeature: vi.fn(), queryLifecycleReleases: vi.fn(), writeLifecycleRelease: vi.fn(), queryLifecycleItems: vi.fn(), dwsGitRiskProbe: vi.fn() }));
+  acceptLifecycleFeature: vi.fn(), queryLifecycleItemQuality: vi.fn(), acceptLifecycleItem: vi.fn(),
+  queryLifecycleReleases: vi.fn(), writeLifecycleRelease: vi.fn(), queryLifecycleItems: vi.fn(), dwsGitRiskProbe: vi.fn() }));
 vi.mock("../ipc", async (original) => ({ ...await original<typeof import("../ipc")>(), dwsGitRiskProbe: api.dwsGitRiskProbe }));
 vi.mock("../../../../lib/developmentLifecycleDelivery", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleDelivery")>(), ...api,
@@ -17,6 +18,8 @@ vi.mock("../../../../lib/developmentLifecycle", async (original) => ({
 }));
 import LifecycleRoadmapView from "./LifecycleRoadmapView";
 import LifecycleQualityPanel from "./LifecycleQualityPanel";
+import LifecycleItemQualityPanel from "./LifecycleItemQualityPanel";
+import { LifecycleQualityPage } from "./LifecycleBusinessPages";
 import LifecycleQualityView from "./LifecycleQualityView";
 import LifecycleReleasesView from "./LifecycleReleasesView";
 import { releaseCandidateFixture } from "./lifecycleFixtures.testHelpers";
@@ -642,6 +645,67 @@ describe("质量与验收页面的产品化契约", () => {
     expect(screen.getByRole("combobox", { name: "人工验收状态筛选" })).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "验收待办筛选" })).toBeNull();
     expect(screen.getAllByRole("combobox")).toHaveLength(2);
+  });
+
+  it("质量页列出项目级开发事项验收，点击进入事项验收面板", async () => {
+    const itemRef = { workspaceProjectId: "root-a", kind: "item" as const, id: "item-a", planningProjectId: null };
+    api.queryLifecycleQualityQueue.mockResolvedValue({ total: 0, truncated: false, features: [], itemsTotal: 1, itemsTruncated: false,
+      items: [{ ref: itemRef, title: "事项 item-a", nativeStatus: { namespace: "item", value: "doing", label: "进行中" },
+        qualityState: "unrecorded", lastAt: null, revision: "2026-12-04T09:00:00Z", reviewedRevision: null }] });
+    const onSelect = vi.fn();
+    render(<LifecycleQualityView request={{ workspaceProjectId: "root-a" }} {...qualityViewProps} onSelect={onSelect} />);
+    const section = await screen.findByRole("region", { name: "开发事项验收" });
+    expect(within(section).getByText("事项 item-a")).toBeTruthy();
+    expect(within(section).getByText("进行中")).toBeTruthy();
+    expect(within(section).getByText("未登记人工验收")).toBeTruthy();
+    await userEvent.setup().click(within(section).getByRole("button", { name: "进入事项验收：事项 item-a" }));
+    expect(onSelect).toHaveBeenCalledWith(itemRef);
+  });
+
+  it("指定事项时质量页直接打开事项验收面板", async () => {
+    api.queryLifecycleQualityQueue.mockResolvedValue({ total: 0, truncated: false, features: [], items: [], itemsTotal: 0, itemsTruncated: false });
+    api.queryLifecycleItemQuality.mockResolvedValue({ itemId: "item-a", title: "事项 item-a", stage: "联调", status: "doing",
+      statusLabel: "进行中", revision: "2026-12-04T09:00:00Z", scopeVersion: "scope-item-1", codeSnapshot: null,
+      truncated: false, readOnly: false, history: [] });
+    render(<LifecycleQualityView request={{ workspaceProjectId: "root-a" }} {...qualityViewProps}
+      selected={{ workspaceProjectId: "root-a", kind: "item", id: "item-a", planningProjectId: null }} />);
+    expect(await screen.findByRole("region", { name: "事项质量与验收" })).toBeTruthy();
+    expect(screen.getByText("事项 item-a")).toBeTruthy();
+  });
+
+  it("质量页包装层保留选中的开发事项并打开事项验收面板", async () => {
+    const itemRef = { workspaceProjectId: "root-a", kind: "item" as const, id: "item-a", planningProjectId: null };
+    api.queryLifecycleQualityQueue.mockResolvedValue({ total: 0, truncated: false, features: [], itemsTotal: 1, itemsTruncated: false,
+      items: [{ ref: itemRef, title: "事项 item-a", nativeStatus: { namespace: "item", value: "doing", label: "进行中" },
+        qualityState: "unrecorded", lastAt: null, revision: "2026-12-04T09:00:00Z", reviewedRevision: null }] });
+    api.queryLifecycleItemQuality.mockResolvedValue({ itemId: "item-a", title: "事项 item-a", stage: "联调", status: "doing",
+      statusLabel: "进行中", revision: "2026-12-04T09:00:00Z", scopeVersion: "scope-item-1", codeSnapshot: null,
+      truncated: false, readOnly: false, history: [] });
+    render(<LifecycleQualityPage root="root-a" active readOnly={false} onFeature={vi.fn()} onEvidence={vi.fn()} onPlans={vi.fn()} />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "进入事项验收：事项 item-a" }));
+    expect(await screen.findByRole("region", { name: "事项质量与验收" })).toBeTruthy();
+  });
+
+  it("事项验收面板可登记逐条验收，提交快照与每条结论", async () => {
+    const user = userEvent.setup();
+    api.queryLifecycleItemQuality.mockResolvedValue({ itemId: "item-a", title: "事项 item-a", stage: "联调", status: "doing",
+      statusLabel: "进行中", revision: "2026-12-04T09:00:00Z", scopeVersion: "scope-item-1", codeSnapshot: null,
+      truncated: false, readOnly: false, history: [] });
+    api.acceptLifecycleItem.mockResolvedValue("item_review-a");
+    render(<LifecycleItemQualityPanel workspaceProjectId="root-a" itemId="item-a" readOnly={false} onClose={vi.fn()} onChanged={vi.fn()} />);
+    await screen.findByText("事项 item-a");
+    await user.click(screen.getByRole("button", { name: "登记人工验收" }));
+    await user.type(screen.getByRole("textbox", { name: "第 1 项验收条目" }), "接口联调完成");
+    await user.click(screen.getByRole("combobox", { name: "第 1 项人工结论" }));
+    await user.click(screen.getByRole("option", { name: "通过" }));
+    await user.type(screen.getByRole("textbox", { name: "适用代码或构建快照" }), "build-7");
+    const save = screen.getByRole("button", { name: "确认登记人工验收" });
+    expect(save).toHaveProperty("disabled", false);
+    await user.click(save);
+    await waitFor(() => expect(api.acceptLifecycleItem).toHaveBeenCalledWith("root-a", "item-a", expect.objectContaining({
+      expectedRevision: "2026-12-04T09:00:00Z", expectedScopeVersion: "scope-item-1", codeSnapshot: "build-7",
+      results: [{ criterion: "接口联调完成", verdict: "pass", note: "" }],
+    })));
   });
 
   it("功能详情先给结论与标准，再给证据、登记与历史，且只保留一个登记入口", async () => {

@@ -40,6 +40,8 @@ mod ipc;
 mod item_operations;
 #[path = "development_lifecycle/item_link.rs"]
 mod item_link;
+#[path = "development_lifecycle/item_quality.rs"]
+mod item_quality;
 #[path = "development_lifecycle/queries.rs"]
 mod queries;
 #[path = "development_lifecycle/relations.rs"]

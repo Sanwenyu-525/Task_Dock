@@ -43,20 +43,17 @@
 }
 .dwl-filter-fields > .dwl-filter { max-width: none; }
 .dwl-create-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
-/* 同行沿用次按钮的外框与尺寸，只用品牌浅底和文字拉开常用入口的层级。 */
+/* 主操作走品牌实底，与同排次按钮拉开层级；悬停只加深底色，不做位移。 */
 .dwl-create-actions .dwl-create-requirement {
-  background: var(--color-brand-subtle);
-  color: var(--color-brand-text);
-  border-color: color-mix(in srgb, var(--color-brand) 30%, var(--color-border-default));
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-text-inverse);
   font-weight: 600;
 }
 .dwl-create-actions .dwl-create-requirement:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-brand) 9%, var(--color-brand-subtle));
-  border-color: var(--color-brand);
-  color: var(--color-brand-text);
-}
-.dwl-create-actions .dwl-create-requirement:active:not(:disabled) {
-  background: color-mix(in srgb, var(--color-brand) 16%, var(--color-brand-subtle));
+  background: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
+  color: var(--color-text-inverse);
 }
 .dwl-toolbar .dwl-filter-toggle { display: none; }
 @container dwl-filters (max-width: 54rem) {

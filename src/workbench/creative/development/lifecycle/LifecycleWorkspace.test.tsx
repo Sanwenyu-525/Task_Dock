@@ -290,6 +290,15 @@ describe("研发工作项真实工作区用户路径", () => {
     expect(onPlans).toHaveBeenCalledTimes(1);
   });
 
+  it("没有筛选且还没有任何工作项时，提示从新建需求或 Bug 开始而不是调筛选", async () => {
+    api.queryLifecycleItems.mockResolvedValue(page("root-a", []));
+    render(workspace());
+    await screen.findByText("还没有工作项。点击上方「新建需求」或「新建 Bug」登记第一条。");
+    expect(screen.queryByText(/没有匹配的工作项/)).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "看板" }));
+    await screen.findByText("还没有工作项。点击上方「新建需求」或「新建 Bug」登记第一条。");
+  });
+
   it("有可写计划时，筛选不匹配仍显示普通无结果提示", async () => {
     api.queryLifecycleItems.mockImplementation(async ({ query }: { query?: string }) =>
       query === "不存在的工作项" ? page("root-a", []) : page());

@@ -37,6 +37,7 @@ import { dwsGitRiskProbe, dwsRevealPath } from "./ipc";
 import { bucketFiles, GitChangedFiles } from "./GitChangedFiles";
 import type { DwsProbeSnapshot, DwsRiskFlag, DwsRepoRisk } from "./types";
 import { D1Card, D1Chip, D1Empty, D1Note, relativeTime } from "./ui";
+import { DevModuleHead } from "./DevModuleHead";
 import "./d1.css";
 import "./gitRisk.css";
 
@@ -113,7 +114,7 @@ function ProbeHistory({ history }: { history: readonly DwsProbeSnapshot[] }) {
           {groups.map((group) => {
             const snap = group[0];
             const read = snap.gitStatus === "ok";
-            return <li className="d1-git-unlinked-snapshot" key={snap.id}>
+            const meta = <>
               {snap.repoCount === 0 ? <span className="d1-git-snapshot-source">未关联仓库</span> : <>
                 <span className="d1-git-snapshot-source">
                   <D1Chip tone={read ? "info" : "neutral"} size="sm" icon={ScanLine}>
@@ -128,21 +129,29 @@ function ProbeHistory({ history }: { history: readonly DwsProbeSnapshot[] }) {
                   <span><FolderGit2 size={14} aria-hidden="true" /> 收录仓库 {snap.repoCount} 个</span>
                 </span>
               </>}
-              <time className="d1-commit-time" dateTime={snap.probedAt} title={snap.probedAt}>{relativeTime(snap.probedAt)}</time>
-              {group.length > 1 && <details className="d1-git-snapshot-repeats">
-                <summary>
-                  <span className="d1-git-snapshot-disclosure-icon" aria-hidden="true"><ChevronRight size={14} /></span>
-                  <span>连续 {group.length} 次摘要相同 · 查看各次时间</span>
-                </summary>
-                <ol aria-label="各次探测时间">
-                  {group.map(({ id, probedAt }) => {
-                    const date = new Date(probedAt);
-                    return <li key={id}><time dateTime={probedAt} title={probedAt}>
-                      {Number.isNaN(date.getTime()) ? probedAt : date.toLocaleString()}
-                    </time></li>;
-                  })}
-                </ol>
-              </details>}
+            </>;
+            const time = <time className="d1-commit-time" dateTime={snap.probedAt} title={snap.probedAt}>{relativeTime(snap.probedAt)}</time>;
+            return <li className="d1-git-unlinked-snapshot" key={snap.id}>
+              {group.length > 1 ? (
+                <details className="d1-git-snapshot-repeats">
+                  <summary className="d1-git-snapshot-summary">
+                    {meta}
+                    <span className="d1-git-snapshot-toggle">
+                      <span className="d1-git-snapshot-disclosure-icon" aria-hidden="true"><ChevronRight size={14} /></span>
+                      <span>连续 {group.length} 次摘要相同 · 查看各次时间</span>
+                    </span>
+                    {time}
+                  </summary>
+                  <ol aria-label="各次探测时间">
+                    {group.map(({ id, probedAt }) => {
+                      const date = new Date(probedAt);
+                      return <li key={id}><time dateTime={probedAt} title={probedAt}>
+                        {Number.isNaN(date.getTime()) ? probedAt : date.toLocaleString()}
+                      </time></li>;
+                    })}
+                  </ol>
+                </details>
+              ) : <>{meta}{time}</>}
             </li>;
           })}
         </ul>
@@ -315,6 +324,11 @@ export default function RepoRiskPanel({
         </button>
       )}
       {workbenchButton}
+      {repo && (
+        <button type="button" className="d1-btn" data-variant="primary" data-size="sm" onClick={load} disabled={loading}>
+          <RefreshCw size={12} /> 重新探测
+        </button>
+      )}
       {repo && (!devProjectId || !gitOk) && !showLinkInWarning && linkButton}
     </div>
   ) : null;
@@ -324,6 +338,7 @@ export default function RepoRiskPanel({
     return (
       <div className="d1-page">
         {headerActions}
+        <DevModuleHead title="仓库与风险" />
         <LoadingState density="block" title="正在只读探测 Git 状态…" />
       </div>
     );
@@ -333,6 +348,7 @@ export default function RepoRiskPanel({
     return (
       <div className="d1-page">
         {headerActions}
+        <DevModuleHead title="仓库与风险" />
         <D1Note
           tone="danger"
           icon={AlertTriangle}
@@ -352,6 +368,7 @@ export default function RepoRiskPanel({
     return (
       <div className="d1-page">
         {headerActions}
+        <DevModuleHead title="仓库与风险" />
         <D1Card title="仓库与风险" ariaLabel="仓库与风险" className="d1-git-unlinked">
           <D1Empty actions={linkButton}>
             尚未关联开发仓库。{archived ? "项目已归档，无法修改关联。" : "关联后可查看分支、改动文件和风险清单。"}
@@ -370,7 +387,11 @@ export default function RepoRiskPanel({
 
   return (
     <div className="d1-page d1-git-page" aria-label="仓库与风险">
-      {headerActionHost === undefined ? repoActions : headerActions}
+      <DevModuleHead
+        title="仓库与风险"
+        actions={headerActionHost === undefined ? repoActions : undefined}
+      />
+      {headerActionHost === undefined ? null : headerActions}
       <div className="d1-cols" data-cols="4" aria-label="仓库统计">
         <D1Card
           ariaLabel="仓库状态"
@@ -494,9 +515,7 @@ export default function RepoRiskPanel({
               </D1Chip>
             }
             actions={
-              <button type="button" className="d1-btn" data-size="sm" onClick={load} disabled={loading}>
-                <RefreshCw size={12} /> 重新探测
-              </button>
+              <span className="d1-card-sub">porcelain 状态推导</span>
             }
           >
             <SectionTabs

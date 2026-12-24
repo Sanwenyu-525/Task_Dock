@@ -1,7 +1,7 @@
 import { invokeCommand } from "./errors";
 
 export interface DevelopmentReleaseCandidate {
-  kind: "deliverable" | "build";
+  kind: "deliverable" | "build" | "item";
   /** Build references use the stable dws_task_links.id, not the display build number. */
   id: string;
   title: string;

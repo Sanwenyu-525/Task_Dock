@@ -19,7 +19,6 @@ import {
   Clock,
   FileDiff,
   FolderGit2,
-  GitBranch,
   Info,
   Link2,
   ListChecks,
@@ -41,7 +40,6 @@ import {
   D1Chip,
   D1Empty,
   D1Note,
-  D1Stat,
   D1TableEmptyRow,
   formatDateTime,
   statusLabel,
@@ -50,6 +48,8 @@ import {
 } from "./ui";
 import { buildGroup, summarizeBuilds } from "./buildSummary";
 import { VERDICT_LABELS } from "./types";
+import { bucketFiles } from "./GitChangedFiles";
+import { DevModuleHead } from "./DevModuleHead";
 import "./d1.css";
 import "./overview.css";
 
@@ -118,7 +118,7 @@ export default function OverviewPanel({
     const seq = ++seqRef.current;
     setData((prev) => ({
       ...prev,
-      risk: null,
+      // 保留上次探测结果：刷新失败时由卡片内提示说明，不把整栏换成错误空态。
       trace: null,
       loadingRisk: true,
       loadingTrace: true,
@@ -207,6 +207,8 @@ export default function OverviewPanel({
   const statsReady = loadStatus === "ready";
   const doing = useMemo(() => items.filter((it) => it.status === "doing").length, [items]);
   const done = useMemo(() => items.filter((it) => it.status === "done").length, [items]);
+  const todoCount = useMemo(() => items.filter((it) => it.status === "todo").length, [items]);
+  const blockedCount = useMemo(() => items.filter((it) => it.status === "blocked").length, [items]);
   const value = (n: number) => (statsReady ? n : "—");
 
   const plan = data.plan?.project.id === projectId ? data.plan : null;
@@ -214,6 +216,9 @@ export default function OverviewPanel({
   const planTasksDone = plan?.tasks.filter((task) => task.status === "completed").length ?? 0;
   const planDeliverablesAccepted =
     plan?.deliverables.filter((item) => item.status === "accepted" || item.acceptedAt).length ?? 0;
+  const planFeaturesDone = plan?.features.filter((feature) => feature.status === "completed").length ?? 0;
+  const planFeatureCount = plan?.features.length ?? 0;
+  const planPct = planFeatureCount > 0 ? Math.round((planFeaturesDone / planFeatureCount) * 100) : 0;
   const planNextPhase = useMemo(
     () =>
       planPhases.find((phase) =>
@@ -235,6 +240,12 @@ export default function OverviewPanel({
   const repo = data.risk?.repos.find((entry) => entry.devProjectId === devProject?.id) ?? null;
   const git = repo?.git ?? null;
   const gitUsable = Boolean(repo?.exists && git?.status === "ok");
+  const repoMissing = Boolean(repo && !repo.exists);
+  const repoBuckets = useMemo(() => bucketFiles(repo?.changedFiles ?? []), [repo]);
+  const repoStaged = repoBuckets.find((bucket) => bucket.key === "staged")?.files.length ?? 0;
+  const repoUnstaged = repoBuckets.find((bucket) => bucket.key === "unstaged")?.files.length ?? 0;
+  const repoUntracked = repoBuckets.find((bucket) => bucket.key === "untracked")?.files.length ?? 0;
+  const repoChangesKnown = Boolean(repo?.exists && git?.status === "ok" && repo.changedFilesKnown);
   const blockerRisks = data.risk?.risks.filter((r) => r.severity === "blocker").length ?? 0;
   const attentionRisks =
     data.risk?.risks.filter((r) => r.severity === "blocker" || r.severity === "high" || r.severity === "medium").length ?? 0;
@@ -356,6 +367,22 @@ export default function OverviewPanel({
 
   return (
     <div className="d1-page d1-overview" aria-label="开发工作空间概览">
+      <DevModuleHead
+        title="概览"
+        actions={
+          <button
+            type="button"
+            className="d1-btn"
+            data-variant="primary"
+            data-size="sm"
+            onClick={onCreateItem ?? (() => switchModule("items"))}
+            disabled={archived}
+            data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
+          >
+            <Plus size={13} /> 新建开发事项
+          </button>
+        }
+      />
       {project.rootPath && !project.rootExists ? (
         <D1Note tone="danger" icon={AlertTriangle}>
           工作目录不存在（登记仍保留，可在「设置」重新指定）。Git 与构建数据可能退化为未读取。
@@ -376,15 +403,64 @@ export default function OverviewPanel({
         </D1Note>
       ) : null}
 
-      <div className="d1-overview-stats" role="group" aria-label="开发统计">
-        <D1Stat size="sm" icon={ClipboardList} tone="brand" label="开发事项" value={value(items.length)} />
-        <D1Stat size="sm" icon={Clock} tone="info" label="进行中" value={value(doing)} />
-        <D1Stat size="sm" icon={CheckCircle2} tone="success" label="已完成" value={value(done)} />
-        <D1Stat size="sm" icon={Link2} tone="info" label="关联任务" value={value(links.length)} />
-      </div>
+      <section className="d1-pulse-sheet">
+        <div className="d1-pulse-row" role="group" aria-label="开发统计">
+          {[
+            {
+              key: "items",
+              index: "01",
+              tone: "brand",
+              icon: ClipboardList,
+              label: "开发事项",
+              value: value(items.length),
+              sub: statsReady ? `待办 ${todoCount} · 受阻 ${blockedCount}` : "正在读取开发事项",
+            },
+            {
+              key: "doing",
+              index: "02",
+              tone: "info",
+              icon: Clock,
+              label: "进行中",
+              value: value(doing),
+              sub: "正在推进的开发事项",
+            },
+            {
+              key: "done",
+              index: "03",
+              tone: "success",
+              icon: CheckCircle2,
+              label: "已完成",
+              value: value(done),
+              sub: "当前项目累计完成",
+            },
+            {
+              key: "links",
+              index: "04",
+              tone: "violet",
+              icon: Link2,
+              label: "关联任务",
+              value: value(links.length),
+              sub: "来自任务系统，不复制任务本体",
+            },
+          ].map((kpi) => {
+            const KpiIcon = kpi.icon;
+            return (
+              <div className="d1-pulse" data-tone={kpi.tone} key={kpi.key}>
+                <div className="d1-pulse-head">
+                  <span className="d1-pulse-num">{kpi.index}</span>
+                  <span className="d1-pulse-label">{kpi.label}</span>
+                  <span className="d1-pulse-ic" aria-hidden="true"><KpiIcon size={17} /></span>
+                </div>
+                <div className="d1-pulse-val">{kpi.value}</div>
+                <div className="d1-pulse-sub">{kpi.sub}</div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <div className="d1-overview-grid">
-        <div className="d1-overview-full">
+        <div className="d1-ov-span7">
           <D1Card
             title="研发计划"
             ariaLabel="研发计划快照"
@@ -417,6 +493,27 @@ export default function OverviewPanel({
               <D1Empty>当前项目没有活动计划。到项目中枢选定当前计划后，这里才展示阶段、任务与交付物。</D1Empty>
             ) : (
               <>
+                <div className="d1-plan-meter">
+                  <div className="d1-plan-meter-top">
+                    <span className="d1-plan-meter-big">{planPct}<small>%</small></span>
+                    <span className="d1-plan-meter-cap">功能完成度 · {planFeaturesDone} / {planFeatureCount}</span>
+                  </div>
+                  <div
+                    className="d1-progress"
+                    role="progressbar"
+                    aria-label="功能完成度"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={planPct}
+                  >
+                    <span style={{ width: `${planPct}%` }} />
+                  </div>
+                  <div className="d1-plan-meter-scale">
+                    <span>0</span>
+                    <span>阶段 {plan.phases.length} 个</span>
+                    <span>{planFeatureCount} 项功能</span>
+                  </div>
+                </div>
                 <div className="d1-fields d1-overview-plan-fields">
                   <div className="d1-field">
                     <span className="d1-field-label"><ListChecks size={14} /> 当前计划</span>
@@ -437,7 +534,7 @@ export default function OverviewPanel({
                   <div className="d1-field">
                     <span className="d1-field-label"><FolderGit2 size={14} /> 功能</span>
                     <span className="d1-field-value">
-                      {plan.features.filter((feature) => feature.status === "completed").length} / {plan.features.length} 已完成
+                      {planFeaturesDone} / {planFeatureCount} 已完成
                     </span>
                   </div>
                   <div className="d1-field">
@@ -446,15 +543,15 @@ export default function OverviewPanel({
                   </div>
                 </div>
                 {planNextPhase ? (
-                  <div className="d1-card-sub" style={{ marginTop: "var(--space-2)" }}>
+                  <div className="d1-plan-next-row">
                     当前推进：{planNextPhase.name}（任务 {planNextPhase.completedTaskCount}/{planNextPhase.taskCount}，
                     功能 {planNextPhase.completedFeatureCount}/{planNextPhase.featureCount}）
                   </div>
                 ) : null}
                 {planLatestEvent ? (
-                  <div className="d1-card-sub">
+                  <div className="d1-plan-next-row">
                     最近事件：{planLatestEvent.summary}
-                    <span style={{ color: "var(--color-text-muted)" }}> · {formatDateTime(planLatestEvent.createdAt)}</span>
+                    <span className="d1-plan-next-time"> · {formatDateTime(planLatestEvent.createdAt)}</span>
                   </div>
                 ) : null}
               </>
@@ -462,26 +559,51 @@ export default function OverviewPanel({
           </D1Card>
         </div>
 
-        <div className="d1-overview-full">
+        <div className="d1-ov-span5">
+          <D1Card
+            title="下一步"
+            ariaLabel="下一步"
+            actions={<D1Chip tone="neutral" plain size="sm">按优先级</D1Chip>}
+          >
+            <div className="d1-next-list">
+              {nextSteps.map((step, index) => {
+                const Icon = step.icon;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    className="d1-next-row"
+                    onClick={step.go}
+                  >
+                    <span className="d1-next-num">{String(index + 1).padStart(2, "0")}</span>
+                    <span
+                      className="d1-stat-icon"
+                      data-tone={step.tone}
+                      data-compact="true"
+                      aria-hidden="true"
+                    >
+                      <Icon size={16} />
+                    </span>
+                    <span className="d1-flag-main">
+                      <span className="d1-flag-title">{step.title}</span>
+                      <span className="d1-flag-sub">{step.sub}</span>
+                    </span>
+                    <ArrowRight size={14} className="d1-next-chevron" />
+                  </button>
+                );
+              })}
+            </div>
+          </D1Card>
+        </div>
+
+        <div className="d1-ov-span7">
           <D1Card
             title="最近开发事项"
             ariaLabel="最近开发事项"
             actions={
-              <>
-                <button
-                  type="button"
-                  className="d1-btn"
-                  data-variant="primary"
-                  onClick={onCreateItem ?? (() => switchModule("items"))}
-                  disabled={archived}
-                  data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
-                >
-                  <Plus size={13} /> 新建开发事项
-                </button>
-                <button type="button" className="d1-btn" onClick={() => switchModule("items")}>
-                  查看全部事项 <ChevronRight size={13} />
-                </button>
-              </>
+              <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("items")}>
+                查看全部事项 <ChevronRight size={13} />
+              </button>
             }
           >
             <div className="d1-table d1-overview-items" role="table" aria-label="最近开发事项列表">
@@ -527,10 +649,23 @@ export default function OverviewPanel({
           </D1Card>
         </div>
 
-        <div className="d1-overview-paired">
+        <div className="d1-ov-span5">
           <D1Card
             title="仓库概览"
             ariaLabel="仓库概览"
+            actions={devProject ? (
+              <button
+                type="button"
+                className="d1-btn"
+                data-size="sm"
+                aria-label="刷新仓库状态"
+                title="重新读取 Git 探测与风险"
+                onClick={() => void load()}
+                disabled={data.loadingRisk}
+              >
+                <RefreshCw size={12} /> 刷新
+              </button>
+            ) : undefined}
             footer={
               <button type="button" className="d1-card-link" onClick={() => switchModule("git")}>
                 查看仓库与风险 <ChevronRight size={13} />
@@ -559,92 +694,90 @@ export default function OverviewPanel({
               >
                 {devStatus === "missing" ? "关联的开发项目已不存在" : `开发项目读取失败${devError ? `：${devError}` : ""}`}
               </D1Empty>
-            ) : data.errorRisk ? (
-              <D1Empty
-                actions={
-                  <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()}>
-                    <RefreshCw size={12} /> 重试
-                  </button>
-                }
-              >
-                Git 探测失败：{data.errorRisk}
-              </D1Empty>
             ) : (
-              <div className="d1-fields">
-                <div className="d1-field">
-                  <span className="d1-field-label"><FolderGit2 size={14} /> 仓库</span>
-                  <span className="d1-field-value">{devProject.name}</span>
-                </div>
-                <div className="d1-field">
-                  <span className="d1-field-label"><GitBranch size={14} /> 当前分支</span>
-                  <span className="d1-field-value" data-muted={!gitUsable}>
-                    {gitUsable ? (git?.detached ? "detached" : git?.branch || "未知") : data.loadingRisk ? "读取中…" : "未读取"}
-                  </span>
-                </div>
-                <div className="d1-field">
-                  <span className="d1-field-label"><CircleDot size={14} /> HEAD</span>
-                  <span className="d1-field-value" data-mono="true">
-                    {git?.headSha ? git.headSha.slice(0, 7) : devProbe?.headSha ? devProbe.headSha.slice(0, 7) : "未读取"}
-                  </span>
-                </div>
-                <div className="d1-field">
-                  <span className="d1-field-label"><FileDiff size={14} /> 工作区改动</span>
-                  <span className="d1-field-value">
-                    {git?.dirtyCount === null || git?.dirtyCount === undefined
-                      ? "未读取"
-                      : `${git.dirtyCount} 处`}
-                  </span>
-                </div>
-                <div className="d1-field">
-                  <span className="d1-field-label"><AlertTriangle size={14} /> 风险项</span>
-                  <span className="d1-field-value">
-                    {data.risk && gitUsable && repo?.changedFilesKnown ? `${data.risk.risks.length} 项（阻断 ${blockerRisks} / 待处理 ${attentionRisks}）` : data.loadingRisk ? "读取中…" : "未完整读取"}
-                  </span>
-                </div>
-                {devProbe?.isWorktree ? (
-                  <div className="d1-field">
-                    <span className="d1-field-label"><GitBranch size={14} /> 工作树</span>
-                    <span className="d1-field-value" title={devProbe.mainRepoPath ?? ""}>linked worktree</span>
+              <>
+                {data.errorRisk ? (
+                  <div className="d1-overview-repo-error">
+                    <D1Note
+                      tone="warning"
+                      icon={AlertTriangle}
+                      actions={
+                        <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()} disabled={data.loadingRisk}>
+                          <RefreshCw size={12} /> 重试
+                        </button>
+                      }
+                    >
+                      {`Git 探测失败：${data.errorRisk}。${data.risk ? "下方保留上次探测结果。" : "仓库状态暂未读取。"}`}
+                    </D1Note>
+                  </div>
+                ) : repoMissing ? (
+                  <div className="d1-overview-repo-error">
+                    <D1Note
+                      tone="warning"
+                      icon={AlertTriangle}
+                      actions={
+                        <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()} disabled={data.loadingRisk}>
+                          <RefreshCw size={12} /> 重试
+                        </button>
+                      }
+                    >
+                      仓库目录不存在或已失效，Git 状态暂未读取。请检查开发项目的仓库路径后重试。
+                    </D1Note>
                   </div>
                 ) : null}
-              </div>
+                <div className="d1-repo-term" aria-label="仓库只读摘要">
+                  <div className="d1-repo-term-row">
+                    <span className="k">repo</span>
+                    <span className="v">{devProject.name}</span>
+                  </div>
+                  <div className="d1-repo-term-row">
+                    <span className="k">branch</span>
+                    <span className="v" data-muted={!gitUsable}>
+                      {gitUsable ? (git?.detached ? "detached" : git?.branch || "未知") : data.loadingRisk ? "读取中…" : "未读取"}
+                    </span>
+                  </div>
+                  <div className="d1-repo-term-row">
+                    <span className="k">head</span>
+                    <span className="v" data-mono="true">
+                      {git?.headSha ? git.headSha.slice(0, 7) : !repo && devProbe?.headSha ? devProbe.headSha.slice(0, 7) : "未读取"}
+                    </span>
+                  </div>
+                  <div className="d1-repo-term-row">
+                    <span className="k">changes</span>
+                    <span className="v">
+                      {git?.dirtyCount === null || git?.dirtyCount === undefined
+                        ? "未读取"
+                        : `${git.dirtyCount} 处`}
+                      {repoChangesKnown && git?.dirtyCount != null ? (
+                        <em>已暂存 {repoStaged} · 未暂存 {repoUnstaged} · 未跟踪 {repoUntracked}</em>
+                      ) : null}
+                    </span>
+                  </div>
+                  <div className="d1-repo-term-row">
+                    <span className="k">risks</span>
+                    <span className="v">
+                      <span className="d1-repo-term-chip" data-tone={attentionRisks > 0 ? "warning" : "neutral"}>
+                        {data.risk && gitUsable && repo?.changedFilesKnown
+                          ? `待处理 ${data.risk.risks.length} 项（阻断 ${blockerRisks} / 待处理 ${attentionRisks}）`
+                          : data.loadingRisk
+                            ? "读取中…"
+                            : "未完整读取"}
+                      </span>
+                    </span>
+                  </div>
+                  {devProbe?.isWorktree ? (
+                    <div className="d1-repo-term-row">
+                      <span className="k">worktree</span>
+                      <span className="v" title={devProbe.mainRepoPath ?? ""}>linked worktree</span>
+                    </div>
+                  ) : null}
+                </div>
+              </>
             )}
           </D1Card>
         </div>
 
-        <div className="d1-overview-paired">
-          <D1Card title="下一步" ariaLabel="下一步">
-            <div>
-              {nextSteps.map((step) => {
-                const Icon = step.icon;
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    className="d1-next-row"
-                    onClick={step.go}
-                  >
-                    <span
-                      className="d1-stat-icon"
-                      data-tone={step.tone}
-                      data-compact="true"
-                      aria-hidden="true"
-                    >
-                      <Icon size={16} />
-                    </span>
-                    <span className="d1-flag-main">
-                      <span className="d1-flag-title">{step.title}</span>
-                      <span className="d1-flag-sub">{step.sub}</span>
-                    </span>
-                    <ChevronRight size={15} className="d1-next-chevron" />
-                  </button>
-                );
-              })}
-            </div>
-          </D1Card>
-        </div>
-
-        <div className="d1-overview-full d1-overview-handoff">
+        <div className="d1-ov-span7 d1-overview-handoff">
           <D1Card
             title="Agent 接续"
             ariaLabel="Agent 接续"
@@ -713,7 +846,7 @@ export default function OverviewPanel({
           </D1Card>
         </div>
 
-        <div className="d1-overview-full">
+        <div className="d1-ov-span5">
           <D1Card
             title="构建与验收"
             ariaLabel="构建与验收"

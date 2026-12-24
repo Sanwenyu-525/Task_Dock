@@ -10,18 +10,21 @@ import { LifecycleSnapshotSource, type SnapshotSource } from "./LifecycleSnapsho
 import { useLifecycleResource } from "./useLifecycleResource";
 import { LIFECYCLE_RELATION_LABELS } from "../../../../lib/developmentLifecycleTrace";
 import { LIFECYCLE_NATIVE_STATUS_LABELS } from "./LifecycleViews";
+import { formatIsoTimestampsInText, formatItemReleaseDetail, formatSnapshotRecordTitle } from "./lifecycleStatus";
 import { DELIVERABLE_STATUS_LABELS } from "../../../projectManagement/labels";
 import { baselineAllowsDraft, type ReleaseCandidateBaseline } from "./releaseCandidateBaseline";
 import { ReleaseArtifactSummary } from "./ReleaseArtifactReview";
 import "./lifecycleQualityRelease.css";
 
 const STATUS = { draft: "草稿", published: "已登记发布", withdrawn: "已登记撤回" };
-const KINDS: Record<string, string> = { feature: "功能快照", bug: "Bug 快照", deliverable: "交付物快照", build: "构建快照",
-  issue: "来源需求", requirement: "来源需求", task: "关联任务", acceptance: "人工验收", review: "功能人工验收", evidence: "回归证据" };
+const KINDS: Record<string, string> = { feature: "功能快照", bug: "Bug 快照", deliverable: "交付物快照", build: "构建快照", item: "事项快照",
+  issue: "来源需求", requirement: "来源需求", task: "关联任务", acceptance: "人工验收", review: "功能人工验收", item_review: "事项人工验收", evidence: "回归证据" };
 const SNAPSHOT_TERMS: Record<string, string> = { ...LIFECYCLE_RELATION_LABELS, ...DELIVERABLE_STATUS_LABELS,
   ...LIFECYCLE_NATIVE_STATUS_LABELS, pass: "通过", fail: "失败", waived: "豁免" };
 function snapshotDetail(value: string, kind: string) {
-  return value.replace(/^([a-z_]+)(?=[ \t]*(?:[·:：|–—\n\r]|$))/, (word) =>
+  const normalized = kind === "item" ? formatItemReleaseDetail(value) : value;
+  const localized = kind === "item_review" || kind === "review" ? formatIsoTimestampsInText(normalized) : normalized;
+  return localized.replace(/^([a-z_]+)(?=[ \t]*(?:[·:：|–—\n\r]|$))/, (word) =>
     (kind === "deliverable" ? DELIVERABLE_STATUS_LABELS[word] : null) ?? SNAPSHOT_TERMS[word] ?? word);
 }
 
@@ -83,7 +86,7 @@ export default function LifecycleReleasesView({ root, candidateBaseline, plans, 
     <header className="lifecycle-delivery-heading lifecycle-release-heading">
       <div className="lifecycle-release-heading-copy">
         <h3>版本清单与发布记录</h3>
-        <p className="lifecycle-delivery-hint">把本次交付的功能、Bug、构建和交付物固化为可追溯快照。发布与撤回只登记已发生的事实，不执行部署；构建详情在「构建与验收」维护。</p>
+        <p className="lifecycle-delivery-hint">把本次交付的功能、Bug、开发事项、构建和交付物固化为可追溯快照。发布与撤回只登记已发生的事实，不执行部署；构建详情在「构建与验收」维护。</p>
       </div>
       <div className="lifecycle-actions">{editable && data && data.releases.length > 0 && <button className="btn primary" type="button" ref={createButton} disabled={!canOpenDraft} onClick={() => { if (canOpenDraft) openNewDraft(); }}>建立版本清单</button>}
       <button className="btn small" type="button" disabled={result.busy} onClick={() => setRefresh((value) => value + 1)}>刷新版本</button></div></header>
@@ -115,7 +118,7 @@ export default function LifecycleReleasesView({ root, candidateBaseline, plans, 
     {data?.truncated && <p className="lifecycle-release-note" role="status">当前只读取到部分版本或候选，列表与范围不是全项目统计；请保留历史来源核对。</p>}
     {data && !data.releases.length && <EmptyState size="md" icon={<PackageOpen size={22} aria-hidden="true" />}
       title="还没有版本清单"
-      hint={editable ? "版本清单把要交付的功能、Bug、构建和交付物固化为可追溯快照。先整理本次范围，再建立第一份清单。" :
+      hint={editable ? "版本清单把要交付的功能、Bug、开发事项、构建和交付物固化为可追溯快照。先整理本次范围，再建立第一份清单。" :
         "当前项目只读，仍可查看已有版本；需要建立清单时请先恢复项目写权限。"}
       action={editable ? <button className="btn" type="button" ref={createButton} disabled={!canOpenDraft} onClick={() => { if (canOpenDraft) openNewDraft(); }}>建立第一份版本清单</button> : undefined} />}
     {data && data.releases.length > 0 ? <div className="lifecycle-release-list-head">
@@ -144,10 +147,10 @@ export default function LifecycleReleasesView({ root, candidateBaseline, plans, 
       {current.status === "draft" && <ReleaseArtifactSummary release={current} />}
       <section className="lifecycle-delivery-section" aria-label="版本范围快照"><h5>版本范围快照</h5><ul className="lifecycle-records lifecycle-delivery-list">
         {current.items.map((item) => <li key={`${item.kind}:${item.id}`}><InlineDisclosure className="lifecycle-record-details"
-          title={`${KINDS[item.kind]} · ${item.title}`}><p className="lifecycle-prose">{snapshotDetail(item.detail, item.kind)}</p>
+          title={`${KINDS[item.kind] ?? "来源快照"} · ${item.title}`}><p className="lifecycle-prose">{snapshotDetail(item.detail, item.kind)}</p>
           <h6>保存时的追溯信息</h6>
           {item.trace?.length ? <ul>{item.trace.map((record) => <li key={`${record.kind}:${record.id}`}>
-            <strong>{KINDS[record.kind] ?? "来源记录"}：{record.title}</strong><p className="lifecycle-prose">{snapshotDetail(record.detail, record.kind)}</p>
+            <strong>{KINDS[record.kind] ?? "来源记录"}：{formatSnapshotRecordTitle(record.kind, record.title)}</strong><p className="lifecycle-prose">{snapshotDetail(record.detail, record.kind)}</p>
             {sourceButton(record)}
           </li>)}</ul> : <p>该快照未包含额外追溯条目。</p>}
         </InlineDisclosure>{sourceButton(item)}</li>)}</ul></section>

@@ -89,6 +89,14 @@ describe("开发事项", () => {
     expect(within(screen.getByLabelText("事项详情")).getByText(child.title)).toBeTruthy();
   });
 
+  it("事项统计覆盖全部五个状态栏，总数口径可见待办", () => {
+    render(<ItemsPanel {...props()} />);
+    const metrics = within(screen.getByLabelText("事项统计"));
+    for (const label of ["全部事项", "待办", "进行中", "受阻", "已完成", "归档"]) {
+      expect(metrics.getByRole("button", { name: new RegExp(label) })).toBeTruthy();
+    }
+  });
+
   it("只显示一份带父事项名称的草稿，失败后保留输入与归属", async () => {
     const addItem = vi.fn().mockResolvedValue("failed");
     render(<ItemsPanel {...props({ addItem })} />);

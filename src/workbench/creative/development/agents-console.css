@@ -18,9 +18,9 @@
 
 .d1-agent-console-heading h2 {
   margin: 0;
-  font-size: var(--font-size-page-title);
-  font-weight: var(--font-weight-section-title);
-  line-height: var(--line-height-section-title);
+  font-size: var(--d1-font-detail-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.4;
   color: var(--d1-strong);
 }
 
@@ -43,7 +43,8 @@
 
 .d1-agent-stat-unavailable {
   color: var(--d1-secondary);
-  font-size: var(--font-size-section-title);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-bold);
 }
 
 .d1-agent-coverage {

@@ -234,6 +234,10 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
   }
   const hasFilters = filters.planScope !== "project" || Boolean(filters.query)
     || (mode !== "triage" && filters.type !== "all") || filters.status !== "all" || filters.priority !== "all";
+  // 空项目与筛选无结果分开提示：零工作项时「可调整筛选条件」会让用户找不到下一步。
+  const emptyWorkItemsMessage = hasFilters
+    ? "没有匹配的工作项，可调整筛选条件。"
+    : "还没有工作项。点击上方「新建需求」或「新建 Bug」登记第一条。";
 
   function select(ref: EntityRef, source?: HTMLElement, related = false) {
     if (ref.workspaceProjectId !== workspaceProjectId) return;
@@ -371,7 +375,7 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
           <button type="button" className="btn small dwl-create-requirement" onClick={() => setCreateIntent({ projectId: workspaceProjectId, kind: "requirement" })}><FileText size={14} aria-hidden="true" />新建需求</button>
           <button type="button" className="btn small" onClick={() => setCreateIntent({ projectId: workspaceProjectId, kind: "bug" })}><Bug size={14} aria-hidden="true" />新建 Bug</button>
         </>}
-        <button type="button" className="btn ghost small" onClick={() => setImporting(true)}><ListPlus size={14} aria-hidden="true" />导入清单</button>
+        <button type="button" className="btn small" onClick={() => setImporting(true)}><ListPlus size={14} aria-hidden="true" />导入清单</button>
       </>} /></div>
     {mode === "triage" && <p className="lifecycle-meta">待分诊包含尚未处置的需求与 Bug。采纳、拒绝或标记重复后会移出队列，重复目标保持原状。历史范围也不包含归档计划或工作项。</p>}
     {selectedPlan?.archived && <p className="lifecycle-meta">这个计划已归档，仅可查看。</p>}
@@ -413,13 +417,14 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
         {summary}
       </section>}
       {showListOrBoard && mode === "list" && <div hidden={listDetail}>
-        <LifecycleList {...viewProps} expandedKey={expandedListKey} expandedContent={rowContent} onToggleExpanded={toggleListRow} />
+        <LifecycleList {...viewProps} emptyMessage={emptyWorkItemsMessage} expandedKey={expandedListKey} expandedContent={rowContent} onToggleExpanded={toggleListRow} />
       </div>}
       {data && mode === "triage" && (items.length > 0 || (!list.error && !list.busy && data.coverage.state === "complete")) &&
         <LifecycleList {...viewProps} variant="triage" emptyMessage={query
           ? "当前搜索条件下没有待分诊工作项，可调整搜索或计划范围。"
           : "当前范围暂无待分诊工作项。"} />}
       {showListOrBoard && mode === "board" && <LifecycleBoard {...viewProps}
+        emptyMessage={emptyWorkItemsMessage}
         typeFilter={filters.type} statusColumns={getLifecycleStatusColumns(items, filters.type)}
         onRequestAction={!readOnly && !selectedPlan?.archived ? requestAction : undefined} />}
       {!data && list.busy && <WorkspaceState kind="loading" title="正在读取研发工作项" />}

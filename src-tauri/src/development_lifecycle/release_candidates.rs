@@ -63,6 +63,10 @@ fn source(kind: &str) -> AppResult<&'static str> {
             FROM dws_task_links l JOIN workspace_projects w ON w.id=l.project_id
             LEFT JOIN dev_projects d ON d.id=COALESCE(l.dev_project_id,w.dev_project_id)
             WHERE l.project_id=?1 AND l.build_id<>''"),
+        "item" => Ok("SELECT id,title,
+            status||CASE WHEN stage<>'' THEN ' · '||stage ELSE '' END||' · 更新 '||updated_at AS detail,updated_at,
+            title||char(10)||stage||char(10)||status AS search_text
+            FROM workspace_items WHERE project_id=?1 AND status<>'archived'"),
         _ => Err(AppError::Validation("不支持的版本候选类型".into())),
     }
 }

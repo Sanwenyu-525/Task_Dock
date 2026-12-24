@@ -7,14 +7,16 @@ import { queryDevelopmentReleaseCandidates } from "../../../../lib/developmentRe
 import { errorMessage } from "../../../../lib/errors";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
 import { baselineAllowsDraft, type ReleaseCandidateBaseline } from "./releaseCandidateBaseline";
-import { missingArtifacts, ReleaseArtifactDialog, ReleaseArtifactSummary } from "./ReleaseArtifactReview";
+import { formatItemReleaseDetail } from "./lifecycleStatus";
+import { missingArtifacts, ItemReviewHints, ReleaseArtifactDialog, ReleaseArtifactSummary } from "./ReleaseArtifactReview";
 import { ReleaseFileCheck, type CheckedDelivery } from "./ReleaseFileCheck";
 import "./lifecycleQualityRelease.css";
 
-const ITEM_LABELS = { feature: "功能", bug: "Bug", deliverable: "交付物", build: "构建" };
-const SEARCH_HINTS = {
+const ITEM_LABELS: Record<LifecycleReleaseKind, string> = { feature: "功能", bug: "Bug", deliverable: "交付物", build: "构建", item: "事项" };
+const SEARCH_HINTS: Record<LifecycleReleaseKind, string> = {
   feature: "按功能标题或描述查找", bug: "按 Bug 标题或描述查找",
   deliverable: "按交付物标题、路径、链接或证据查找", build: "按构建号、仓库或备注查找",
+  item: "按事项标题、阶段或状态查找",
 };
 const itemKey = (item: { kind: LifecycleReleaseKind; id: string }) => JSON.stringify([item.kind, item.id]);
 export type ReleaseOption = { kind: LifecycleReleaseKind; id: string; title: string; detail: string; review?: ReleaseReview };
@@ -50,7 +52,7 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
   const [refresh, setRefresh] = useState(0);
   const mutation = useLifecycleMutation();
   const candidates = useLifecycleResource(JSON.stringify([root, kind, query, cursor]), async () => {
-    if (kind === "deliverable" || kind === "build") {
+    if (kind === "deliverable" || kind === "build" || kind === "item") {
       const data = await queryDevelopmentReleaseCandidates({ workspaceProjectId: root, kind, query: query ?? "", limit: 50, cursor });
       return { ...data, partial: Boolean(data.nextCursor) };
     }
@@ -112,7 +114,7 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
         <Select ariaLabel="查找版本对象类型" value={kind}
         onChange={(value) => { setKind(value); setQuery(search.trim()); setCursor(undefined); setPreviousPages([]); }} options={[
           { value: "feature", label: "功能" }, { value: "bug", label: "Bug" },
-          { value: "deliverable", label: "交付物" }, { value: "build", label: "构建" }]} />
+          { value: "deliverable", label: "交付物" }, { value: "build", label: "构建" }, { value: "item", label: "事项" }]} />
         <SearchField ariaLabel="查找版本范围" value={search} onChange={setSearch} />
         <button className="btn small" type="submit">查找本项目对象</button></form>
       <p className="lifecycle-delivery-hint">{SEARCH_HINTS[kind]}。留空查找可逐页浏览本项目的{ITEM_LABELS[kind]}。</p>
@@ -142,9 +144,9 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
             ? previous.some((row) => itemKey(row) === itemKey(item)) ? previous
               : [...previous, { kind: item.kind, id: item.id, title: item.title, detail: item.detail }]
             : previous.filter((row) => itemKey(row) !== itemKey(item))); }} />
-        <span className="lifecycle-delivery-hint">{item.detail}{item.kind === "build" && ` · 关联 ID ${item.id}`}</span></li>)}</ul>
+        <span className="lifecycle-delivery-hint">{item.kind === "item" ? formatItemReleaseDetail(item.detail) : item.detail}{item.kind === "build" && ` · 关联 ID ${item.id}`}</span></li>)}</ul>
       {!options.length && query === null && candidateBaseline.state === "ready" && !candidateBaseline.partial &&
-        <p>当前没有候选。先建立功能、记录 Bug 或登记构建与交付物，再选择版本范围。</p>}
+        <p>当前没有候选。先建立功能、记录 Bug 或登记开发事项、构建与交付物，再选择版本范围。</p>}
       {!options.length && query !== null && candidates.data && !lookupBusy && !lookupFailed &&
         <p>{candidates.data.partial ? "此页没有可核实候选，查询范围尚不完整。" :
           "没有符合条件的本项目候选，请调整查找条件。"}</p>}
@@ -207,6 +209,7 @@ export function LifecyclePublishDialog({ root, release, kind, onClose, onChanged
         {current.items.map(item => <p key={itemKey(item)}>{ITEM_LABELS[item.kind]} · {item.title}</p>)}
       </InlineDisclosure>
       <ReleaseArtifactSummary release={current} />
+      <ItemReviewHints root={root} items={current.items} />
       {needsApproval && !incomplete && !wrongStatus && !mutation.error &&
         <ReleaseFileCheck key={current.revision} release={current} busy={mutation.busy} onApproval={setDelivery} />}
       <label>实际目标<input className="input" value={target} disabled={mutation.busy} onChange={(event) => setTarget(event.target.value)} /></label>
