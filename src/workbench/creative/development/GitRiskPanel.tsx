@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ChevronLeft,
   ChevronRight,
   CircleDot,
   FileDiff,
@@ -26,7 +27,6 @@ import {
   ScanLine,
   ShieldAlert,
   ShieldCheck,
-  X,
 } from "lucide-react";
 import type { CreativeModuleProps } from "../types";
 import { errorMessage } from "../../../lib/errors";
@@ -34,7 +34,7 @@ import Spinner from "../../../components/ui/Spinner";
 import LoadingState from "../../../components/ui/LoadingState";
 import SectionTabs, { type SectionTabItem } from "../../../components/ui/SectionTabs";
 import { dwsGitRiskProbe, dwsRevealPath } from "./ipc";
-import { bucketFiles, GitChangedFiles } from "./GitChangedFiles";
+import { bucketFiles, GitChangedFiles, statusLetter, statusToneClass } from "./GitChangedFiles";
 import type { DwsProbeSnapshot, DwsRiskFlag, DwsRepoRisk } from "./types";
 import { D1Card, D1Chip, D1Empty, D1Note, relativeTime } from "./ui";
 import { DevModuleHead } from "./DevModuleHead";
@@ -279,6 +279,9 @@ export default function RepoRiskPanel({
   ];
   const selectedRisk = visibleRisks.find((r) => r.id === selectedRiskId) ?? visibleRisks[0];
   const selectedFile = repo?.changedFiles.find((f) => f.path === selectedPath) ?? null;
+  const selectedFileBucket = selectedFile
+    ? buckets.find((bucket) => bucket.files.some((file) => file.path === selectedFile.path))
+    : undefined;
 
   const reveal = useCallback(
     (path: string) => {
@@ -395,6 +398,7 @@ export default function RepoRiskPanel({
       <div className="d1-cols" data-cols="4" aria-label="仓库统计">
         <D1Card
           ariaLabel="仓库状态"
+          className="d1-git-metric-card"
           pad="tight"
           title="仓库状态"
           icon={FolderGit2}
@@ -429,7 +433,7 @@ export default function RepoRiskPanel({
           ) : null}
         </D1Card>
 
-        <D1Card ariaLabel="工作区变更" pad="tight" title="工作区变更" icon={FileDiff}>
+        <D1Card ariaLabel="工作区变更" className="d1-git-metric-card d1-git-metric-warning" pad="tight" title="工作区变更" icon={FileDiff}>
           <span className="d1-stat-value" style={{ fontSize: "var(--font-size-page-title)" }}>
             {changesKnown ? `${fileCount} 个文件` : "未读取"}
           </span>
@@ -442,14 +446,14 @@ export default function RepoRiskPanel({
           ) : <div className="d1-card-sub">无法判断是否有未提交改动。</div>}
         </D1Card>
 
-        <D1Card ariaLabel="当前分支" pad="tight" title="当前分支" icon={GitBranch}>
+        <D1Card ariaLabel="当前分支" className="d1-git-metric-card d1-git-metric-info" pad="tight" title="当前分支" icon={GitBranch}>
           <span className="d1-stat-value" style={{ fontSize: "var(--font-size-page-title)" }}>
             {gitOk ? (git?.detached ? "detached" : git?.branch || "未读取") : "未读取"}
           </span>
           <div className="d1-card-sub">未比较远程分支。</div>
         </D1Card>
 
-        <D1Card ariaLabel="风险待处理" pad="tight" title="风险待处理" icon={AlertTriangle}>
+        <D1Card ariaLabel="风险待处理" className="d1-git-metric-card d1-git-metric-warning" pad="tight" title="风险待处理" icon={AlertTriangle}>
           <span className="d1-stat-value" style={{ fontSize: "var(--font-size-page-title)" }}>{allRisks.length} 项</span>
           <div className="d1-card-sub">
             {riskCounts.blocker > 0
@@ -505,224 +509,260 @@ export default function RepoRiskPanel({
 
       <div className="d1-git-layout">
         <div className="d1-git-layout-grid">
-        <div className="d1-git-column">
-          <D1Card
-            title="Git 工作区变更"
-            ariaLabel="Git 工作区变更"
-            headExtra={
-              <D1Chip tone="neutral" plain size="sm">
-                {changesKnown ? `改动文件（${fileCount}）` : "改动文件（未读取）"}
-              </D1Chip>
-            }
-            actions={
-              <span className="d1-card-sub">porcelain 状态推导</span>
-            }
-          >
-            <SectionTabs
-              className="d1-viewswitch"
-              size="sm"
-              items={GIT_VIEW_TABS}
-              activeId={tab}
-              onChange={setTab}
-              idPrefix={tabIdPrefix}
-              aria-label="Git 工作区视图"
-            />
-
-            <div role="tabpanel" id={`${tabIdPrefix}-panel-files`} aria-labelledby={`${tabIdPrefix}-tab-files`}
-              hidden={tab !== "files"} tabIndex={0}>
-              {tab === "files" ? (
-                !changesKnown ? (
-                  <D1Note tone="warning" icon={AlertTriangle} actions={showLinkInWarning && linkButton}>
-                    改动清单未读取，这不代表没有改动。请检查仓库路径和 Git 状态后重新探测。
-                  </D1Note>
-                ) : fileCount === 0 ? (
-                  <D1Empty>当前没有未提交改动。</D1Empty>
-                ) : (
-                  <GitChangedFiles
-                    key={repo.rootPath}
-                    buckets={buckets}
-                    fileCount={fileCount}
-                    truncated={repo.truncated}
-                    selectedPath={selectedPath}
-                    onSelect={setSelectedPath}
+          <div className="d1-git-main-grid">
+            <div className="d1-git-main-left">
+              <D1Card
+                title="Git 工作区变更"
+                ariaLabel="Git 工作区变更"
+                className="d1-git-files-card"
+                icon={FileDiff}
+                headExtra={
+                  <D1Chip tone="neutral" plain size="sm">
+                    {changesKnown ? `改动文件（${fileCount}）` : "改动文件（未读取）"}
+                  </D1Chip>
+                }
+              >
+                <div className="d1-git-tabs">
+                  <SectionTabs
+                    className="d1-viewswitch"
+                    size="sm"
+                    items={GIT_VIEW_TABS}
+                    activeId={tab}
+                    onChange={setTab}
+                    idPrefix={tabIdPrefix}
+                    aria-label="Git 工作区视图"
                   />
-                )
-              ) : null}
-            </div>
-            <div role="tabpanel" id={`${tabIdPrefix}-panel-branch`} aria-labelledby={`${tabIdPrefix}-tab-branch`}
-              hidden={tab !== "branch"} tabIndex={0}>
-              {tab === "branch" ? (
-                <div className="d1-fields">
-                  <div className="d1-field">
-                    <span className="d1-field-label"><GitBranch size={14} /> 当前分支</span>
-                    <span className="d1-field-value" data-muted={!gitOk}>
-                      {gitOk ? (git?.detached ? "detached HEAD" : git?.branch || "未知") : "未读取"}
-                    </span>
-                  </div>
-                  <div className="d1-field">
-                    <span className="d1-field-label"><CircleDot size={14} /> HEAD</span>
-                    <span className="d1-field-value" data-mono="true">
-                      {gitOk && git?.headSha ? git.headSha.slice(0, 8) : "未读取"}
-                    </span>
-                  </div>
-                  <div className="d1-field">
-                    <span className="d1-field-label"><Layers size={14} /> 工作树类型</span>
-                    <span className="d1-field-value">
-                      {gitOk ? (git?.isWorktree ? "linked worktree" : "主工作树") : "未读取"}
-                    </span>
-                  </div>
-                  {git?.isWorktree ? (
-                    <div className="d1-field">
-                      <span className="d1-field-label"><FolderGit2 size={14} /> 主仓库</span>
-                      <span className="d1-field-value" title={git.mainRepoPath ?? ""}>{git.mainRepoPath ?? "未知"}</span>
+                </div>
+
+                <div className="d1-git-tabpanel" role="tabpanel" id={`${tabIdPrefix}-panel-files`} aria-labelledby={`${tabIdPrefix}-tab-files`}
+                  hidden={tab !== "files"} tabIndex={0}>
+                  {tab === "files" ? (
+                    !changesKnown ? (
+                      <D1Note tone="warning" icon={AlertTriangle} actions={showLinkInWarning && linkButton}>
+                        改动清单未读取，这不代表没有改动。请检查仓库路径和 Git 状态后重新探测。
+                      </D1Note>
+                    ) : fileCount === 0 ? (
+                      <D1Empty>当前没有未提交改动。</D1Empty>
+                    ) : (
+                      <GitChangedFiles
+                        key={repo.rootPath}
+                        buckets={buckets}
+                        fileCount={fileCount}
+                        truncated={repo.truncated}
+                        selectedPath={selectedPath}
+                        onSelect={setSelectedPath}
+                      />
+                    )
+                  ) : null}
+                </div>
+                <div className="d1-git-tabpanel" role="tabpanel" id={`${tabIdPrefix}-panel-branch`} aria-labelledby={`${tabIdPrefix}-tab-branch`}
+                  hidden={tab !== "branch"} tabIndex={0}>
+                  {tab === "branch" ? (
+                    <div className="d1-fields">
+                      <div className="d1-field">
+                        <span className="d1-field-label"><GitBranch size={14} /> 当前分支</span>
+                        <span className="d1-field-value" data-muted={!gitOk}>
+                          {gitOk ? (git?.detached ? "detached HEAD" : git?.branch || "未知") : "未读取"}
+                        </span>
+                      </div>
+                      <div className="d1-field">
+                        <span className="d1-field-label"><CircleDot size={14} /> HEAD</span>
+                        <span className="d1-field-value" data-mono="true">
+                          {gitOk && git?.headSha ? git.headSha.slice(0, 8) : "未读取"}
+                        </span>
+                      </div>
+                      <div className="d1-field">
+                        <span className="d1-field-label"><Layers size={14} /> 工作树类型</span>
+                        <span className="d1-field-value">
+                          {gitOk ? (git?.isWorktree ? "linked worktree" : "主工作树") : "未读取"}
+                        </span>
+                      </div>
+                      {git?.isWorktree ? (
+                        <div className="d1-field">
+                          <span className="d1-field-label"><FolderGit2 size={14} /> 主仓库</span>
+                          <span className="d1-field-value" title={git.mainRepoPath ?? ""}>{git.mainRepoPath ?? "未知"}</span>
+                        </div>
+                      ) : null}
+                      <div className="d1-field">
+                        <span className="d1-field-label"><FileText size={14} /> 仓库根目录</span>
+                        <span className="d1-field-value" title={repo?.rootPath ?? ""}>{repo?.rootPath || "未设置"}</span>
+                      </div>
+                      <D1Note tone="brand" icon={Info}>
+                        此处只显示当前工作树。请在 Git 客户端查看其他工作树、提交历史和远程分支差异。
+                      </D1Note>
                     </div>
                   ) : null}
-                  <div className="d1-field">
-                    <span className="d1-field-label"><FileText size={14} /> 仓库根目录</span>
-                    <span className="d1-field-value" title={repo?.rootPath ?? ""}>{repo?.rootPath || "未设置"}</span>
-                  </div>
-                  <D1Note tone="brand" icon={Info}>
-                    此处只显示当前工作树。请在 Git 客户端查看其他工作树、提交历史和远程分支差异。
-                  </D1Note>
                 </div>
-              ) : null}
+              </D1Card>
             </div>
-          </D1Card>
-          {tab === "files" && changesKnown && selectedFile ? (
-            <D1Card
-              title="文件详情"
-              ariaLabel="文件详情"
-              pad="tight"
-              actions={
-                <button type="button" className="d1-icon-btn" aria-label="关闭文件详情" onClick={() => setSelectedPath(null)}>
-                  <X size={14} />
-                </button>
-              }
-            >
-              <div ref={fileDetailsRef} className="d1-fields">
-                <div className="d1-field">
-                  <span className="d1-field-label"><FileText size={14} /> 路径</span>
-                  <span className="d1-field-value" data-mono="true" title={selectedFile.path}>{selectedFile.path}</span>
-                </div>
-                <div className="d1-field">
-                  <span className="d1-field-label"><FileDiff size={14} /> Git 状态码</span>
-                  <span className="d1-field-value" data-mono="true">{selectedFile.status}</span>
-                </div>
-                <div className="d1-field">
-                  <span className="d1-field-label"><FolderGit2 size={14} /> 所属目录</span>
-                  <span className="d1-field-value">{selectedFile.group || "—"}</span>
-                </div>
-              </div>
-              <D1Note tone="warning" icon={Info}>
-                请在 Git 客户端查看文件内容差异和增删行数。
-              </D1Note>
-              <div className="d1-card-foot" style={{ justifyContent: "flex-start" }}>
-                <button type="button" className="d1-btn" data-size="sm" onClick={() => reveal(repo?.rootPath ?? "")} disabled={!repo?.exists}>
-                  打开仓库目录
-                </button>
-              </div>
-            </D1Card>
-          ) : null}
-        </div>
 
-          <D1Card
-            title="风险清单"
-            ariaLabel="风险清单"
-            headExtra={<D1Chip tone={riskCounts.high || riskCounts.blocker ? "danger" : "neutral"} size="sm">{allRisks.length} 项</D1Chip>}
-          >
-            <div className="d1-toolbar" style={{ gap: "var(--space-1-5)" }}>
-              {riskFilters.filter(({ key }) => key === "all" || key === riskFilter || riskCounts[key] > 0).map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className="d1-btn"
-                  data-size="sm"
-                  data-variant={riskFilter === item.key ? "soft" : "ghost"}
-                  aria-pressed={riskFilter === item.key}
-                  onClick={() => setRiskFilter(item.key)}
+            <div className="d1-git-main-side">
+              {tab === "files" && changesKnown && selectedFile ? (
+                <D1Card
+                  title="文件改动"
+                  ariaLabel="文件详情"
+                  className="d1-git-file-card"
+                  icon={FileDiff}
+                  pad="tight"
+                  actions={
+                    <button type="button" className="d1-btn d1-git-back-btn" data-size="sm" data-variant="ghost"
+                      aria-label="关闭文件详情" onClick={() => setSelectedPath(null)}>
+                      <ChevronLeft size={13} aria-hidden="true" />风险提示
+                    </button>
+                  }
                 >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            {visibleRisks.length === 0 ? (
-              <D1Empty>
-                {riskFilter !== "all" ? "没有符合筛选条件的风险。" : changesKnown
-                  ? "本次探测没有命中风险规则（公共文件触碰、冲突、跨任务重叠等）。"
-                  : "风险规则未命中，但改动清单本身未读取，不能当成无风险。"}
-              </D1Empty>
-            ) : (
-              <div
-                key={`${repoIndex}:${riskFilter}`}
-                className="d1-git-scroll"
-                role="region"
-                aria-label="风险条目列表"
-                tabIndex={0}
-              >
-                {visibleRisks.map((risk) => (
-                  <button
-                    key={risk.id}
-                    type="button"
-                    className="d1-flag d1-git-risk-row"
-                    onClick={() => setSelectedRiskId(risk.id)}
-                    aria-pressed={selectedRisk?.id === risk.id}
-                  >
-                    <span className="d1-sev" data-level={risk.bucket === "blocker" || risk.bucket === "high" ? "high" : risk.bucket === "medium" ? "mid" : "low"}>{risk.severity}</span>
-                    <span className="d1-flag-main">
-                      <span className="d1-flag-title">{risk.title}</span>
-                      <span className="d1-flag-sub">
-                        规则 {risk.code}
-                        {risk.files.length > 0 ? ` · ${risk.files.length} 个文件` : ""}
-                      </span>
-                    </span>
-                    <ChevronRight size={14} style={{ color: "var(--color-text-disabled)", alignSelf: "center" }} />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {selectedRisk && (
-              <section className="d1-git-risk-detail" aria-label="风险详情">
-                <h4>风险详情</h4>
-                <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
-                  <D1Chip tone={selectedRisk.bucket === "blocker" || selectedRisk.bucket === "high" ? "danger" : selectedRisk.bucket === "medium" ? "warning" : "info"} size="sm">{selectedRisk.severity}风险</D1Chip>
-                  <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>规则 {selectedRisk.code}</span>
-                </div>
-                <div style={{ fontSize: "var(--font-size-secondary)", lineHeight: 1.7, color: "var(--color-text-secondary)" }}>{selectedRisk.title}</div>
-                {selectedRisk.files.length > 0 ? (
-                  <div className="d1-fields d1-git-scroll" role="region" aria-label="命中文件" tabIndex={0}>
-                    {selectedRisk.files.map((file) => (
-                      <div className="d1-field" key={file}>
-                        <span className="d1-field-label"><FileText size={14} /> 命中</span>
-                        <span className="d1-field-value" data-mono="true" title={file}>{file}</span>
+                  <div ref={fileDetailsRef} className="d1-git-file-detail">
+                    <div className="d1-git-file-meta">
+                      <div className="d1-git-file-meta-row">
+                        <span className="d1-file-status" data-tone={statusToneClass(statusLetter(selectedFile.status))}>
+                          {statusLetter(selectedFile.status)}
+                        </span>
+                        <span className="d1-git-file-name" title={selectedFile.path}>
+                          {selectedFile.path.split(/[\\/]/).pop()}
+                        </span>
+                        <D1Chip
+                          tone={selectedFileBucket?.key === "staged" ? "success"
+                            : selectedFileBucket?.key === "unstaged" ? "warning"
+                              : selectedFileBucket?.key === "conflict" ? "danger" : "neutral"}
+                          size="sm"
+                        >
+                          {selectedFileBucket?.label ?? "改动"}
+                        </D1Chip>
                       </div>
+                      <div className="d1-git-file-fullpath" title={selectedFile.path}>{selectedFile.path}</div>
+                    </div>
+                    <div className="d1-fields">
+                      <div className="d1-field">
+                        <span className="d1-field-label"><FileText size={14} /> 路径</span>
+                        <span className="d1-field-value" data-mono="true" title={selectedFile.path}>{selectedFile.path}</span>
+                      </div>
+                      <div className="d1-field">
+                        <span className="d1-field-label"><FileDiff size={14} /> Git 状态码</span>
+                        <span className="d1-field-value" data-mono="true">{selectedFile.status}</span>
+                      </div>
+                      <div className="d1-field">
+                        <span className="d1-field-label"><FolderGit2 size={14} /> 所属目录</span>
+                        <span className="d1-field-value">{selectedFile.group || "—"}</span>
+                      </div>
+                    </div>
+                    <D1Note tone="info" icon={Info}>
+                      请在 Git 客户端查看文件内容差异和增删行数。
+                    </D1Note>
+                  </div>
+                </D1Card>
+              ) : (
+                <D1Card
+                  title="风险提示"
+                  ariaLabel="风险清单"
+                  className="d1-git-risk-card"
+                  icon={AlertTriangle}
+                  headExtra={<D1Chip tone={riskCounts.high || riskCounts.blocker ? "danger" : "neutral"} size="sm">{allRisks.length} 项</D1Chip>}
+                >
+                  <div className="d1-toolbar d1-git-risk-filters">
+                    {riskFilters.filter(({ key }) => key === "all" || key === riskFilter || riskCounts[key] > 0).map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className="d1-btn d1-git-risk-filter-btn"
+                        data-size="sm"
+                        data-variant={riskFilter === item.key ? "soft" : "ghost"}
+                        aria-pressed={riskFilter === item.key}
+                        onClick={() => setRiskFilter(item.key)}
+                      >
+                        {item.label}
+                      </button>
                     ))}
                   </div>
-                ) : null}
-                <div className="d1-card-foot" style={{ justifyContent: "flex-start" }}>
-                  <button type="button" className="d1-btn" data-size="sm" onClick={() => setTab("files")}>
-                    查看变更文件
-                  </button>
-                  <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("items")}>
-                    查看开发事项
-                  </button>
-                </div>
-              </section>
-            )}
-          </D1Card>
+                  {visibleRisks.length === 0 ? (
+                    <D1Empty>
+                      {riskFilter !== "all" ? "没有符合筛选条件的风险。" : changesKnown
+                        ? "本次探测没有命中风险规则（公共文件触碰、冲突、跨任务重叠等）。"
+                        : "风险规则未命中，但改动清单本身未读取，不能当成无风险。"}
+                    </D1Empty>
+                  ) : (
+                    <div
+                      key={`${repoIndex}:${riskFilter}`}
+                      className="d1-git-scroll d1-git-risk-list"
+                      role="region"
+                      aria-label="风险条目列表"
+                      tabIndex={0}
+                    >
+                      {visibleRisks.map((risk) => (
+                        <button
+                          key={risk.id}
+                          type="button"
+                          className="d1-flag d1-git-risk-row"
+                          onClick={() => setSelectedRiskId(risk.id)}
+                          aria-pressed={selectedRisk?.id === risk.id}
+                        >
+                          <span className="d1-sev" data-level={risk.bucket === "blocker" || risk.bucket === "high" ? "high" : risk.bucket === "medium" ? "mid" : "low"}>{risk.severity}</span>
+                          <span className="d1-flag-main">
+                            <span className="d1-flag-title">{risk.title}</span>
+                            {risk.files.length > 0 ? (
+                              <span className="d1-git-risk-files">
+                                {risk.files.slice(0, 2).join("、")}{risk.files.length > 2 ? ` 等 ${risk.files.length} 个文件` : ""}
+                              </span>
+                            ) : null}
+                            <span className="d1-flag-sub">
+                              规则 <code>{risk.code}</code>
+                              {risk.files.length > 0 ? ` · ${risk.files.length} 个文件` : ""}
+                            </span>
+                          </span>
+                          <ChevronRight size={14} aria-hidden="true" className="d1-git-risk-chevron" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {selectedRisk && (
+                    <section className="d1-git-risk-detail" aria-label="风险详情">
+                      <h4>风险详情</h4>
+                      <div className="d1-git-risk-detail-meta">
+                        <D1Chip tone={selectedRisk.bucket === "blocker" || selectedRisk.bucket === "high" ? "danger" : selectedRisk.bucket === "medium" ? "warning" : "info"} size="sm">{selectedRisk.severity}风险</D1Chip>
+                        <span className="d1-git-risk-detail-code">规则 {selectedRisk.code}</span>
+                      </div>
+                      <div className="d1-git-risk-detail-desc">{selectedRisk.title}</div>
+                      {selectedRisk.files.length > 0 ? (
+                        <div className="d1-fields d1-git-scroll d1-git-risk-files-scroll" role="region" aria-label="命中文件" tabIndex={0}>
+                          {selectedRisk.files.map((file) => (
+                            <div className="d1-field" key={file}>
+                              <span className="d1-field-label"><FileText size={14} /> 命中</span>
+                              <span className="d1-field-value" data-mono="true" title={file}>{file}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      <div className="d1-card-foot d1-git-risk-detail-actions">
+                        <button type="button" className="d1-btn d1-git-detail-action" data-size="sm" onClick={() => setTab("files")}>
+                          查看变更文件
+                        </button>
+                        <button type="button" className="d1-btn d1-git-detail-action" data-size="sm" onClick={() => switchModule("items")}>
+                          查看开发事项
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                </D1Card>
+              )}
+            </div>
+          </div>
 
           <D1Card
             title={`本机探测快照（${history.length}）`}
             ariaLabel="本机探测快照"
+            className="d1-git-snapshots-card"
+            icon={History}
             pad="tight"
             headExtra={<D1Chip tone="neutral" plain size="sm">只作核对</D1Chip>}
           >
             <ProbeHistory history={history} />
           </D1Card>
 
-          <D1Note tone="brand" icon={ShieldCheck}>
-            安全检查需使用独立工具。密钥泄漏、依赖漏洞和许可证检查结果可在「构建与验收」登记。
-          </D1Note>
+          <div className="d1-git-bottom-note">
+            <D1Note tone="brand" icon={ShieldCheck}>
+              安全检查需使用独立工具。密钥泄漏、依赖漏洞和许可证检查结果可在「构建与验收」登记。
+            </D1Note>
+          </div>
         </div>
       </div>
 

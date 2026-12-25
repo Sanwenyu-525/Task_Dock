@@ -1103,6 +1103,7 @@ export default function ProjectWorkspacePanel({
       <ProjectWorkspaceHeader
         project={project}
         profile={profile}
+        showDevWorkbenchAction={profile.kind !== "development"}
         itemsCount={ctx.items.length}
         linksCount={ctx.links.length}
         archived={archived}
@@ -1496,6 +1497,7 @@ export default function ProjectWorkspacePanel({
           key={selectedId}
           workspaceProjectId={selectedId}
           projectName={project?.name}
+          projectKind={profile.kind}
           links={ctx.links}
           sourceTasks={profile.kind === "development" ? currentDevSources?.tasks ?? [] : undefined}
           sourceStatus={profile.kind === "development" ? currentDevSources?.status ?? "loading" : undefined}
@@ -1531,6 +1533,10 @@ export default function ProjectWorkspacePanel({
           project={project}
           archived={archived}
           profile={profile}
+          layout={ctx.layout}
+          onSaveLayout={(nextLayout) => context.saveLayout(nextLayout)}
+          onOpenLayoutEditor={() => setLayoutEditorOpen(true)}
+          onSwitchModule={(id) => void switchModule(id)}
           devProjects={devProjects}
           onNotice={onNotice}
           onProjectsChanged={onProjectsChanged}

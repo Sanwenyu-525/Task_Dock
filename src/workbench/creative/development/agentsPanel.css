@@ -76,3 +76,796 @@
 @container agent-verdicts (max-width: 12rem) {
   .d1-agent-page .wb-accept-verdict { grid-column: 1 / -1; }
 }
+
+/* ── 原型复刻：4 指标 + 紧凑可核对会话 + 1:3 双栏主区 + 底部动态 ───────── */
+
+.wb-project-dev .d1-agent-page {
+  --agent-st-icon: 36px;
+  --agent-st-icon-svg: 17px;
+  --agent-st-icon-radius: 10px;
+  --agent-item-radius: 12px;
+  --agent-pill-radius: 9px;
+  --agent-line-w: 1px;
+  --agent-dot-size: 6px;
+  --agent-search-h: 36px;
+  --agent-detail-title-size: 17px;
+  --agent-sessions-max-h: 11rem;
+  --agent-task-list-max-h: 26rem;
+  --agent-task-list-narrow-max-h: 16rem;
+  --agent-pack-body-max-h: 16.25rem;
+  gap: var(--space-3);
+}
+
+.wb-project-dev .d1-agent-page .d1-modhead { margin-block-end: 0; }
+
+/* 指标卡：label 在上（12px 灰字），24px/700 数值在下，36px 图标方块 */
+.wb-project-dev .d1-agent-page .d1-metrics { gap: var(--space-3); }
+
+.wb-project-dev .d1-agent-page .d1-metrics .d1-stat {
+  min-block-size: 0;
+  padding: var(--space-3-5) var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: none;
+  gap: var(--space-3);
+  background: var(--color-bg-surface);
+}
+
+.wb-project-dev .d1-agent-page .d1-metrics .d1-stat .d1-stat-icon {
+  inline-size: var(--agent-st-icon);
+  block-size: var(--agent-st-icon);
+  width: var(--agent-st-icon);
+  height: var(--agent-st-icon);
+  border-radius: var(--agent-st-icon-radius);
+  background: color-mix(in srgb, var(--d1-tone) 8%, var(--color-bg-surface));
+  color: var(--d1-tone);
+}
+
+.wb-project-dev .d1-agent-page .d1-metrics .d1-stat .d1-stat-icon svg {
+  width: var(--agent-st-icon-svg);
+  height: var(--agent-st-icon-svg);
+}
+
+.wb-project-dev .d1-agent-page .d1-metrics .d1-stat .d1-stat-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-inline-size: 0;
+}
+
+.wb-project-dev .d1-agent-page .d1-metrics .d1-stat .d1-stat-label {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-project-dev .d1-agent-page .d1-metrics .d1-stat .d1-stat-value,
+.wb-project-dev .d1-agent-page .d1-metrics .d1-stat[data-size="sm"] .d1-stat-value {
+  order: 0;
+  font-size: var(--font-size-page-title);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+}
+
+.wb-project-dev .d1-agent-page .d1-stat-value .d1-agent-stat-unavailable {
+  font-size: var(--font-size-section-title);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+/* 统计口径：一行轻量灰字，details DOM 与展开行为不变 */
+.wb-project-dev .d1-agent-page .d1-agent-coverage {
+  margin-block-start: calc(-1 * var(--space-1));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-coverage details {
+  flex: 1 1 20rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-coverage summary {
+  min-block-size: var(--space-6);
+  padding: var(--space-1) 0;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-coverage-label {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-coverage-detail {
+  margin-block-end: var(--space-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-secondary);
+  padding: var(--space-2) var(--space-3);
+}
+
+/* 可核对会话：去掉三层盒套盒与厚黄框 */
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions {
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: none;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions > p.d1-muted {
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions > .d1-note {
+  padding: var(--space-1) var(--space-2-5);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions .d1-agent-compact-empty {
+  min-block-size: 0;
+  padding: var(--space-1-5) 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: var(--space-2);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions .d1-agent-compact-empty-icon {
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  width: var(--space-6);
+  height: var(--space-6);
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions .d1-agent-compact-empty-text {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-0-5);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions .d1-agent-compact-empty-text p {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-code {
+  display: inline-block;
+  max-inline-size: 6.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+  vertical-align: middle;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions .d1-agent-compact-empty-text strong {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-status-filter {
+  gap: var(--space-1-5);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-status-filter .ui-select-trigger {
+  width: auto;
+  min-width: 7rem;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-session-list {
+  max-block-size: var(--agent-sessions-max-h);
+  overflow-y: auto;
+  display: grid;
+  gap: var(--space-1-5);
+  scrollbar-gutter: auto;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-sessions .d1-agent-console-session-row {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  padding: var(--space-2) var(--space-2-5);
+  gap: var(--space-1);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-session-heading > h4 {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-session-row > p {
+  font-size: var(--font-size-caption);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-session-tasks > .d1-btn {
+  height: auto;
+  min-block-size: 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-brand-text);
+}
+
+/* 双栏主区：左 1fr 关联任务 / 右 3fr 当前任务接续详情，顶端对齐 */
+.wb-project-dev .d1-agent-page .d1-agent-proto-main {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1fr) minmax(0, 3fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-proto-side {
+  min-inline-size: 0;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-proto-detail {
+  min-inline-size: 0;
+  container: d1-agent-detail / inline-size;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-proto-detail > .d1-agent-console-detail {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  padding: var(--space-3-5) var(--space-4);
+  gap: var(--space-3);
+  box-shadow: none;
+}
+
+/* 左卡：关联任务 + 卡内搜索 + 紧凑双行任务项 */
+.wb-project-dev .d1-agent-page .d1-agent-task-list {
+  padding: var(--space-3);
+  gap: var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: none;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-list .d1-card-head { gap: var(--space-2); }
+
+.wb-project-dev .d1-agent-page .d1-agent-task-list .d1-card-actions {
+  width: 100%;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-list .d1-card-actions .d1-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: var(--space-1-5);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-list .d1-card-actions .ui-select-trigger {
+  width: auto;
+  min-width: 6rem;
+  max-width: 100%;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-list .d1-card-actions .d1-btn {
+  font-size: var(--font-size-caption);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-search { gap: var(--space-2); }
+
+.wb-project-dev .d1-agent-page .d1-agent-task-search label { display: block; }
+
+.wb-project-dev .d1-agent-page .d1-agent-task-search .input {
+  width: 100%;
+  min-width: 0;
+  min-block-size: var(--agent-search-h);
+  block-size: var(--agent-search-h);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-caption);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-paused {
+  flex-wrap: wrap;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-list-scroll {
+  max-block-size: var(--agent-task-list-max-h);
+  overflow-y: auto;
+  scrollbar-gutter: auto;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-list-row {
+  min-inline-size: 0;
+  margin-block-end: var(--space-2);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-list-row:last-child { margin-block-end: 0; }
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item {
+  appearance: none;
+  inline-size: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--agent-item-radius);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-inline-size: 0;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item:hover {
+  border-color: color-mix(in srgb, var(--color-brand) 36%, var(--color-border-default));
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item[aria-pressed="true"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+  box-shadow: 0 0 0 1px var(--color-brand-subtle);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item-top .d1-chip { flex: 0 0 auto; }
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item-title {
+  min-inline-size: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-1-5);
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+  min-inline-size: 0;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-item-meta-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-dot {
+  inline-size: var(--agent-dot-size);
+  block-size: var(--agent-dot-size);
+  width: var(--agent-dot-size);
+  height: var(--agent-dot-size);
+  border-radius: 50%;
+  background: var(--status-success);
+  flex: 0 0 auto;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-dot[data-pending="true"] {
+  background: var(--status-warning);
+}
+
+/* 右卡内部：概要头 + 下划线分区跳转 + 交接网格 */
+.wb-project-dev .d1-agent-page .d1-agent-overview-wrap { min-inline-size: 0; }
+
+.wb-project-dev .d1-agent-page .d1-agent-task-overview {
+  padding: 0;
+  gap: var(--space-2);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-overview .d1-card-head { gap: var(--space-2); }
+
+.wb-project-dev .d1-agent-page .d1-agent-task-overview .d1-card-title {
+  font-size: var(--agent-detail-title-size);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-code {
+  max-inline-size: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-source-summary {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-jumpbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border-subtle);
+  margin-block-start: var(--space-1);
+  scrollbar-width: none;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-jumpbar > button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-3);
+  margin-block-end: calc(-1 * var(--agent-line-w));
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-jumpbar > button:hover { color: var(--color-text-primary); }
+
+.wb-project-dev .d1-agent-page .d1-agent-jumpbar > button.on {
+  color: var(--color-brand);
+  border-bottom-color: var(--color-brand);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-jumpbar > button:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-jumpbar-count {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-micro);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-jumpbar > button.on .d1-agent-jumpbar-count {
+  background: var(--color-brand);
+  color: var(--color-text-inverse);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-task-exec-row {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-handoff-cell,
+.wb-project-dev .d1-agent-page .d1-agent-console-stack { min-inline-size: 0; }
+
+.wb-project-dev .d1-agent-page .d1-agent-console-stack { gap: var(--space-3); }
+
+.wb-project-dev .d1-agent-page .d1-agent-handoff-card,
+.wb-project-dev .d1-agent-page .d1-agent-pack-list-card,
+.wb-project-dev .d1-agent-page .d1-agent-attention-card,
+.wb-project-dev .d1-agent-page .d1-agent-acceptance-card {
+  padding: var(--space-3);
+  gap: var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--agent-item-radius);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-handoff-card .d1-card-title {
+  font-size: var(--font-size-body);
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--agent-pill-radius);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-pill[aria-pressed="true"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-pill:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.wb-project-dev .d1-agent-page .d1-fields.d1-agent-detail-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-detail-kv .d1-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-0-5);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-detail-kv .d1-field-label {
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-detail-kv .d1-field-value {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-body {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--agent-item-radius);
+  background: var(--color-bg-surface-secondary);
+  padding: var(--space-3) var(--space-3-5);
+  max-block-size: var(--agent-pack-body-max-h);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-secondary);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-body:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-handoff-card > .d1-note {
+  padding: var(--space-1-5) var(--space-2-5);
+  font-size: var(--font-size-caption);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-list-card .d1-next-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  margin-block-end: var(--space-1-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  text-align: start;
+  cursor: pointer;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-pack-list-card .d1-next-row[aria-pressed="true"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-attention-card .d1-empty,
+.wb-project-dev .d1-agent-page .d1-agent-acceptance-card .d1-empty,
+.wb-project-dev .d1-agent-page .d1-agent-pack-list-card .d1-empty {
+  padding: var(--space-2) 0;
+  font-size: var(--font-size-caption);
+}
+
+/* 轮次流程与验收记录并排次级区 */
+.wb-project-dev .d1-agent-page .d1-agent-rounds-acceptance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-subpanel {
+  display: grid;
+  gap: var(--space-2-5);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--agent-item-radius);
+  background: var(--color-bg-surface-secondary);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-subpanel-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-subpanel .d1-flow-node {
+  background: transparent;
+}
+
+/* 写操作区：两块真实表单始终挂载，并排紧凑展示 */
+.wb-project-dev .d1-agent-page .d1-agent-target { margin-block-end: var(--space-2); }
+
+.wb-project-dev .d1-agent-page .d1-agent-ops-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-ops-handoff,
+.wb-project-dev .d1-agent-page .d1-agent-ops-acceptance { min-inline-size: 0; }
+
+.wb-project-dev .d1-agent-page .d1-agent-ops-grid .wb-card {
+  padding: var(--space-3-5);
+  gap: var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--agent-item-radius);
+  box-shadow: none;
+  font-size: var(--font-size-secondary);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-ops-grid .wb-section-head {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-ops-grid .wb-section-title {
+  font-size: var(--font-size-body);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-ops-grid input,
+.wb-project-dev .d1-agent-page .d1-agent-ops-grid textarea {
+  font-size: var(--font-size-secondary);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-detail > .d1-note {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-caption);
+}
+
+/* 最底部最近协作动态：保留 time 为每行首子元素，仅收紧行距排版 */
+.wb-project-dev .d1-agent-page > section.d1-card[aria-label="最近协作动态"] {
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: none;
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-activity-row {
+  grid-template-columns: minmax(7rem, max-content) max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.wb-project-dev .d1-agent-page .d1-agent-console-activity-row:last-child { border-block-end: 0; }
+
+.wb-project-dev .d1-agent-page .d1-agent-console-activity-row .d1-agent-console-event-task {
+  justify-content: flex-start;
+}
+
+/* 窄内容区（对应原型视口 <=1080px）：主区降单列，次级网格按详情实际宽度降列 */
+@container d1-metrics (max-width: 52rem) {
+  .wb-project-dev .d1-agent-page .d1-agent-proto-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-project-dev .d1-agent-page .d1-agent-task-list-scroll {
+    max-block-size: var(--agent-task-list-narrow-max-h);
+  }
+}
+
+@container d1-agent-detail (max-width: 42rem) {
+  .wb-project-dev .d1-agent-page .d1-agent-detail-grid,
+  .wb-project-dev .d1-agent-page .d1-agent-rounds-acceptance-grid,
+  .wb-project-dev .d1-agent-page .d1-agent-ops-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container d1-agent-detail (max-width: 28rem) {
+  .wb-project-dev .d1-agent-page .d1-agent-jumpbar > button {
+    padding-inline: var(--space-2);
+  }
+
+  .wb-project-dev .d1-agent-page .d1-agent-proto-detail > .d1-agent-console-detail {
+    padding-inline: var(--space-3);
+  }
+
+  .wb-project-dev .d1-agent-page .d1-fields.d1-agent-detail-kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

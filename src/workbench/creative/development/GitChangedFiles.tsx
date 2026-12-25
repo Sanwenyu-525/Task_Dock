@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { AlertTriangle, Search } from "lucide-react";
 import type { DwsChangedFile } from "./types";
 import { D1Empty, D1Note } from "./ui";
@@ -41,7 +41,7 @@ export function bucketFiles(files: DwsChangedFile[]): FileBucket[] {
   return out.filter((bucket) => bucket.files.length > 0);
 }
 
-function statusLetter(status: string): string {
+export function statusLetter(status: string): string {
   const { x, y, untracked } = splitStatus(status);
   if (untracked) return "??";
   const pick = y !== " " ? y : x;
@@ -64,11 +64,19 @@ function statusWord(letter: string): string {
   return map[letter] ?? (letter === "·" ? "未识别" : letter);
 }
 
-function statusToneClass(letter: string): "success" | "warning" | "danger" | "info" | "neutral" {
-  if (letter === "A" || letter === "??") return "success";
+export function statusToneClass(letter: string): "success" | "warning" | "danger" | "info" | "neutral" {
+  if (letter === "A") return "success";
+  if (letter === "??") return "info";
   if (letter === "D") return "danger";
   if (letter === "U") return "danger";
   if (letter === "M") return "warning";
+  return "neutral";
+}
+
+function bucketToneClass(key: string): "success" | "warning" | "danger" | "neutral" {
+  if (key === "staged") return "success";
+  if (key === "unstaged") return "warning";
+  if (key === "conflict") return "danger";
   return "neutral";
 }
 
@@ -107,7 +115,25 @@ export function GitChangedFiles({
 
   return (
     <>
-      <div className="d1-filterbar">
+      <div className="d1-filterbar d1-git-filterbar">
+        <div className="d1-toolbar d1-git-group-filter" role="group" aria-label="变更文件状态">
+          {[{ key: "all", label: "全部", files: null }, ...buckets].map((bucket) => (
+            <button
+              key={bucket.key}
+              type="button"
+              className="d1-btn d1-git-chip-btn"
+              data-size="sm"
+              data-variant={activeFilter === bucket.key ? "soft" : "ghost"}
+              aria-pressed={activeFilter === bucket.key}
+              onClick={() => {
+                resetScroll();
+                setFilter(bucket.key);
+              }}
+            >
+              {bucket.label} {bucket.files?.length ?? fileCount}
+            </button>
+          ))}
+        </div>
         <label className="d1-search d1-git-search">
           <Search size={14} aria-hidden="true" />
           <input
@@ -122,24 +148,6 @@ export function GitChangedFiles({
             }}
           />
         </label>
-        <div className="d1-toolbar" role="group" aria-label="变更文件状态">
-          {[{ key: "all", label: "全部", files: null }, ...buckets].map((bucket) => (
-            <button
-              key={bucket.key}
-              type="button"
-              className="d1-btn"
-              data-size="sm"
-              data-variant={activeFilter === bucket.key ? "soft" : "ghost"}
-              aria-pressed={activeFilter === bucket.key}
-              onClick={() => {
-                resetScroll();
-                setFilter(bucket.key);
-              }}
-            >
-              {bucket.label} {bucket.files?.length ?? fileCount}
-            </button>
-          ))}
-        </div>
       </div>
       {truncated ? (
         <div className="d1-card-sub">
@@ -157,13 +165,9 @@ export function GitChangedFiles({
       {resultCount === 0 ? (
         <D1Empty>当前筛选条件下没有匹配的文件。</D1Empty>
       ) : (
-        <div ref={listRef} className="d1-git-scroll" role="region" aria-label="变更文件列表" tabIndex={0}>
+        <div ref={listRef} className="d1-git-scroll d1-git-file-list" role="region" aria-label="变更文件列表" tabIndex={0}>
           {visibleBuckets.map((bucket) => (
-            <section className="d1-filegroup" key={bucket.key} aria-label={bucket.label}>
-              <header className="d1-filegroup-head">
-                <strong>{bucket.label}</strong>
-                <span className="d1-count">({bucket.files.length})</span>
-              </header>
+            <Fragment key={bucket.key}>
               {bucket.files.map((file) => {
                 const letter = statusLetter(file.status);
                 return (
@@ -176,12 +180,15 @@ export function GitChangedFiles({
                   >
                     <span className="d1-file-status" data-tone={statusToneClass(letter)}>{letter}</span>
                     <span className="d1-file-path" title={file.path}>{file.path}</span>
-                    <span className="d1-file-time d1-git-file-group-label" title={file.group}>{file.group || "—"}</span>
-                    <span className="d1-file-time">{statusWord(letter)}</span>
+                    <span
+                      className="d1-git-row-chip"
+                      data-tone={bucketToneClass(bucket.key)}
+                      title={`${bucket.label} · ${file.group || "—"}`}
+                    >{statusWord(letter)}</span>
                   </button>
                 );
               })}
-            </section>
+            </Fragment>
           ))}
         </div>
       )}

@@ -1,12 +1,27 @@
-/* 普通模式由路由滚动，沉浸模式由侧栏旁的主列滚动。只给实际滚动层预留槽位。 */
-.tab-content-workspace:has(> .wb-project-dev:not(.wb-project-immersive)),
-.wb-project-dev.wb-project-immersive > .wb-project-main {
-  scrollbar-gutter: stable both-edges;
-}
+/* 开发工作空间外壳骨架：对齐确认原型的阅读宽封顶居中、页头节奏与横向导航收纳。
+ * 作用域仅限 development（.wb-project-dev），不改小说 / 游戏 / 漫剧 / 通用 Profile。
+ * 颜色、间距与圆角全部复用语义 Token；断点用窗口媒体（窗口外壳）与容器查询（内容布局）。
+ */
 
+/* 不额外声明 scrollbar-gutter: stable both-edges：双侧预留会在主列左侧多出 16px 死槽位，
+ * 使 13 寸（1440）内容左缘与宽度偏离原型。右侧原生滚动条交给浏览器默认占位。 */
 .wb-project-dev .wb-project-main > .wb-page-header {
   padding: 0;
   gap: var(--space-3);
+  /* 原型页头底内边距 + 模块抬头间距合计约 12px，使模块抬头顶缘落在视口 y≈148–150。 */
+  margin-block-end: var(--space-3);
+}
+
+/* 原型 .wb-project-main 内容列 max-width 1440（扣除左右 20px 内边距后内容宽 1400）居中：
+ * 24 寸（1920）下不拉满整屏，13 寸（1280/1440）下 width:100% 自然铺满可用宽。 */
+.wb-project-dev.wb-project-immersive > .wb-project-main {
+  padding-block-end: calc(var(--space-7) + var(--space-5));
+}
+
+.wb-project-dev.wb-project-immersive > .wb-project-main > * {
+  inline-size: 100%;
+  max-inline-size: 87.5rem;
+  align-self: center;
 }
 
 .wb-project-dev .wb-project-main .wb-ph-icon {

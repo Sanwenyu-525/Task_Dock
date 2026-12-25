@@ -233,6 +233,8 @@ export interface GoalsSectionProps {
   onNotice: (kind: GoalNoticeKind, text: string) => void;
   onChanged: () => Promise<void> | void;
   compact?: boolean;
+  /** 嵌入开发空间「结构化目标」卡片内：不重复筛选条，渲染紧凑进度项。 */
+  embedded?: boolean;
 }
 
 export default function GoalsSection(props: GoalsSectionProps) {
@@ -249,6 +251,7 @@ function ScopedGoalsSection({
   onNotice,
   onChanged,
   compact = false,
+  embedded = false,
 }: GoalsSectionProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -460,8 +463,27 @@ function ScopedGoalsSection({
     );
   };
 
+  const renderExpandedDetail = (goal: ProjectHubGoal) => {
+    const backlinks = goal.links.filter((link) =>
+      (link.targetKind === "requirement" && capabilities.playerRequirements)
+      || (link.targetKind === "item" && capabilities.productionItems));
+    return (
+      <div className="pm-goal-detail" role="group" aria-label={`目标详情：${goal.title}`}>
+        {goal.note ? <p className="pm-goal-detail-note">{goal.note}</p> : null}
+        <dl className="pm-goal-facts">
+          <div><dt>衡量指标</dt><dd>{goal.metric || "未设置"}</dd></div>
+          <div><dt>当前 / 目标</dt><dd>{formatNumber(goal.currentValue)} / {formatNumber(goal.targetValue)}{goal.unit ? ` ${goal.unit}` : ""}</dd></div>
+          <div><dt>目标日期</dt><dd>{goal.targetDate || "未设置"}</dd></div>
+        </dl>
+        {(capabilities.playerRequirements || capabilities.productionItems) && backlinks.length > 0 ? (
+          <p className="ws-meta">已关联来源 {backlinks.length} 项</p>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
-    <section className="pm-section pm-structured-goals" aria-label="结构化目标">
+    <section className={`pm-section pm-structured-goals${embedded ? " pm-goal-embedded" : ""}`} aria-label="结构化目标">
       <div className="pm-section-head">
         <h3>
           <Target size={14} aria-hidden="true" /> 结构化目标
@@ -470,10 +492,52 @@ function ScopedGoalsSection({
           <button ref={createFocus.header} type="button" className="ws-btn" disabled={editor?.mode === "edit" || saving} onClick={openCreate}>
             <Plus size={12} aria-hidden="true" /> 新增目标
           </button>
-        ) : null}
+        ) : readOnly && embedded ? <span className="ws-meta">只读</span> : null}
       </div>
 
-      {goals.length === 0 ? (
+      {embedded && goals.length > 0 ? (
+        <ul className="pm-goal-embedded-list">
+          {goals.map((goal) => {
+            const progress = goalProgress(goal);
+            const percent = progress ? Math.round(progress.percent) : 0;
+            const expanded = expandedId === goal.id;
+            return (
+              <li key={goal.id} className="pm-goal-embedded-item">
+                <div className="pm-goal-embedded-row">
+                  <button type="button" className="pm-goal-embedded-title" aria-expanded={expanded}
+                    aria-label={`查看目标详情：${goal.title}`} onClick={() => setExpandedId(expanded ? null : goal.id)}>
+                    {goal.title}
+                  </button>
+                  <span className="pm-goal-embedded-pct">{progress ? `${percent}%` : "未记录"}</span>
+                  {!readOnly ? (
+                    <>
+                      <button type="button" className="ws-btn ws-btn-quiet pm-goal-edit"
+                        aria-label={`编辑目标：${goal.title}`} disabled={Boolean(editor)}
+                        onClick={() => openEdit(goal)}>
+                        <Pencil size={12} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="ws-btn ws-btn-quiet pm-goal-delete"
+                        aria-label={`删除目标：${goal.title}`} disabled={Boolean(editor)}
+                        onClick={() => setPendingDelete(goal)}>
+                        <Trash2 size={12} aria-hidden="true" />
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+                {progress ? (
+                  <div className="pm-goal-embedded-track" aria-label={`目标进度 ${percent}%`}>
+                    <span style={{ width: `${percent}%` }} />
+                  </div>
+                ) : null}
+                <div className="pm-goal-embedded-sub">
+                  {goal.note || (progress ? progress.label : goalStatusLabel(goal.status))}
+                </div>
+                {expanded ? renderExpandedDetail(goal) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : goals.length === 0 ? (
         !editor && (
           <WorkspaceState
             kind="no-data"

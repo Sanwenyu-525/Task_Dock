@@ -1,15 +1,27 @@
 .dwl-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
 .dwl-view-bar {
+  --dwl-view-bar-gap: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   min-width: 0;
+  padding-block-end: var(--dwl-view-bar-gap);
+  margin-block-end: var(--dwl-view-bar-gap);
+  border-block-end: 1px solid var(--color-border-default);
 }
-.dwl-view-bar > .section-nav[role="tablist"] {
-  min-width: 0;
-  max-width: 100%;
+.dwl-work-view-picker { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; }
+.dwl-work-view-picker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  white-space: nowrap;
 }
+.dwl-work-view-picker-label > svg { color: var(--color-text-secondary); }
+.dwl-work-view-select { min-width: 7rem; }
 .dwl-refresh { flex: none; }
 
 .dwl-toolbar {
@@ -18,6 +30,7 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  margin-block-end: var(--space-3);
 }
 
 /* 筛选项按内容定宽：宽窗口下不再被平均拉成四根长条，窄窗口仍可收缩换行。 */
@@ -31,45 +44,25 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
 }
+.dwl-filter-inline { flex: 0 1 auto; max-width: none; }
 
 .dwl-filter-container { container: dwl-filters / inline-size; min-width: 0; }
 .dwl-filter-fields {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: end;
-  order: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   flex: 1 0 100%;
   gap: var(--space-2);
+  padding-block-start: var(--space-1);
 }
-.dwl-filter-fields > .dwl-filter { max-width: none; }
+.dwl-filter-fields[hidden] { display: none; }
+.dwl-filter-fields > .dwl-filter { flex: 0 1 13rem; max-width: 16rem; }
 .dwl-create-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
-/* 主操作走品牌实底，与同排次按钮拉开层级；悬停只加深底色，不做位移。 */
-.dwl-create-actions .dwl-create-requirement {
-  background: var(--color-brand);
-  border-color: var(--color-brand);
-  color: var(--color-text-inverse);
-  font-weight: 600;
-}
-.dwl-create-actions .dwl-create-requirement:hover:not(:disabled) {
-  background: var(--color-brand-hover);
-  border-color: var(--color-brand-hover);
-  color: var(--color-text-inverse);
-}
-.dwl-toolbar .dwl-filter-toggle { display: none; }
-@container dwl-filters (max-width: 54rem) {
-  .dwl-toolbar .dwl-filter-toggle { display: inline-flex; }
-  .dwl-filter-fields { display: none; }
-  .dwl-filter-fields.is-expanded { display: grid; }
-}
-@container dwl-filters (max-width: 43rem) {
-  .dwl-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container dwl-filters (max-width: 25rem) {
-  .dwl-filter-fields { grid-template-columns: minmax(0, 1fr); }
-}
+.dwl-proto-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dwl-toolbar .dwl-filter-toggle { display: inline-flex; }
 
 /* 搜索框只需要放一句标题查询，不跟着整行摊开。 */
-.dwl-search { flex: 1 1 16rem; min-width: 0; max-width: 26rem; }
+.dwl-search { flex: 1 1 200px; min-width: 0; max-width: 280px; }
 /* 质量模式只保留「范围」：与搜索并排平铺，窄窗口也不会被折叠到看不见。 */
 .dwl-toolbar.is-locked .dwl-search { flex: 0 1 20rem; }
 .dwl-toolbar.is-locked .dwl-filter { flex: 0 1 12rem; }
@@ -278,9 +271,10 @@
   .dwl-table tbody th { position: static; }
 }
 @container dwl-list (max-width: 48rem) {
-  /* Exactly four cells remain visible: title, status, priority, and disclosure. */
-  .dwl-table { --dwl-compact-columns: 1; }
-  .dwl-col-type, .dwl-col-plan, .dwl-col-owner, .dwl-col-date { display: none; }
+  /* Default list keeps four columns; prototype list keeps all eight inside horizontal scroll. */
+  .dwl-table:not(.dwl-table-proto) { --dwl-compact-columns: 1; }
+  .dwl-table:not(.dwl-table-proto) .dwl-col-type, .dwl-table:not(.dwl-table-proto) .dwl-col-plan,
+  .dwl-table:not(.dwl-table-proto) .dwl-col-owner, .dwl-table:not(.dwl-table-proto) .dwl-col-date { display: none; }
   .dwl-row-context {
     display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
     margin-block-start: var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-caption);
@@ -289,6 +283,7 @@
   .dwl-row-context .dwl-row-plan { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
   .dwl-row-plan > svg { flex: none; }
   .dwl-row-plan > span { overflow: hidden; text-overflow: ellipsis; }
+  .dwl-table-proto .dwl-row-context { display: none; }
 }
 @container dwl-filters (max-width: 32rem) {
   .dwl-create-actions { flex-basis: 100%; margin-inline-start: 0; }

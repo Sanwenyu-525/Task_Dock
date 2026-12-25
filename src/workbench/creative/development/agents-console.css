@@ -36,7 +36,7 @@
 }
 
 .d1-agent-console .d1-stat[data-size="sm"] .d1-stat-value {
-  order: -1;
+  order: 0;
   font-size: var(--font-size-page-title);
   line-height: 1.15;
 }

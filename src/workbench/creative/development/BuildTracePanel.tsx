@@ -17,20 +17,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties } from "react";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
-  Clock,
   FileText,
   FolderOpen,
   Info,
   Layers,
   Package,
-  PlayCircle,
   RefreshCw,
-  Rocket,
   ShieldCheck,
-  Terminal,
+  X,
 } from "lucide-react";
 import type { CreativeModuleProps } from "../types";
 import { BuildFeatureReviews } from "./BuildFeatureReviews";
@@ -45,13 +43,13 @@ import { ArtifactTests } from "./ArtifactTests";
 import type { ArtifactTestTarget } from "./artifactTestApi";
 import { VERDICT_LABELS } from "./types";
 import { buildStatusTone, describeBuildStatus } from "./buildStatus";
-import { D1Card, D1Chip, D1Empty, D1Note, D1Stat, formatDateTime, verdictTone } from "./ui";
+import { D1Card, D1Chip, D1Empty, D1Note, formatDateTime, verdictTone } from "./ui";
 import { DevModuleHead } from "./DevModuleHead";
 import { buildGroup, summarizeBuilds } from "./buildSummary";
 import { duplicateTaskTitles, taskLabel } from "../../../lib/taskDisplay";
 import "./d1.css";
-import "./build-trace-layout.css";
 import "./buildTrace.css";
+import "./build-trace-layout.css";
 
 export { describeBuildStatus, type BuildBadgeTone, type BuildStatusView } from "./buildStatus";
 
@@ -81,6 +79,14 @@ function formatDuration(ms: number | null): string {
   if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
   if (minutes > 0) return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
   return `${seconds}s`;
+}
+
+function formatListTime(iso: string | null): string {
+  if (!iso) return "未登记";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function formatBytes(bytes: number | null): string {
@@ -233,7 +239,6 @@ function ProjectTrace({
 
   const summary = useMemo(() => summarizeBuilds(trace), [trace]);
   const { builds, byId: buildsById, verdict: verdictForBuild, repositoryForBuild } = summary;
-  const latestVerdict = summary.partial || summary.unresolved.size ? null : summary.latest;
   const duplicates = duplicateTaskTitles(linkTasks.map((task) => task.title));
   const taskNames = new Map(linkTasks.map((task) => {
     const duplicate = duplicates.has(task.title);
@@ -351,23 +356,14 @@ function ProjectTrace({
   }, [tasksWithChecks]);
 
   const prefix = commitQuery.trim().toLowerCase();
-  const matching = !prefix ? builds : builds.filter(({ commit }) =>
-    commit && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commit) && commit.toLowerCase().startsWith(prefix));
+  const matching = !prefix ? builds : builds.filter(({ id, commit, repoName }) =>
+    Boolean(commit && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commit) && commit.toLowerCase().startsWith(prefix))
+    || id.toLowerCase().includes(prefix) || repoName.toLowerCase().includes(prefix));
   const filtered = matching.filter((build) => filter === "all" ||
     (filter === "accepted" ? verdictForBuild(build) === "pass" : buildGroup(build) === filter));
   const filterCount = (group: BuildFilter) => matching.filter((build) =>
     group === "accepted" ? verdictForBuild(build) === "pass" : buildGroup(build) === group).length;
-  const successCount = builds.filter((build) => buildGroup(build) === "success").length;
-  const failedCount = builds.filter((build) => buildGroup(build) === "failed").length;
   const conflictCount = builds.filter(buildStatusConflict).length;
-  const decided = successCount + failedCount;
-  const successRate = decided > 0 ? `${Math.round((successCount / decided) * 1000) / 10}%` : "—";
-  const now = Date.now();
-  const last7 = builds.filter((b) => {
-    if (!b.startedAt) return false;
-    const ageMs = now - Date.parse(b.startedAt);
-    return ageMs >= 0 && ageMs <= 7 * 24 * 3600 * 1000;
-  }).length;
 
   const keyOf = (build: DwsLedgerBuild) => `${build.repoRoot}:${build.id}`;
   const selected = filtered.find((build) => keyOf(build) === selectedKey) ?? filtered[0] ?? null;
@@ -375,6 +371,13 @@ function ProjectTrace({
   const selectedLogPath = selected ? resolveLedgerPath(selected.repoRoot, selected.logPath) : null;
   const selectedVerdict = selected ? verdictForBuild(selected) : null;
   const selectedStatus = selected && describeBuildStatus(selected.status, selected.exitCode);
+  const testableArtifacts = selected ? selected.artifacts.filter((artifact) =>
+    artifact.kind === "file" && selectedRepoId && selected.ledgerDigest) : [];
+  const openArtifactTest = (artifactName: string) => {
+    if (!selected || !selectedRepoId || !selected.ledgerDigest) return;
+    setTestTarget({ workspaceProjectId: projectId, devProjectId: selectedRepoId,
+      buildId: selected.id, ledgerDigest: selected.ledgerDigest, artifactName });
+  };
 
   const gateState = checkTotals.failed > 0 ? "failed" : checkTotals.unknown > 0 ? "incomplete" : checkTotals.passed > 0 ? "passed" : "unknown";
   const gateTone = gateState === "failed" ? "danger" : gateState === "passed" ? "success" : gateState === "incomplete" ? "warning" : "neutral";
@@ -429,6 +432,308 @@ function ProjectTrace({
     );
   }
 
+  const linkFormCard = (
+    <D1Card
+      title="任务与构建关联"
+      ariaLabel="任务与构建关联"
+      className="d1-build-link-card"
+      actions={<D1Chip tone="neutral" plain size="sm">{acceptanceLinks.length} 条</D1Chip>}
+    >
+      {linkTasksError ? (
+        <D1Note
+          tone="danger"
+          icon={AlertTriangle}
+          actions={
+            <button type="button" className="d1-btn" data-size="sm" onClick={loadLinkTasks}>
+              <RefreshCw size={12} /> 重试
+            </button>
+          }
+        >
+          关联任务清单加载失败：{linkTasksError}
+        </D1Note>
+      ) : null}
+      <div className="d1-fields d1-build-link-fields">
+        <div className="d1-field" style={{ gridTemplateColumns: "96px minmax(0,1fr)" }}>
+          <span className="d1-field-label"><ClipboardList size={14} /> 任务</span>
+          <span className="d1-field-value">
+            <Select
+              value={linkTaskId}
+              disabled={archived || linkBusy || linkTasksLoading || linkTasksError !== null || !linkTasks.length}
+              onChange={(id) => {
+                setLinkTaskId(id);
+                setLinkAcceptanceId("");
+                setFormError(null);
+              }}
+              options={[
+                ...(linkTaskId ? [{ value: "", label: "不指定任务" }] : []),
+                ...Array.from(taskNames, ([value, label]) => ({ value, label })),
+              ]}
+              placeholder={linkTasksLoading ? "正在加载任务…" : linkTasksError !== null ? "任务加载失败" : linkTasks.length === 0 ? "没有可关联任务" : "选择任务"}
+              ariaLabel="关联任务"
+              block
+            />
+          </span>
+        </div>
+        <div className="d1-field" style={{ gridTemplateColumns: "96px minmax(0,1fr)" }}>
+          <span className="d1-field-label"><Layers size={14} /> 构建编号</span>
+          <span className="d1-field-value">
+            <input
+              className="d1-search"
+              style={{ width: "100%" }}
+              value={linkBuildId}
+              onChange={(e) => {
+                setLinkBuildId(e.target.value);
+                setFormError(null);
+                setLinkBuildSelection(null);
+              }}
+              placeholder={builds.length === 0 ? "例如 b02-web-r1（可留空）" : "输入构建 buildId（可留空）"}
+              aria-label="构建 buildId"
+              disabled={archived || linkBusy}
+            />
+          </span>
+        </div>
+        <div className="d1-field" style={{ gridTemplateColumns: "96px minmax(0,1fr)" }}>
+          <span className="d1-field-label"><FileText size={14} /> 验收记录</span>
+          <span className="d1-field-value">
+            <Select
+              ariaLabel="验收记录"
+              block
+              value={linkAcceptanceId}
+              disabled={archived || linkBusy || (!candidates.length && !linkAcceptanceId)}
+              placeholder={candidates.length ? "选择人工验收记录（可留空）" : "暂无可选记录"}
+              options={[
+                ...(linkAcceptanceId ? [{ value: "", label: "不关联验收记录" }] : []),
+                ...candidates.map((record) => ({ value: record.id, label: recordLabel(record), hint: record.summary })),
+              ]}
+              onChange={(id) => {
+                const record = summary.records.get(id);
+                if (record) setLinkTaskId(record.subjectId);
+                setLinkAcceptanceId(id);
+                setFormError(null);
+              }}
+            />
+          </span>
+        </div>
+        <div className="d1-field" style={{ gridTemplateColumns: "96px minmax(0,1fr)" }}>
+          <span className="d1-field-label"><FileText size={14} /> 备注</span>
+          <span className="d1-field-value">
+            <input
+              className="d1-search"
+              style={{ width: "100%" }}
+              value={linkNote}
+              onChange={(e) => setLinkNote(e.target.value)}
+              placeholder="关联说明（可留空）"
+              aria-label="关联备注"
+              disabled={archived || linkBusy}
+            />
+          </span>
+        </div>
+        {selected && !archived ? (
+          <div className="d1-toolbar">
+            <button type="button" className="d1-btn d1-use-build" data-size="sm" disabled={linkBusy}
+              onClick={() => selectBuildForLink(selected)}>
+              使用当前构建 {selected.id}
+            </button>
+            <span className="d1-card-sub">{selected.repoName} · {describeBuildStatus(selected.status, selected.exitCode).label}</span>
+          </div>
+        ) : null}
+        {linkBuildId.trim() || selectedRecord ? (
+          <div className="d1-card-sub" aria-live="polite">
+            核对关联 · {taskNames.get(linkTaskId) ?? "未关联任务"} · {linkBuildId.trim() || "未指定构建"}
+            {linkBuildSelection ? ` · ${linkBuildSelection.repoRoot || "仓库未确认"}` : ""}
+            {linkBuildId.trim() && !summary.byId.has(linkBuildId.trim()) ? "（当前台账未找到此编号）" : ""}
+            {selectedRecord ? ` · ${recordLabel(selectedRecord)} · ${selectedRecord.summary}` : ""}
+          </div>
+        ) : null}
+        {formError ? (
+          <div role="alert" className="d1-note" data-tone="danger">
+            <AlertTriangle size={14} /> {formError}
+          </div>
+        ) : null}
+        {!archived ? (
+          <div className="d1-toolbar">
+            <button
+              type="button"
+              className="d1-btn"
+              data-variant="primary"
+              data-size="sm"
+              onClick={() => void saveLink()}
+              disabled={linkBusy || loading || Boolean(error)}
+            >
+              <CheckCircle2 size={12} /> 保存关联
+            </button>
+            <span className="d1-card-sub">至少填写构建编号或选择验收记录。选择记录会带入来源任务。</span>
+          </div>
+        ) : null}
+      </div>
+
+      {acceptanceLinks.length === 0 ? (
+        <D1Empty>还没有显式关联。关联后可在这里逐条核对或移除。</D1Empty>
+      ) : (
+        <div className="d1-table" role="table" aria-label="任务与构建关联">
+          <div className="d1-table-head" role="row" style={{ "--d1-cols": "minmax(0,1.2fr) 116px 116px 84px" } as CSSProperties}>
+            <span>任务</span>
+            <span>构建</span>
+            <span>验收结论</span>
+            <span>操作</span>
+          </div>
+          {acceptanceLinks.map((link) => {
+            const verdict = summary.recordForLink(link)?.verdict ?? null;
+            return (
+              <div className="d1-table-row" role="row" key={link.id} style={{ "--d1-cols": "minmax(0,1.2fr) 116px 116px 84px" } as CSSProperties}>
+                <span className="d1-cell" title={link.taskTitle ?? link.taskId}>
+                  {taskNames.get(link.taskId) || link.taskTitle || link.taskId || "未关联任务"}
+                  {link.note ? <span className="d1-cell-sub">{link.note}</span> : null}
+                </span>
+                <span className="d1-cell" data-mono="true">
+                  {link.buildId ? `构建 ${link.buildId}` : "—"}
+                  {link.devProjectId ? <span className="d1-cell-sub">{link.devProjectName || link.devProjectId}</span> : null}
+                </span>
+                <span className="d1-cell">
+                  {link.acceptanceRecordId ? <span className="d1-cell-sub">#{link.acceptanceRecordId.slice(-8)}</span> : null}
+                  <D1Chip tone={verdictTone(verdict)} size="sm">
+                    {verdict ? VERDICT_LABELS[verdict] : link.acceptanceRecordId ? "待核对" : "未登记"}
+                  </D1Chip>
+                </span>
+                <span className="d1-cell">
+                  {!archived ? (
+                    <button
+                      type="button"
+                      className="d1-btn"
+                      data-size="sm"
+                      aria-label={duplicates.has(link.taskTitle ?? "") ? `移除 ${taskNames.get(link.taskId) ?? link.taskId} · ${link.buildId || link.acceptanceRecordId}` : undefined}
+                      onClick={() => void removeLink(link.id)}
+                      disabled={removingLinkId !== null}
+                    >
+                      {removingLinkId === link.id ? <><Spinner size={12} /> 移除中…</> : "移除"}
+                    </button>
+                  ) : (
+                    <span className="d1-cell" data-muted="true">归档只读</span>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </D1Card>
+  );
+
+  const acceptanceCard = (
+    <D1Card
+      title="人工验收"
+      ariaLabel="人工验收记录"
+      icon={ShieldCheck}
+      className="d1-build-acceptance-card"
+      actions={selected
+        ? <D1Chip tone={verdictTone(selectedVerdict)} size="sm">{summary.acceptanceLabel(selected)}</D1Chip>
+        : <D1Chip tone="neutral" plain size="sm">{summary.partial ? "仅读取部分" : `${acceptanceRecords.length} 条`}</D1Chip>}
+    >
+      <div className="d1-build-acceptance-bar">
+        <span className="d1-card-sub">
+          {selected ? `当前构建 ${selected.id} · ${summary.acceptanceLabel(selected)}` : `项目人工验收记录 · ${summary.partial ? "仅读取部分" : `${acceptanceRecords.length} 条`}`}
+        </span>
+        {!archived && switchModule ? (
+          <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("agents")}>
+            去 Agent 接续登记验收 <ChevronRight size={12} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      {acceptanceRecords.length === 0 ? (
+        <D1Empty>{summary.partial ? "验收记录未完整读取，请核对上方提示。" : "还没有人工验收记录。"}</D1Empty>
+      ) : (
+        <div className="d1-build-list">{acceptanceRecords.map((record) => (
+          <div className="d1-flag" key={record.id}>
+            <D1Chip tone={verdictTone(record.verdict)} size="sm">{VERDICT_LABELS[record.verdict] ?? record.verdict}</D1Chip>
+            <span className="d1-flag-main">
+              <span className="d1-flag-title">{record.summary || "（未填写结论摘要）"}</span>
+              <span className="d1-flag-sub">
+                {recordLabel(record)}
+                {record.evidence.length > 0 ? ` · 证据 ${record.evidence.length} 项` : " · 未登记证据"}
+              </span>
+            </span>
+          </div>
+        ))}</div>
+      )}
+    </D1Card>
+  );
+
+  const snapshotsCard = (
+    <D1Card
+      title={`集成快照（${trace?.snapshots.length ?? 0}）`}
+      ariaLabel="集成快照"
+      className="d1-build-snapshots-card"
+      actions={<D1Chip tone="neutral" plain size="sm">按创建时间倒序</D1Chip>}
+    >
+      {(trace?.snapshots.length ?? 0) === 0 ? (
+        <D1Empty>台账里还没有快照记录。</D1Empty>
+      ) : (
+        <div className="d1-table" role="table" aria-label="集成快照">
+          <div className="d1-table-head" role="row" style={{ "--d1-cols": "104px 96px minmax(0,1fr) 110px" } as CSSProperties}>
+            <span>快照</span>
+            <span>分支</span>
+            <span>基准 / 任务</span>
+            <span>创建时间</span>
+          </div>
+          {[...(trace?.snapshots ?? [])]
+            .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
+            .map((snapshot) => (
+              <div
+                className="d1-table-row"
+                role="row"
+                key={`${snapshot.repoRoot}:${snapshot.id}`}
+                style={{ "--d1-cols": "104px 96px minmax(0,1fr) 110px" } as CSSProperties}
+              >
+                <span className="d1-cell" data-mono="true">{snapshot.id}</span>
+                <span className="d1-cell" data-muted="true">{snapshot.branch ?? "—"}</span>
+                <span className="d1-cell" data-muted="true" title={snapshot.tasks.join("、")}>
+                  {snapshot.commit ? snapshot.commit.slice(0, 7) : "—"} · {snapshot.tasks.length} 个任务
+                </span>
+                <span className="d1-cell" data-muted="true">{formatDateTime(snapshot.createdAt)}</span>
+              </div>
+            ))}
+        </div>
+      )}
+    </D1Card>
+  );
+
+  const sourcesCard = trace && trace.sources.length > 0 ? (
+    <D1Card
+      title={`台账来源（${trace.sources.length}）`}
+      ariaLabel="台账来源"
+      pad="tight"
+      actions={
+        devProjectId && onOpenDevWorkbench ? (
+          <button type="button" className="d1-btn" data-size="sm" onClick={() => onOpenDevWorkbench(devProjectId)}>
+            打开开发工作台
+          </button>
+        ) : undefined
+      }
+    >
+      <div className="d1-build-list">{trace.sources.map((source) => (
+        <div className="d1-setting-row" key={`${source.repoRoot}:${source.name}`}>
+          <span className="d1-setting-label">
+            <span className="d1-setting-name">{source.name}</span>
+            <span className="d1-setting-desc" title={source.repoRoot}>
+              {source.ledgerDir}
+              {source.taskCount + source.snapshotCount + source.buildCount > 0
+                ? ` · 任务 ${source.taskCount} · 快照 ${source.snapshotCount} · 构建 ${source.buildCount}`
+                : ""}
+              {source.truncated ? " · 已截断" : ""}
+              {source.available && source.reason ? ` · ${source.reason}` : ""}
+            </span>
+          </span>
+          <D1Chip tone={source.available ? "success" : "warning"} size="sm">
+            {source.available ? "可读" : source.reason ?? "不可用"}
+          </D1Chip>
+        </div>
+      ))}</div>
+      <span className="d1-card-sub">
+        {trace.ledgerRoot ? `台账根：${trace.ledgerRoot}。` : ""}D1 只读解析，构建与验收登记不在此页触发。
+      </span>
+    </D1Card>
+  ) : null;
+
   return (
     <div className="d1-page d1-build-trace" aria-label="构建与验收">
       <DevModuleHead
@@ -478,36 +783,6 @@ function ProjectTrace({
           </D1Note>
         </div>
       ) : null}
-      {showLedger && <div className="d1-cols" data-cols="4" aria-label="构建统计">
-        <D1Stat size="sm" icon={Layers} tone="brand" label="构建次数" value={trace?.ledgerAvailable || builds.length ? builds.length : "—"} note={last7 > 0 ? `+${last7}（近 7 天）` : undefined} />
-        <D1Stat
-          size="sm"
-          icon={CheckCircle2}
-          tone={decided === 0 ? "neutral" : failedCount > 0 ? "warning" : "success"}
-          label="构建成功率"
-          value={successRate}
-          note={decided > 0 ? `${successCount} / ${decided}` : "无确定结果"}
-        />
-        <D1Stat
-          size="sm"
-          icon={ShieldCheck}
-          tone={gateTone}
-          label="检查通过率"
-          value={checkTotals.total > 0 && checkTotals.unknown === 0 ? `${Math.round((checkTotals.passed / checkTotals.total) * 1000) / 10}%` : "—"}
-          note={checkTotals.unknown > 0
-            ? `已确认通过 ${checkTotals.passed} / ${checkTotals.total} · ${checkTotals.unknown} 项缺少退出码`
-            : checkTotals.total > 0 ? `${checkTotals.passed} / ${checkTotals.total}（退出码口径）` : "无检查记录"}
-        />
-        <D1Stat
-          size="sm"
-          icon={ShieldCheck}
-          tone={latestVerdict ? verdictTone(latestVerdict.verdict) : "warning"}
-          label="最近构建验收"
-          value={latestVerdict ? VERDICT_LABELS[latestVerdict.verdict] ?? latestVerdict.verdict : summary.partial || summary.unresolved.size ? "待核对" : "未关联"}
-          note={latestVerdict ? latestVerdict.build.id : undefined}
-        />
-      </div>}
-
       {summary.ledgerPartial && trace?.ledgerAvailable ? (
         <D1Note tone="warning" icon={Info}>部分台账未完整读取，统计仅含已读取的记录。请核对下方台账来源。</D1Note>
       ) : null}
@@ -555,11 +830,21 @@ function ProjectTrace({
         <D1Note tone="warning" icon={Info}>项目已归档：台账只读展示，不触发新的构建或验收登记。</D1Note>
       ) : null}
 
-      <div className="d1-build-trace-layout">
-        <div className={showLedger ? "d1-build-trace-grid" : undefined}>
-          {showLedger && <>
-          <D1Card title="构建历史" ariaLabel="构建历史" actions={<D1Chip tone="neutral" plain size="sm">{filtered.length} / {builds.length} 条</D1Chip>}>
-            <SearchField ariaLabel="按提交号筛选构建" placeholder="输入完整提交号或前缀，查找对应构建"
+      {showLedger ? (
+        <div className="d1-builds-proto-layout">
+          <D1Card
+            title="构建记录"
+            icon={Package}
+            ariaLabel="构建历史"
+            className="d1-build-list-card"
+            actions={
+              <button type="button" className="d1-btn d1-build-list-refresh" data-size="sm" data-variant="ghost"
+                aria-label="刷新构建列表" title="重新读取台账" onClick={load} disabled={loading}>
+                <RefreshCw size={14} aria-hidden="true" />
+              </button>
+            }
+          >
+            <SearchField ariaLabel="按提交号筛选构建" placeholder="搜索构建编号、提交或仓库"
               value={commitQuery} className="d1-build-search" size="compact" onChange={(query) => {
                 setCommitQuery(query);
                 if (!linkBusy && linkBuildSelection) {
@@ -569,7 +854,7 @@ function ProjectTrace({
                   setFormError(null);
                 }
               }} />
-            <div ref={historyFiltersRef} className="d1-toolbar" role="group" aria-label="构建状态筛选" style={{ gap: "var(--space-1-5)" }}>
+            <div ref={historyFiltersRef} className="d1-build-filter-group" role="group" aria-label="构建状态筛选">
               {[
                 { key: "all" as const, label: `全部 ${matching.length}` },
                 { key: "success" as const, label: `成功 ${filterCount("success")}` },
@@ -580,9 +865,7 @@ function ProjectTrace({
                 <button
                   key={item.key}
                   type="button"
-                  className="d1-btn"
-                  data-size="sm"
-                  data-variant={filter === item.key ? "soft" : "ghost"}
+                  className="d1-build-filter-chip"
                   aria-pressed={filter === item.key}
                   onClick={() => {
                     if (filter === item.key) return;
@@ -603,19 +886,12 @@ function ProjectTrace({
               <D1Empty>{builds.length === 0 ? "还没有构建记录。" : prefix && !matching.length
                 ? "已读取的构建中，没有匹配该提交号的完整记录。" : "没有符合当前筛选的构建。"}</D1Empty>
             ) : (
-              <div ref={historyTableRef} className="d1-table d1-build-history" role="table" aria-label="构建历史">
-                <div className="d1-table-head" role="row">
-                  <span>构建编号</span>
-                  <span>仓库与提交</span>
-                  <span>状态</span>
-                  <span>构建时间</span>
-                  <span>耗时</span>
-                  <span>验收结论</span>
-                </div>
+              <div ref={historyTableRef} className="d1-build-item-list" role="list" aria-label="构建历史列表">
                 {filtered.map((build) => {
                   const verdict = verdictForBuild(build);
                   const buildKey = keyOf(build);
                   const isSelected = selected !== null && keyOf(selected) === buildKey;
+                  const shortCommit = build.commit?.slice(0, 8) || build.shortCommit || "未登记";
                   const selectBuild = () => {
                     setSelectedKey(buildKey);
                     // 保留手输草稿，明确选过的来源则随当前行更新。
@@ -623,39 +899,32 @@ function ProjectTrace({
                     selectBuildForLink(build);
                   };
                   return (
-                    <div
-                      key={buildKey}
-                      className="d1-table-row"
-                      role="row"
-                      data-interactive="true"
-                      data-active={isSelected ? "true" : undefined}
-                      onClick={selectBuild}
-                    >
+                    <div key={buildKey} className="d1-build-item-row" role="listitem">
                       <button
-                        className="d1-card-link d1-cell"
+                        className="d1-build-item"
                         type="button"
                         data-build-history-select=""
                         aria-label={`选择构建 ${build.id}（${build.repoName}）`}
                         aria-pressed={isSelected}
                         title={build.id}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          selectBuild();
-                        }}
+                        onClick={selectBuild}
                       >
-                        <span className="d1-cell" data-mono="true">{build.id}</span>
+                        <span className="d1-build-bi-top">
+                          <span className="d1-build-bi-id">{build.id}</span>
+                          {statusChip(build)}
+                        </span>
+                        <span className="d1-build-bi-meta">
+                          <span className="d1-build-bi-commit">{shortCommit}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="d1-build-bi-repo">{build.repoName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatListTime(build.startedAt)}</span>
+                        </span>
+                        <span className="d1-build-bi-meta">
+                          <span>人工验收：</span>
+                          <D1Chip tone={verdictTone(verdict)} size="sm">{summary.acceptanceLabel(build)}</D1Chip>
+                        </span>
                       </button>
-                      <span className="d1-cell" data-tip={build.repoRoot}>{build.repoName}
-                        <span className="d1-cell-sub" data-mono="true">{build.commit?.slice(0, 8) || build.shortCommit || "未登记"}</span>
-                      </span>
-                      <span className="d1-cell">{statusChip(build)}</span>
-                      <span className="d1-cell" data-muted="true">{formatDateTime(build.startedAt)}</span>
-                      <span className="d1-cell" data-muted="true">{formatDuration(build.durationMs)}</span>
-                      <span className="d1-cell">
-                        <D1Chip tone={verdictTone(verdict)} size="sm">
-                          {summary.acceptanceLabel(build)}
-                        </D1Chip>
-                      </span>
                     </div>
                   );
                 })}
@@ -663,486 +932,284 @@ function ProjectTrace({
             )}
           </D1Card>
 
-          <D1Card
-            title={selected ? `构建详情 ${selected.id}` : "构建详情"}
-            ariaLabel="构建详情"
-            actions={selected && statusChip(selected)}
-          >
-            {!selected ? (
-              <D1Empty>选择一条构建查看详情。</D1Empty>
-            ) : (
-              <>
-                <div className="d1-build-origin" role="group" aria-label="构建提交来源">
-                  <strong>Git 提交</strong> · {selected.repoName}
-                  {loading || error
-                    ? <p>请等待台账刷新成功后核验提交。</p>
-                    : <BuildCommit key={keyOf(selected)} projectId={projectId} build={selected}
-                      devProjectId={selectedRepoId} />}
+          <div className="d1-builds-detail-stack">
+
+            <div className="d1-card d1-build-overview-card">
+              <section className="d1-build-detail-main" aria-label="构建详情">
+                {!selected ? (
+                  <>
+                    <h3 className="d1-build-detail-title">构建详情</h3>
+                    <D1Empty>选择一条构建查看详情。</D1Empty>
+                  </>
+                ) : (
+                  <>
+                    <div className="d1-build-detail-head">
+                      <div className="d1-build-detail-heading">
+                        <h3 className="d1-build-detail-title">构建详情 {selected.id}</h3>
+                        <div className="d1-build-detail-chips">
+                          {statusChip(selected)}
+                          <D1Chip tone={verdictTone(selectedVerdict)} size="sm">人工验收：{summary.acceptanceLabel(selected)}</D1Chip>
+                        </div>
+                      </div>
+                      <div className="d1-build-detail-actions">
+                        {testableArtifacts.length > 0 ? (
+                          <button type="button" className="d1-btn" data-size="sm"
+                            disabled={loading || !!error}
+                            onClick={() => openArtifactTest(testableArtifacts[0].name)}>
+                            <FileText size={12} aria-hidden="true" /> 导入测试报告
+                          </button>
+                        ) : null}
+                        <button type="button" className="d1-btn" data-size="sm" onClick={load} disabled={loading}>
+                          <RefreshCw size={12} aria-hidden="true" /> 重新读取
+                        </button>
+                      </div>
+                    </div>
+                    <div className="d1-build-detail-meta">
+                      <span>开始 {formatDateTime(selected.startedAt)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>耗时 {formatDuration(selected.durationMs)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>仓库 {selected.repoName}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>提交 <b className="d1-build-mono">{selected.commit?.slice(0, 8) || selected.shortCommit || "未登记"}</b></span>
+                      <span aria-hidden="true">·</span>
+                      <span>退出码 <b className="d1-build-mono">{selected.exitCode ?? "—"}</b></span>
+                    </div>
+
+                    {buildStatusConflict(selected) ? (
+                      <D1Note tone="warning" icon={AlertTriangle}>
+                        状态「{selected.status}」与退出码 {selected.exitCode} 不一致：按台账原样展示，需人工核对后再登记验收。
+                      </D1Note>
+                    ) : buildGroup(selected) === "running" ? (
+                      <D1Note tone="info" icon={Info}>构建进行中 · {formatDateTime(selected.startedAt)} 开始</D1Note>
+                    ) : buildGroup(selected) === "failed" ? (
+                      <D1Note tone="warning" icon={AlertTriangle}>构建失败 · 退出码 {selected.exitCode ?? "—"}</D1Note>
+                    ) : null}
+
+                    <div className="d1-build-origin" role="group" aria-label="构建提交来源">
+                      <div className="d1-build-origin-head"><strong>Git 提交</strong> · {selected.repoName}</div>
+                      {loading || error
+                        ? <p>请等待台账刷新成功后核验提交。</p>
+                        : <BuildCommit key={keyOf(selected)} projectId={projectId} build={selected}
+                          devProjectId={selectedRepoId} />}
+                    </div>
+                  </>
+                )}
+              </section>
+
+              <section className="d1-build-pipeline-section" aria-label="构建流水线">
+                <div className="d1-build-pipeline-head">
+                  <span className="d1-build-subcard-title">构建流水线</span>
+                  {selected ? (
+                    <div className="d1-build-detail-chips">
+                      <D1Chip tone="neutral" plain size="sm">{selected.platform} / {selected.config}</D1Chip>
+                      {selected.logPath ? (
+                        <button type="button" className="d1-btn" data-size="sm" onClick={openLog} disabled={!selectedLogPath}>
+                          <FolderOpen size={12} aria-hidden="true" /> 打开构建日志
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="d1-fields d1-build-facts">
-                  <div className="d1-field">
-                    <span className="d1-field-label"><Layers size={14} /> 快照</span>
-                    <span className="d1-field-value" data-mono="true">{selected.snapshot ?? "未登记"}</span>
-                  </div>
-                  <div className="d1-field">
-                    <span className="d1-field-label"><Terminal size={14} /> 退出码</span>
-                    <span className="d1-field-value" data-mono="true">{selected.exitCode ?? "—"}</span>
-                  </div>
-                  <div className="d1-field">
-                    <span className="d1-field-label"><PlayCircle size={14} /> 平台 / 配置</span>
-                    <span className="d1-field-value">{selected.platform} / {selected.config}</span>
-                  </div>
-                  <div className="d1-field">
-                    <span className="d1-field-label"><Clock size={14} /> 总耗时</span>
-                    <span className="d1-field-value">{formatDuration(selected.durationMs)}</span>
-                  </div>
-                  <div className="d1-field">
-                    <span className="d1-field-label"><ClipboardList size={14} /> 构建任务</span>
-                    <span className="d1-field-value" title={selected.tasks.join("、")}>
-                      {selected.tasks.length > 0 ? selected.tasks.join("、") : "未登记"}
-                    </span>
-                  </div>
-                  <div className="d1-field">
-                    <span className="d1-field-label"><AlertTriangle size={14} /> 构建后工作区</span>
-                    <span className="d1-field-value" data-muted={!selected.dirty}>
-                      {selected.dirty === null ? "未登记" : selected.dirty ? "有改动" : "干净"}
-                    </span>
-                  </div>
-                </div>
+                {!selected ? (
+                  <D1Empty>{builds.length === 0 ? "台账里还没有构建记录。" : "没有符合当前筛选的构建。"}</D1Empty>
+                ) : (
+                  <>
+                    <div className="d1-pipe-grid">
+                      {[
+                        {
+                          key: "snapshot", label: "准备快照",
+                          sub: selected.snapshot ? `${selected.snapshot} · 工作区${selected.dirty === null ? "未登记" : selected.dirty ? "有改动" : "干净"}` : "无快照",
+                          state: selected.snapshot ? "done" : "todo",
+                        },
+                        {
+                          key: "build", label: "构建与检查",
+                          sub: buildStatusConflict(selected) ? "状态冲突" : `${selectedStatus?.label ?? "未登记"} · 退出码 ${selected.exitCode ?? "—"}`,
+                          state: selectedStatus?.tone === "ok" ? "done" : selectedStatus?.tone === "bad" ? "failed"
+                            : buildGroup(selected) === "running" ? "active" : "todo",
+                        },
+                        {
+                          key: "artifact", label: "生成制品",
+                          sub: selected.artifacts.length > 0 ? `${selected.artifacts.length} 个制品` : buildGroup(selected) === "failed" ? "未生成制品" : "无产物",
+                          state: selected.artifacts.length > 0 ? "done" : "todo",
+                        },
+                        {
+                          key: "accept", label: "制品测试 / 人工验收",
+                          sub: summary.acceptanceLabel(selected),
+                          state: selectedVerdict === "pass" ? "done" : selectedVerdict ? "failed"
+                            : buildGroup(selected) === "running" ? "active" : "todo",
+                        },
+                      ].map((step, index) => (
+                        <div className="d1-pipe-step" data-state={step.state} key={step.key}>
+                          <div className="d1-pipe-top">
+                            <span className="d1-pipe-num" aria-hidden="true">
+                              {step.state === "done" ? <Check size={11} strokeWidth={2.6} /> : step.state === "failed"
+                                ? <X size={11} strokeWidth={2.6} /> : index + 1}
+                            </span>
+                            <span className="d1-pipe-label">{step.label}</span>
+                          </div>
+                          <div className="d1-pipe-sub" title={step.sub}>{step.sub}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="d1-build-pipeline-foot">
+                      <span className="d1-card-sub">当前选中 {selected.id} · {selected.repoName} · {formatDateTime(selected.startedAt)}</span>
+                      <div className="d1-build-detail-actions">
+                        <button type="button" className="d1-btn" data-size="sm" onClick={openLog} disabled={!selectedLogPath}>
+                          <FolderOpen size={12} aria-hidden="true" /> 打开日志
+                        </button>
+                        <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("git")}>
+                          核对仓库 <ChevronRight size={12} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </section>
+            </div>
 
-                {buildStatusConflict(selected) ? (
-                  <D1Note tone="warning" icon={AlertTriangle}>
-                    状态「{selected.status}」与退出码 {selected.exitCode} 不一致：按台账原样展示，需人工核对后再登记验收。
-                  </D1Note>
-                ) : null}
-
-                <hr className="d1-divider" />
-
-                <div className="d1-drawer-section">
-                  <span className="d1-section-title">
-                    构建产物 <span className="d1-count">({selected.artifacts.length})</span>
-                  </span>
-                  {selected.artifacts.length === 0 ? (
-                    <span style={{ fontSize: "var(--font-size-12-5)", color: "var(--color-text-muted)" }}>没有登记产物。</span>
-                  ) : (
-                    <div className="d1-build-list">{selected.artifacts.map((artifact, index) => (
-                      <div className="d1-setting-row d1-build-file" key={index}>
-                        <span className="d1-setting-label">
-                          <span className="d1-setting-name">{artifact.name}</span>
-                          <span className="d1-setting-desc">
-                            {artifact.kind === "file" ? "文件" : artifact.kind === "dir" ? "目录" : "未知类型"}
-                            {artifact.files !== null ? ` · ${artifact.files} 个文件` : ""}
-                            {artifact.bytes !== null ? ` · ${formatBytes(artifact.bytes)}` : ""}
-                            {artifact.sha256 ? <span data-tip={artifact.sha256}> · SHA-256 {artifact.sha256.slice(0, 10)}</span> : " · 无校验和"}
+            <D1Card
+              title="构建检查"
+              ariaLabel="检查记录"
+              icon={ClipboardList}
+              className="d1-build-check-card"
+              actions={<D1Chip tone={gateTone} size="sm">{checkTotals.passed}/{checkTotals.total}</D1Chip>}
+            >
+              {selected ? (
+                <>
+                  <div className="d1-build-check-chips">
+                    <D1Chip tone={checkTotals.failed > 0 ? "danger" : checkTotals.unknown > 0 ? "warning" : checkTotals.passed > 0 ? "success" : "neutral"} size="sm">
+                      任务检查 {checkTotals.passed} 通过 / {checkTotals.failed} 失败
+                    </D1Chip>
+                    <D1Chip tone={selected.dirty === null ? "neutral" : selected.dirty ? "warning" : "success"} size="sm">
+                      工作区{selected.dirty === null ? "未登记" : selected.dirty ? "有未提交改动" : "干净"}
+                    </D1Chip>
+                    <D1Chip tone="neutral" size="sm">台账提交 {selected.commit?.slice(0, 8) || selected.shortCommit || "未登记"}</D1Chip>
+                    <D1Chip tone={selected.exitCode === 0 ? "success" : selected.exitCode !== null ? "danger" : "neutral"} size="sm">
+                      退出码 {selected.exitCode ?? "未产生"}
+                    </D1Chip>
+                  </div>
+                  <div className="d1-build-detail-kv">
+                    <div className="d1-build-kv"><span>快照</span><b>{selected.snapshot ?? "未登记"}</b></div>
+                    <div className="d1-build-kv"><span>短提交</span><b className="d1-build-mono">{selected.commit?.slice(0, 8) || selected.shortCommit || "未登记"}</b></div>
+                    <div className="d1-build-kv"><span>来源仓库</span><b>{selected.repoName}</b></div>
+                    <div className="d1-build-kv"><span>构建任务</span><b>{selected.tasks.length > 0 ? selected.tasks.join("、") : "未登记"}</b></div>
+                  </div>
+                </>
+              ) : null}
+              {checkTotals.unknown > 0 ? (
+                <div className="d1-card-sub">已确认通过 {checkTotals.passed} / {checkTotals.total} · {checkTotals.unknown} 项缺少退出码</div>
+              ) : null}
+              {tasksWithChecks.length === 0 ? (
+                <D1Empty>还没有任务检查记录，无法判断检查结果。</D1Empty>
+              ) : (
+                <div className="d1-build-check-list d1-build-list">
+                  {tasksWithChecks.map((task) => {
+                    const taskSummary = checksSummary(task);
+                    return (
+                      <div className="d1-flag" key={`${task.repoRoot}:${task.id}`}>
+                        <span className="d1-sev" data-level={taskSummary.failed > 0 ? "high" : taskSummary.unknown > 0 ? "mid" : "low"}>
+                          {taskSummary.failed > 0 ? "失败" : taskSummary.unknown > 0 ? "证据不足" : "通过"}
+                        </span>
+                        <span className="d1-flag-main">
+                          <span className="d1-flag-title">{task.id} · {task.module}</span>
+                          <span className="d1-flag-sub">
+                            检查 {taskSummary.total} 次 · 通过 {taskSummary.passed}
+                            {taskSummary.failed > 0 ? ` · 失败 ${taskSummary.failed}` : ""}
+                            {taskSummary.unknown > 0 ? ` · 缺少退出码 ${taskSummary.unknown}` : ""}
+                            {task.checks[0]?.at ? ` · 最近 ${formatDateTime(task.checks[0].at)}` : ""}
                           </span>
                         </span>
-                        {artifact.kind !== "file" ? <span className="d1-setting-desc">仅支持文件测试</span>
-                          : !selectedRepoId || !selected.ledgerDigest ? <span className="d1-setting-desc">无法确定构建来源</span>
-                          : <button type="button" className="d1-btn" data-size="sm" aria-haspopup="dialog"
-                            aria-label={`测试记录：${artifact.name}`} disabled={loading || !!error}
-                            onClick={() => setTestTarget({ workspaceProjectId: projectId, devProjectId: selectedRepoId,
-                              buildId: selected.id, ledgerDigest: selected.ledgerDigest!, artifactName: artifact.name })}>
-                            测试记录
-                          </button>}
-                      </div>
-                    ))}</div>
-                  )}
-                </div>
-
-                <BuildFeatureReviews
-                  key={keyOf(selected)}
-                  workspaceProjectId={projectId}
-                  devProjectId={selectedRepoId}
-                  buildId={selected.id}
-                  onOpenFeature={onOpenQualityFeature}
-                />
-
-                <div className="d1-toolbar">
-                  <button type="button" className="d1-btn" data-size="sm" onClick={openLog} disabled={!selectedLogPath}>
-                    <FolderOpen size={12} /> 打开日志
-                  </button>
-                  <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("git")}>
-                    核对仓库 <ChevronRight size={12} />
-                  </button>
-                </div>
-              </>
-            )}
-          </D1Card>
-
-          <D1Card
-            title="构建流水线"
-            ariaLabel="构建流水线"
-            headExtra={selected?.platform ? <D1Chip tone="neutral" plain size="sm">{selected.platform}</D1Chip> : undefined}
-            actions={selected?.logPath && (
-              <button type="button" className="d1-btn" data-size="sm" onClick={openLog} disabled={!selectedLogPath}>
-                <FolderOpen size={12} /> 打开构建日志
-              </button>
-            )}
-          >
-            {!selected ? (
-              <D1Empty>{builds.length === 0 ? "台账里还没有构建记录。" : "没有符合当前筛选的构建。"}</D1Empty>
-            ) : (
-              <>
-                <div className="d1-flow" aria-label="构建流水线">
-                  {[
-                    { key: "snapshot", label: "登记快照", sub: selected.snapshot ?? "无快照", state: selected.snapshot ? "done" : "todo", icon: Layers },
-                    {
-                      key: "build",
-                      label: "构建",
-                      sub: buildStatusConflict(selected) ? "状态冲突" : selectedStatus?.label,
-                      state: selectedStatus?.tone === "ok" ? "done" : selectedStatus?.tone === "bad" ? "failed"
-                        : buildGroup(selected) === "running" ? "active" : "todo",
-                      icon: Rocket,
-                    },
-                    { key: "artifact", label: "产物登记", sub: selected.artifacts.length > 0 ? `${selected.artifacts.length} 个产物` : "无产物", state: selected.artifacts.length > 0 ? "done" : "todo", icon: Package },
-                    {
-                      key: "accept",
-                      label: "人工验收",
-                      sub: summary.acceptanceLabel(selected),
-                      state: selectedVerdict === "pass" ? "done" : selectedVerdict ? "failed" : "todo",
-                      icon: ShieldCheck,
-                    },
-                  ].map((step, index, list) => {
-                    const Icon = step.icon;
-                    return (
-                      <div className="d1-flow-step" key={step.key}>
-                        <div className="d1-flow-node">
-                          <span className="d1-flow-icon" data-state={step.state}>
-                            {step.state === "todo" ? <span style={{ fontSize: "var(--font-size-micro)", fontWeight: 600 }}>{index + 1}</span> : <Icon size={15} />}
-                          </span>
-                          <span className="d1-flow-label">{step.label}</span>
-                          <span className="d1-flow-sub">{step.sub}</span>
-                        </div>
-                        {index < list.length - 1 ? <span className="d1-flow-link" aria-hidden="true" /> : null}
                       </div>
                     );
                   })}
                 </div>
-                <div className="d1-card-sub">
-                  当前选中 {selected.id} · {selected.repoName} · {formatDateTime(selected.startedAt)}
-                </div>
-              </>
-            )}
-          </D1Card>
+              )}
+            </D1Card>
 
-          <D1Card
-            title="检查记录"
-            ariaLabel="检查记录"
-            headExtra={<D1Chip tone={gateTone} size="sm">{checkTotals.passed}/{checkTotals.total}</D1Chip>}
-          >
-            {tasksWithChecks.length === 0 ? (
-                <D1Empty>还没有任务检查记录，无法判断检查结果。</D1Empty>
-            ) : (
-              <div className="d1-build-list">
-                {tasksWithChecks.map((task) => {
-                  const summary = checksSummary(task);
-                  return (
-                    <div className="d1-flag" key={`${task.repoRoot}:${task.id}`}>
-                      <span className="d1-sev" data-level={summary.failed > 0 ? "high" : summary.unknown > 0 ? "mid" : "low"}>
-                        {summary.failed > 0 ? "失败" : summary.unknown > 0 ? "证据不足" : "通过"}
-                      </span>
-                      <span className="d1-flag-main">
-                        <span className="d1-flag-title">{task.id} · {task.module}</span>
-                        <span className="d1-flag-sub">
-                          检查 {summary.total} 次 · 通过 {summary.passed}
-                          {summary.failed > 0 ? ` · 失败 ${summary.failed}` : ""}
-                          {summary.unknown > 0 ? ` · 缺少退出码 ${summary.unknown}` : ""}
-                          {task.checks[0]?.at ? ` · 最近 ${formatDateTime(task.checks[0].at)}` : ""}
-                        </span>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </D1Card>
-
-          <D1Card
-            title={`集成快照（${trace?.snapshots.length ?? 0}）`}
-            ariaLabel="集成快照"
-            actions={<D1Chip tone="neutral" plain size="sm">按创建时间倒序</D1Chip>}
-          >
-            {(trace?.snapshots.length ?? 0) === 0 ? (
-              <D1Empty>台账里还没有快照记录。</D1Empty>
-            ) : (
-              <div className="d1-table" role="table" aria-label="集成快照">
-                <div className="d1-table-head" role="row" style={{ "--d1-cols": "104px 96px minmax(0,1fr) 110px" } as CSSProperties}>
-                  <span>快照</span>
-                  <span>分支</span>
-                  <span>基准 / 任务</span>
-                  <span>创建时间</span>
-                </div>
-                {[...(trace?.snapshots ?? [])]
-                  .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
-                  .map((snapshot) => (
-                    <div
-                      className="d1-table-row"
-                      role="row"
-                      key={`${snapshot.repoRoot}:${snapshot.id}`}
-                      style={{ "--d1-cols": "104px 96px minmax(0,1fr) 110px" } as CSSProperties}
-                    >
-                      <span className="d1-cell" data-mono="true">{snapshot.id}</span>
-                      <span className="d1-cell" data-muted="true">{snapshot.branch ?? "—"}</span>
-                      <span className="d1-cell" data-muted="true" title={snapshot.tasks.join("、")}>
-                        {snapshot.commit ? snapshot.commit.slice(0, 7) : "—"} · {snapshot.tasks.length} 个任务
-                      </span>
-                      <span className="d1-cell" data-muted="true">{formatDateTime(snapshot.createdAt)}</span>
-                    </div>
-                  ))}
-              </div>
-            )}
-          </D1Card>
-
-          </>}
-          <D1Card
-            title="项目人工验收记录"
-            ariaLabel="人工验收记录"
-            headExtra={<D1Chip tone="neutral" plain size="sm">{summary.partial ? "仅读取部分" : `${acceptanceRecords.length} 条`}</D1Chip>}
-          >
-            {acceptanceRecords.length === 0 ? (
-              <D1Empty>{summary.partial ? "验收记录未完整读取，请核对上方提示。" : "还没有人工验收记录。"}</D1Empty>
-            ) : (
-              <div className="d1-build-list">{acceptanceRecords.map((record) => (
-                <div className="d1-flag" key={record.id}>
-                  <D1Chip tone={verdictTone(record.verdict)} size="sm">{VERDICT_LABELS[record.verdict] ?? record.verdict}</D1Chip>
-                  <span className="d1-flag-main">
-                    <span className="d1-flag-title">{record.summary || "（未填写结论摘要）"}</span>
-                    <span className="d1-flag-sub">
-                      {recordLabel(record)}
-                      {record.evidence.length > 0 ? ` · 证据 ${record.evidence.length} 项` : " · 未登记证据"}
-                    </span>
-                  </span>
-                </div>
-              ))}</div>
-            )}
-          </D1Card>
-        </div>
-      </div>
-
-      {/* 显式关联表单：E3 的写入口，效果图里没有独立区块，但功能不能因为改版丢失。 */}
-      <D1Card
-        title="任务 ↔ 构建关联"
-        ariaLabel="任务与构建关联"
-        headExtra={<D1Chip tone="neutral" plain size="sm">{acceptanceLinks.length} 条</D1Chip>}
-      >
-        {linkTasksError ? (
-          <D1Note
-            tone="danger"
-            icon={AlertTriangle}
-            actions={
-              <button type="button" className="d1-btn" data-size="sm" onClick={loadLinkTasks}>
-                <RefreshCw size={12} /> 重试
-              </button>
-            }
-          >
-            关联任务清单加载失败：{linkTasksError}
-          </D1Note>
-        ) : null}
-        <div className="d1-fields">
-          <div className="d1-field" style={{ gridTemplateColumns: "96px minmax(0,1fr)" }}>
-            <span className="d1-field-label"><ClipboardList size={14} /> 任务</span>
-            <span className="d1-field-value">
-              <Select
-                value={linkTaskId}
-                disabled={archived || linkBusy || linkTasksLoading || linkTasksError !== null || !linkTasks.length}
-                onChange={(id) => {
-                  setLinkTaskId(id);
-                  setLinkAcceptanceId("");
-                  setFormError(null);
-                }}
-                options={[
-                  ...(linkTaskId ? [{ value: "", label: "不指定任务" }] : []),
-                  ...Array.from(taskNames, ([value, label]) => ({ value, label })),
-                ]}
-                placeholder={linkTasksLoading ? "正在加载任务…" : linkTasksError !== null ? "任务加载失败" : linkTasks.length === 0 ? "没有可关联任务" : "选择任务"}
-                ariaLabel="关联任务"
-                block
-              />
-            </span>
-          </div>
-          <div className="d1-field" style={{ gridTemplateColumns: "96px minmax(0,1fr)" }}>
-            <span className="d1-field-label"><Layers size={14} /> 构建编号</span>
-            <span className="d1-field-value">
-              <input
-                className="d1-search"
-                style={{ width: "100%" }}
-                value={linkBuildId}
-                onChange={(e) => {
-                  setLinkBuildId(e.target.value);
-                  setFormError(null);
-                  setLinkBuildSelection(null);
-                }}
-                placeholder={builds.length === 0 ? "例如 b02-web-r1（可留空）" : "输入构建 buildId（可留空）"}
-                aria-label="构建 buildId"
-                disabled={archived || linkBusy}
-              />
-            </span>
-          </div>
-          <div className="d1-field" style={{ gridTemplateColumns: "96px minmax(0,1fr)" }}>
-            <span className="d1-field-label"><FileText size={14} /> 验收记录</span>
-            <span className="d1-field-value">
-              <Select
-                ariaLabel="验收记录"
-                block
-                value={linkAcceptanceId}
-                disabled={archived || linkBusy || (!candidates.length && !linkAcceptanceId)}
-                placeholder={candidates.length ? "选择人工验收记录（可留空）" : "暂无可选记录"}
-                options={[
-                  ...(linkAcceptanceId ? [{ value: "", label: "不关联验收记录" }] : []),
-                  ...candidates.map((record) => ({ value: record.id, label: recordLabel(record), hint: record.summary })),
-                ]}
-                onChange={(id) => {
-                  const record = summary.records.get(id);
-                  if (record) setLinkTaskId(record.subjectId);
-                  setLinkAcceptanceId(id);
-                  setFormError(null);
-                }}
-              />
-            </span>
-          </div>
-          <div className="d1-field" style={{ gridTemplateColumns: "96px minmax(0,1fr)" }}>
-            <span className="d1-field-label"><FileText size={14} /> 备注</span>
-            <span className="d1-field-value">
-              <input
-                className="d1-search"
-                style={{ width: "100%" }}
-                value={linkNote}
-                onChange={(e) => setLinkNote(e.target.value)}
-                placeholder="关联说明（可留空）"
-                aria-label="关联备注"
-                disabled={archived || linkBusy}
-              />
-            </span>
-          </div>
-          {selected && !archived ? (
-            <div className="d1-toolbar">
-              <button type="button" className="d1-btn d1-use-build" data-size="sm" disabled={linkBusy}
-                onClick={() => selectBuildForLink(selected)}>
-                使用当前构建 {selected.id}
-              </button>
-              <span className="d1-card-sub">{selected.repoName} · {describeBuildStatus(selected.status, selected.exitCode).label}</span>
-            </div>
-          ) : null}
-          {linkBuildId.trim() || selectedRecord ? (
-            <div className="d1-card-sub" aria-live="polite">
-              核对关联 · {taskNames.get(linkTaskId) ?? "未关联任务"} · {linkBuildId.trim() || "未指定构建"}
-              {linkBuildSelection ? ` · ${linkBuildSelection.repoRoot || "仓库未确认"}` : ""}
-              {linkBuildId.trim() && !summary.byId.has(linkBuildId.trim()) ? "（当前台账未找到此编号）" : ""}
-              {selectedRecord ? ` · ${recordLabel(selectedRecord)} · ${selectedRecord.summary}` : ""}
-            </div>
-          ) : null}
-          {formError ? (
-            <div role="alert" className="d1-note" data-tone="danger">
-              <AlertTriangle size={14} /> {formError}
-            </div>
-          ) : null}
-          {!archived ? (
-            <div className="d1-toolbar">
-              <button
-                type="button"
-                className="d1-btn"
-                data-variant="primary"
-                data-size="sm"
-                onClick={() => void saveLink()}
-                disabled={linkBusy || loading || Boolean(error)}
+            <div className="d1-build-pair-grid">
+              <D1Card
+                title="制品清单"
+                ariaLabel="制品清单"
+                icon={Package}
+                className="d1-build-artifacts-card"
+                actions={<D1Chip tone="neutral" plain size="sm">{selected?.artifacts.length ?? 0} 个</D1Chip>}
               >
-                <CheckCircle2 size={12} /> 保存关联
-              </button>
-              <span className="d1-card-sub">至少填写构建编号或选择验收记录。选择记录会带入来源任务。</span>
-            </div>
-          ) : null}
-        </div>
+                {!selected || selected.artifacts.length === 0 ? (
+                  <D1Empty>{!selected ? "选择一条构建查看制品。" : "没有登记产物。"}</D1Empty>
+                ) : (
+                  <div className="d1-artifact-list">{selected.artifacts.map((artifact, index) => (
+                    <div className="d1-artifact-row" key={index}>
+                      <span className="d1-artifact-icon" aria-hidden="true"><Package size={15} /></span>
+                      <div className="d1-artifact-main">
+                        <div className="d1-artifact-name" title={artifact.name}>{artifact.name}</div>
+                        <div className="d1-artifact-meta">
+                          <span>{artifact.kind === "file" ? "文件" : artifact.kind === "dir" ? "目录" : "未知类型"}</span>
+                          {artifact.files !== null ? <span>· {artifact.files} 个文件</span> : null}
+                          {artifact.bytes !== null ? <span>· {formatBytes(artifact.bytes)}</span> : null}
+                          {artifact.sha256 ? <span data-tip={artifact.sha256}>· SHA-256 {artifact.sha256.slice(0, 10)}</span> : <span>· 无校验和</span>}
+                        </div>
+                      </div>
+                      {artifact.kind !== "file" ? <span className="d1-setting-desc">仅支持文件测试</span>
+                        : !selectedRepoId || !selected.ledgerDigest ? <span className="d1-setting-desc">无法确定构建来源</span>
+                        : <button type="button" className="d1-btn d1-artifact-test-btn" data-size="sm" aria-haspopup="dialog"
+                          aria-label={`测试记录：${artifact.name}`} disabled={loading || !!error}
+                          onClick={() => openArtifactTest(artifact.name)}>
+                          测试记录
+                        </button>}
+                    </div>
+                  ))}</div>
+                )}
+              </D1Card>
 
-        {acceptanceLinks.length === 0 ? (
-          <D1Empty>还没有显式关联。关联后可在这里逐条核对或移除。</D1Empty>
-        ) : (
-          <div className="d1-table" role="table" aria-label="任务与构建关联">
-            <div className="d1-table-head" role="row" style={{ "--d1-cols": "minmax(0,1.2fr) 116px 116px 84px" } as CSSProperties}>
-              <span>任务</span>
-              <span>构建</span>
-              <span>验收结论</span>
-              <span>操作</span>
-            </div>
-            {acceptanceLinks.map((link) => {
-              const verdict = summary.recordForLink(link)?.verdict ?? null;
-              return (
-                <div className="d1-table-row" role="row" key={link.id} style={{ "--d1-cols": "minmax(0,1.2fr) 116px 116px 84px" } as CSSProperties}>
-                  <span className="d1-cell" title={link.taskTitle ?? link.taskId}>
-                    {taskNames.get(link.taskId) || link.taskTitle || link.taskId || "未关联任务"}
-                    {link.note ? <span className="d1-cell-sub">{link.note}</span> : null}
-                  </span>
-                  <span className="d1-cell" data-mono="true">
-                    {link.buildId ? `构建 ${link.buildId}` : "—"}
-                    {link.devProjectId ? <span className="d1-cell-sub">{link.devProjectName || link.devProjectId}</span> : null}
-                  </span>
-                  <span className="d1-cell">
-                    {link.acceptanceRecordId ? <span className="d1-cell-sub">#{link.acceptanceRecordId.slice(-8)}</span> : null}
-                    <D1Chip tone={verdictTone(verdict)} size="sm">
-                      {verdict ? VERDICT_LABELS[verdict] : link.acceptanceRecordId ? "待核对" : "未登记"}
-                    </D1Chip>
-                  </span>
-                  <span className="d1-cell">
-                    {!archived ? (
-                      <button
-                        type="button"
-                        className="d1-btn"
-                        data-size="sm"
-                        aria-label={duplicates.has(link.taskTitle ?? "") ? `移除 ${taskNames.get(link.taskId) ?? link.taskId} · ${link.buildId || link.acceptanceRecordId}` : undefined}
-                        onClick={() => void removeLink(link.id)}
-                        disabled={removingLinkId !== null}
-                      >
-                        {removingLinkId === link.id ? <><Spinner size={12} /> 移除中…</> : "移除"}
-                      </button>
-                    ) : (
-                      <span className="d1-cell" data-muted="true">归档只读</span>
-                    )}
-                  </span>
+              <D1Card
+                title="制品测试报告"
+                ariaLabel="制品测试报告"
+                icon={FileText}
+                className="d1-build-test-card"
+                actions={selected && testableArtifacts.length > 0 ? (
+                  <button type="button" className="d1-btn" data-size="sm" aria-label="打开制品测试报告"
+                    disabled={loading || !!error} onClick={() => openArtifactTest(testableArtifacts[0].name)}>
+                    查看测试报告
+                  </button>
+                ) : undefined}
+              >
+                <div className="d1-build-test-hint d1-card-sub">
+                  {selected
+                    ? testableArtifacts.length > 0
+                      ? `${testableArtifacts.length} 个文件制品可核验测试报告；目录与未知类型制品不开放测试导入。`
+                      : "当前构建没有可核验测试报告的文件制品。"
+                    : "选择一条构建查看制品测试与功能验收。"}
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </D1Card>
-
-      {trace && trace.sources.length > 0 ? (
-        <D1Card
-          title={`台账来源（${trace.sources.length}）`}
-          ariaLabel="台账来源"
-          pad="tight"
-          actions={
-            devProjectId && onOpenDevWorkbench ? (
-              <button type="button" className="d1-btn" data-size="sm" onClick={() => onOpenDevWorkbench(devProjectId)}>
-                打开开发工作台
-              </button>
-            ) : undefined
-          }
-        >
-          <div className="d1-build-list">{trace.sources.map((source) => (
-            <div className="d1-setting-row" key={`${source.repoRoot}:${source.name}`}>
-              <span className="d1-setting-label">
-                <span className="d1-setting-name">{source.name}</span>
-                <span className="d1-setting-desc" title={source.repoRoot}>
-                  {source.ledgerDir}
-                  {source.taskCount + source.snapshotCount + source.buildCount > 0
-                    ? ` · 任务 ${source.taskCount} · 快照 ${source.snapshotCount} · 构建 ${source.buildCount}`
-                    : ""}
-                  {source.truncated ? " · 已截断" : ""}
-                  {source.available && source.reason ? ` · ${source.reason}` : ""}
-                </span>
-              </span>
-              <D1Chip tone={source.available ? "success" : "warning"} size="sm">
-                {source.available ? "可读" : source.reason ?? "不可用"}
-              </D1Chip>
+                {selected ? (
+                  <BuildFeatureReviews
+                    key={keyOf(selected)}
+                    workspaceProjectId={projectId}
+                    devProjectId={selectedRepoId}
+                    buildId={selected.id}
+                    onOpenFeature={onOpenQualityFeature}
+                  />
+                ) : null}
+              </D1Card>
             </div>
-          ))}</div>
-          <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
-            {trace.ledgerRoot ? `台账根：${trace.ledgerRoot}。` : ""}D1 只读解析，构建与验收登记不在此页触发。
-          </span>
-        </D1Card>
-      ) : null}
 
+            <div className="d1-build-pair-grid">
+              {linkFormCard}
+              {acceptanceCard}
+            </div>
+
+            {snapshotsCard}
+          </div>
+        </div>
+      ) : (
+        <div className="d1-builds-unavailable-stack">
+          {linkFormCard}
+          {acceptanceCard}
+        </div>
+      )}
+      {sourcesCard}
       {showLedger && (
-        <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
+        <span className="d1-card-sub">
           {projectName} · {builds.length} 条构建 · {trace?.snapshots.length ?? 0} 个快照 · {trace?.tasks.length ?? 0} 个任务
         </span>
       )}

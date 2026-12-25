@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Bug, CalendarRange, Columns3, FileText, GitFork, List, ListPlus, RefreshCw } from "lucide-react";
-import { Dialog, SectionTabs, WorkspaceState } from "../../../../components/ui";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bug, CalendarRange, Columns3, FileText, GitFork, List, RefreshCw, Upload } from "lucide-react";
+import { Dialog, Select, WorkspaceState } from "../../../../components/ui";
 import { fetchTask } from "../../../../lib/bridge";
 import { lifecycleRefKey, queryLifecycleObject, type EntityRef } from "../../../../lib/developmentLifecycle";
 import { errorMessage } from "../../../../lib/errors";
@@ -68,7 +68,6 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
   const pageActive = useWorkbenchPageActive();
   const visible = active && pageActive !== false;
   const host = useWorkbenchDetailHost();
-  const radioId = useId();
   const modeKey = `task-dock:lifecycle:${workspaceProjectId}:view`;
   const [mode, setMode] = useState<Mode>(() => readModePreference(modeKey));
   const [preferredFilters, setPreferredFilters] = useState(() => filtersFor(mode, readViewFilters(modeKey + ":" + mode + ":filters", DEFAULT_FILTERS)));
@@ -361,22 +360,26 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
     }
   }}>
     <div className="dwl-view-bar">
-      <SectionTabs idPrefix={radioId} items={WORK_ITEM_MODES} activeId={mode} onChange={changeMode}
-        aria-label="工作项视图" size="sm" data-tab-appearance="segmented" />
-        <button type="button" className="icon-btn dwl-refresh" aria-label="刷新工作项"
-          data-tip="刷新工作项" onClick={reload} disabled={list.busy}><RefreshCw size={15} aria-hidden="true" /></button>
+      <div className="dwl-work-view-picker">
+        <span className="dwl-work-view-picker-label"><List size={14} aria-hidden="true" /><span>视图</span></span>
+        <Select ariaLabel="工作项视图" value={mode} size="sm" className="dwl-work-view-select"
+          options={WORK_ITEM_MODES.map(({ id, label }) => ({ value: id, label }))}
+          onChange={(next) => changeMode(next as Mode)} />
+      </div>
+      <button type="button" className="icon-btn dwl-refresh" aria-label="刷新工作项"
+        data-tip="刷新工作项" onClick={reload} disabled={list.busy}><RefreshCw size={15} aria-hidden="true" /></button>
     </div>
     <div hidden={listDetail}><LifecycleToolbar key={mode} preferenceKey={`${modeKey}:${mode}:disclosure`}
       filters={filters} onFiltersChange={updateFilters} plans={plans} typeLocked={mode === "triage"}
       statusOptions={options.statusOptions} priorityOptions={options.priorityOptions}
       onClear={hasFilters ? () => { setQuery(""); updateFilters(filtersFor(mode, DEFAULT_FILTERS)); } : undefined}
-      actions={canCreate && <>
+      actions={canCreate && <div className="dwl-proto-actions">
         {canCreateIssue && <>
-          <button type="button" className="btn small dwl-create-requirement" onClick={() => setCreateIntent({ projectId: workspaceProjectId, kind: "requirement" })}><FileText size={14} aria-hidden="true" />新建需求</button>
-          <button type="button" className="btn small" onClick={() => setCreateIntent({ projectId: workspaceProjectId, kind: "bug" })}><Bug size={14} aria-hidden="true" />新建 Bug</button>
+          <button type="button" className="btn primary small dwl-proto-action dwl-proto-action-primary" onClick={() => setCreateIntent({ projectId: workspaceProjectId, kind: "requirement" })}><FileText size={14} aria-hidden="true" />新建需求</button>
+          <button type="button" className="btn small dwl-proto-action" onClick={() => setCreateIntent({ projectId: workspaceProjectId, kind: "bug" })}><Bug size={14} aria-hidden="true" />新建 Bug</button>
         </>}
-        <button type="button" className="btn small" onClick={() => setImporting(true)}><ListPlus size={14} aria-hidden="true" />导入清单</button>
-      </>} /></div>
+        <button type="button" className="btn small dwl-proto-action" onClick={() => setImporting(true)}><Upload size={14} aria-hidden="true" />导入清单</button>
+      </div>} /></div>
     {mode === "triage" && <p className="lifecycle-meta">待分诊包含尚未处置的需求与 Bug。采纳、拒绝或标记重复后会移出队列，重复目标保持原状。历史范围也不包含归档计划或工作项。</p>}
     {selectedPlan?.archived && <p className="lifecycle-meta">这个计划已归档，仅可查看。</p>}
     {currentOnly && canCreate && !canCreateIssue && <p className="lifecycle-meta">没有可写的当前计划</p>}
@@ -405,7 +408,7 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
       actions={<button type="button" className="btn ghost small" onClick={() => clearSelection(true)}>返回工作项</button>}>
       {summary}
     </WorkbenchPageDetail>}
-    <div className={mode === "board" ? "dwl-board-panel" : undefined} id={`${radioId}-panel-${mode}`} role="tabpanel" aria-labelledby={`${radioId}-tab-${mode}`} aria-busy={visible && list.busy}>
+    <div className={mode === "board" ? "dwl-board-panel" : "dwl-content-panel"} aria-busy={visible && list.busy}>
       {listDetail && selected && <section className="lifecycle-detail-body dwl-inline-detail dwl-list-detail" aria-label="工作项详情">
         <header className="dwl-list-detail-header">
           <h3 ref={listDetailHeading} tabIndex={-1}>{detailTitle}</h3>
@@ -417,12 +420,13 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
         {summary}
       </section>}
       {showListOrBoard && mode === "list" && <div hidden={listDetail}>
-        <LifecycleList {...viewProps} emptyMessage={emptyWorkItemsMessage} expandedKey={expandedListKey} expandedContent={rowContent} onToggleExpanded={toggleListRow} />
+        <LifecycleList {...viewProps} prototypeColumns emptyMessage={emptyWorkItemsMessage} expandedKey={expandedListKey}
+          expandedContent={rowContent} onToggleExpanded={toggleListRow} listFooter={listReceipt} />
       </div>}
       {data && mode === "triage" && (items.length > 0 || (!list.error && !list.busy && data.coverage.state === "complete")) &&
-        <LifecycleList {...viewProps} variant="triage" emptyMessage={query
+        <div className="dwl-list-card"><LifecycleList {...viewProps} variant="triage" emptyMessage={query
           ? "当前搜索条件下没有待分诊工作项，可调整搜索或计划范围。"
-          : "当前范围暂无待分诊工作项。"} />}
+          : "当前范围暂无待分诊工作项。"} />{listReceipt}</div>}
       {showListOrBoard && mode === "board" && <LifecycleBoard {...viewProps}
         emptyMessage={emptyWorkItemsMessage}
         typeFilter={filters.type} statusColumns={getLifecycleStatusColumns(items, filters.type)}
@@ -437,7 +441,6 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
       </Suspense>
       {mode === "board" && listReceipt}
     </div>
-    {(mode === "list" || mode === "triage") && listReceipt}
     {/* Keep an open draft mounted if its plan disappears from scope. The dialog
         invalidates its preview and requires an explicit choice of a usable plan. */}
     {visible && create && <LifecycleIssueDialog workspaceProjectId={workspaceProjectId} plans={issuePlans} allPlans={plans}

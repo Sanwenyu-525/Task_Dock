@@ -1,0 +1,797 @@
+/* 开发空间「设置」原型像素复刻（12-settings）：224px 吸顶导航 + 单列分节卡片栈。
+   仅作用于 development 分支根类 `.ws-settings-dev-proto`，不挂外层 `.ws-settings`，
+   因此不影响小说 / 游戏 / 漫剧 / 通用设置；颜色只用语义 Token，深浅主题自动切换。 */
+
+.wb-project-dev .ws-settings-dev-proto {
+  --settings-nav-w: 14rem;
+  --settings-card-radius: 18px;
+  --settings-card-pad-y: 18px;
+  --settings-cap-radius: 10px;
+  --settings-cap-pad-y: 11px;
+  --settings-cap-icon-size: 1.875rem;
+  --settings-avatar-size: 2.125rem;
+  display: grid;
+  grid-template-columns: var(--settings-nav-w) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+  padding-bottom: var(--space-6);
+}
+
+/* 卡片基底：选择器特异性 (0,4,0)，稳妥压过 d1.css `.wb-project-dev .ws-settings .ws-card` (0,3,0)。 */
+.wb-project-dev .ws-settings-dev-proto .ws-card[class] {
+  margin: 0;
+  padding: var(--settings-card-pad-y) var(--space-5);
+  border: 1px solid var(--color-border-default);
+  border-style: solid;
+  border-radius: var(--settings-card-radius);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+  min-width: 0;
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-card-head {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: var(--btn-height-sm);
+  margin-bottom: var(--space-3);
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-card-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-card-head h3 > svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-card-head .ws-badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-info-title {
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-dev-subtitle {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
+/* 头部次按钮与小号主按钮统一紧凑尺寸（.ws-btn 不含独立 .btn 选择器，安全）。 */
+.wb-project-dev .ws-settings-dev-proto .ws-btn {
+  min-height: var(--btn-height-sm);
+  height: var(--btn-height-sm);
+  padding-inline: var(--space-2-5);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+}
+
+.ws-settings-dev-proto .ws-settings-dev-head-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ── 左侧吸顶导航卡 ─────────────────────────────────────────────── */
+.wb-project-dev .ws-settings-dev-proto .ws-card.ws-settings-dev-sidenav {
+  position: sticky;
+  top: var(--space-4);
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 6.875rem);
+  padding: var(--space-3-5) var(--space-4);
+}
+
+.ws-settings-dev-sidenav .ws-settings-dev-sidenav-head {
+  margin-bottom: var(--space-2);
+}
+
+.ws-settings-dev-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-dev-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding-block: var(--space-1-5);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.ws-settings-dev-nav-btn > svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.ws-settings-dev-nav-btn:hover {
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-primary);
+}
+
+.ws-settings-dev-nav-btn:hover > svg {
+  color: var(--color-text-secondary);
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-dev-nav-btn[data-active="true"],
+.wb-project-dev .ws-settings-dev-proto .ws-settings-dev-nav-btn[aria-current="location"] {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-dev-nav-btn[data-active="true"] > svg,
+.wb-project-dev .ws-settings-dev-proto .ws-settings-dev-nav-btn[aria-current="location"] > svg {
+  color: var(--color-brand-text);
+}
+
+.ws-settings-dev-nav-btn:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: var(--space-0-25);
+}
+
+.ws-settings-dev-sidenav .set-nav-summary {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface-secondary);
+}
+
+.ws-settings-dev-sns-label {
+  margin-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+  line-height: 1.4;
+}
+
+.ws-settings-dev-sns-name {
+  display: block;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ws-settings-dev-sns-dir {
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.ws-settings-dev-sns-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin-top: var(--space-2);
+}
+
+.ws-settings-dev-chip-outline {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding-block: var(--space-0-25);
+  padding-inline: var(--space-1-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* ── 右侧分节栈与 2 列字段网格（detail-kv）────────────────────────── */
+.ws-settings-dev-proto .ws-settings-dev-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  container-type: inline-size;
+  container-name: d1-settings-body;
+}
+
+.ws-settings-dev-proto .ws-settings-dev-anchor {
+  scroll-margin-top: var(--space-4);
+}
+
+.ws-settings-dev-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-3-5);
+  row-gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.ws-settings-dev-kv-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0;
+}
+
+.ws-settings-dev-k {
+  display: block;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.ws-settings-dev-v {
+  display: block;
+  margin-top: var(--space-0-5);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ws-settings-dev-kv .ws-settings-dev-note {
+  margin-block: var(--space-0-5) 0;
+  white-space: pre-wrap;
+}
+
+.ws-settings-dev-muted {
+  color: var(--color-text-muted);
+}
+
+.ws-settings-dev-kv .ws-settings-dev-dir {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  max-width: 100%;
+}
+
+.ws-settings-dev-path {
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* 编辑态：两列表单网格，操作按钮位于卡片右上（执行「保存」在左、取消在右）。 */
+.ws-settings-dev-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-4);
+  row-gap: var(--space-3);
+  min-width: 0;
+}
+
+.ws-settings-dev-span2 {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.ws-settings-dev-form-grid .ws-settings-field > .ws-meta:first-child {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.ws-settings-dev-form-grid .wb-path-picker {
+  flex-wrap: wrap;
+}
+
+.ws-settings-dev-form-grid .ws-textarea {
+  min-height: 4.5rem;
+}
+
+/* ── 工作空间能力瓷砖（cap-grid 2 列）───────────────────────────── */
+.ws-settings-dev-cap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.ws-settings-dev-cap-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--settings-cap-pad-y) var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--settings-cap-radius);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+}
+
+.ws-settings-dev-cap-item[data-state="planned"],
+.ws-settings-dev-cap-item[data-state="unavailable"] {
+  border-style: dashed;
+}
+
+.ws-settings-dev-cap-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--settings-cap-icon-size);
+  block-size: var(--settings-cap-icon-size);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+}
+
+.ws-settings-dev-cap-item[data-state="available"] .ws-settings-dev-cap-icon {
+  color: var(--color-success);
+}
+
+.ws-settings-dev-cap-item[data-state="limited"] .ws-settings-dev-cap-icon {
+  color: var(--color-warning);
+}
+
+.ws-settings-dev-cap-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ws-settings-dev-cap-tag {
+  flex: none;
+  padding-inline: var(--space-1-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+}
+
+.ws-settings-dev-proto .ws-settings-cap-details {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* ── 仓库卡 ─────────────────────────────────────────────────────── */
+.ws-settings-dev-proto .ws-settings-repos > [data-testid="settings-dev-extra-repos-p2b"] {
+  margin-block: 0 var(--space-2);
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-repo-row {
+  border-color: var(--color-border-subtle);
+  padding-block: var(--space-2-5);
+}
+
+.ws-settings-dev-repo-foot {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-caption);
+}
+
+/* ── 双列 pair：成员与权限 / 数据与安全、工作空间配置 / 项目资源 ────── */
+.ws-settings-dev-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-members {
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-settings-dev-member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-bottom: var(--space-3);
+  padding-block: var(--space-1);
+}
+
+.ws-settings-dev-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--settings-avatar-size);
+  block-size: var(--settings-avatar-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+}
+
+.ws-settings-dev-member-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.ws-settings-dev-member-copy strong {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ws-settings-dev-owner-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding-block: var(--space-0-5);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.ws-settings-dev-member-note {
+  margin-top: auto;
+  margin-bottom: 0;
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.ws-settings-dev-sec-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ws-settings-dev-sec-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.ws-settings-dev-sec-row .ws-meta {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ws-settings-dev-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ws-settings-dev-sec-label {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-config-summary {
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.wb-project-dev .ws-settings-dev-proto .ws-settings-config-summary:first-child {
+  border-top: 0;
+}
+
+.ws-settings-dev-proto .ws-resources-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ── 界面布局：模块页签顺序 ────────────────────────────────────── */
+.ws-settings-dev-mini-title {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.ws-settings-dev-module-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin-top: var(--space-2);
+  min-width: 0;
+}
+
+.ws-settings-dev-module-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 2.375rem;
+  padding-block: var(--space-1);
+  padding-inline: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  transition: background-color 120ms ease;
+}
+
+.ws-settings-dev-module-row:hover {
+  background: var(--color-bg-surface-secondary);
+}
+
+.ws-settings-dev-handle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1.625rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: grab;
+}
+
+.ws-settings-dev-handle:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  color: var(--color-text-secondary);
+}
+
+.ws-settings-dev-handle:focus-visible,
+.ws-settings-dev-move-btn:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: var(--space-0-25);
+}
+
+.ws-settings-dev-handle:disabled,
+.ws-settings-dev-handle.is-fixed {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.ws-settings-dev-mr-name {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ws-settings-dev-mr-name > svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.ws-settings-dev-fixed-tag,
+.ws-settings-dev-hidden-tag {
+  flex: none;
+  padding-inline: var(--space-1-5);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+  font-weight: 500;
+}
+
+.ws-settings-dev-fixed-tag {
+  background: var(--color-bg-surface-secondary);
+}
+
+.ws-settings-dev-hidden-tag {
+  border: 1px dashed var(--color-border-default);
+  background: transparent;
+}
+
+.ws-settings-dev-row-actions {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-0-5);
+}
+
+.ws-settings-dev-move-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.ws-settings-dev-move-btn:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.ws-settings-dev-move-btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.ws-settings-dev-module-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.ws-settings-dev-module-reset {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+  padding-inline: var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.ws-settings-dev-module-reset:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.ws-settings-dev-module-reset:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: var(--space-0-25);
+}
+
+.ws-settings-dev-module-reset:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.ws-settings-dev-live {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── 项目生命周期：无边框横向两行 + hr 分隔 ─────────────────────── */
+.ws-settings-dev-proto .ws-settings-danger[data-mode="editable"] {
+  border-color: var(--color-border-default);
+  background: var(--color-bg-surface);
+}
+
+.ws-settings-dev-lifecycle-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3-5);
+  min-width: 0;
+}
+
+.ws-settings-dev-lifecycle-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ws-settings-dev-lifecycle-copy strong {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+}
+
+.ws-settings-dev-lifecycle-copy .ws-settings-dev-danger-title {
+  color: var(--color-error);
+}
+
+.ws-settings-dev-lifecycle-copy p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+}
+
+.ws-settings-dev-hr {
+  margin-block: var(--space-3);
+  border: 0;
+  border-top: 1px solid var(--color-border-default);
+}
+
+/* ── 响应式容器查询（按内容容器与右侧栈真实宽度降级，无 order 重排） ── */
+@container d1-settings-body (max-width: 48rem) {
+  .ws-settings-dev-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container d1-settings-body (max-width: 40rem) {
+  .ws-settings-dev-kv,
+  .ws-settings-dev-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container d1-settings-body (max-width: 34rem) {
+  .ws-settings-dev-cap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-project-dev .ws-settings-dev-proto .ws-settings-repo-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .wb-project-dev .ws-settings-dev-proto .ws-settings-repo-branch,
+  .wb-project-dev .ws-settings-dev-proto .ws-settings-repo-row > .ws-badge,
+  .wb-project-dev .ws-settings-dev-proto .ws-settings-repo-row > .ws-settings-inline-btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* 原型视口 ≤1080px 时 settings-layout 变单列、settings-nav 变 static 且摘要保留纵向排布。
+   真实工作台 ui-page 容器比视口窄约 202px（1080 视口 ≈ 878 容器），取 55rem（880px）对应原型档。 */
+@container ui-page (max-width: 55rem) {
+  .wb-project-dev .ws-settings-dev-proto {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-project-dev .ws-settings-dev-proto .ws-card.ws-settings-dev-sidenav {
+    position: static;
+    min-height: 0;
+  }
+
+  .ws-settings-dev-proto .ws-settings-dev-cap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

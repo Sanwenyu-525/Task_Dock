@@ -31,6 +31,8 @@ export interface ProjectWorkspaceHeaderProps {
   onEditRootFolder?: () => void;
   /** 可选模块操作位置，紧跟类型和项目状态。 */
   metaActionHostRef?: Ref<HTMLDivElement>;
+  /** 是否在页头右侧渲染「开发工作台」入口（开发空间按原型移入仓库模块抬头，默认保留原行为）。 */
+  showDevWorkbenchAction?: boolean;
 }
 
 export default function ProjectWorkspaceHeader({
@@ -46,6 +48,7 @@ export default function ProjectWorkspaceHeader({
   onOpenRootFolder,
   onEditRootFolder,
   metaActionHostRef,
+  showDevWorkbenchAction = true,
 }: ProjectWorkspaceHeaderProps) {
   const [compactActions, setCompactActions] = useState(false);
 
@@ -124,7 +127,7 @@ export default function ProjectWorkspaceHeader({
           />
         ) : null}
       </div>
-    ) : project.devProjectId && !metaActionHostRef ? (
+    ) : project.devProjectId && !metaActionHostRef && showDevWorkbenchAction ? (
       <button type="button" className="ws-btn" onClick={onNavigateWorkbench}>
         <ArrowUpRight size={12} /> 开发工作台
       </button>

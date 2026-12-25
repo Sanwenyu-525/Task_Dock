@@ -19,7 +19,6 @@ import {
   Clock,
   FileDiff,
   FolderGit2,
-  Info,
   Link2,
   ListChecks,
   PackageCheck,
@@ -86,8 +85,6 @@ export default function OverviewPanel({
   onOpenManagementView,
   onCreateItem,
   onLinkDevProject,
-  onNavigateWorkbench,
-  onOpenDevWorkbench,
 }: DevPageProps) {
   const [data, setData] = useState<OverviewData>({
     risk: null,
@@ -359,9 +356,33 @@ export default function OverviewPanel({
     icon: ListChecks,
     title: !statsReady ? "查看开发事项" : !items.length ? "暂无开发事项" :
       openItems > 0 ? `推进 ${openItems} 项未收口事项` : "开发事项已全部收口",
-    sub: openItems > 0 ? "看板按状态分栏，可直接切换状态" : "查看事项看板",
+    sub: openItems > 0 ? `待办 ${todoCount} · 进行中 ${doing} · 受阻 ${blockedCount}` : "查看事项看板",
     go: () => switchModule("items"),
   });
+
+  // 原型第 4–5 步：来自同一真实快照的评审中功能与受阻事项（没有则不占位，不伪造数量）。
+  const reviewFeatures = plan?.features.filter((feature) => feature.status === "review") ?? [];
+  if (reviewFeatures.length > 0) {
+    nextSteps.push({
+      id: "plan-review",
+      tone: "warning",
+      icon: PackageCheck,
+      title: `推进 ${reviewFeatures.length} 项评审中功能`,
+      sub: reviewFeatures.slice(0, 2).map((feature) => feature.title).join(" · "),
+      go: () => onOpenManagementView ? onOpenManagementView("workItems") : switchModule("projectManagement"),
+    });
+  }
+  const blockedItems = items.filter((it) => it.status === "blocked");
+  if (blockedItems.length > 0) {
+    nextSteps.push({
+      id: "items-blocked",
+      tone: "danger",
+      icon: AlertTriangle,
+      title: `解除 ${blockedItems.length} 项受阻事项`,
+      sub: blockedItems.slice(0, 2).map((item) => item.title).join(" · "),
+      go: () => switchModule("items"),
+    });
+  }
 
   const handoffVerdict = data.handoff?.latestAcceptanceVerdict ?? null;
 
@@ -462,16 +483,26 @@ export default function OverviewPanel({
       <div className="d1-overview-grid">
         <div className="d1-ov-span7">
           <D1Card
-            title="研发计划"
+            className="d1-plan-card"
+            title={plan && plan.planId ? plan.project.name : "研发计划"}
             ariaLabel="研发计划快照"
-            actions={<D1Chip tone="neutral" plain size="sm">Project Hub 只读快照</D1Chip>}
+            actions={plan && plan.planId ? (
+              <D1Chip
+                tone={planFeatureCount > 0 && planFeaturesDone === planFeatureCount ? "success" : "info"}
+                size="sm"
+              >
+                {planFeatureCount > 0 && planFeaturesDone === planFeatureCount ? "已完成" : "推进中"}
+              </D1Chip>
+            ) : undefined}
             footer={onOpenManagementView ? (
-              <div className="d1-flow-links" role="group" aria-label="研发管理流程入口">
+              <div className="d1-flow-links d1-plan-links" role="group" aria-label="研发管理流程入口">
                 <span className="d1-flow-label">继续研发流程</span>
-                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("plan")}>目标与计划</button>
-                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("workItems")}>工作项</button>
-                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("quality")}>质量与验收</button>
-                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("releases")}>版本与发布</button>
+                <div className="d1-plan-links-row">
+                  <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("plan")}>目标与计划 <ChevronRight size={13} aria-hidden="true" /></button>
+                  <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("workItems")}>工作项 <ChevronRight size={13} aria-hidden="true" /></button>
+                  <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("quality")}>质量与验收 <ChevronRight size={13} aria-hidden="true" /></button>
+                  <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("releases")}>版本与发布 <ChevronRight size={13} aria-hidden="true" /></button>
+                </div>
               </div>
             ) : undefined}
           >
@@ -542,16 +573,28 @@ export default function OverviewPanel({
                     <span className="d1-field-value">{plan.risks.length} 项</span>
                   </div>
                 </div>
-                {planNextPhase ? (
-                  <div className="d1-plan-next-row">
-                    当前推进：{planNextPhase.name}（任务 {planNextPhase.completedTaskCount}/{planNextPhase.taskCount}，
-                    功能 {planNextPhase.completedFeatureCount}/{planNextPhase.featureCount}）
-                  </div>
-                ) : null}
-                {planLatestEvent ? (
-                  <div className="d1-plan-next-row">
-                    最近事件：{planLatestEvent.summary}
-                    <span className="d1-plan-next-time"> · {formatDateTime(planLatestEvent.createdAt)}</span>
+                {planNextPhase || planLatestEvent ? (
+                  <div className="d1-plan-next">
+                    {planNextPhase ? (
+                      <div className="d1-plan-next-item">
+                        <span className="d1-plan-next-k">当前推进</span>
+                        <span className="d1-plan-next-v">
+                          {planNextPhase.name}
+                          <em>
+                            任务 {planNextPhase.completedTaskCount} / {planNextPhase.taskCount} · 功能 {planNextPhase.completedFeatureCount} / {planNextPhase.featureCount}
+                          </em>
+                        </span>
+                      </div>
+                    ) : null}
+                    {planLatestEvent ? (
+                      <div className="d1-plan-next-item">
+                        <span className="d1-plan-next-k">最近事件</span>
+                        <span className="d1-plan-next-v">
+                          {planLatestEvent.summary}
+                          <span className="d1-plan-next-time"> · {formatDateTime(planLatestEvent.createdAt)}</span>
+                        </span>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </>
@@ -563,10 +606,9 @@ export default function OverviewPanel({
           <D1Card
             title="下一步"
             ariaLabel="下一步"
-            actions={<D1Chip tone="neutral" plain size="sm">按优先级</D1Chip>}
           >
             <div className="d1-next-list">
-              {nextSteps.map((step, index) => {
+              {nextSteps.slice(0, 5).map((step, index) => {
                 const Icon = step.icon;
                 return (
                   <button
@@ -588,7 +630,7 @@ export default function OverviewPanel({
                       <span className="d1-flag-title">{step.title}</span>
                       <span className="d1-flag-sub">{step.sub}</span>
                     </span>
-                    <ArrowRight size={14} className="d1-next-chevron" />
+                    <ArrowRight size={14} className="d1-next-chevron" aria-hidden="true" />
                   </button>
                 );
               })}
@@ -640,7 +682,7 @@ export default function OverviewPanel({
                     </span>
                     <span className="d1-cell d1-overview-item-update">
                       <D1Chip tone={statusTone(item.status)} size="sm">{statusLabel(item.status)}</D1Chip>
-                      <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-caption)" }}>{formatDateTime(item.updatedAt)}</span>
+                      <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-micro)", fontVariantNumeric: "tabular-nums" }}>{shortDateTime(item.updatedAt)}</span>
                     </span>
                   </div>
                 ))
@@ -783,13 +825,8 @@ export default function OverviewPanel({
             ariaLabel="Agent 接续"
             actions={
               <button type="button" className="d1-card-link" onClick={() => switchModule("agents")}>
-                查看 Agent 接续 <ChevronRight size={13} />
+                查看 Agent 接续 <ChevronRight size={13} aria-hidden="true" />
               </button>
-            }
-            footer={
-              <D1Note tone="brand" icon={Info}>
-                Agent 自述完成 ≠ 人工验收通过。请在「Agent 接续」中查看交接内容并完成验收。
-              </D1Note>
             }
           >
             {loadStatus === "loading" && !links.length ? (
@@ -856,10 +893,10 @@ export default function OverviewPanel({
               </button>
             }
             footer={onOpenManagementView ? (
-              <div className="d1-flow-links" role="group" aria-label="构建完成后的后续入口">
+              <div className="d1-build-flow-links" role="group" aria-label="构建完成后的后续入口">
                 <span className="d1-flow-label">构建完成后</span>
-                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("quality")}>核对功能验收</button>
-                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("releases")}>登记版本发布</button>
+                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("quality")}>核对功能验收 <ChevronRight size={13} aria-hidden="true" /></button>
+                <button type="button" className="d1-card-link" onClick={() => onOpenManagementView("releases")}>登记版本发布 <ChevronRight size={13} aria-hidden="true" /></button>
               </div>
             ) : undefined}
           >
@@ -926,30 +963,14 @@ export default function OverviewPanel({
           </D1Card>
         </div>
       </div>
-
-      {devProject && !archived && onOpenDevWorkbench ? (
-        <D1Note
-          tone="brand"
-          icon={ArrowRight}
-          actions={
-            <button
-              type="button"
-              className="d1-btn"
-              data-size="sm"
-              onClick={() => onOpenDevWorkbench(devProject.id)}
-            >
-              在开发工作台打开
-            </button>
-          }
-        >
-          本页的 Git 摘要、交接包与验收记录均由开发工作台（DevWorkbench）体系提供；概览只读展示，不触发构建。
-          <button type="button" className="d1-card-link" style={{ marginLeft: 6 }} onClick={onNavigateWorkbench}>
-            切换到开发工作台视图
-          </button>
-        </D1Note>
-      ) : null}
     </div>
   );
+}
+
+function shortDateTime(iso: string): string {
+  const full = formatDateTime(iso);
+  // 对齐原型 MM-DD HH:mm 紧凑格式，避免完整年份在 140px 状态列内被二次截断。
+  return full.length >= 16 ? full.slice(5, 16) : full;
 }
 
 function formatDuration(ms: number): string {

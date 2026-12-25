@@ -1,0 +1,770 @@
+/* 研发管理（开发空间）原型复刻样式。
+ *
+ * 只作用于 .pm-panel-development，小说 / 游戏 / 通用项目管理不受影响。
+ * 轨道与页签外观沿用 ui-horizontal-tabs（只调整 padding / gap 等布局量，不覆写颜色/背景/边框）。
+ * 局部布局尺寸集中在 --pm-* 自定义变量中，声明值一律引用变量或语义 Token。
+ */
+
+.pm-panel-development {
+  --pm-card-radius: 18px;
+  --pm-card-py: 20px;
+  --pm-card-px: 22px;
+  --pm-card-soft-radius: 12px;
+  --pm-block-mt: 22px;
+  --pm-block-pt: 18px;
+  --pm-block-head-x: 2px;
+  --pm-block-head-b: 10px;
+  --pm-progress-h: 8px;
+  --pm-progress-r: 2px;
+  --pm-toolbar-h: 36px;
+  --pm-ctrl-h: 32px;
+  --pm-ctrl-radius: 10px;
+  --pm-chip-py: 2px;
+  --pm-chip-px: 6px;
+  --pm-chip-h: 22px;
+  --pm-kv-k-w: 96px;
+  --pm-kv-py: 7px;
+  --pm-kv-gap: 10px;
+  --pm-list-pad-y: 10px;
+  --pm-list-pad-x: 12px;
+  --pm-cell-py: 7px;
+  --pm-cell-px: 10px;
+  --pm-table-min-w: 880px;
+  --pm-w-type: 78px;
+  --pm-w-status: 118px;
+  --pm-w-priority: 64px;
+  --pm-w-plan: 136px;
+  --pm-w-owner: 76px;
+  --pm-w-date: 96px;
+  gap: var(--space-3);
+}
+
+.pm-panel-development .pm-module-refresh {
+  min-block-size: var(--pm-ctrl-h);
+  padding-inline: var(--space-3);
+  border-radius: var(--pm-ctrl-radius);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  background: var(--color-bg-surface);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+  box-shadow: none;
+}
+
+.pm-panel-development .pm-module-refresh:hover:not(:disabled) {
+  background: var(--color-bg-surface-secondary);
+  border-color: var(--color-border-strong);
+}
+
+/* 一级 4 段下划线页签：只调布局属性，颜色/选中下划线完全交给 ui-horizontal-tabs */
+.pm-panel-development .pm-view-navigation {
+  margin-block-end: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pm-panel-development .pm-view-navigation .section-nav.ui-horizontal-tabs {
+  width: 100%;
+}
+
+.pm-panel-development .pm-view-navigation .section-nav.ui-horizontal-tabs .section-nav-item {
+  padding-inline: var(--space-4);
+  padding-block: var(--space-2-5);
+  font-size: var(--font-size-secondary);
+}
+
+/* 合并页分区块 */
+.pm-panel-development .pm-view[hidden] {
+  display: none;
+}
+
+.pm-panel-development .pm-dev-block {
+  min-width: 0;
+}
+
+.pm-panel-development .pm-dev-block + .pm-dev-block {
+  margin-block-start: var(--pm-block-mt);
+  padding-block-start: var(--pm-block-pt);
+  border-block-start: 1px solid var(--color-border-default);
+}
+
+.pm-panel-development .pm-dev-block-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 var(--pm-block-head-x) var(--pm-block-head-b);
+}
+
+.pm-panel-development .pm-dev-block-title {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--color-text-primary);
+}
+
+/* 通用白卡基元 */
+.pm-panel-development .pm-dev-card {
+  min-width: 0;
+  padding: var(--pm-card-py) var(--pm-card-px);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--pm-card-radius);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+}
+
+.pm-panel-development .pm-dev-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pm-panel-development .pm-dev-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pm-panel-development .pm-dev-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-block-size: var(--pm-ctrl-h);
+  margin-block-end: var(--space-3-5);
+}
+
+.pm-panel-development .pm-dev-card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-text-primary);
+}
+
+.pm-panel-development .pm-dev-card-title > svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.pm-panel-development .pm-dev-card-action {
+  min-block-size: var(--pm-ctrl-h);
+  font-size: var(--font-size-caption);
+}
+
+.pm-panel-development .pm-dev-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* 项目目标 KV */
+.pm-panel-development .pm-dev-kv-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pm-panel-development .pm-dev-kv {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pm-kv-gap);
+  padding-block: var(--pm-kv-py);
+  border-block-end: 1px dashed var(--color-border-default);
+  font-size: var(--font-size-secondary);
+}
+
+.pm-panel-development .pm-dev-kv:last-child {
+  border-block-end: 0;
+}
+
+.pm-panel-development .pm-dev-kv-k {
+  flex: none;
+  inline-size: var(--pm-kv-k-w);
+  color: var(--color-text-muted);
+}
+
+.pm-panel-development .pm-dev-kv-v {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* 结构化目标（embedded 模式嵌在外层白卡内，去掉自身卡片框） */
+.pm-panel-development .pm-goal-embedded {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.pm-panel-development .pm-goal-embedded .pm-section-head {
+  margin-block-end: var(--space-3);
+}
+
+.pm-panel-development .pm-goal-embedded .pm-section-head h3 {
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+}
+
+.pm-panel-development .pm-goal-embedded-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pm-panel-development .pm-goal-embedded-item {
+  min-width: 0;
+}
+
+.pm-panel-development .pm-goal-embedded-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.pm-panel-development .pm-goal-embedded-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pm-panel-development .pm-goal-embedded-pct {
+  flex: none;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-panel-development .pm-goal-embedded-row .pm-goal-edit,
+.pm-panel-development .pm-goal-embedded-row .pm-goal-delete {
+  flex: none;
+  min-inline-size: var(--pm-ctrl-h);
+  min-block-size: var(--pm-ctrl-h);
+  padding-inline: var(--space-1);
+}
+
+.pm-panel-development .pm-goal-embedded-track {
+  block-size: var(--pm-progress-h);
+  margin-block-start: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--pm-progress-r);
+  background: var(--color-border-subtle);
+}
+
+.pm-panel-development .pm-goal-embedded-track > span {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--pm-progress-r);
+  background: var(--color-brand);
+}
+
+.pm-panel-development .pm-goal-embedded-sub {
+  margin-block-start: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+}
+
+.pm-panel-development .pm-dev-blockers {
+  margin-block-start: var(--space-3-5);
+  padding-block-start: var(--space-2-5);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.pm-panel-development .pm-dev-mini-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.pm-panel-development .pm-dev-blocker-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-secondary);
+  color: var(--color-text-primary);
+}
+
+/* 当前计划与阶段卡 */
+.pm-panel-development .pm-dev-chip-outline {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--pm-chip-h);
+  padding: var(--pm-chip-py) var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.pm-panel-development .pm-dev-soft-btn {
+  min-block-size: var(--pm-ctrl-h);
+  border-radius: var(--pm-ctrl-radius);
+  border-color: transparent;
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+  box-shadow: none;
+}
+
+.pm-panel-development .pm-dev-soft-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-brand-subtle) 82%, var(--color-brand));
+  border-color: transparent;
+  color: var(--color-brand-text);
+}
+
+.pm-panel-development .pm-dev-soft-btn::after {
+  display: none;
+}
+
+.pm-panel-development .pm-dev-phase-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pm-panel-development .pm-dev-phase-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--pm-card-soft-radius);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pm-panel-development .pm-dev-phase-card:hover {
+  border-color: var(--color-border-strong);
+}
+
+.pm-panel-development .pm-dev-phase-card.is-selected {
+  border-color: var(--color-brand);
+  background: var(--color-bg-surface);
+}
+
+.pm-panel-development .pm-dev-phase-top,
+.pm-panel-development .pm-dev-phase-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pm-panel-development .pm-dev-phase-range {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-panel-development .pm-dev-phase-name {
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.pm-panel-development .pm-dev-progress {
+  display: block;
+  block-size: var(--pm-progress-h);
+  overflow: hidden;
+  border-radius: var(--pm-progress-r);
+  background: var(--color-border-subtle);
+}
+
+.pm-panel-development .pm-dev-progress > span {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--pm-progress-r);
+  background: var(--color-border-strong);
+}
+
+.pm-panel-development .pm-dev-progress[data-status="current"] > span {
+  background: var(--color-brand);
+}
+
+.pm-panel-development .pm-dev-progress[data-status="completed"] > span {
+  background: var(--color-success);
+}
+
+.pm-panel-development .pm-dev-phase-stats {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.pm-panel-development .pm-dev-phase-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pm-panel-development .pm-dev-feature-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--pm-chip-py) var(--pm-chip-px);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.pm-panel-development .pm-dev-feature-chip > svg {
+  flex: none;
+}
+
+.pm-panel-development .pm-dev-feature-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pm-panel-development .pm-dev-phase-toolbar {
+  margin-block-start: var(--space-2-5);
+}
+
+.pm-panel-development .pm-dev-phase-toolbar .pm-phase-create {
+  margin: 0;
+}
+
+.pm-panel-development .pm-dev-phase-editor {
+  margin-block-start: var(--space-3);
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--pm-card-soft-radius);
+  background: var(--color-bg-surface-secondary);
+}
+
+.pm-panel-development .pm-dev-phase-editor h4 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+}
+
+.pm-panel-development .pm-dev-card-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-block-start: var(--space-3-5);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.pm-panel-development .pm-dev-card-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.pm-panel-development .pm-dev-card-stats b {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.pm-panel-development .pm-dev-card-foot .pm-plan-progress {
+  margin: 0;
+  font-size: var(--font-size-caption);
+}
+
+.pm-panel-development .pm-dev-plan-containers {
+  margin-block-start: var(--space-2-5);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.pm-panel-development .pm-dev-plan-containers > summary {
+  cursor: pointer;
+  padding-block: var(--space-1);
+  font-weight: 600;
+}
+
+/* ── 工作项：第二行筛选工具条与动作按钮 ───────────────────────────── */
+.pm-panel-development .dwl-toolbar .dwl-filter-inline > .ui-select-trigger,
+.pm-panel-development .dwl-toolbar .dwl-filter-fields .ui-select-trigger,
+.pm-panel-development .dwl-toolbar .dwl-search .ui-search {
+  min-block-size: var(--pm-toolbar-h);
+  border-radius: var(--pm-ctrl-radius);
+  font-size: var(--font-size-secondary);
+}
+
+.pm-panel-development .dwl-toolbar .dwl-filter-toggle {
+  min-block-size: var(--pm-toolbar-h);
+  padding-inline: var(--space-3);
+  border-radius: var(--pm-ctrl-radius);
+  font-size: var(--font-size-secondary);
+}
+
+.pm-panel-development .dwl-toolbar .dwl-clear-filter {
+  min-block-size: var(--pm-toolbar-h);
+}
+
+.pm-panel-development .dwl-proto-action {
+  min-block-size: var(--pm-toolbar-h);
+  padding-inline: var(--space-3);
+  border-radius: var(--pm-ctrl-radius);
+  font-size: var(--font-size-secondary);
+  box-shadow: none;
+}
+
+.pm-panel-development .dwl-proto-action-primary,
+.pm-panel-development .dwl-proto-action-primary:hover:not(:disabled) {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-text-inverse);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.pm-panel-development .dwl-proto-action-primary:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
+}
+
+.pm-panel-development .dwl-proto-action-primary::after {
+  display: none;
+}
+
+/* ── 工作项：白卡列表 + 8 列表格 ─────────────────────────────────── */
+.pm-panel-development .dwl-content-panel {
+  min-width: 0;
+}
+
+.pm-panel-development .dwl-list-card {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--pm-list-pad-y) var(--pm-list-pad-x);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--pm-card-radius);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+}
+
+.pm-panel-development .dwl-list-card .dwl-list-scroll {
+  border: 0;
+  border-radius: 0;
+  background: var(--color-bg-surface);
+}
+
+.pm-panel-development .dwl-batch-bar {
+  margin-block-end: var(--space-2);
+}
+
+.pm-panel-development .dwl-table-proto {
+  min-width: var(--pm-table-min-w);
+  table-layout: fixed;
+  background: var(--color-bg-surface);
+}
+
+.pm-panel-development .dwl-table-proto col.dwl-proto-col-type { inline-size: var(--pm-w-type); }
+.pm-panel-development .dwl-table-proto col.dwl-proto-col-status { inline-size: var(--pm-w-status); }
+.pm-panel-development .dwl-table-proto col.dwl-proto-col-priority { inline-size: var(--pm-w-priority); }
+.pm-panel-development .dwl-table-proto col.dwl-proto-col-plan { inline-size: var(--pm-w-plan); }
+.pm-panel-development .dwl-table-proto col.dwl-proto-col-owner { inline-size: var(--pm-w-owner); }
+.pm-panel-development .dwl-table-proto col.dwl-proto-col-date { inline-size: var(--pm-w-date); }
+
+.pm-panel-development .dwl-table-proto th,
+.pm-panel-development .dwl-table-proto td {
+  padding: var(--pm-cell-py) var(--pm-cell-px);
+  border-block-end: 1px solid var(--color-border-subtle);
+  vertical-align: middle;
+  font-size: var(--font-size-secondary);
+}
+
+.pm-panel-development .dwl-table-proto thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pm-panel-development .dwl-table-proto tbody th {
+  position: static;
+  background: var(--color-bg-surface);
+  font-weight: 600;
+}
+
+.pm-panel-development .dwl-table-proto td.dwl-col-type {
+  inline-size: auto;
+}
+
+.pm-panel-development .dwl-table-proto td.dwl-col-relation {
+  white-space: normal;
+}
+
+.pm-panel-development .dwl-table-proto .dwl-title-column-head {
+  color: inherit;
+}
+
+.pm-panel-development .dwl-relation-head {
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.pm-panel-development .dwl-relation-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-panel-development .dwl-relation-impact {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-caption);
+}
+
+.pm-panel-development .dwl-relation-impact .dwl-impact,
+.pm-panel-development .dwl-relation-impact .dwl-impact-note {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.pm-panel-development .dwl-relation-dash {
+  flex: 1 1 auto;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.pm-panel-development .dwl-relation-cell .dwl-open {
+  flex: none;
+  min-inline-size: var(--space-6);
+  min-block-size: var(--space-6);
+  border-radius: var(--radius-xs);
+}
+
+.pm-panel-development .dwl-table-proto .dwl-priority {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--pm-chip-py) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.pm-panel-development .dwl-table-proto .dwl-priority[data-priority="P0"] {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.pm-panel-development .dwl-table-proto .dwl-priority[data-priority="P1"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.pm-panel-development .dwl-list-card > .lifecycle-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding-block-start: var(--space-2-5);
+  border-block-start: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+/* 内嵌详情卡片风格收敛（不改变宿主组件与 aria 契约） */
+.pm-panel-development .dwl-inline-detail {
+  border-radius: var(--radius-lg);
+  border-color: var(--color-border-default);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+}
+
+/* ── 合并块内 Capability / Delivery / Quality 卡片与表格对齐 ───────── */
+.pm-panel-development .pm-dev-block .pm-section,
+.pm-panel-development .pm-dev-block .pm-cap-list-pane,
+.pm-panel-development .pm-dev-block .pm-cap-detail-pane,
+.pm-panel-development .pm-dev-block .pm-delivery-detail {
+  border-color: var(--color-border-default);
+  border-radius: var(--pm-card-radius);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+}
+
+.pm-panel-development .pm-dev-block .pm-section > .pm-section-head h3,
+.pm-panel-development .pm-dev-block .pm-cap-list-pane h3,
+.pm-panel-development .pm-dev-block .pm-cap-detail-pane h3 {
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+}
+
+.pm-panel-development .pm-dev-block .lq-head {
+  margin-block-end: var(--space-3);
+}
+
+.pm-panel-development .pm-dev-block .lq-head h3 {
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+}
+
+/* 容器响应式：内容区收窄时网格自动降列，表格只在 .dwl-list-scroll 内横滚 */
+@container ui-page (max-width: 54rem) {
+  .pm-panel-development .pm-dev-phase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container ui-page (max-width: 48rem) {
+  .pm-panel-development .pm-dev-grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ui-page (max-width: 45rem) {
+  .pm-panel-development .pm-dev-phase-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

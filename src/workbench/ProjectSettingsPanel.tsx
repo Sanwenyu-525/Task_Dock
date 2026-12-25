@@ -16,17 +16,37 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Archive,
+  ArrowUpRight,
+  Bot,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
+  Clock3,
+  FolderGit2,
   FolderKanban,
   FolderOpen,
   GitBranch,
+  GripVertical,
   History,
+  Info,
+  Layers,
+  Layout,
+  LayoutDashboard,
   Link2,
+  ListChecks,
   Package,
   Pencil,
+  Pin,
   RefreshCw,
+  Settings2,
+  Shield,
+  Target,
   Trash2,
+  Users,
+  type LucideIcon,
 } from "lucide-react";
 
 import { CollapsibleSection, ConfirmDialog, DatePicker, InlineDisclosure, Select, StatusBadge, WorkspaceState } from "../components/ui";
@@ -46,12 +66,16 @@ import { pickFolder } from "../lib/filesWorkspace/folderPicker";
 import {
   CAPABILITY_STATE_LABEL,
   WORKSPACE_CAPABILITIES,
+  WORKSPACE_LAYOUT_VERSION,
+  type WorkspaceLayoutConfig,
+  type WorkspaceModuleId,
   type WorkspaceProfile,
 } from "../workspace/workspaceProfiles";
 import { ProjectResourcesCard } from "../workspace/ProjectWorkspaceExtras";
 import { KIND_OPTIONS, SETTINGS_COOP_PROCESS } from "./projectPanelText";
 import { DevModuleHead } from "./creative/development/DevModuleHead";
 import "./ProjectSettingsPanel.css";
+import "./projectSettingsDev.css";
 
 export interface ProjectSettingsPanelProps {
   project: WorkspaceProject;
@@ -70,6 +94,11 @@ export interface ProjectSettingsPanelProps {
   /** 保存返回时项目是否仍是当前项目（切走后不得改写新项目界面）。 */
   isCurrentProject: () => boolean;
   openFolder: (path: string) => Promise<void> | void;
+  /** 开发设置「界面布局」卡可选布局 props；未传时按 Profile 默认顺序只读展示。 */
+  layout?: WorkspaceLayoutConfig;
+  onSaveLayout?: (layout: WorkspaceLayoutConfig) => Promise<unknown>;
+  onOpenLayoutEditor?: () => void;
+  onSwitchModule?: (module: WorkspaceModuleId) => void;
 }
 
 type RootRefreshMode = "read" | "write-recovery" | "committed";
@@ -81,6 +110,47 @@ const WORKSPACE_CONFIG_ROWS = [
   { icon: History, label: "最大构建记录保留", description: "保留策略与清理在全局设置里维护", state: "全局设置" },
   { icon: Link2, label: "任务与开发事项联动", description: "关联任务与开发事项是两种对象，不互相替代", state: "未接入" },
 ] as const;
+
+const DEV_SETTINGS_NAV = [
+  { key: "info", label: "项目信息", targetId: "dev-settings-info", icon: Info },
+  { key: "goal", label: "目标资料", targetId: "dev-settings-goal", icon: Target },
+  { key: "cap", label: "工作空间能力", targetId: "dev-settings-cap", icon: Layers },
+  { key: "repo", label: "仓库与目录配置", targetId: "dev-settings-repo", icon: FolderGit2 },
+  { key: "members", label: "成员与权限", targetId: "dev-settings-members", icon: Users },
+  { key: "security", label: "数据与安全", targetId: "dev-settings-security", icon: Shield },
+  { key: "config", label: "界面布局", targetId: "dev-settings-config", icon: Layout },
+  { key: "lifecycle", label: "项目生命周期", targetId: "dev-settings-lifecycle", icon: Archive },
+] as const;
+
+const DEV_MODULE_ICONS: Partial<Record<WorkspaceModuleId, LucideIcon>> = {
+  overview: LayoutDashboard,
+  projectManagement: ClipboardCheck,
+  visuals: Layers,
+  items: ListChecks,
+  git: GitBranch,
+  agents: Bot,
+  builds: Package,
+  links: Link2,
+  settings: Settings2,
+};
+
+/** Profile 模块为底叠加已保存顺序；overview 固定首位（与 ProjectLayoutEditor 一致）。 */
+function orderedDevModuleIds(
+  profile: WorkspaceProfile,
+  moduleOrder: readonly WorkspaceModuleId[] | undefined,
+): WorkspaceModuleId[] {
+  const base = profile.modules.map((module) => module.id);
+  const result: WorkspaceModuleId[] = [];
+  for (const id of moduleOrder ?? []) {
+    if (base.includes(id) && !result.includes(id)) result.push(id);
+  }
+  for (const id of base) {
+    if (!result.includes(id)) result.push(id);
+  }
+  return result.includes("overview")
+    ? ["overview", ...result.filter((id) => id !== "overview")]
+    : result;
+}
 
 export default function ProjectSettingsPanel({
   project,
@@ -96,6 +166,10 @@ export default function ProjectSettingsPanel({
   onReloadContext,
   isCurrentProject,
   openFolder,
+  layout,
+  onSaveLayout,
+  onOpenLayoutEditor,
+  onSwitchModule,
 }: ProjectSettingsPanelProps) {
   const isDevelopment = profile.kind === "development";
   const [editingRevision, setEditingRevision] = useState<number | null>(null);
@@ -438,6 +512,834 @@ export default function ProjectSettingsPanel({
     dirty: editDirty,
     discard: discardEdits,
   });
+
+  // ── 开发空间原型布局专属状态与交互（hooks 无条件声明，非开发分支不进入渲染） ──
+  const devRootRef = useRef<HTMLDivElement>(null);
+  const [activeNavKey, setActiveNavKey] = useState<string>("info");
+  const [localModuleOrder, setLocalModuleOrder] = useState<WorkspaceModuleId[]>(() =>
+    orderedDevModuleIds(profile, layout?.moduleOrder),
+  );
+  useEffect(() => {
+    setLocalModuleOrder(orderedDevModuleIds(profile, layout?.moduleOrder));
+  }, [profile, layout?.moduleOrder]);
+  const [moduleLive, setModuleLive] = useState("");
+
+  const buildDevLayoutPayload = (moduleOrder: WorkspaceModuleId[]): WorkspaceLayoutConfig => ({
+    version: WORKSPACE_LAYOUT_VERSION,
+    moduleOrder,
+    hiddenModules: (layout?.hiddenModules ?? []).filter((id) => id !== "overview"),
+    activeModule: layout?.activeModule ?? profile.defaultModule,
+  });
+
+  const moveDevModule = (id: WorkspaceModuleId, delta: number) => {
+    if (!onSaveLayout || archived) return;
+    const current = orderedDevModuleIds(profile, localModuleOrder);
+    const index = current.indexOf(id);
+    if (id === "overview" || index < 1) return;
+    const target = index + delta;
+    if (target < 1 || target >= current.length) return;
+    const next = [...current];
+    next.splice(index, 1);
+    next.splice(target, 0, id);
+    setLocalModuleOrder(next);
+    void onSaveLayout(buildDevLayoutPayload(next));
+    const label = profile.modules.find((item) => item.id === id)?.label ?? id;
+    setModuleLive(`已将「${label}」移到第 ${target + 1} 位`);
+  };
+
+  const resetDevModuleOrder = () => {
+    if (!onSaveLayout || archived) return;
+    const next = orderedDevModuleIds(profile, profile.modules.map((item) => item.id));
+    setLocalModuleOrder(next);
+    void onSaveLayout(buildDevLayoutPayload(next));
+    setModuleLive("已恢复默认页签顺序");
+  };
+
+  if (isDevelopment) {
+    const linkedDev = devProjects.find((item) => item.id === project.devProjectId);
+    const linkedDevLabel = linkedDev?.name || project.devProjectName || project.devProjectId || "";
+    const hiddenSet = new Set(layout?.hiddenModules ?? []);
+    const moduleById = new Map(profile.modules.map((item) => [item.id, item]));
+
+    return (
+      <div className="ws-settings-page ws-settings-page-dev" ref={devRootRef}>
+        <DevModuleHead title="设置" />
+        <div className="ws-settings-dev-proto" aria-busy={busy}>
+          <aside className="ws-card ws-settings-dev-sidenav" aria-label="设置导航">
+            <header className="ws-card-head ws-settings-dev-sidenav-head">
+              <h3>
+                <Settings2 size={15} aria-hidden="true" />
+                设置
+              </h3>
+            </header>
+            <div className="ws-settings-dev-nav-list">
+              {DEV_SETTINGS_NAV.map((item) => {
+                const Icon = item.icon;
+                const active = activeNavKey === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className="ws-settings-dev-nav-btn"
+                    data-active={active ? "true" : undefined}
+                    aria-current={active ? "location" : undefined}
+                    onClick={() => {
+                      setActiveNavKey(item.key);
+                      const target = devRootRef.current?.querySelector<HTMLElement>(`#${item.targetId}`);
+                      target?.scrollIntoView?.({ block: "start" });
+                    }}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="set-nav-summary">
+              <div className="ws-settings-dev-sns-label">当前工作空间</div>
+              <strong className="ws-settings-dev-sns-name">{project.name}</strong>
+              <div className="ws-settings-dev-sns-dir">{project.rootPath || "未设置工作目录"}</div>
+              <div className="ws-settings-dev-sns-chips">
+                <StatusBadge tone={project.status === "archived" ? "warning" : "success"} size="sm">
+                  {project.status === "archived" ? "已归档" : "进行中"}
+                </StatusBadge>
+                {linkedDevLabel ? <span className="ws-settings-dev-chip-outline">{linkedDevLabel}</span> : null}
+                <span className="ws-settings-dev-chip-outline">本机存储</span>
+              </div>
+            </div>
+          </aside>
+
+          <div className="ws-settings-dev-stack">
+            <section id="dev-settings-info" className="ws-card ws-settings-info ws-settings-dev-anchor">
+              <header className="ws-card-head ws-settings-info-head">
+                <div className="ws-settings-info-title">
+                  <h3>
+                    <Info size={16} aria-hidden="true" />
+                    <span>项目信息</span>
+                  </h3>
+                  <span className="ws-meta ws-settings-dev-subtitle">
+                    基础信息与关联设置；修改后用于任务、资源与{SETTINGS_COOP_PROCESS[profile.kind]}的协同。
+                  </span>
+                </div>
+                {editing ? (
+                  <div className="ws-settings-dev-head-actions">
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn-primary"
+                      disabled={busy}
+                      onClick={() => void saveEdit()}
+                    >
+                      <CheckCircle2 size={12} aria-hidden="true" /> 保存
+                    </button>
+                    {devProjects.length === 0 && (
+                      <button type="button" className="ws-btn" onClick={() => void onRefreshDevProjects()}>
+                        <RefreshCw size={12} aria-hidden="true" /> 刷新开发项目
+                      </button>
+                    )}
+                    <button type="button" className="btn ghost ws-settings-dev-cancel" onClick={discardEdits}>
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="ws-btn ws-settings-edit"
+                    onClick={startEdit}
+                    disabled={archived}
+                    data-tip={archived ? "项目已归档，恢复后可编辑项目信息" : undefined}
+                  >
+                    <Pencil size={12} aria-hidden="true" /> 编辑
+                  </button>
+                )}
+              </header>
+              {!editing ? (
+                <div className="ws-settings-dev-kv">
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">项目名称</span>
+                    <strong className="ws-settings-dev-v">{project.name}</strong>
+                  </div>
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">项目类型</span>
+                    <strong className="ws-settings-dev-v">{profile.label}</strong>
+                  </div>
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">项目状态</span>
+                    <span className="ws-settings-dev-v">
+                      <span className="ws-settings-status" data-status={project.status}>
+                        {project.status === "archived" ? "已归档" : "进行中"}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">工作目录</span>
+                    <div className="ws-settings-dev-v ws-settings-dev-dir">
+                      {project.rootPath ? (
+                        <>
+                          <span className="ws-settings-dev-path" data-tip={project.rootPath}>
+                            {project.rootPath}
+                          </span>
+                          {project.rootExists ? (
+                            <button
+                              type="button"
+                              className="btn ghost ws-settings-inline-btn"
+                              onClick={() => void openFolder(project.rootPath)}
+                            >
+                              <FolderOpen size={12} aria-hidden="true" /> 打开目录
+                            </button>
+                          ) : (
+                            <span className="ws-settings-path-invalid" data-tone="warn">
+                              目录不存在或不可读
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <strong>未设置</strong>
+                      )}
+                    </div>
+                  </div>
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">关联开发项目</span>
+                    <strong className="ws-settings-dev-v">{project.devProjectName ?? "未关联"}</strong>
+                  </div>
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">概要</span>
+                    {project.note ? (
+                      <p className="ws-settings-dev-v ws-settings-dev-note">{project.note}</p>
+                    ) : (
+                      <span className="ws-settings-dev-v ws-settings-dev-muted">未填写备注。</span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="ws-settings-dev-form-grid">
+                  <label className="ws-settings-field">
+                    <span className="ws-meta">项目名称</span>
+                    <input
+                      className="ws-input"
+                      value={editName}
+                      placeholder="例如：雾河渡口"
+                      aria-label="项目名称"
+                      onChange={(e) => setEditName(e.target.value)}
+                    />
+                  </label>
+                  <div className="ws-settings-field">
+                    <span className="ws-meta">工作空间类型</span>
+                    <Select
+                      value={editKind}
+                      options={KIND_OPTIONS}
+                      onChange={(v) => setEditKind(v as WorkspaceKind)}
+                      block
+                      ariaLabel="工作空间类型"
+                    />
+                  </div>
+                  <div className="ws-settings-field ws-settings-dev-span2">
+                    <span className="ws-meta">工作目录</span>
+                    <div className="wb-path-picker">
+                      <div
+                        className="ws-input wb-path-value"
+                        data-empty={editRoot ? "false" : "true"}
+                        data-tip={editRoot || undefined}
+                      >
+                        {editRoot || "尚未选择目录"}
+                      </div>
+                      <button type="button" className="ws-btn" onClick={() => void pickEditRoot()}>
+                        <FolderOpen size={12} aria-hidden="true" /> 选择目录
+                      </button>
+                      {editRoot && (
+                        <button
+                          type="button"
+                          className="ws-btn"
+                          aria-label="清除工作目录"
+                          onClick={() => setEditRoot("")}
+                        >
+                          清除
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div ref={devField} className="ws-settings-field ws-settings-dev-field ws-settings-dev-span2">
+                    <span className="ws-meta">关联开发项目</span>
+                    <Select
+                      value={editDev}
+                      options={devProjects.map((d) => ({
+                        value: d.id,
+                        label: `${d.name}${d.exists ? "" : "（目录失效）"}`,
+                        hint: d.rootPath,
+                      }))}
+                      onChange={(v) => setEditDev(v)}
+                      block
+                      placeholder="不关联开发项目"
+                      ariaLabel="关联开发项目"
+                    />
+                    {devProjects.length ? (
+                      <div className="ws-meta">选择开发项目后保存，Git 和构建记录将从其根目录读取。</div>
+                    ) : (
+                      <div className="ws-meta">
+                        请先在开发工作台中点「新建项目」登记仓库目录，返回这里刷新并选择。
+                        {onNavigateWorkbench && (
+                          <button type="button" className="ws-btn" onClick={onNavigateWorkbench}>去开发工作台</button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <label className="ws-settings-field ws-settings-dev-span2">
+                    <span className="ws-meta">备注</span>
+                    <textarea
+                      className="ws-textarea"
+                      placeholder="补充说明（可选）"
+                      aria-label="项目备注"
+                      value={editNote}
+                      onChange={(e) => setEditNote(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
+            </section>
+
+            <section
+              id="dev-settings-goal"
+              className="ws-card ws-settings-root ws-settings-dev-anchor"
+              aria-label="项目目标资料"
+            >
+              <header className="ws-card-head">
+                <div className="ws-settings-info-title">
+                  <h3>
+                    <Target size={16} aria-hidden="true" />
+                    <span>目标资料</span>
+                  </h3>
+                </div>
+                {editingRoot ? (
+                  <div className="ws-settings-dev-head-actions">
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn-primary"
+                      disabled={archived || rootBusy || rootInfoLoading || rootRecovery !== "read"}
+                      onClick={() => void saveRoot()}
+                    >
+                      <CheckCircle2 size={12} aria-hidden="true" /> 保存目标资料
+                    </button>
+                    <button type="button" className="btn ghost ws-settings-dev-cancel" disabled={rootBusy} onClick={discardRootEdit}>
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="ws-btn ws-settings-edit"
+                    onClick={startEditRoot}
+                    disabled={archived || rootBusy || rootInfoLoading || rootRecovery !== "read" || !rootInfo}
+                    data-tip={
+                      archived
+                        ? "项目已归档，恢复后可编辑目标资料"
+                        : rootInfoLoading
+                          ? "正在读取项目根资料"
+                          : undefined
+                    }
+                  >
+                    <Pencil size={12} aria-hidden="true" /> 编辑目标资料
+                  </button>
+                )}
+              </header>
+
+              {rootRecovery === "committed" && rootInfoLoading && (
+                <p className="ws-meta" role="status">项目目标资料已保存，正在刷新。</p>
+              )}
+              {rootInfoError && (
+                <WorkspaceState
+                  kind={rootRecovery === "committed" ? "stale-error" : "error"}
+                  title={rootRecovery === "committed" ? "项目目标资料已保存，但刷新失败" : "项目目标资料读取失败"}
+                  hint={rootInfoError}
+                  action={
+                    <button type="button" className="ws-btn" disabled={rootBusy || rootInfoLoading}
+                      onClick={() => void loadRootInfo(project.id, rootRecovery)}>
+                      {rootRecovery === "read" ? "重试" : "重新读取"}
+                    </button>
+                  }
+                  testId="settings-root-load-error"
+                />
+              )}
+              {rootInfoLoading && !rootInfo && rootRecovery === "read" ? (
+                <WorkspaceState
+                  kind="loading"
+                  density="inline"
+                  title="正在读取项目目标资料"
+                  testId="settings-root-loading"
+                />
+              ) : !rootInfo && !editingRoot ? null : !editingRoot ? (
+                <div className="ws-settings-dev-kv">
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">项目目标</span>
+                    {rootInfo?.goal ? (
+                      <strong className="ws-settings-dev-v">{rootInfo.goal}</strong>
+                    ) : (
+                      <span className="ws-settings-dev-v ws-settings-dev-muted">未填写项目目标。</span>
+                    )}
+                  </div>
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">目标日期</span>
+                    {rootInfo?.targetDate ? (
+                      <strong className="ws-settings-dev-v">{rootInfo.targetDate}</strong>
+                    ) : (
+                      <span className="ws-settings-dev-v ws-settings-dev-muted">未设置目标日期。</span>
+                    )}
+                  </div>
+                  <div className="ws-settings-dev-kv-item">
+                    <span className="ws-settings-dev-k">项目描述</span>
+                    {rootInfo?.description ? (
+                      <p className="ws-settings-dev-v ws-settings-dev-note">{rootInfo.description}</p>
+                    ) : (
+                      <span className="ws-settings-dev-v ws-settings-dev-muted">未填写描述。</span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="ws-settings-dev-form-grid">
+                  <label className="ws-settings-field ws-settings-dev-span2">
+                    <span className="ws-meta">项目目标</span>
+                    <textarea
+                      className="ws-textarea"
+                      placeholder="例如：2026 年 6 月前完成第一卷终稿"
+                      aria-label="项目目标"
+                      value={editGoal}
+                      disabled={rootBusy}
+                      onChange={(e) => setEditGoal(e.target.value)}
+                    />
+                  </label>
+                  <label className="ws-settings-field ws-settings-dev-span2">
+                    <span className="ws-meta">项目描述</span>
+                    <textarea
+                      className="ws-textarea"
+                      placeholder="补充项目背景、范围与交付边界"
+                      aria-label="项目描述"
+                      value={editDescription}
+                      disabled={rootBusy}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                    />
+                  </label>
+                  <div className="ws-settings-field">
+                    <span className="ws-meta">目标日期</span>
+                    <DatePicker
+                      value={editTargetDate}
+                      disabled={rootBusy}
+                      onChange={setEditTargetDate}
+                      ariaLabel="目标日期"
+                      placeholder="未设置（YYYY-MM-DD）"
+                    />
+                  </div>
+                  {rootSaveError ? (
+                    <p className="ws-settings-form-error ws-settings-dev-span2" role="alert" data-tone="error">
+                      保存失败：{rootSaveError}。当前填写内容已保留，请核对最新资料后重试。
+                    </p>
+                  ) : null}
+                  {rootSaveError && rootInfo && rootRecovery === "read" && (
+                    <div className="ws-settings-dev-span2">
+                      <InlineDisclosure className="ws-meta" title="查看已重新读取的项目目标资料">
+                        <dl className="ws-fact-list">
+                          <div className="ws-fact"><dt>项目目标</dt><dd>{rootInfo.goal || "未填写"}</dd></div>
+                          <div className="ws-fact"><dt>目标日期</dt><dd>{rootInfo.targetDate || "未设置"}</dd></div>
+                          <div className="ws-fact"><dt>项目描述</dt><dd>{rootInfo.description || "未填写"}</dd></div>
+                        </dl>
+                      </InlineDisclosure>
+                    </div>
+                  )}
+                  <div className="ws-meta ws-settings-dev-span2">
+                    当前版本 {rootInfo?.revision ?? "—"}。如其他地方已更新，保存会暂停并保留你的草稿。
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section
+              id="dev-settings-cap"
+              className="ws-card ws-settings-cap ws-settings-dev-anchor"
+              aria-label="工作空间能力"
+            >
+              <header className="ws-card-head">
+                <h3>
+                  <Layers size={16} aria-hidden="true" />
+                  <span>工作空间能力</span>
+                </h3>
+              </header>
+              <div className="ws-settings-dev-cap-grid">
+                {profile.capabilities.map((id) => {
+                  const cap = WORKSPACE_CAPABILITIES[id];
+                  return (
+                    <div
+                      className="ws-settings-dev-cap-item"
+                      key={id}
+                      data-state={cap.state}
+                      data-tip={`${cap.summary}（${CAPABILITY_STATE_LABEL[cap.state]}）`}
+                    >
+                      <span className="ws-settings-dev-cap-icon" aria-hidden="true">
+                        {cap.state === "available" ? <Check size={14} /> : <Clock3 size={14} />}
+                      </span>
+                      <span className="ws-settings-dev-cap-name">{cap.label}</span>
+                      {cap.state !== "available" && (
+                        <span className="ws-settings-dev-cap-tag">{CAPABILITY_STATE_LABEL[cap.state]}</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <CollapsibleSection
+                className="ws-cap-section ws-settings-cap-details"
+                title="完整能力清单"
+                description={`共 ${capabilityStats.total} 项能力，按声明式清单逐项列出。`}
+                badge={
+                  capabilityStats.needsAttention === 0
+                    ? "全部可用"
+                    : capabilityStats.needsAttention === capabilityStats.limited
+                      ? `${capabilityStats.limited} 项受限`
+                      : `${capabilityStats.needsAttention} 项非完全可用`
+                }
+                defaultExpanded={false}
+              >
+                <div className="ws-cap-list">
+                  {profile.capabilities.map((id) => {
+                    const cap = WORKSPACE_CAPABILITIES[id];
+                    return (
+                      <div className="ws-cap" key={id}>
+                        <div className="ws-cap-head">
+                          <strong>{cap.label}</strong>
+                          <span className={`ws-badge ws-badge-${cap.state}`}>
+                            {CAPABILITY_STATE_LABEL[cap.state]}
+                          </span>
+                        </div>
+                        <div className="ws-meta">{cap.summary}</div>
+                        <div className="ws-meta">实现：{cap.provider}</div>
+                        {cap.condition && <div className="ws-meta">条件：{cap.condition}</div>}
+                        {cap.fallback && cap.state !== "available" && (
+                          <div className="ws-meta" data-tone="warn">
+                            降级：{cap.fallback}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </CollapsibleSection>
+            </section>
+
+            <section
+              id="dev-settings-repo"
+              className="ws-card ws-settings-repos ws-settings-dev-anchor"
+              aria-label="仓库与目录配置"
+            >
+              <header className="ws-card-head">
+                <h3>
+                  <FolderGit2 size={16} aria-hidden="true" />
+                  <span>仓库与目录配置</span>
+                </h3>
+                {onSwitchModule ? (
+                  <button
+                    type="button"
+                    className="ws-btn ws-settings-dev-btn"
+                    onClick={() => onSwitchModule("git")}
+                  >
+                    <ArrowUpRight size={13} aria-hidden="true" /> 前往仓库与风险
+                  </button>
+                ) : null}
+              </header>
+              <p className="ws-meta" data-testid="settings-dev-extra-repos-p2b">
+                在「项目信息」中编辑关联的开发项目。此处仅列出已登记的目录。
+              </p>
+              {devProjects.length === 0 ? (
+                <div className="ws-meta">
+                  尚无可选项目。请先到开发工作台登记仓库，再回到「项目信息」选择并保存。
+                </div>
+              ) : (
+                <div className="ws-settings-repo-list">
+                  {devProjects.map((repo) => (
+                    <div className="ws-settings-repo-row" key={repo.id}>
+                      <span className="ws-settings-repo-icon" aria-hidden="true">
+                        {repo.name.slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="ws-settings-repo-copy">
+                        <strong>
+                          {repo.name}
+                          {repo.id === project.devProjectId ? <span className="ws-meta">（已关联）</span> : null}
+                        </strong>
+                        <span className="ws-path ws-path-clamp" data-tip={repo.rootPath}>
+                          {repo.rootPath}
+                        </span>
+                      </div>
+                      <span
+                        className="ws-settings-repo-branch"
+                        data-tip="分支与 Worktree 状态请在「仓库与风险」查看"
+                      >
+                        <GitBranch size={12} aria-hidden="true" /> 分支未读取
+                      </span>
+                      <span className={`ws-badge ${repo.exists ? "ws-badge-available" : "ws-badge-limited"}`}>
+                        {repo.exists ? "目录可用" : "目录失效"}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn ghost ws-settings-inline-btn"
+                        disabled={!repo.exists}
+                        onClick={() => void openFolder(repo.rootPath)}
+                      >
+                        <FolderOpen size={12} aria-hidden="true" /> 打开目录
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="ws-meta ws-settings-dev-repo-foot">
+                查看分支和 Worktree 状态，请前往「仓库与风险」。
+              </div>
+            </section>
+
+            <div className="ws-settings-dev-pair">
+              <section
+                id="dev-settings-members"
+                className="ws-card ws-settings-members ws-settings-dev-anchor"
+                aria-label="成员与权限"
+                data-mode="readonly"
+              >
+                <header className="ws-card-head">
+                  <h3>
+                    <Users size={16} aria-hidden="true" />
+                    <span>成员与权限</span>
+                  </h3>
+                  <span className="ws-badge ws-badge-soft">单用户</span>
+                </header>
+                <div className="ws-settings-dev-member" data-testid="settings-members-single-user">
+                  <span className="ws-settings-dev-avatar" aria-hidden="true">本</span>
+                  <div className="ws-settings-dev-member-copy">
+                    <strong>本机用户</strong>
+                    <span className="ws-meta">所有者 · 本机当前用户</span>
+                  </div>
+                  <span className="ws-settings-dev-owner-chip">所有者</span>
+                </div>
+                <p className="ws-meta ws-settings-dev-member-note">
+                  暂不支持成员协作；当前无法邀请成员或为其他用户分配角色与权限。
+                </p>
+              </section>
+
+              <section
+                id="dev-settings-security"
+                className="ws-card ws-settings-security ws-settings-dev-anchor"
+                aria-label="数据与安全"
+                data-mode="readonly"
+              >
+                <header className="ws-card-head">
+                  <h3>
+                    <Shield size={16} aria-hidden="true" />
+                    <span>数据与安全</span>
+                  </h3>
+                  <span className="ws-badge ws-badge-soft">本机存储</span>
+                </header>
+                <div className="ws-settings-dev-sec-list">
+                  {[
+                    ["项目数据", "事项、关联和工作空间布局保存在本机。", "本机"],
+                    ["Git 探测", "只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。", "只读"],
+                    ["敏感信息保护", "剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。", "全局设置"],
+                    ["备份与保留", "在全局设置中调整自动备份、保留天数与构建记录上限。", "全局设置"],
+                  ].map(([label, desc, state]) => (
+                    <div className="ws-settings-dev-sec-row" key={label}>
+                      <div className="ws-settings-dev-sec-head">
+                        <span className="ws-settings-dev-sec-label">{label}</span>
+                        <span className="ws-badge ws-badge-soft">{state}</span>
+                      </div>
+                      <span className="ws-meta">{desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+
+            <div className="ws-settings-dev-pair ws-settings-dev-pair-secondary">
+              <section className="ws-card ws-settings-workspace" aria-label="工作空间配置" data-mode="readonly">
+                <header className="ws-card-head ws-settings-info-head">
+                  <div className="ws-settings-info-title">
+                    <h3>
+                      <Settings2 size={16} aria-hidden="true" />
+                      <span>工作空间配置</span>
+                    </h3>
+                    <span className="ws-meta">查看配置归属与接入状态，本页不可修改。</span>
+                  </div>
+                  <StatusBadge tone="neutral" size="sm">只读</StatusBadge>
+                </header>
+                <div className="ws-settings-config-list">
+                  {WORKSPACE_CONFIG_ROWS.map(({ icon: Icon, label, description, state }) => (
+                    <div className="setting-row ws-settings-config-summary" key={label}>
+                      <div className="ws-settings-config-icon" aria-hidden="true"><Icon size={16} /></div>
+                      <div className="ws-settings-config-copy">
+                        <span className="ws-settings-config-label">{label}</span>
+                        <span className="ws-meta">{description}</span>
+                      </div>
+                      <StatusBadge tone={state === "全局设置" ? "info" : "neutral"} size="sm">{state}</StatusBadge>
+                    </div>
+                  ))}
+                </div>
+              </section>
+              <ProjectResourcesCard
+                projectId={project.id}
+                archived={project.status === "archived"}
+                onNotice={(message, kind) =>
+                  onNotice(kind === "success" ? "ok" : kind === "error" ? "error" : "info", message)
+                }
+              />
+            </div>
+
+            <section id="dev-settings-config" className="ws-card ws-settings-dev-layout ws-settings-dev-anchor" aria-label="界面布局">
+              <header className="ws-card-head">
+                <h3>
+                  <Layout size={16} aria-hidden="true" />
+                  <span>界面布局</span>
+                </h3>
+                {onOpenLayoutEditor ? (
+                  <button type="button" className="ws-btn ws-settings-dev-btn" onClick={onOpenLayoutEditor}>
+                    调整显隐
+                  </button>
+                ) : null}
+              </header>
+              <div className="ws-settings-dev-mini-title">模块页签顺序</div>
+              <div className="ws-settings-dev-module-list" role="list" aria-label="模块页签顺序">
+                {orderedDevModuleIds(profile, localModuleOrder).map((id, index, list) => {
+                  const module = moduleById.get(id);
+                  if (!module) return null;
+                  const isFixed = id === "overview" || index === 0;
+                  const ModuleIcon = DEV_MODULE_ICONS[id] ?? Layers;
+                  const isHidden = hiddenSet.has(id) && id !== "overview";
+                  return (
+                    <div
+                      key={id}
+                      role="listitem"
+                      data-module-id={id}
+                      className={`ws-settings-dev-module-row${isFixed ? " is-fixed" : ""}`}
+                    >
+                      {isFixed ? (
+                        <span className="ws-settings-dev-handle is-fixed" title="概览固定首位" aria-hidden="true">
+                          <Pin size={14} />
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ws-settings-dev-handle"
+                          aria-label={`调整「${module.label}」顺序，可按上下方向键移动`}
+                          title="按上下方向键移动"
+                          disabled={!onSaveLayout || archived}
+                          onKeyDown={(event) => {
+                            if (event.key === "ArrowUp") {
+                              event.preventDefault();
+                              moveDevModule(id, -1);
+                            } else if (event.key === "ArrowDown") {
+                              event.preventDefault();
+                              moveDevModule(id, 1);
+                            }
+                          }}
+                        >
+                          <GripVertical size={15} aria-hidden="true" />
+                        </button>
+                      )}
+                      <span className="ws-settings-dev-mr-name">
+                        <ModuleIcon size={15} aria-hidden="true" />
+                        <span>{module.label}</span>
+                        {isFixed && <span className="ws-settings-dev-fixed-tag">固定</span>}
+                        {isHidden && <span className="ws-settings-dev-hidden-tag">已隐藏</span>}
+                      </span>
+                      {!isFixed && (
+                        <span className="ws-settings-dev-row-actions">
+                          <button
+                            type="button"
+                            className="ws-settings-dev-move-btn"
+                            aria-label={`上移${module.label}`}
+                            disabled={!onSaveLayout || archived || index <= 1}
+                            onClick={() => moveDevModule(id, -1)}
+                          >
+                            <ChevronUp size={14} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="ws-settings-dev-move-btn"
+                            aria-label={`下移${module.label}`}
+                            disabled={!onSaveLayout || archived || index >= list.length - 1}
+                            onClick={() => moveDevModule(id, 1)}
+                          >
+                            <ChevronDown size={14} aria-hidden="true" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="ws-settings-dev-module-foot">
+                {!onSaveLayout && <span className="ws-meta">布局保存未接入，当前仅展示模块顺序。</span>}
+                <button
+                  type="button"
+                  className="ws-settings-dev-module-reset"
+                  disabled={!onSaveLayout || archived}
+                  onClick={resetDevModuleOrder}
+                >
+                  <RefreshCw size={13} aria-hidden="true" />
+                  恢复默认顺序
+                </button>
+              </div>
+              <span className="ws-settings-dev-live" role="status" aria-live="polite">{moduleLive}</span>
+            </section>
+
+            <section
+              id="dev-settings-lifecycle"
+              className="ws-card ws-settings-danger ws-settings-dev-anchor"
+              aria-label="项目生命周期"
+              data-mode="editable"
+            >
+              <header className="ws-card-head">
+                <h3>
+                  <Archive size={16} aria-hidden="true" />
+                  <span>项目生命周期</span>
+                </h3>
+                <StatusBadge tone={project.status === "archived" ? "success" : "info"} size="sm">
+                  {project.status === "archived" ? "已归档" : "进行中"}
+                </StatusBadge>
+              </header>
+              <div className="ws-settings-dev-lifecycle-row">
+                <div className="ws-settings-dev-lifecycle-copy">
+                  <strong>{project.status === "archived" ? "取消归档" : "归档项目"}</strong>
+                  <p>
+                    {project.status === "archived"
+                      ? "恢复读写与验收登记；历史记录保留。"
+                      : "归档后项目只读；历史记录保留。"}
+                  </p>
+                </div>
+                <button type="button" className="ws-btn" disabled={busy} onClick={() => void archiveToggle()}>
+                  <FolderKanban size={12} aria-hidden="true" />
+                  {project.status === "archived" ? "恢复为进行中" : "归档项目"}
+                </button>
+              </div>
+              <hr className="ws-settings-dev-hr" />
+              <div className="ws-settings-dev-lifecycle-row">
+                <div className="ws-settings-dev-lifecycle-copy">
+                  <strong className="ws-settings-dev-danger-title">删除项目</strong>
+                  <p>永久删除本项目及其数据，不可撤销。</p>
+                </div>
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-danger"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Trash2 size={12} aria-hidden="true" /> 删除项目
+                </button>
+              </div>
+              <ConfirmDialog
+                open={confirmDelete}
+                title="永久删除项目？"
+                danger
+                confirmLabel="永久删除"
+                detail="删除后不可恢复：项目下的事项、任务关联与各专业模块数据将一并删除；已关联资源的原始外部文件、全局任务与共享资源不受影响。"
+                busy={busy}
+                onCancel={() => setConfirmDelete(false)}
+                onConfirm={() => void deleteProject()}
+              />
+            </section>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="ws-settings-page">

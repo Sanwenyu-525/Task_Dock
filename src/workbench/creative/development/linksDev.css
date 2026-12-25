@@ -1,0 +1,677 @@
+/* 开发工作空间「任务关联」原型复刻（仅 .ws-links-dev-proto 作用域）。
+   小说 / 通用分支不带 .ws-links-dev-proto，以下规则不会命中。 */
+
+.wb-project-dev .ws-links-dev-proto,
+.ws-links-page.ws-links-dev-proto {
+  --links-gap: 14px;
+  --links-card-radius: 18px;
+  --links-card-pad-x: 18px;
+  --links-kpi-icon-size: 36px;
+  --links-kpi-icon-radius: 10px;
+  --links-kpi-glyph: 17px;
+  --links-src-max-h: 238px;
+  --links-src-min-w: 540px;
+  --links-src-row-min-h: 38px;
+  --links-src-head-min-h: 32px;
+  --links-src-chip-min-h: 20px;
+  --links-search-max-w: 320px;
+  --links-search-h: 32px;
+  --links-card-head-min-h: 28px;
+  --links-seg-pad-y: 3px;
+  --links-seg-pad-x: 9px;
+  --links-row-pad-y: 10px;
+  --links-row-pad-x: 4px;
+  --links-row-gap: 10px;
+  --links-status-min-h: 22px;
+  --links-act-min-h: 28px;
+  --links-source-cols: minmax(0, 1.35fr) minmax(6rem, 0.85fr) 4.5rem minmax(5rem, 7rem) minmax(4.5rem, 6rem);
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--links-gap);
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+.wb-project-dev .ws-links-dev-proto > .d1-modhead,
+.ws-links-dev-proto > .d1-modhead {
+  flex: 0 0 auto;
+}
+
+/* ── 3 张指标卡（.metric 对齐）──────────────────────────────────── */
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis,
+.ws-links-dev-proto .d1-links-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--links-gap);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis .d1-stat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3-5) var(--space-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+}
+
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis .d1-stat-icon {
+  width: var(--links-kpi-icon-size);
+  height: var(--links-kpi-icon-size);
+  flex: 0 0 auto;
+  border-radius: var(--links-kpi-icon-radius);
+  background: var(--d1-tone-soft);
+  color: var(--d1-tone);
+}
+
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis .d1-stat-icon svg {
+  width: var(--links-kpi-glyph);
+  height: var(--links-kpi-glyph);
+}
+
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis .d1-stat-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis .d1-stat-label {
+  order: 0;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis .d1-stat-value {
+  order: 0;
+  overflow: visible;
+  font-size: var(--font-size-page-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis .d1-stat-value .d1-links-kpi-unit {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0;
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .ws-links-dev-proto .d1-links-kpis .d1-stat-note {
+  order: 0;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-regular);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 项目任务来源卡：卡头左右排、表体 238px 内滚 + 吸顶表头 ───────── */
+.wb-project-dev .ws-links-dev-proto .ws-task-card.ws-links-sources,
+.ws-links-dev-proto .ws-task-card.ws-links-sources {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: var(--space-3-5) var(--space-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+  min-width: 0;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-links-sources .ws-task-card-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2-5);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-links-sources .ws-task-card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-links-sources .ws-task-card-title h3 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-primary);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-links-sources .d1-links-source-title-icon {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-links-sources .ws-task-card-head > .ws-meta {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-links-sources .ws-task-table {
+  max-height: var(--links-src-max-h);
+  padding: var(--space-0-5) var(--space-2);
+  overflow-x: auto;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  scrollbar-width: thin;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table > .ws-task-table-head.ws-task-source-row,
+.wb-project-dev .ws-links-dev-proto .ws-task-table > .ws-task-table-row.ws-task-source-row {
+  grid-template-columns: var(--links-source-cols);
+  gap: var(--space-2-5);
+  min-width: var(--links-src-min-w);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table > .ws-task-table-head.ws-task-source-row {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  min-height: var(--links-src-head-min-h);
+  padding: var(--space-1-5) var(--space-1);
+  border-bottom: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  background: var(--color-bg-surface);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table > .ws-task-table-row.ws-task-source-row {
+  min-height: var(--links-src-row-min-h);
+  padding: var(--space-1-5) var(--space-1);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  font-size: var(--font-size-secondary);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table > .ws-task-table-row.ws-task-source-row:last-child {
+  border-bottom: 0;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-name-icon {
+  display: none;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-weight: var(--font-weight-semibold);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-row > span:nth-child(4) {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-row > span:last-child {
+  display: block;
+  text-align: right;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-date {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-sources {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-chip {
+  min-height: var(--links-src-chip-min-h);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-chip[data-state="done"] {
+  border-color: color-mix(in srgb, var(--color-success) 24%, transparent);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-chip[data-state="pending"] {
+  border-color: color-mix(in srgb, var(--color-warning) 26%, transparent);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-chip[data-state="missing"] {
+  border-color: color-mix(in srgb, var(--color-error) 28%, transparent);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-links-sources .ws-links-source-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-micro);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+/* ── 共享搜索工具栏 ─────────────────────────────────────────────── */
+.ws-links-dev-proto .ws-links-sharedbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.ws-links-dev-proto .ws-links-sharedbar .ws-links-shared-search {
+  flex: 1 1 15rem;
+  width: 100%;
+  max-width: var(--links-search-max-w);
+  min-width: 0;
+  height: var(--links-search-h);
+  padding-block: 0;
+  background: var(--color-bg-surface);
+}
+
+.ws-links-dev-proto .ws-links-sharedbar .ws-links-shared-search .ui-search-input {
+  height: var(--links-search-h);
+  font-size: var(--font-size-caption);
+}
+
+.ws-links-dev-proto .ws-links-sharedbar .ws-links-shared-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.ws-links-dev-proto .ws-links-sharedbar .ws-links-shared-actions .ws-meta {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ws-links-dev-proto .ws-links-sharedbar .d1-links-refresh {
+  height: var(--links-search-h);
+  border-color: var(--color-border-default);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+}
+
+/* ── 左右并排双卡网格：覆盖 d1.css 78rem 单列与高度压缩链 ────────── */
+.wb-project-dev .ws-links-dev-proto .ws-links-grid.ws-links-dev-grid,
+.ws-links-page.ws-links-dev-proto .ws-links-grid.ws-links-dev-grid {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--links-gap);
+  align-items: stretch;
+  min-height: 0;
+}
+
+.wb-project-dev .ws-links-dev-proto .ws-links-dev-grid > .ws-links-card,
+.ws-links-page.ws-links-dev-proto .ws-links-dev-grid > .ws-links-card {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4) var(--links-card-pad-x);
+  overflow: visible;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--links-card-radius);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-card-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--links-card-head-min-h);
+  margin-bottom: var(--space-3);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-card-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-primary);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-card-title svg {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-card-title h3 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.4;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-count {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* 状态胶囊筛选：原型 .link-seg button */
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-segments.d1-link-segs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  height: auto;
+  margin-bottom: var(--space-2);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-seg.d1-link-seg-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  min-height: var(--links-status-min-h);
+  padding: var(--links-seg-pad-y) var(--links-seg-pad-x);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-seg.d1-link-seg-btn > span {
+  font-size: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-seg.d1-link-seg-btn:hover:not(:disabled) {
+  border-color: var(--color-border-strong, var(--color-brand));
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  box-shadow: none;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-seg.d1-link-seg-btn[aria-pressed="true"],
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-seg.d1-link-seg-btn[aria-pressed="true"] > span {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+  box-shadow: none;
+}
+
+/* 卡体与行列表自然撑开，杜绝压扁成半行 */
+.wb-project-dev .ws-links-dev-proto .ws-links-card > .ws-links-card-body.d1-link-card-body,
+.ws-links-dev-proto .ws-links-card > .ws-links-card-body.d1-link-card-body {
+  flex: 0 0 auto;
+  display: block;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  border-radius: var(--radius-sm);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-rows:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: var(--space-0-5);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-task {
+  display: flex;
+  align-items: center;
+  gap: var(--links-row-gap);
+  min-width: 0;
+  padding: var(--links-row-pad-y) var(--links-row-pad-x);
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-secondary);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-task:last-child {
+  border-bottom: 0;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-task:hover {
+  background: var(--color-bg-hover);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-title {
+  overflow: hidden;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.45;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin-top: var(--space-0-5);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-id {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .d1-link-origin-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-status.d1-link-status {
+  flex: 0 0 auto;
+  justify-self: auto;
+  height: auto;
+  min-height: var(--links-status-min-h);
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-status.d1-link-status[data-status="pending"] {
+  border-color: color-mix(in srgb, var(--color-warning) 26%, transparent);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-status.d1-link-status[data-status="completed"] {
+  border-color: color-mix(in srgb, var(--color-success) 26%, transparent);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-act.d1-link-act {
+  flex: 0 0 auto;
+  justify-self: auto;
+  justify-content: center;
+  min-height: var(--links-act-min-h);
+  padding: 0 var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-act.d1-link-act.ws-links-act-unlink {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-act.d1-link-act.ws-links-act-unlink:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--color-text-primary);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-act.d1-link-act.ws-links-act-add {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-act.d1-link-act.ws-links-act-add:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-brand) 16%, var(--color-bg-surface));
+  color: var(--color-brand-text);
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-act.d1-link-act:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ws-links-dev-proto .ws-links-dev-grid .ws-links-card-foot.d1-link-card-foot {
+  flex: 0 0 auto;
+  gap: var(--space-1-5) var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* ── 容器响应式 ─────────────────────────────────────────────────── */
+@container ui-page (max-width: 46rem) {
+  .wb-project-dev .ws-links-dev-proto .ws-links-grid.ws-links-dev-grid,
+  .ws-links-page.ws-links-dev-proto .ws-links-grid.ws-links-dev-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container ui-page (max-width: 32rem) {
+  .wb-project-dev .ws-links-dev-proto .d1-links-kpis,
+  .ws-links-dev-proto .d1-links-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 来源表保持原型五列 + 横向滚动，不启用旧版 ≤1100 / ≤760 隐藏列与卡片式重排。 */
+@container ui-page (max-width: 760px) {
+  .wb-project-dev .ws-links-dev-proto .ws-task-table > .ws-task-table-head.ws-task-source-row {
+    display: grid;
+  }
+
+  .wb-project-dev .ws-links-dev-proto .ws-task-table > .ws-task-table-row.ws-task-source-row {
+    display: grid;
+  }
+
+  .wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-row > span {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-row > span:nth-child(4),
+  .wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-row > span:last-child {
+    display: block;
+  }
+
+  .wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-field-label {
+    display: none;
+  }
+
+  .wb-project-dev .ws-links-dev-proto .ws-task-table .ws-task-source-row .ws-task-name > span:last-child {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+}

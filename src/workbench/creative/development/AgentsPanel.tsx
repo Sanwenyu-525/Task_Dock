@@ -14,6 +14,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import {
   AlertTriangle,
   ArrowRight,
+  Bot,
   CheckCircle2,
   ChevronRight,
   CircleDashed,
@@ -23,6 +24,7 @@ import {
   GitBranch,
   Hourglass,
   Info,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Users,
@@ -100,9 +102,12 @@ function ProjectAgentsPanel({
   const taskInFlight = useRef(new Map<string, number>());
   const mountedRef = useRef(true);
   const taskDetailRef = useRef<HTMLDivElement>(null);
+  const roundsRef = useRef<HTMLDivElement>(null);
   const handoffRef = useRef<HTMLDivElement>(null);
   const acceptanceRef = useRef<HTMLDivElement>(null);
-  const [jump, setJump] = useState<{ target: "task" | "handoff" | "acceptance"; taskId: string } | null>(null);
+  const handoffFormRef = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState<{ target: "task" | "rounds" | "handoff" | "acceptance"; taskId: string } | null>(null);
+  const [activeSection, setActiveSection] = useState<"handoff" | "rounds" | "acceptance">("handoff");
 
   // 会话和最近动态也可以跳到任务，显式跳转时解除与目标不符的搜索。
   const pickTask = (taskId: string) => {
@@ -111,14 +116,21 @@ function ProjectAgentsPanel({
     setSelectedTaskId(taskId);
   };
 
-  const locate = (target: "task" | "handoff" | "acceptance", taskId: string) => {
+  const locate = (target: "task" | "rounds" | "handoff" | "acceptance", taskId: string) => {
     pickTask(taskId);
+    setActiveSection(target === "acceptance" ? "acceptance" : target === "rounds" ? "rounds" : "handoff");
     setJump({ target, taskId });
   };
 
   useEffect(() => {
     if (!jump || selectedTaskId !== jump.taskId) return;
-    const ref = jump.target === "acceptance" ? acceptanceRef : jump.target === "handoff" ? handoffRef : taskDetailRef;
+    const ref = jump.target === "acceptance"
+      ? acceptanceRef
+      : jump.target === "handoff"
+        ? handoffRef
+        : jump.target === "rounds"
+          ? roundsRef
+          : taskDetailRef;
     const node = ref.current;
     setJump(null);
     if (!node) return;
@@ -134,6 +146,29 @@ function ProjectAgentsPanel({
     } catch (error) {
       onNotice("error", `复制工作目录失败：${errorMessage(error)}`);
     }
+  }
+
+  async function copyPackMarkdown(contentMd: string) {
+    try {
+      if (await copyText(contentMd)) onNotice("ok", "已复制交接包 Markdown");
+      else onNotice("error", "复制交接包失败，请检查剪贴板权限。");
+    } catch (error) {
+      onNotice("error", `复制交接包失败：${errorMessage(error)}`);
+    }
+  }
+
+  /** 页头「追加报告」只做真实定位与展开：滚到交接表单、展开编辑态并聚焦标题输入框。 */
+  function openAppendReportForm() {
+    const scope = handoffFormRef.current;
+    if (!scope) return;
+    const section = scope.querySelector<HTMLElement>("#dev-handoff") ?? scope;
+    section.scrollIntoView?.({ block: "start" });
+    if (section.querySelector(".wb-handoff-body.is-collapsed")) {
+      section.querySelector<HTMLButtonElement>(".wb-section-head button")?.click();
+    }
+    const input = section.querySelector<HTMLInputElement>('label.field input[aria-label]')
+      ?? section.querySelector<HTMLInputElement>("input[aria-label]");
+    (input ?? section).focus?.();
   }
 
   useEffect(() => {
@@ -412,6 +447,11 @@ function ProjectAgentsPanel({
             <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()} disabled={loadingSummary}>
               <RefreshCw size={13} aria-hidden="true" /> 刷新
             </button>
+            <button type="button" className="d1-btn" data-variant="primary" aria-label="前往追加报告"
+              data-tip="定位到交接报告登记表单" disabled={!selectedTaskId || archived || filteredOut}
+              onClick={openAppendReportForm}>
+              <Plus size={14} aria-hidden="true" /> 追加报告
+            </button>
           </>
         }
       />
@@ -473,7 +513,7 @@ function ProjectAgentsPanel({
         <D1Card title="协作任务" ariaLabel="协作任务" icon={ClipboardList} className="d1-agent-console-task-card"
           headExtra={<D1Chip tone="neutral" plain size="sm">0 项</D1Chip>}>
           <div className="d1-agent-compact-empty">
-            <span className="d1-agent-compact-empty-icon" aria-hidden="true"><ClipboardList size={18} /></span>
+            <span className="d1-agent-compact-empty-icon" aria-hidden="true"><ClipboardList size={18} aria-hidden="true" /></span>
             <div className="d1-agent-compact-empty-text">
               <strong>还没有关联任务</strong>
               <span>关联后可查看对应会话、交接和人工验收。</span>
@@ -486,310 +526,361 @@ function ProjectAgentsPanel({
       ) : summaryError ? null : loadingSummary && !tasks.length ? (
         <D1Note tone="brand" icon={Info}>正在读取关联任务…</D1Note>
       ) : (
-        <>
-          {tasks.length > 1 && (
-            <div className="task-execution-picker">
-              <label>搜索协作任务<input type="search" className="input" value={filter} placeholder="任务标题或编号"
-                onChange={event => setFilter(event.target.value)} /></label>
-              {filteredOut && <div role="status" className="d1-agent-paused">
-                <span>{matches.length ? "请选择搜索结果中的任务。" : "没有匹配的任务。"}
-                  {archived ? "清空搜索可查看原任务。" : <>「{taskLabel}」的交接和验收已暂停。清空搜索可继续编辑原草稿。</>}</span>
-                <button type="button" className="d1-btn" data-size="sm" onClick={() => setFilter("")}>
-                  清空搜索
-                </button>
-              </div>}
-            </div>
-          )}
-          <AgentConsoleTasks tasks={taskRows} handoffs={handoffs} selectedTaskId={selectedTaskId}
-            onSelectTask={(id) => locate("task", id)} onManage={() => void switchModule("links")} />
-        </>
+        <div className="d1-agent-proto-main">
+          <div className="d1-agent-proto-side">
+            <AgentConsoleTasks tasks={taskRows} handoffs={handoffs} selectedTaskId={selectedTaskId}
+              onSelectTask={(id) => locate("task", id)} onManage={() => void switchModule("links")}
+              headingLabel="关联任务"
+              searchSlot={tasks.length > 1 ? (
+                <div className="task-execution-picker d1-agent-task-search">
+                  <label>
+                    <span className="sr-only">搜索协作任务</span>
+                    <input type="search" className="input" value={filter} placeholder="搜索任务、来源或任务 ID"
+                      onChange={event => setFilter(event.target.value)} />
+                  </label>
+                  {filteredOut && <div role="status" className="d1-agent-paused">
+                    <span>{matches.length ? "请选择搜索结果中的任务。" : "没有匹配的任务。"}
+                      {archived ? "清空搜索可查看原任务。" : <>「{taskLabel}」的交接和验收已暂停。清空搜索可继续编辑原草稿。</>}</span>
+                    <button type="button" className="d1-btn" data-size="sm" onClick={() => setFilter("")}>
+                      清空搜索
+                    </button>
+                  </div>}
+                </div>
+              ) : null} />
+          </div>
+
+          <div className="d1-agent-proto-detail">
+            <section aria-label="当前任务接续详情" className="d1-agent-console-detail">
+              <div ref={taskDetailRef} tabIndex={-1} className="d1-agent-console-target d1-agent-overview-wrap">
+                <D1Card
+                  title={selectedTask ? labelFor(selectedTask) : "协作任务"}
+                  ariaLabel="协作任务"
+                  icon={Bot}
+                  className="d1-agent-task-overview"
+                  headExtra={
+                    selectedTask ? (
+                      <>
+                        <D1Chip tone={selectedTask.status === "completed" ? "success" : selectedTask.status === "in_progress" ? "info" : "neutral"} plain size="sm">
+                          {executionTaskStatus(selectedTask.status)}
+                        </D1Chip>
+                        {selectedTask.planPhaseId ? (
+                          <D1Chip tone={selectedTask.planPhaseCurrent ? "success" : "neutral"} size="sm">
+                            {selectedTask.planPhaseCurrent ? "当前计划阶段" : "历史计划阶段"}
+                          </D1Chip>
+                        ) : null}
+                        {selected?.loading ? <D1Chip tone="info" size="sm">读取中</D1Chip> : null}
+                        <span className="d1-agent-task-code" data-tip={selectedTask.taskId}>{selectedTask.taskId}</span>
+                      </>
+                    ) : undefined
+                  }
+                >
+                  {selectedTask ? (
+                    <p className="d1-agent-source-summary">
+                      来源：{(selectedTask.linkOrigins?.length ? selectedTask.linkOrigins : [selectedTask.linkOrigin]).map(taskSourceLabel).join(" / ")}
+                      {" · "}交接包 {packs.length} 个 · 轮次 {candidates.length} 个 · 人工验收记录 {records.length} 条
+                    </p>
+                  ) : null}
+
+                  <div className="d1-agent-jumpbar" role="group" aria-label="接续详情分区">
+                    <button type="button" className={activeSection === "handoff" ? "on" : undefined}
+                      aria-pressed={activeSection === "handoff"}
+                      onClick={() => { setActiveSection("handoff"); if (selectedTaskId) locate("handoff", selectedTaskId); }}>
+                      <ClipboardList size={14} aria-hidden="true" />交接包
+                      <span className="d1-agent-jumpbar-count" aria-hidden="true">{packs.length}</span>
+                    </button>
+                    <button type="button" className={activeSection === "rounds" ? "on" : undefined}
+                      aria-pressed={activeSection === "rounds"}
+                      onClick={() => { setActiveSection("rounds"); if (selectedTaskId) locate("rounds", selectedTaskId); }}>
+                      <Bot size={14} aria-hidden="true" />轮次与报告
+                      <span className="d1-agent-jumpbar-count" aria-hidden="true">{candidates.length}</span>
+                    </button>
+                    <button type="button" className={activeSection === "acceptance" ? "on" : undefined}
+                      aria-pressed={activeSection === "acceptance"}
+                      onClick={() => { setActiveSection("acceptance"); if (selectedTaskId) locate("acceptance", selectedTaskId); }}>
+                      <ShieldCheck size={14} aria-hidden="true" />人工验收
+                      <span className="d1-agent-jumpbar-count" aria-hidden="true">{records.length}</span>
+                    </button>
+                  </div>
+
+                  {selectedTask ? <div className="task-execution-actions d1-agent-task-exec-row">
+                    <TaskExecutionButton workspaceProjectId={projectId} taskId={selectedTask.taskId}
+                      title={selectedTask.title} readOnly={archived} disabled={loadingSummary || filteredOut} />
+                    <span>外部 Agent 的领取和报告单独登记，不计入下方本机轮次与人工验收。</span>
+                  </div> : null}
+                </D1Card>
+              </div>
+
+              <div className="d1-agent-detail-grid">
+                <div ref={handoffRef} tabIndex={-1} className="d1-agent-console-target d1-agent-handoff-cell">
+                  <D1Card
+                    title={selectedPack ? `交接包：${selectedPack.title}` : "交接包详情"}
+                    ariaLabel="交接包详情"
+                    className="d1-agent-handoff-card"
+                    headExtra={selectedPack ? <D1Chip tone="neutral" plain size="sm">v{selectedPack.version}</D1Chip> : undefined}
+                  >
+                    {!selectedPack ? (
+                      <D1Empty>{readHint ?? (archived || filteredOut ? "该任务还没有登记交接包。" : "可在下方「任务交接包」创建首个版本。")}</D1Empty>
+                    ) : (
+                      <>
+                        {packs.length > 1 ? (
+                          <div className="d1-agent-pack-pills" role="group" aria-label="切换交接包">
+                            {packs.map((pack) => (
+                              <button key={pack.id} type="button" className="d1-agent-pack-pill"
+                                aria-pressed={selectedPack.id === pack.id}
+                                onClick={() => selectedTaskId && setPackChoice({ taskId: selectedTaskId, packId: pack.id })}>
+                                {`v${pack.version} · ${pack.title}`}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+                        <div className="d1-fields d1-agent-detail-kv">
+                          <div className="d1-field">
+                            <span className="d1-field-label"><Users size={14} aria-hidden="true" /> 绑定会话</span>
+                            <span className="d1-field-value" data-muted={!selectedPack.agentSessionTitle}>
+                              {selectedPack.agentSessionTitle ?? "未绑定"}
+                            </span>
+                          </div>
+                          <div className="d1-field">
+                            <span className="d1-field-label"><Clock size={14} aria-hidden="true" /> 创建时间</span>
+                            <span className="d1-field-value">{formatDateTime(selectedPack.createdAt)}</span>
+                          </div>
+                          <div className="d1-field">
+                            <span className="d1-field-label"><ShieldCheck size={14} aria-hidden="true" /> 敏感扫描</span>
+                            <span className="d1-field-value" data-tip={selectedPack.secretScan}>
+                              {selectedPack.secretScan || "未登记扫描结论"}
+                            </span>
+                          </div>
+                          <div className="d1-field">
+                            <span className="d1-field-label"><ClipboardList size={14} aria-hidden="true" /> 当前版本</span>
+                            <span className="d1-field-value">v{selectedPack.version}</span>
+                          </div>
+                        </div>
+                        <div className="d1-agent-pack-body" tabIndex={0} role="region" aria-label="交接包正文">
+                          {selectedPack.contentMd.trim() || "交接包正文为空。"}
+                        </div>
+                        <div className="d1-agent-pack-actions">
+                          <button type="button" className="d1-btn" data-size="sm"
+                            onClick={() => void copyPackMarkdown(selectedPack.contentMd)}>
+                            <Copy size={12} aria-hidden="true" /> 复制 Markdown
+                          </button>
+                          <button type="button" className="d1-btn" data-size="sm" data-variant="soft"
+                            disabled={archived || filteredOut} onClick={openAppendReportForm}>
+                            <Plus size={12} aria-hidden="true" /> 去交接表单登记
+                          </button>
+                        </div>
+                        <D1Note tone="brand" icon={Info}>
+                          以上为交接包原文。请到「仓库与风险」核对实际改动的文件。
+                        </D1Note>
+                      </>
+                    )}
+                  </D1Card>
+                </div>
+
+                <div className="d1-agent-console-stack">
+                  <D1Card title="交接包清单" ariaLabel="交接包清单" className="d1-agent-pack-list-card" pad="tight">
+                    {packs.length === 0 ? (
+                      <D1Empty>{readHint ?? "所选任务还没有交接包。"}</D1Empty>
+                    ) : (
+                      <div className="d1-agent-console-scroll" tabIndex={0} role="region" aria-label="当前任务交接包列表">
+                        {packs.map((pack) => (
+                          <button
+                            key={pack.id}
+                            type="button"
+                            className="d1-next-row"
+                            onClick={() => {
+                              if (selectedTaskId) setPackChoice({ taskId: selectedTaskId, packId: pack.id });
+                            }}
+                            aria-pressed={selectedPack?.id === pack.id}
+                          >
+                            <span className="d1-sev" data-level="low" style={{ alignSelf: "center" }}>包</span>
+                            <span className="d1-flag-main">
+                              <span className="d1-flag-title">{pack.title}</span>
+                              <D1Chip tone="neutral" plain size="sm">v{pack.version}</D1Chip>
+                              <span className="d1-flag-sub">
+                                来自 {pack.agentSessionTitle ?? "未绑定会话"} · {relativeTime(pack.createdAt)}
+                              </span>
+                            </span>
+                            <ChevronRight size={14} className="d1-next-chevron" aria-hidden="true" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </D1Card>
+
+                  <D1Card
+                    title="待接续 / 需要关注"
+                    ariaLabel="待接续 / 需要关注"
+                    className="d1-agent-attention-card"
+                    headExtra={<D1Chip tone="warning" size="sm">{attention.length}</D1Chip>}
+                    pad="tight"
+                  >
+                    {attention.length === 0 ? (
+                      <D1Empty>
+                        {loadingHandoffs ? "正在核对…" : "没有失败轮次或未验收的自述完成。注意：未读取到记录不等于没有问题。"}
+                      </D1Empty>
+                    ) : (
+                      <div className="d1-agent-console-scroll" tabIndex={0} role="region" aria-label="需要关注的任务列表">
+                        {attention.map((item) => (
+                          <button type="button" className="d1-flag d1-agent-console-flag" key={item.id} onClick={() => locate(item.target, item.taskId)}>
+                            <span className="d1-sev" data-level={item.tone === "danger" ? "high" : "mid"}>
+                              {item.tone === "danger" ? "高" : "中"}
+                            </span>
+                            <span className="d1-flag-main">
+                              <span className="d1-flag-title">{item.title}</span>
+                              <span className="d1-flag-sub">{item.sub}</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </D1Card>
+                </div>
+              </div>
+
+              <div className="d1-agent-rounds-acceptance-grid">
+                <div ref={roundsRef} tabIndex={-1} className="d1-agent-console-target d1-agent-subpanel">
+                  <div className="d1-agent-subpanel-title"><Bot size={14} aria-hidden="true" /> 轮次执行与验收流程</div>
+                  {handoff ? <div className="d1-flow" aria-label="接续流程">
+                    {flow.map((step, index) => (
+                      <Fragment key={step.key}>
+                        <div className="d1-flow-node">
+                          <span className="d1-flow-icon" data-state={step.state}>
+                            {step.state === "done" ? (
+                              <CheckCircle2 size={15} />
+                            ) : step.state === "failed" ? (
+                              <XCircle size={15} />
+                            ) : step.state === "active" ? (
+                              <CircleDashed size={15} />
+                            ) : (
+                              <span style={{ fontSize: "var(--font-size-micro)", fontWeight: 600 }}>{index + 1}</span>
+                            )}
+                          </span>
+                          <span className="d1-flow-label">{step.label}</span>
+                          <span className="d1-flow-sub">{step.sub}</span>
+                        </div>
+                        {index < flow.length - 1 ? <span className="d1-flow-link" aria-hidden="true" /> : null}
+                      </Fragment>
+                    ))}
+                  </div> : null}
+
+                  {selected?.loading ? (
+                    <LoadingState density="inline" title="正在加载接续记录…" />
+                  ) : selected?.error ? (
+                    <D1Note
+                      tone="danger"
+                      icon={AlertTriangle}
+                      actions={
+                        <button
+                          type="button"
+                          className="d1-btn"
+                          data-size="sm"
+                          disabled={summaryPhase === "list"}
+                          onClick={() => selectedTask && void loadOne(selectedTask.taskId)}
+                        >
+                          <RefreshCw size={12} /> 重试
+                        </button>
+                      }
+                    >
+                      接续记录加载失败（{taskLabel ?? "未知任务"}）：{selected.error}
+                    </D1Note>
+                  ) : loadingSummary && !selected ? (
+                    <LoadingState density="inline" title="正在加载关联任务…" />
+                  ) : !handoff ? (
+                    <D1Empty>正在读取当前任务的接续记录…</D1Empty>
+                  ) : candidates.length > 0 ? (
+                    <InlineDisclosure className="d1-agent-console-rounds"
+                      title={`轮次验收 · ${candidates.filter((candidate) => !candidate.acceptedVerdict).length} 条无人工验收记录`}>
+                      <ul className="d1-agent-console-scroll d1-agent-console-events" aria-label="当前任务轮次验收" tabIndex={0}>
+                        {candidates.map((candidate) => {
+                          const runStatus = agentConsoleStatus(candidate.runStatus);
+                          return <li key={JSON.stringify([candidate.sourceId, candidate.sessionExternalId, candidate.runExternalId])}
+                            className="d1-agent-console-event">
+                            <strong>{candidate.runTaskTitle || candidate.sessionTitle}</strong>
+                            <D1Chip tone={runStatus.tone} size="sm">{runStatus.label}</D1Chip>
+                            <D1Chip tone={verdictTone(candidate.acceptedVerdict)} size="sm">
+                              {candidate.acceptedVerdict ? VERDICT_LABELS[candidate.acceptedVerdict] ?? candidate.acceptedVerdict : "待人工验收"}
+                            </D1Chip>
+                            <time dateTime={candidate.updatedAt}>{formatDateTime(candidate.updatedAt)}</time>
+                          </li>;
+                        })}
+                      </ul>
+                    </InlineDisclosure>
+                  ) : null}
+                </div>
+
+                <div ref={acceptanceRef} tabIndex={-1} className="d1-agent-console-target d1-agent-acceptance-cell">
+                  <D1Card
+                    title="人工验收记录"
+                    ariaLabel="人工验收记录"
+                    className="d1-agent-acceptance-card"
+                    headExtra={handoff ? <D1Chip tone="neutral" plain size="sm">{records.length} 条</D1Chip> : undefined}
+                  >
+                    {records.length === 0 ? (
+                      <D1Empty>
+                        {readHint ?? "所选任务还没有人工验收记录。"}
+                      </D1Empty>
+                    ) : (
+                      <div className="d1-agent-console-scroll" tabIndex={0} role="region" aria-label="当前任务人工验收列表">
+                        {records.map((record) => (
+                          <div className="d1-flag" key={record.id}>
+                            <D1Chip tone={verdictTone(record.verdict)} size="sm">{VERDICT_LABELS[record.verdict] ?? record.verdict}</D1Chip>
+                            <span className="d1-flag-main">
+                              <span className="d1-flag-title">{record.summary || "（未填写结论摘要）"}</span>
+                              <span className="d1-flag-sub">
+                                {formatDateTime(record.createdAt)}
+                                {record.evidence.length > 0 ? ` · 证据 ${record.evidence.length} 项` : " · 未登记证据"}
+                              </span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </D1Card>
+                </div>
+              </div>
+
+              {archived ? (
+                <D1Note tone="warning" icon={Info}>
+                  项目已归档：交接包与验收记录只读展示，登记写入口已关闭。
+                </D1Note>
+              ) : selectedTask ? (
+                <div hidden={filteredOut}>
+                  <p className="d1-agent-target">交接与验收仅关联本页所选协作任务「{taskLabel}」，不切换全局当前任务。</p>
+                  <div className="d1-agent-ops-grid" aria-label="交接与验收操作">
+                    <div ref={handoffFormRef} className="d1-agent-ops-handoff">
+                      <DevHandoffSection
+                        taskId={selectedTask.taskId}
+                        linkedTaskLabel="本页协作任务"
+                        projectId={null}
+                        devProjectId={devProjectId ?? null}
+                      />
+                    </div>
+                    <div className="d1-agent-ops-acceptance">
+                      <DevAcceptanceSection taskId={selectedTask.taskId} />
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+              <D1Note tone="brand" icon={Info}>
+                Agent 完成轮次不等于验收通过。Agent 自述完成、构建成功或检查通过都不能替代人工验收。
+                <div className="d1-toolbar d1-agent-console-more">
+                  <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("builds")}>
+                    去构建与验收 <ArrowRight size={12} aria-hidden="true" />
+                  </button>
+                  {devProjectId && onOpenDevWorkbench ? (
+                    <button type="button" className="d1-btn" data-size="sm" onClick={() => onOpenDevWorkbench(devProjectId)}>
+                      <GitBranch size={12} aria-hidden="true" /> 打开开发工作台
+                    </button>
+                  ) : null}
+                </div>
+              </D1Note>
+            </section>
+          </div>
+        </div>
       )}
 
       {!summaryError && <AgentConsoleActivity events={events} loading={loadingSummary || reading} partial={readCount < tasks.length}
         onSelectTask={(id) => locate("task", id)} />}
-
-      {!summaryError && tasks.length > 0 && (
-        <section aria-label="当前任务接续详情" className="d1-agent-console-detail">
-          <div className="d1-cols-12">
-            <div ref={taskDetailRef} tabIndex={-1} className="d1-col-8 d1-agent-console-target">
-              <D1Card
-                title={selectedTask ? `协作任务：${taskLabel}` : "协作任务"}
-                ariaLabel="协作任务"
-                headExtra={
-                  selectedTask ? (
-                    <>
-                      <D1Chip tone="neutral" plain size="sm">{executionTaskStatus(selectedTask.status)}</D1Chip>
-                      {(selectedTask.linkOrigins?.length ? selectedTask.linkOrigins : [selectedTask.linkOrigin]).map((origin) => (
-                        <D1Chip key={origin} tone="info" plain size="sm">{taskSourceLabel(origin)}</D1Chip>
-                      ))}
-                      {selectedTask.planPhaseId ? (
-                        <D1Chip tone={selectedTask.planPhaseCurrent ? "success" : "neutral"} size="sm">
-                          {selectedTask.planPhaseCurrent ? "当前计划阶段" : "历史计划阶段"}
-                        </D1Chip>
-                      ) : null}
-                      {selected?.loading ? <D1Chip tone="info" size="sm">读取中</D1Chip> : null}
-                    </>
-                  ) : undefined
-                }
-              >
-                {selectedTask && <div className="task-execution-actions">
-                  <TaskExecutionButton workspaceProjectId={projectId} taskId={selectedTask.taskId}
-                    title={selectedTask.title} readOnly={archived} disabled={loadingSummary || filteredOut} />
-                  <span>外部 Agent 的领取和报告单独登记，不计入下方本机轮次与人工验收。</span>
-                </div>}
-
-                {handoff ? <div className="d1-flow" aria-label="接续流程">
-                  {flow.map((step, index) => (
-                    <Fragment key={step.key}>
-                      <div className="d1-flow-node">
-                        <span className="d1-flow-icon" data-state={step.state}>
-                          {step.state === "done" ? (
-                            <CheckCircle2 size={15} />
-                          ) : step.state === "failed" ? (
-                            <XCircle size={15} />
-                          ) : step.state === "active" ? (
-                            <CircleDashed size={15} />
-                          ) : (
-                            <span style={{ fontSize: "var(--font-size-micro)", fontWeight: 600 }}>{index + 1}</span>
-                          )}
-                        </span>
-                        <span className="d1-flow-label">{step.label}</span>
-                        <span className="d1-flow-sub">{step.sub}</span>
-                      </div>
-                      {index < flow.length - 1 ? <span className="d1-flow-link" aria-hidden="true" /> : null}
-                    </Fragment>
-                  ))}
-                </div> : null}
-
-                {selected?.loading ? (
-                  <LoadingState density="inline" title="正在加载接续记录…" />
-                ) : selected?.error ? (
-                  <D1Note
-                    tone="danger"
-                    icon={AlertTriangle}
-                    actions={
-                      <button
-                        type="button"
-                        className="d1-btn"
-                        data-size="sm"
-                        disabled={summaryPhase === "list"}
-                        onClick={() => selectedTask && void loadOne(selectedTask.taskId)}
-                      >
-                        <RefreshCw size={12} /> 重试
-                      </button>
-                    }
-                  >
-                    接续记录加载失败（{taskLabel ?? "未知任务"}）：{selected.error}
-                  </D1Note>
-                ) : loadingSummary && !selected ? (
-                  <LoadingState density="inline" title="正在加载关联任务…" />
-                ) : !handoff ? (
-                  <D1Empty>正在读取当前任务的接续记录…</D1Empty>
-                ) : candidates.length > 0 ? (
-                  <InlineDisclosure className="d1-agent-console-rounds"
-                    title={`轮次验收 · ${candidates.filter((candidate) => !candidate.acceptedVerdict).length} 条无人工验收记录`}>
-                    <ul className="d1-agent-console-scroll d1-agent-console-events" aria-label="当前任务轮次验收" tabIndex={0}>
-                      {candidates.map((candidate) => {
-                        const runStatus = agentConsoleStatus(candidate.runStatus);
-                        return <li key={JSON.stringify([candidate.sourceId, candidate.sessionExternalId, candidate.runExternalId])}
-                          className="d1-agent-console-event">
-                          <strong>{candidate.runTaskTitle || candidate.sessionTitle}</strong>
-                          <D1Chip tone={runStatus.tone} size="sm">{runStatus.label}</D1Chip>
-                          <D1Chip tone={verdictTone(candidate.acceptedVerdict)} size="sm">
-                            {candidate.acceptedVerdict ? VERDICT_LABELS[candidate.acceptedVerdict] ?? candidate.acceptedVerdict : "待人工验收"}
-                          </D1Chip>
-                          <time dateTime={candidate.updatedAt}>{formatDateTime(candidate.updatedAt)}</time>
-                        </li>;
-                      })}
-                    </ul>
-                  </InlineDisclosure>
-                ) : null}
-              </D1Card>
-            </div>
-
-            <div className="d1-col-4 d1-agent-console-stack">
-              <D1Card
-                title="待接续 / 需要关注"
-                ariaLabel="待接续 / 需要关注"
-                headExtra={<D1Chip tone="warning" size="sm">{attention.length}</D1Chip>}
-              >
-                {attention.length === 0 ? (
-                  <D1Empty>
-                    {loadingHandoffs ? "正在核对…" : "没有失败轮次或未验收的自述完成。注意：未读取到记录不等于没有问题。"}
-                  </D1Empty>
-                ) : (
-                  <div className="d1-agent-console-scroll" tabIndex={0} role="region" aria-label="需要关注的任务列表">
-                    {attention.map((item) => (
-                      <button type="button" className="d1-flag d1-agent-console-flag" key={item.id} onClick={() => locate(item.target, item.taskId)}>
-                        <span className="d1-sev" data-level={item.tone === "danger" ? "high" : "mid"}>
-                          {item.tone === "danger" ? "高" : "中"}
-                        </span>
-                        <span className="d1-flag-main">
-                          <span className="d1-flag-title">{item.title}</span>
-                          <span className="d1-flag-sub">{item.sub}</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </D1Card>
-
-              <D1Card title="交接包清单" ariaLabel="交接包清单">
-                {packs.length === 0 ? (
-                  <D1Empty>{readHint ?? "所选任务还没有交接包。"}</D1Empty>
-                ) : (
-                  <div className="d1-agent-console-scroll" tabIndex={0} role="region" aria-label="当前任务交接包列表">
-                    {packs.map((pack) => (
-                      <button
-                        key={pack.id}
-                        type="button"
-                        className="d1-next-row"
-                        onClick={() => {
-                          if (selectedTaskId) setPackChoice({ taskId: selectedTaskId, packId: pack.id });
-                        }}
-                        aria-pressed={selectedPack?.id === pack.id}
-                      >
-                        <span className="d1-sev" data-level="low" style={{ alignSelf: "center" }}>包</span>
-                        <span className="d1-flag-main">
-                          <span className="d1-flag-title">{pack.title}</span>
-                          <D1Chip tone="neutral" plain size="sm">v{pack.version}</D1Chip>
-                          <span className="d1-flag-sub">
-                            来自 {pack.agentSessionTitle ?? "未绑定会话"} · {relativeTime(pack.createdAt)}
-                          </span>
-                        </span>
-                        <ChevronRight size={14} className="d1-next-chevron" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </D1Card>
-            </div>
-          </div>
-
-          <div className="d1-cols-12">
-            <div ref={handoffRef} tabIndex={-1} className="d1-col-7 d1-agent-console-target">
-              <D1Card
-                title={selectedPack ? `交接包：${selectedPack.title}` : "交接包详情"}
-                ariaLabel="交接包详情"
-                headExtra={selectedPack ? <D1Chip tone="neutral" plain size="sm">v{selectedPack.version}</D1Chip> : undefined}
-              >
-                {!selectedPack ? (
-                  <D1Empty>{readHint ?? (archived || filteredOut ? "该任务还没有登记交接包。" : "可在下方「任务交接包」创建首个版本。")}</D1Empty>
-                ) : (
-                  <>
-                    <div className="d1-fields">
-                      <div className="d1-field">
-                        <span className="d1-field-label"><Users size={14} /> 绑定会话</span>
-                        <span className="d1-field-value" data-muted={!selectedPack.agentSessionTitle}>
-                          {selectedPack.agentSessionTitle ?? "未绑定"}
-                        </span>
-                      </div>
-                      <div className="d1-field">
-                        <span className="d1-field-label"><Clock size={14} /> 创建时间</span>
-                        <span className="d1-field-value">{formatDateTime(selectedPack.createdAt)}</span>
-                      </div>
-                      <div className="d1-field">
-                        <span className="d1-field-label"><ShieldCheck size={14} /> 敏感扫描</span>
-                        <span className="d1-field-value" data-tip={selectedPack.secretScan}>
-                          {selectedPack.secretScan || "未登记扫描结论"}
-                        </span>
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        border: "1px solid var(--color-border-subtle)",
-                        borderRadius: "var(--d1-radius-sm)",
-                        background: "var(--color-bg-surface-secondary)",
-                        padding: "var(--space-3) var(--space-3-5)",
-                        maxHeight: 260,
-                        overflow: "auto",
-                        fontSize: "var(--font-size-secondary)",
-                        lineHeight: 1.75,
-                        whiteSpace: "pre-wrap",
-                        color: "var(--color-text-secondary)",
-                      }}
-                      tabIndex={0}
-                      role="region"
-                      aria-label="交接包正文"
-                    >
-                      {selectedPack.contentMd.trim() || "交接包正文为空。"}
-                    </div>
-                    <D1Note tone="brand" icon={Info}>
-                      以上为交接包原文。请到「仓库与风险」核对实际改动的文件。
-                    </D1Note>
-                  </>
-                )}
-              </D1Card>
-            </div>
-
-            <div ref={acceptanceRef} tabIndex={-1} className="d1-col-5 d1-agent-console-target">
-              <D1Card
-                title="人工验收记录"
-                ariaLabel="人工验收记录"
-                headExtra={handoff ? <D1Chip tone="neutral" plain size="sm">{records.length} 条</D1Chip> : undefined}
-              >
-                {records.length === 0 ? (
-                  <D1Empty>
-                    {readHint ?? "所选任务还没有人工验收记录。"}
-                  </D1Empty>
-                ) : (
-                  <div className="d1-agent-console-scroll" tabIndex={0} role="region" aria-label="当前任务人工验收列表">
-                    {records.map((record) => (
-                      <div className="d1-flag" key={record.id}>
-                        <D1Chip tone={verdictTone(record.verdict)} size="sm">{VERDICT_LABELS[record.verdict] ?? record.verdict}</D1Chip>
-                        <span className="d1-flag-main">
-                          <span className="d1-flag-title">{record.summary || "（未填写结论摘要）"}</span>
-                          <span className="d1-flag-sub">
-                            {formatDateTime(record.createdAt)}
-                            {record.evidence.length > 0 ? ` · 证据 ${record.evidence.length} 项` : " · 未登记证据"}
-                          </span>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </D1Card>
-
-            </div>
-          </div>
-
-          {archived ? (
-            <D1Note tone="warning" icon={Info}>
-              项目已归档：交接包与验收记录只读展示，登记写入口已关闭。
-            </D1Note>
-          ) : selectedTask ? (
-            <div hidden={filteredOut}>
-              <p className="d1-agent-target">交接与验收仅关联本页所选协作任务「{taskLabel}」，不切换全局当前任务。</p>
-              <div className="d1-cols-12" aria-label="交接与验收操作">
-                <div className="d1-col-7">
-                  <DevHandoffSection
-                    taskId={selectedTask.taskId}
-                    linkedTaskLabel="本页协作任务"
-                    projectId={null}
-                    devProjectId={devProjectId ?? null}
-                  />
-                </div>
-                <div className="d1-col-5">
-                  <DevAcceptanceSection taskId={selectedTask.taskId} />
-                </div>
-              </div>
-            </div>
-          ) : null}
-          <D1Note tone="brand" icon={Info}>
-            Agent 完成轮次不等于验收通过。Agent 自述完成、构建成功或检查通过都不能替代人工验收。
-            <div className="d1-toolbar d1-agent-console-more">
-              <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("builds")}>
-                去构建与验收 <ArrowRight size={12} />
-              </button>
-              {devProjectId && onOpenDevWorkbench ? (
-                <button type="button" className="d1-btn" data-size="sm" onClick={() => onOpenDevWorkbench(devProjectId)}>
-                  <GitBranch size={12} /> 打开开发工作台
-                </button>
-              ) : null}
-            </div>
-          </D1Note>
-        </section>
-      )}
     </div>
   );
 }

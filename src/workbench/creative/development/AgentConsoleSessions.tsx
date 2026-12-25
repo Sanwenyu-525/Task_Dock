@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, ArrowUpRight, MessagesSquare } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Bot } from "lucide-react";
 import type { DevAgentRunCandidate } from "./types";
 import { Select } from "../../../components/ui";
 import { D1Card, D1Chip, D1Note, formatDateTime } from "./ui";
@@ -96,7 +96,7 @@ export default function AgentConsoleSessions({
   return (
     <D1Card
       title="可核对会话"
-      icon={MessagesSquare}
+      icon={Bot}
       ariaLabel="可核对会话"
       className="d1-agent-console-sessions"
       actions={<>
@@ -166,7 +166,7 @@ export default function AgentConsoleSessions({
         </ul>
       ) : !loading ? (
         <div className="d1-agent-compact-empty">
-          <span className="d1-agent-compact-empty-icon" aria-hidden="true"><MessagesSquare size={18} /></span>
+          <span className="d1-agent-compact-empty-icon" aria-hidden="true"><Bot size={18} aria-hidden="true" /></span>
           <div className="d1-agent-compact-empty-text">
             <strong>{partial ? "已读取范围内暂无可核对会话" : "当前项目暂无可核对会话"}</strong>
             <span>关联任务产生的 Agent 轮次候选将在这里展示</span>

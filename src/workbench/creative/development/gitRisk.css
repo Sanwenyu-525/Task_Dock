@@ -1,47 +1,91 @@
+/* 仓库与风险：局部原型对齐变量与容器作用域（import 顺序在 d1.css 之后）。 */
+.d1-git-page {
+  --git-gap: 14px;
+  --git-card-radius: 18px;
+  --git-st-w: 22px;
+  --git-chip-h: 28px;
+  --git-tab-h: 34px;
+  --git-metric-icon-box: 32px;
+  --git-metric-icon-pad: 7.5px;
+  --git-mono: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  container: d1-git-page / inline-size;
+}
+
 .d1-git-layout {
   container: d1-git-layout / inline-size;
   min-inline-size: 0;
+  align-self: stretch;
 }
 
 .d1-git-layout-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--d1-gap);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--git-gap);
+  align-items: stretch;
+  min-inline-size: 0;
 }
 
-@container d1-git-layout (min-width: 64rem) {
-  .d1-git-layout-grid {
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  }
+.d1-git-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: var(--git-gap);
+  align-items: stretch;
+  min-inline-size: 0;
+}
+
+.d1-git-main-left,
+.d1-git-main-side {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.d1-git-main-left > .d1-card,
+.d1-git-main-side > .d1-card {
+  flex: 1 1 auto;
+}
+
+.d1-git-tabpanel {
+  container: d1-git-files / inline-size;
+  min-inline-size: 0;
+}
+
+.d1-git-tabpanel[hidden] {
+  display: none;
 }
 
 .d1-git-risk-detail {
   display: grid;
   gap: var(--space-2);
   min-inline-size: 0;
-  padding-block-start: var(--space-3);
-  border-block-start: 1px solid var(--d1-border);
+  padding-block-start: var(--space-2-5);
+  border-block-start: 1px solid var(--color-border-subtle);
   overflow-wrap: anywhere;
 }
 
 .d1-git-risk-detail > h4 {
   margin: 0;
   font-size: var(--font-size-secondary);
-  color: var(--color-text-secondary);
-}
-
-.d1-git-column {
-  display: flex;
-  flex-direction: column;
-  gap: var(--d1-gap);
-  min-width: 0;
+  font-weight: 600;
+  color: var(--color-text-primary);
 }
 
 .d1-git-scroll {
   max-block-size: clamp(12rem, 37vh, 22rem);
   overflow-y: auto;
   scroll-padding-block: var(--space-1);
+}
+
+.d1-git-file-list {
+  max-block-size: clamp(14rem, 40vh, 26rem);
+}
+
+.d1-git-risk-list {
+  max-block-size: clamp(12rem, 32vh, 20rem);
+  /* 风险行用负外边距让 hover/选中底铺到卡片边；.d1-git-scroll 的 overflow-y:auto 会把
+     overflow-x 也算作 auto，不裁掉这 12px 就会长出一条横向滚动条。 */
+  overflow-x: hidden;
 }
 
 .d1-git-scroll:focus-visible,
@@ -52,36 +96,6 @@
 
 .d1-git-search:focus-within {
   border-color: var(--color-border-focus);
-}
-
-.d1-git-scroll .d1-file-row[aria-pressed="true"],
-.d1-git-risk-row[aria-pressed="true"] {
-  background: var(--color-bg-selected);
-}
-
-.d1-git-file-group-label {
-  max-inline-size: 8rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.d1-git-risk-row {
-  appearance: none;
-  border-radius: var(--radius-sm);
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: transparent;
-  text-align: start;
-  cursor: pointer;
-}
-
-.d1-git-risk-row:hover:not([aria-pressed="true"]) {
-  background: var(--color-bg-hover);
-}
-
-.d1-git-risk-row .d1-flag-main {
-  overflow-wrap: anywhere;
 }
 
 .d1-git-unlinked > .d1-empty,
@@ -245,13 +259,510 @@
   display: none;
 }
 
-.d1-git-page .d1-field {
+/* ── 原型对齐：高特异度作用域覆盖（不依赖加载顺序） ───────────────── */
+
+.d1-page.d1-git-page .d1-card {
+  background: var(--color-bg-surface);
+  border-color: var(--color-border-default);
+  border-radius: var(--git-card-radius);
+  box-shadow: none;
+  padding: var(--space-4);
+  gap: var(--space-2-5);
+}
+
+.d1-page.d1-git-page .d1-card-head {
+  gap: var(--space-2);
+}
+
+.d1-page.d1-git-page .d1-card-title {
+  margin: 0;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--font-size-card-title);
+}
+
+.d1-page.d1-git-page .d1-cols[data-cols="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--git-gap);
+}
+
+@container d1-git-page (max-width: 56rem) {
+  .d1-page.d1-git-page .d1-cols[data-cols="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container d1-git-page (max-width: 30rem) {
+  .d1-page.d1-git-page .d1-cols[data-cols="4"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container d1-git-layout (max-width: 52rem) {
+  .d1-git-main-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.d1-page.d1-git-page .d1-git-metric-card .d1-card-title > svg {
+  width: var(--git-metric-icon-box);
+  height: var(--git-metric-icon-box);
+  padding: var(--git-metric-icon-pad);
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand);
+}
+
+.d1-page.d1-git-page .d1-git-metric-warning .d1-card-title > svg {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.d1-page.d1-git-page .d1-git-metric-info .d1-card-title > svg {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+
+.d1-page.d1-git-page .d1-git-metric-card .d1-fields {
+  gap: var(--space-1);
+}
+
+.d1-page.d1-git-page .d1-git-metric-card .d1-toolbar {
+  gap: var(--space-1-5);
+}
+
+.d1-git-tabs {
+  min-inline-size: 0;
+  margin-block-end: var(--space-2);
+}
+
+.d1-page.d1-git-page .d1-viewswitch {
+  gap: var(--space-1);
+  padding-block: 0;
+  padding-inline: 0;
+  margin: 0;
+  max-inline-size: 100%;
+}
+
+.d1-page.d1-git-page .d1-git-tabs [role="tab"] {
+  min-height: var(--git-tab-h);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  font-size: var(--font-size-secondary);
+}
+
+/* 左侧工具条：分组胶囊在左、搜索框靠右；窄容器搜索整行。 */
+.d1-page.d1-git-page .d1-git-filterbar {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2-5);
+}
+
+.d1-git-group-filter {
+  gap: var(--space-1-5);
+  min-inline-size: 0;
+}
+
+.d1-page.d1-git-page .d1-git-chip-btn {
+  height: var(--git-chip-h);
+  padding-block: var(--space-0-5);
+  padding-inline: var(--space-2-5);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+}
+
+.d1-page.d1-git-page .d1-git-chip-btn:hover:not(:disabled) {
+  background: var(--color-bg-surface-secondary);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+}
+
+.d1-page.d1-git-page .d1-git-chip-btn[aria-pressed="true"],
+.d1-page.d1-git-page .d1-git-chip-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--color-brand-subtle);
+  border-color: color-mix(in srgb, var(--color-brand) 36%, transparent);
+  color: var(--color-brand-text);
+  font-weight: 600;
+}
+
+.d1-page.d1-git-page .d1-git-filterbar .d1-git-search {
+  flex: 0 1 12.5rem;
+  inline-size: 12.5rem;
+  min-inline-size: 9rem;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+  background: var(--color-bg-surface);
+  border-color: var(--color-border-default);
+  border-radius: var(--radius-sm);
+}
+
+@container d1-git-files (max-width: 32rem) {
+  .d1-page.d1-git-page .d1-git-filterbar .d1-git-search {
+    flex: 1 1 100%;
+    inline-size: 100%;
+    margin-inline-start: 0;
+  }
+}
+
+/* 文件平铺行：22px 状态方块 + mono 路径 + 右侧状态 chip。 */
+.d1-page.d1-git-page .d1-file-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2-5);
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-2) var(--space-2-5);
+  border: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+  font-size: var(--font-size-caption);
+}
+
+.d1-page.d1-git-page .d1-file-row:last-child {
+  border-bottom: 0;
+}
+
+.d1-page.d1-git-page .d1-file-row:hover:not([aria-pressed="true"]) {
+  background: var(--color-bg-surface-secondary);
+}
+
+.d1-page.d1-git-page .d1-file-row[aria-pressed="true"] {
+  background: var(--color-brand-subtle);
+}
+
+.d1-page.d1-git-page .d1-file-status {
+  width: var(--git-st-w);
+  height: var(--git-st-w);
+  inline-size: var(--git-st-w);
+  block-size: var(--git-st-w);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: var(--radius-xs);
+  font-family: var(--git-mono);
+  font-size: var(--font-size-micro);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.d1-page.d1-git-page .d1-file-row .d1-file-path {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font-family: var(--git-mono);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.d1-page.d1-git-page .d1-git-row-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding-block: var(--space-0-5);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--d1-tone-soft);
+  color: var(--d1-tone-text);
+  font-size: var(--font-size-micro);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.d1-page.d1-git-page .d1-field {
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: start;
 }
 
-.d1-git-page .d1-field-value,
-.d1-git-page .d1-stat-value {
+.d1-page.d1-git-page .d1-field-value,
+.d1-page.d1-git-page .d1-stat-value {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* 右侧风险提示：开放行列表 + 内联紧凑详情区。 */
+.d1-git-risk-filters {
+  gap: var(--space-1);
+}
+
+.d1-page.d1-git-page .d1-git-risk-filter-btn {
+  height: var(--git-chip-h);
+  padding-block: 0;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+}
+
+.d1-page.d1-git-page .d1-git-risk-filter-btn:hover:not(:disabled) {
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-primary);
+}
+
+.d1-page.d1-git-page .d1-git-risk-filter-btn[aria-pressed="true"],
+.d1-page.d1-git-page .d1-git-risk-filter-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--color-brand-subtle);
+  border-color: transparent;
+  color: var(--color-brand-text);
+  font-weight: 600;
+}
+
+.d1-page.d1-git-page .d1-git-risk-row,
+.d1-page.d1-git-page .d1-git-risk-row[aria-pressed="true"] {
+  width: auto;
+  margin-inline: calc(0px - var(--space-1-5));
+  padding: var(--space-2-5) var(--space-1-5);
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  border: 0;
+  border-bottom: 1px dashed var(--color-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+}
+
+.d1-page.d1-git-page .d1-git-risk-row[aria-pressed="true"] {
+  box-shadow: inset 2px 0 0 var(--color-brand);
+}
+
+.d1-page.d1-git-page .d1-git-risk-row:last-child {
+  border-bottom: 0;
+}
+
+.d1-page.d1-git-page .d1-git-risk-row:hover:not([aria-pressed="true"]) {
+  background: var(--color-bg-surface-secondary);
+}
+
+.d1-page.d1-git-page .d1-git-risk-row .d1-sev {
+  margin-block-start: var(--space-0-5);
+  padding-inline: var(--space-1-5);
+}
+
+.d1-page.d1-git-page .d1-git-risk-row .d1-flag-main {
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.d1-page.d1-git-page .d1-git-risk-row .d1-flag-title {
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--color-text-primary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.d1-git-risk-files {
+  font-family: var(--git-mono);
+  font-size: var(--font-size-micro);
+  line-height: 1.45;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.d1-page.d1-git-page .d1-git-risk-row .d1-flag-sub {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+}
+
+.d1-git-risk-row code {
+  font-family: var(--git-mono);
+  font-size: inherit;
+}
+
+.d1-git-risk-chevron {
+  color: var(--color-text-disabled);
+  align-self: center;
+  flex: 0 0 auto;
+}
+
+.d1-page.d1-git-page .d1-git-risk-detail {
+  padding-block-start: var(--space-2-5);
+  padding-inline: 0;
+  border: 0;
+  border-block-start: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.d1-git-risk-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.d1-git-risk-detail-code {
+  font-family: var(--git-mono);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.d1-git-risk-detail-desc {
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.d1-page.d1-git-page .d1-git-risk-files-scroll {
+  max-block-size: 7rem;
+}
+
+.d1-page.d1-git-page .d1-git-risk-detail-actions {
+  justify-content: flex-start;
+  padding-top: 0;
+  gap: var(--space-2);
+}
+
+.d1-page.d1-git-page .d1-git-detail-action {
+  height: var(--git-chip-h);
+  padding-block: 0;
+  padding-inline: var(--space-2-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+}
+
+.d1-page.d1-git-page .d1-git-detail-action:hover:not(:disabled) {
+  background: var(--color-bg-surface-secondary);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+}
+
+/* 选中文件的右侧文件改动位：真实元数据 + 中性说明条，不伪造 diff。 */
+.d1-page.d1-git-page .d1-git-back-btn {
+  height: var(--git-chip-h);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.d1-page.d1-git-page .d1-git-back-btn:hover:not(:disabled) {
+  background: var(--color-bg-surface-secondary);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+}
+
+.d1-git-file-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.d1-git-file-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-secondary);
+  min-inline-size: 0;
+}
+
+.d1-git-file-meta-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.d1-git-file-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.d1-git-file-fullpath {
+  font-family: var(--git-mono);
+  font-size: var(--font-size-micro);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.d1-page.d1-git-page .d1-git-file-card .d1-note {
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2-5) var(--space-3);
+  font-size: var(--font-size-caption);
+}
+
+.d1-page.d1-git-page .d1-git-file-card .d1-note > svg {
+  color: var(--color-text-muted);
+}
+
+/* 全宽探测快照卡：保留真实标题与 ProbeHistory 语义，仅收紧行视觉。 */
+.d1-page.d1-git-page .d1-git-snapshots-card .d1-git-unlinked-history {
+  gap: 0;
+}
+
+.d1-page.d1-git-page .d1-git-snapshots-card .d1-git-unlinked-snapshot {
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding: var(--space-2-5) 0;
+}
+
+.d1-page.d1-git-page .d1-git-snapshots-card .d1-git-unlinked-snapshot:last-child {
+  border-bottom: 0;
+}
+
+.d1-page.d1-git-page .d1-git-snapshots-card .d1-git-scroll {
+  max-block-size: clamp(9rem, 24vh, 18rem);
+}
+
+.d1-git-snapshots-card code {
+  font-family: var(--git-mono);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.d1-git-bottom-note {
+  min-inline-size: 0;
+}
+
+.d1-page.d1-git-page .d1-git-bottom-note .d1-note {
+  background: var(--color-bg-surface-secondary);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-caption);
+  gap: var(--space-2);
 }

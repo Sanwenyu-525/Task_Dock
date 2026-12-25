@@ -16,7 +16,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
   AlertCircle,
-  Archive,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -26,9 +25,10 @@ import {
   Gauge,
   Hash,
   Info,
+  Layers,
   LayoutGrid,
   List,
-  Eye,
+  ListChecks,
   Pencil,
   Plus,
   Search,
@@ -40,10 +40,8 @@ import type { WorkspaceItem } from "../../../lib/bridge";
 import {
   D1Card,
   D1Chip,
-  D1DetailPane,
   D1Empty,
   D1Note,
-  D1Stat,
   D1TableEmptyRow,
   ITEM_BOARD_LANES,
   ITEM_STATUS_META,
@@ -57,11 +55,11 @@ import {
 } from "./ui";
 import type { DevPageProps } from "./pageProps";
 import ItemIssueLinks from "./ItemIssueLinks";
+import ItemDetailDrawer from "./ItemDetailDrawer";
 import { DevModuleHead } from "./DevModuleHead";
 import Spinner from "../../../components/ui/Spinner";
 import { ConfirmDialog, Dialog } from "../../../components/ui";
 import Select from "../../../components/ui/Select";
-import { useTabStrip } from "../../../components/ui/useTabStrip";
 import "./d1.css";
 import "./itemsPanel.css";
 
@@ -73,14 +71,6 @@ const LANE_TONE: Record<string, "brand" | "info" | "danger" | "success" | "neutr
   archived: "neutral",
 };
 
-const LANE_ICON = {
-  todo: Sparkles,
-  doing: Clock,
-  blocked: AlertCircle,
-  done: CheckCircle2,
-  archived: Archive,
-} as const;
-
 const STAGE_DONUT_TONES = ["brand", "info", "success", "warning", "danger", "neutral"] as const;
 
 type ViewMode = "board" | "list" | "stats";
@@ -91,7 +81,7 @@ function matchesStage(item: WorkspaceItem, stage: string): boolean {
 
 type DonutSegment = { key: string; label: string; count: number; percent: number; tone: string };
 
-function DistributionDonut({ label, segments }: { label: string; segments: DonutSegment[] }) {
+function DistributionDonut({ label, segments, className }: { label: string; segments: DonutSegment[]; className?: string }) {
   const total = segments.reduce((sum, segment) => sum + segment.count, 0);
   const radius = 60;
   const circumference = 2 * Math.PI * radius;
@@ -102,7 +92,7 @@ function DistributionDonut({ label, segments }: { label: string; segments: Donut
     ? positive.map((segment) => `${segment.label} ${segment.count} 项 ${segment.percent}%`).join("，")
     : "暂无事项";
   return (
-    <div className="d1-donut">
+    <div className={className ? `d1-donut ${className}` : "d1-donut"}>
       <div className="d1-donut-chart" role="img" aria-label={`${label}：${ariaDetail}`}>
         <svg viewBox="0 0 156 156" aria-hidden="true">
           <circle className="d1-donut-track" cx="78" cy="78" r={radius} />
@@ -151,6 +141,7 @@ export default function ItemsPanel({
   reload,
   onNotice,
   addItem,
+  saveItem,
   updateItem,
   actionError,
   cycleItemStatus,
@@ -159,18 +150,19 @@ export default function ItemsPanel({
   onCreateItemConsumed,
 }: DevPageProps) {
   const [view, setView] = useState<ViewMode>("board");
-  const { stripRef, pillProps } = useTabStrip<HTMLDivElement>(view, {
-    variant: "accent",
-    activeSelector: 'button[aria-pressed="true"]',
-  });
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sort, setSort] = useState<"recent" | "oldest">("recent");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  /** 详情栏默认展示第一条事项（与效果图一致）；手动关闭后不再自动占位。 */
-  const [drawerClosed, setDrawerClosed] = useState(false);
-  const [composer, setComposer] = useState<{ title: string; stage: string; parent: WorkspaceItem | null } | null>(null);
+  /** 原型默认不自动选中事项：只有用户点开卡片/列表项才弹出右侧浮层抽屉。 */
+  const [drawerClosed, setDrawerClosed] = useState(true);
+  const [composer, setComposer] = useState<{
+    title: string;
+    stage: string;
+    parent: WorkspaceItem | null;
+    status: WorkspaceItem["status"];
+  } | null>(null);
   /** 待确认的级联删除：只有带子事项的删除才需要用户显式确认范围。 */
   const [pendingDelete, setPendingDelete] = useState<{ item: WorkspaceItem; descendants: number } | null>(null);
   const consumedRequest = useRef<number | undefined>(undefined);
@@ -256,12 +248,17 @@ export default function ItemsPanel({
     });
   }, [visible]);
 
-  /** 指标卡筛选：点一次只看该状态，再点一次回到全部。 */
-  const filterByStatus = useCallback((status: string) => {
-    setStatusFilter((current) => (current === status ? "all" : status));
-  }, []);
+  const selected = !drawerClosed && selectedId
+    ? visible.find((item) => item.id === selectedId) ?? null
+    : null;
 
-  const selected = drawerClosed ? null : visible.find((item) => item.id === selectedId) ?? visible[0];
+  // 选中项被筛选/搜索排除出可见集时彻底关闭抽屉，避免清空筛选后又自动弹回。
+  useEffect(() => {
+    if (selectedId && !visible.some((item) => item.id === selectedId)) {
+      setSelectedId(null);
+      setDrawerClosed(true);
+    }
+  }, [selectedId, visible]);
 
   const selectedChildren = selected ? childrenByParent.get(selected.id) ?? [] : [];
 
@@ -312,9 +309,24 @@ export default function ItemsPanel({
     Boolean(editError) &&
     /revision|版本|冲突|conflict/i.test(`${editError} ${actionError ?? ""}`);
 
-  const openComposer = useCallback((parent: WorkspaceItem | null = null) => {
+  const openComposer = useCallback((parent: WorkspaceItem | null = null, status: WorkspaceItem["status"] = "todo") => {
     setCreateFailed(false);
-    setComposer({ title: "", stage: "", parent });
+    setComposer({ title: "", stage: "", parent, status });
+  }, []);
+
+  const openDetail = useCallback((id: string) => {
+    setSelectedId(id);
+    setDrawerClosed(false);
+  }, []);
+
+  const closeDrawer = useCallback(() => {
+    setDrawerClosed(true);
+  }, []);
+
+  const clearFilters = useCallback(() => {
+    setQuery("");
+    setStageFilter("all");
+    setStatusFilter("all");
   }, []);
 
   useEffect(() => {
@@ -331,23 +343,31 @@ export default function ItemsPanel({
     setBusy(true);
     setCreateFailed(false);
     try {
-      const result = await addItem({
-        title,
-        stage: composer.stage.trim(),
-        parentId: composer.parent?.id ?? null,
-      });
+      // `addItem` 后端固定落 todo；只有泳道「添加事项」指定了非待办状态时走支持 status 的 `saveItem`。
+      const result = composer.status !== "todo" && saveItem
+        ? await saveItem({
+            title,
+            stage: composer.stage.trim() || null,
+            parentId: composer.parent?.id ?? null,
+            status: composer.status,
+          })
+        : await addItem({
+            title,
+            stage: composer.stage.trim(),
+            parentId: composer.parent?.id ?? null,
+          });
       if (result === "ok") {
         setComposer(null);
         onNotice("ok", composer.parent
           ? `已为「${composer.parent.title}」添加子事项「${title}」`
-          : `已添加待办事项「${title}」`);
+          : `已添加${statusLabel(composer.status)}事项「${title}」`);
       } else if (result === "failed") {
         setCreateFailed(true);
       }
     } finally {
       setBusy(false);
     }
-  }, [addItem, archived, busy, composer, onNotice]);
+  }, [addItem, archived, busy, composer, onNotice, saveItem]);
 
   const toggleStatus = useCallback(
     async (item: WorkspaceItem) => {
@@ -381,6 +401,8 @@ export default function ItemsPanel({
       const result = await removeItem(item);
       if (result === "ok") {
         if (selectedId === item.id) setSelectedId(null);
+        // 删除成功后不自动弹出下一条事项详情。
+        setDrawerClosed(true);
         onNotice("ok", `已删除事项「${item.title}」`);
       } else if (result === "failed") {
         onNotice("error", `删除「${item.title}」失败`);
@@ -434,18 +456,17 @@ export default function ItemsPanel({
           </button>
         }
       />
-      {view !== "stats" && (
-        <div className="d1-metrics" data-count="6" role="group" aria-label="事项统计">
-          <D1Stat size="sm" icon={LayoutGrid} tone="brand" label={filtered ? "筛选结果" : "全部事项"}
-            value={loadStatus === "ready" ? visible.length : "—"}
-            onClick={() => filterByStatus("all")} pressed={statusFilter === "all"} />
-          {lanes.map(({ status, label, tone, total }) => (
-            <D1Stat key={status} size="sm" icon={LANE_ICON[status]} tone={tone} label={label}
-              value={loadStatus === "ready" ? total : "—"}
-              onClick={() => filterByStatus(status)} pressed={statusFilter === status} />
-          ))}
-        </div>
-      )}
+      {view === "list" ? (
+        <D1Card
+          className="d1-items-status-summary"
+          icon={Layers}
+          title="按状态分布"
+          ariaLabel="按状态分布"
+          actions={<D1Chip tone="neutral" size="sm">{visible.length} 项</D1Chip>}
+        >
+          <DistributionDonut label="按状态分布" segments={statusSegments} className="d1-donut-compact" />
+        </D1Card>
+      ) : null}
 
       <Dialog
         open={!!composer}
@@ -461,7 +482,7 @@ export default function ItemsPanel({
             event.preventDefault();
             void submitComposer();
           }}>
-            <span>{composer.parent ? `父事项 · ${composer.parent.title}` : `项目 · ${project.name}`} · 初始状态为待办</span>
+            <span>{composer.parent ? `父事项 · ${composer.parent.title}` : `项目 · ${project.name}`} · 初始状态为{statusLabel(composer.status)}</span>
             <label className="field">
               <span>{composer.parent ? "子事项标题" : "事项标题"}</span>
               <input className="ws-input" data-autofocus aria-label={composer.parent ? "新子事项标题" : "新事项标题"}
@@ -514,17 +535,16 @@ export default function ItemsPanel({
         </D1Note>
       ) : null}
 
-      <div className="d1-toolbar">
-        <div ref={stripRef} className="d1-viewswitch" data-tab-appearance="segmented" role="group" aria-label="事项视图">
-          <span {...pillProps} />
-          <button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}>
-            <LayoutGrid size={13} /> 看板
+      <div className="d1-toolbar d1-items-viewbar">
+        <div className="d1-viewswitch" role="group" aria-label="事项视图">
+          <button type="button" className="d1-items-viewtab" aria-pressed={view === "board"} onClick={() => setView("board")}>
+            <LayoutGrid size={14} aria-hidden="true" /> 看板
           </button>
-          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
-            <List size={13} /> 列表
+          <button type="button" className="d1-items-viewtab" aria-pressed={view === "list"} onClick={() => setView("list")}>
+            <List size={14} aria-hidden="true" /> 列表
           </button>
-          <button type="button" aria-pressed={view === "stats"} onClick={() => setView("stats")}>
-            <Gauge size={13} /> 统计
+          <button type="button" className="d1-items-viewtab" aria-pressed={view === "stats"} onClick={() => setView("stats")}>
+            <Gauge size={14} aria-hidden="true" /> 统计
           </button>
         </div>
         <span className="d1-toolbar-note">
@@ -539,7 +559,7 @@ export default function ItemsPanel({
             className="input-embedded"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索事项（标题 / 阶段 / 描述）"
+            placeholder="搜索事项（标题 / 阶段 / 备注）"
             aria-label="搜索事项"
           />
         </div>
@@ -576,231 +596,354 @@ export default function ItemsPanel({
         {filtered && <button
           type="button"
           className="d1-btn"
+          data-variant="ghost"
+          data-size="sm"
           aria-label="清空筛选"
           data-tip="清空搜索与筛选"
-          onClick={() => {
-            setQuery("");
-            setStageFilter("all");
-            setStatusFilter("all");
-          }}
+          onClick={clearFilters}
         >
-          <FilterX size={14} /> 清空筛选
+          <FilterX size={14} aria-hidden="true" /> 清空筛选
         </button>}
       </div>
 
       {loadStatus !== "ready" ? (
         !loadError && <D1Empty>正在读取事项…</D1Empty>
+      ) : view === "list" ? (
+        <D1Card className="d1-items-list-card" ariaLabel="事项清单" pad="tight">
+          <div className="d1-table d1-items-list-table" role="table" aria-label="开发事项列表">
+            <div className="d1-table-head" role="row">
+              <span role="columnheader">事项</span>
+              <span role="columnheader">阶段</span>
+              <span role="columnheader">状态</span>
+              <span role="columnheader">子任务</span>
+              <span role="columnheader">更新时间</span>
+            </div>
+            <div className="d1-item-rows" role="rowgroup">
+              {treeRows.map(({ item, depth }) => {
+                const children = childrenByParent.get(item.id) ?? [];
+                return (
+                  <div key={item.id} className="d1-table-row" role="row" data-interactive="true"
+                    style={{ "--d1-item-depth": Math.min(depth, 5) } as CSSProperties}>
+                    <div role="cell" className="d1-item-summary">
+                      <button
+                        type="button"
+                        className="d1-items-list-title"
+                        onClick={() => openDetail(item.id)}
+                        data-tip={`打开「${item.title}」详情`}
+                      >
+                        <strong>{item.parentId ? "↳ " : ""}{item.title}</strong>
+                      </button>
+                    </div>
+                    <span role="cell" className="d1-item-stage">
+                      <span className="d1-tag d1-items-tag-stage">{item.stage || "未分阶段"}</span>
+                    </span>
+                    <span role="cell" className="d1-item-status">
+                      <button
+                        type="button"
+                        className="d1-items-status-btn"
+                        onClick={() => void toggleStatus(item)}
+                        disabled={archived || (editing && selected?.id === item.id)}
+                        aria-label={`切换「${item.title}」状态`}
+                        data-tip={editing && selected?.id === item.id ? "请先保存或取消当前编辑" : "点击切换状态"}
+                      >
+                        <D1Chip tone={statusTone(item.status)} size="sm">{statusLabel(item.status)}</D1Chip>
+                      </button>
+                    </span>
+                    <span role="cell" className="d1-item-children">
+                      {children.length > 0
+                        ? `${children.filter((c) => c.status === "done").length} / ${children.length}`
+                        : "无子事项"}
+                    </span>
+                    <span role="cell" className="d1-item-updated">
+                      <span>{formatDateTime(item.updatedAt)}</span>
+                      <button
+                        type="button"
+                        className="d1-icon-btn d1-items-row-delete"
+                        aria-label={`删除事项「${item.title}」`}
+                        onClick={() => void remove(item)}
+                        disabled={archived || (editing && selected?.id === item.id)}
+                        data-tip="删除这条事项"
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
+                    </span>
+                  </div>
+                );
+              })}
+              {visible.length === 0 && !filtered ? (
+                <D1TableEmptyRow columns={5}>
+                  {archived ? "还没有开发事项。" : "还没有开发事项；用上方「新建事项」开始。"}
+                </D1TableEmptyRow>
+              ) : null}
+            </div>
+          </div>
+          {visible.length === 0 && filtered ? (
+            <div className="d1-items-list-empty">
+              <span>没有匹配的事项</span>
+              <button type="button" className="d1-btn" data-size="sm" onClick={clearFilters}>
+                <FilterX size={14} aria-hidden="true" /> 清除筛选
+              </button>
+            </div>
+          ) : null}
+        </D1Card>
       ) : filtered && !visible.length ? (
         <D1Empty>没有符合当前筛选的事项。请调整搜索条件或清空筛选。</D1Empty>
       ) : view === "board" ? (
         <div className="d1-items-split">
           <div className="d1-items-board-main">
             <div className="d1-board">
-              {lanes.map((lane) => {
-                const LaneIcon = LANE_ICON[lane.status];
-                return (
-                  <section className="d1-board-col" data-tone={lane.tone} key={lane.status} aria-label={`${lane.label}泳道`}>
-                    <header className="d1-board-col-head">
-                      <LaneIcon size={13} style={{ color: "var(--d1-tone)" }} aria-hidden="true" />
-                      <span className="d1-board-col-title">{lane.label}</span>
-                      <span className="d1-board-count">({lane.items.length})</span>
-                    </header>
+              {lanes.map((lane) => (
+                <section className="d1-board-col" data-tone={lane.tone} data-status={lane.status} key={lane.status} aria-label={`${lane.label}泳道`}>
+                  <header className="d1-board-col-head">
+                    <span className="d1-items-lane-dot" data-status={lane.status} aria-hidden="true" />
+                    <span className="d1-board-col-title">{lane.label}</span>
+                    <span className="d1-board-count">{lane.items.length}</span>
+                  </header>
 
-                    <div
-                      className="d1-board-cards"
-                      role={lane.items.length ? "region" : undefined}
-                      aria-label={lane.items.length ? `${lane.label}事项列表` : undefined}
-                      tabIndex={lane.items.length ? 0 : undefined}
-                    >
-                      {lane.items.map((item) => {
-                        const meta = itemMetadata(item);
-                        const tags = itemTags(item);
-                        const children = childrenByParent.get(item.id) ?? [];
-                        const doneChildren = children.filter((c) => c.status === "done").length;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="d1-task-card"
-                            data-selected={selected?.id === item.id ? "true" : undefined}
-                            onClick={() => {
-                              setSelectedId(item.id);
-                              setDrawerClosed(false);
-                            }}
-                            aria-label={`事项 ${item.title}`}
-                          >
-                            <span className="d1-task-card-title">
-                              <span className="d1-idchip">{itemCode(item)}</span>
-                              <span data-tip={item.title}>{item.title}</span>
+                  <div className="d1-board-cards">
+                    {lane.items.map((item) => {
+                      const meta = itemMetadata(item);
+                      const tags = itemTags(item);
+                      const children = childrenByParent.get(item.id) ?? [];
+                      const doneChildren = children.filter((c) => c.status === "done").length;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="d1-task-card"
+                          data-selected={selected?.id === item.id ? "true" : undefined}
+                          onClick={() => openDetail(item.id)}
+                          aria-label={`事项 ${item.title}`}
+                        >
+                          <span className="d1-task-card-title" data-tip={item.title}>{item.title}</span>
+                          {tags.length > 0 ? (
+                            <span className="d1-tags">
+                              {tags.map((tag, index) => (
+                                <span
+                                  key={tag}
+                                  className={index === 0 ? "d1-tag d1-items-tag-stage" : "d1-tag d1-items-tag-outline"}
+                                >
+                                  {tag}
+                                </span>
+                              ))}
                             </span>
-                            {tags.length > 0 ? (
-                              <span className="d1-tags">
-                                {tags.map((tag) => (
-                                  <span key={tag} className="d1-tag" data-tone={lane.tone}>{tag}</span>
-                                ))}
-                              </span>
-                            ) : null}
-                            <span className="d1-task-card-foot">
-                              <span className="d1-task-card-meta">
-                                <CheckCircle2 size={13} aria-hidden="true" />
-                                {children.length > 0 ? `${doneChildren}/${children.length}` : "无子事项"}
-                              </span>
-                              <span
-                                className="d1-task-card-date"
-                                data-overdue={
-                                  meta.dueAt && new Date(meta.dueAt).getTime() < Date.now() ? "true" : "false"
-                                }
-                                data-tip={meta.dueAt ? `截止 ${formatDateTime(meta.dueAt)}` : `更新于 ${formatDateTime(item.updatedAt)}`}
-                              >
-                                {meta.dueAt ? `截止 ${formatMonthDay(meta.dueAt)}` : `更新 ${formatMonthDay(item.updatedAt)}`}
-                              </span>
+                          ) : null}
+                          <span className="d1-task-card-foot">
+                            <span className="d1-task-card-meta">
+                              <ListChecks size={13} aria-hidden="true" />
+                              {children.length > 0 ? `${doneChildren} / ${children.length} 子事项` : "无子事项"}
                             </span>
-                          </button>
-                        );
-                      })}
-                      {lane.items.length === 0 ? (
-                        <div className="d1-card-sub" style={{ padding: "6px 2px" }}>
-                          {filtered ? "没有符合当前筛选的事项" : "暂无事项"}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {lane.status === "todo" ? (
-                      <button
-                        type="button"
-                        className="d1-board-add"
-                        disabled={busy || archived}
-                        data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
-                        onClick={() => openComposer()}
-                      >
-                        <Plus size={13} /> 添加事项
-                      </button>
+                            <span
+                              className="d1-task-card-date"
+                              data-overdue={
+                                meta.dueAt && new Date(meta.dueAt).getTime() < Date.now() ? "true" : "false"
+                              }
+                              data-tip={meta.dueAt ? `截止 ${formatDateTime(meta.dueAt)} · 更新 ${formatDateTime(item.updatedAt)}` : `更新于 ${formatDateTime(item.updatedAt)}`}
+                            >
+                              {formatMonthDay(item.updatedAt)}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {lane.items.length === 0 ? (
+                      <div className="d1-items-lane-empty">
+                        {filtered ? "没有符合筛选的事项" : "此列暂无事项"}
+                      </div>
                     ) : null}
-                  </section>
-                );
-              })}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="d1-board-add"
+                    disabled={busy || archived}
+                    data-tip={archived ? "项目已归档，恢复后可新建事项" : `在「${lane.label}」中新建事项`}
+                    onClick={() => openComposer(null, lane.status)}
+                  >
+                    <Plus size={13} aria-hidden="true" /> 添加事项
+                  </button>
+                </section>
+              ))}
             </div>
           </div>
+        </div>
+      ) : (
+        <div className="d1-cols d1-items-stats-grid" data-cols="2">
+          <D1Card title="按阶段分布" ariaLabel="事项阶段分布"
+            actions={<D1Chip tone="neutral" size="sm">{visible.length} 项</D1Chip>}>
+            {visible.length === 0 ? (
+              <D1Empty>还没有事项，暂无可统计数据。</D1Empty>
+            ) : stageSegments.length === 0 ? (
+              <D1Empty>当前事项没有阶段标签。</D1Empty>
+            ) : (
+              <DistributionDonut label="按阶段分布" segments={stageSegments} />
+            )}
+          </D1Card>
+          <D1Card title="按状态分布" ariaLabel="事项状态分布"
+            actions={<D1Chip tone="neutral" size="sm">{visible.length} 项</D1Chip>}>
+            {visible.length === 0 ? (
+              <D1Empty>还没有事项，暂无可统计数据。</D1Empty>
+            ) : (
+              <DistributionDonut label="按状态分布" segments={statusSegments} />
+            )}
+          </D1Card>
+        </div>
+      )}
 
-          {selected ? (
-            <D1DetailPane
-              label="事项详情"
-              code={itemCode(selected)}
-              meta={`更新于 ${formatDateTime(selected.updatedAt)}`}
-              onClose={() => {
-                setSelectedId(null);
-                setDrawerClosed(true);
-              }}
-            >
+      {selected ? (
+        <ItemDetailDrawer
+          open
+          onClose={closeDrawer}
+          header={
+            <div className="d1-items-drawer-headmeta">
+              <div className="d1-items-drawer-chips">
+                <D1Chip tone="neutral" size="sm">开发事项</D1Chip>
+                {selected.stage ? <D1Chip tone="neutral" size="sm">{selected.stage}</D1Chip> : null}
+                <D1Chip tone={statusTone(selected.status)} size="sm">{statusLabel(selected.status)}</D1Chip>
+                <span className="d1-idchip">{itemCode(selected)}</span>
+              </div>
+              <div className="d1-items-drawer-times">
+                创建于 {formatDateTime(selected.createdAt)} · 最近更新 {formatDateTime(selected.updatedAt)}
+              </div>
+            </div>
+          }
+          footer={
+            <div className="d1-item-drawer-foot">
+              <button
+                type="button"
+                className="d1-btn"
+                data-variant="danger"
+                onClick={() => void remove(selected)}
+                disabled={archived || editing}
+                data-tip={archived ? "项目已归档，恢复后可删除事项" : "删除这条事项"}
+              >
+                <Trash2 size={13} aria-hidden="true" /> 删除事项
+              </button>
               {editing ? (
-                <div className="d1-drawer-section" aria-label="编辑事项">
+                <div className="d1-item-drawer-foot-right">
+                  <button
+                    type="button"
+                    className="d1-btn"
+                    data-variant="primary"
+                    onClick={() => void saveEdit()}
+                    disabled={busy || archived || !editTitle.trim()}
+                  >
+                    {busy ? <Spinner size={12} /> : <Check size={12} aria-hidden="true" />} 保存
+                  </button>
+                  <button
+                    type="button"
+                    className="d1-btn"
+                    onClick={() => {
+                      setEditing(false);
+                      setEditError(null);
+                    }}
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <div className="d1-item-drawer-foot-right">
+                  <button type="button" className="d1-btn" data-variant="primary" onClick={closeDrawer}>
+                    完成
+                  </button>
+                </div>
+              )}
+            </div>
+          }
+        >
+          <div className="d1-item-drawer-content" aria-label="事项详情">
+            {editing ? (
+              <div className="d1-drawer-section d1-items-edit-section" aria-label="编辑事项">
+                <label className="field">
+                  <span>事项标题</span>
                   <input
-                    className="d1-search"
-                    style={{ padding: "0 var(--space-2)", height: 32, width: "100%" }}
+                    className="ws-input"
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
                     aria-label="事项标题"
                     placeholder="事项标题"
                   />
+                </label>
+                <label className="field">
+                  <span>阶段标签</span>
                   <input
-                    className="d1-search"
-                    style={{ padding: "0 var(--space-2)", height: 32, width: "100%", marginTop: "var(--space-1-5)" }}
+                    className="ws-input"
                     value={editStage}
                     onChange={(e) => setEditStage(e.target.value)}
                     aria-label="事项阶段"
                     placeholder="阶段标签（可留空，多个用 / 分隔）"
                   />
-                  <div style={{ display: "flex", gap: "var(--space-1-5)", marginTop: "var(--space-1-5)", alignItems: "center" }}>
-                    <Select
-                      value={editStatus}
-                      onChange={(value) => setEditStatus(value as WorkspaceItem["status"])}
-                      options={ITEM_BOARD_LANES.map((status) => ({
-                        value: status,
-                        label: ITEM_STATUS_META[status].label,
-                      }))}
-                      ariaLabel="事项状态"
-                      size="sm"
-                    />
-                    <button
-                      type="button"
-                      className="d1-btn"
-                      data-size="sm"
-                      data-variant="primary"
-                      onClick={() => void saveEdit()}
-                      disabled={busy || archived || !editTitle.trim()}
-                    >
-                      {busy ? <Spinner size={12} /> : <Check size={12} />} 保存
-                    </button>
-                    <button
-                      type="button"
-                      className="d1-btn"
-                      data-size="sm"
-                      onClick={() => {
-                        setEditing(false);
-                        setEditError(null);
-                      }}
-                    >
-                      取消
-                    </button>
-                  </div>
-                  {editError ? (
-                    <D1Note tone="danger" icon={AlertCircle}>
-                      {actionError ?? editError}
-                      {revisionConflict ? (
-                        <div style={{ display: "flex", gap: "var(--space-1-5)", marginTop: "var(--space-1-5)" }}>
-                          <button
-                            type="button"
-                            className="d1-btn"
-                            data-size="sm"
-                            onClick={() => {
-                              void reload();
-                              setEditing(false);
-                              setEditError(null);
-                            }}
-                          >
-                            重新加载并放弃草稿
-                          </button>
-                          <button type="button" className="d1-btn" data-size="sm" onClick={() => setEditError(null)}>
-                            保留草稿继续编辑
-                          </button>
-                        </div>
-                      ) : null}
-                    </D1Note>
-                  ) : null}
+                </label>
+                <div className="d1-items-edit-status">
+                  <span className="d1-items-edit-label">事项状态</span>
+                  <Select
+                    value={editStatus}
+                    onChange={(value) => setEditStatus(value as WorkspaceItem["status"])}
+                    options={ITEM_BOARD_LANES.map((status) => ({
+                      value: status,
+                      label: ITEM_STATUS_META[status].label,
+                    }))}
+                    ariaLabel="事项状态"
+                    size="sm"
+                  />
                 </div>
-              ) : (
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-2)" }}>
-                  <h2 className="d1-drawer-title" style={{ flex: "1 1 auto" }}>{selected.title}</h2>
-                  <button
-                    type="button"
-                    className="d1-icon-btn"
-                    aria-label="编辑事项"
-                    disabled={archived}
-                    data-tip={archived ? "项目已归档，恢复后可编辑" : "编辑标题、阶段与状态"}
-                    onClick={() => beginEdit(selected)}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                </div>
-              )}
-
-              {!editing && (
+                {editError ? (
+                  <D1Note tone="danger" icon={AlertCircle}>
+                    {actionError ?? editError}
+                    {revisionConflict ? (
+                      <div className="d1-items-edit-conflict-actions">
+                        <button
+                          type="button"
+                          className="d1-btn"
+                          data-size="sm"
+                          onClick={() => {
+                            void reload();
+                            setEditing(false);
+                            setEditError(null);
+                          }}
+                        >
+                          重新加载并放弃草稿
+                        </button>
+                        <button type="button" className="d1-btn" data-size="sm" onClick={() => setEditError(null)}>
+                          保留草稿继续编辑
+                        </button>
+                      </div>
+                    ) : null}
+                  </D1Note>
+                ) : null}
+              </div>
+            ) : (
+              <div className="d1-items-drawer-titlerow">
+                <h2 className="d1-drawer-title">{selected.title}</h2>
                 <button
                   type="button"
-                  className="d1-btn"
-                  data-variant="soft"
-                  data-size="sm"
-                  style={{ alignSelf: "flex-start" }}
-                  onClick={() => void toggleStatus(selected)}
+                  className="d1-icon-btn"
+                  aria-label="编辑事项"
                   disabled={archived}
-                  data-tip={archived ? "项目已归档，恢复后可切换状态" : "点击按 待办 → 进行中 → 受阻 → 已完成 → 归档 切换"}
+                  data-tip={archived ? "项目已归档，恢复后可编辑" : "编辑标题、阶段与状态"}
+                  onClick={() => beginEdit(selected)}
                 >
-                  <span className="d1-dot" data-tone={statusTone(selected.status)} aria-hidden="true" />
-                  {statusLabel(selected.status)} <ChevronRight size={12} />
+                  <Pencil size={14} aria-hidden="true" />
                 </button>
-              )}
+              </div>
+            )}
 
-              <div className="d1-fields">
+            {!editing ? (
+              <button
+                type="button"
+                className="d1-btn d1-items-status-cycle"
+                data-variant="soft"
+                data-size="sm"
+                onClick={() => void toggleStatus(selected)}
+                disabled={archived}
+                data-tip={archived ? "项目已归档，恢复后可切换状态" : "点击按 待办 → 进行中 → 受阻 → 已完成 → 归档 切换"}
+              >
+                <span className="d1-dot" data-tone={statusTone(selected.status)} aria-hidden="true" />
+                {statusLabel(selected.status)} <ChevronRight size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+
+            <div className="d1-fields">
                 <div className="d1-field">
                   <span className="d1-field-label"><Hash size={14} /> 阶段</span>
                   <span className="d1-field-value" data-muted={!selected.stage}>
@@ -828,9 +971,9 @@ export default function ItemsPanel({
                 {itemTags(selected).length > 0 ? (
                   <div className="d1-field">
                     <span className="d1-field-label"><Sparkles size={14} /> 标签</span>
-                    <span className="d1-field-value" style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                    <span className="d1-field-value d1-items-field-tags">
                       {itemTags(selected).map((tag) => (
-                        <D1Chip key={tag} tone="info" size="sm">{tag}</D1Chip>
+                        <D1Chip key={tag} tone="neutral" size="sm">{tag}</D1Chip>
                       ))}
                     </span>
                   </div>
@@ -849,22 +992,18 @@ export default function ItemsPanel({
                 </div>
               </div>
 
-              <hr className="d1-divider" />
-
               <section className="d1-drawer-section" aria-label="事项描述">
                 <span className="d1-section-title">事项描述</span>
                 {itemMetadata(selected).note ? (
-                  <p style={{ margin: 0, fontSize: "var(--font-size-secondary)", lineHeight: 1.75, color: "var(--color-text-secondary)", whiteSpace: "pre-wrap" }}>
+                  <p className="d1-items-desc-text">
                     {itemMetadata(selected).note}
                   </p>
                 ) : (
-                  <span style={{ fontSize: "var(--font-size-12-5)", color: "var(--color-text-muted)" }}>
+                  <span className="d1-items-muted-text">
                     未填写描述。
                   </span>
                 )}
               </section>
-
-              <hr className="d1-divider" />
 
               <section className="d1-drawer-section" aria-label="子事项">
                 <span className="d1-section-title">
@@ -877,34 +1016,34 @@ export default function ItemsPanel({
                     data-tip={archived ? "项目已归档，恢复后可新建子事项" : "以当前事项为父项新增子事项"}
                     onClick={() => openComposer(selected)}
                   >
-                    <Plus size={14} />
+                    <Plus size={14} aria-hidden="true" />
                   </button>
                 </span>
                 {selectedChildren.length === 0 ? (
-                  <span style={{ fontSize: "var(--font-size-12-5)", color: "var(--color-text-muted)" }}>
+                  <span className="d1-items-muted-text">
                     {archived ? "暂无子事项。" : "点击「+」为当前事项添加子事项。"}
                   </span>
                 ) : (
-                  selectedChildren.map((child) => (
-                    <div className="d1-subtask-row" key={child.id} data-done={child.status === "done" ? "true" : "false"}>
-                      <button
-                        type="button"
-                        className="d1-check"
-                        data-done={child.status === "done" ? "true" : "false"}
-                        aria-label={`切换子事项「${child.title}」状态`}
-                        disabled={archived || editing}
-                        onClick={() => void toggleStatus(child)}
-                      >
-                        {child.status === "done" ? <Check size={10} /> : null}
-                      </button>
-                      <span className="d1-subtask-text" data-tip={child.title}>{child.title}</span>
-                      <D1Chip tone={statusTone(child.status)} size="sm">{statusLabel(child.status)}</D1Chip>
-                    </div>
-                  ))
+                  <div className="d1-items-subtask-list">
+                    {selectedChildren.map((child) => (
+                      <div className="d1-subtask-row" key={child.id} data-done={child.status === "done" ? "true" : "false"}>
+                        <button
+                          type="button"
+                          className="d1-check"
+                          data-done={child.status === "done" ? "true" : "false"}
+                          aria-label={`切换子事项「${child.title}」状态`}
+                          disabled={archived || editing}
+                          onClick={() => void toggleStatus(child)}
+                        >
+                          {child.status === "done" ? <Check size={10} aria-hidden="true" /> : null}
+                        </button>
+                        <span className="d1-subtask-text" data-tip={child.title}>{child.title}</span>
+                        <D1Chip tone={statusTone(child.status)} size="sm">{statusLabel(child.status)}</D1Chip>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </section>
-
-              <hr className="d1-divider" />
 
               <ItemIssueLinks
                 workspaceProjectId={projectId}
@@ -912,120 +1051,9 @@ export default function ItemsPanel({
                 archived={archived}
                 onNotice={onNotice}
               />
-
-              <hr className="d1-divider" />
-              <button
-                type="button"
-                className="d1-btn"
-                data-variant="danger"
-                onClick={() => void remove(selected)}
-                disabled={archived || editing}
-                data-tip={archived ? "项目已归档，恢复后可删除事项" : "删除这条事项"}
-                style={{ alignSelf: "flex-start" }}
-              >
-                <Trash2 size={13} /> 删除事项
-              </button>
-            </D1DetailPane>
-          ) : null}
-        </div>
-      ) : view === "list" ? (
-        <D1Card title="事项清单" ariaLabel="事项清单">
-          <div className="d1-table d1-items-list-table" role="table" aria-label="开发事项列表">
-            <div className="d1-table-head" role="row">
-              <span role="columnheader">事项</span>
-              <span role="columnheader">阶段 / 标签</span>
-              <span role="columnheader">状态</span>
-              <span role="columnheader">子事项</span>
-              <span role="columnheader">更新时间</span>
-              <span role="columnheader">操作</span>
-            </div>
-            <div className="d1-item-rows" role="rowgroup">
-              {treeRows.map(({ item, depth }) => {
-                const children = childrenByParent.get(item.id) ?? [];
-                return (
-                  <div key={item.id} className="d1-table-row" role="row"
-                    style={{ "--d1-item-depth": Math.min(depth, 5) } as CSSProperties}>
-                    <div role="cell" className="d1-item-summary">
-                      <strong>{item.parentId ? "↳ " : ""}{item.title}</strong>
-                    </div>
-                    <span role="cell" className="d1-item-stage">{item.stage || "未分阶段"}</span>
-                    <span role="cell" className="d1-item-status">
-                      <button
-                        type="button"
-                        className="d1-btn"
-                        data-variant="soft"
-                        data-size="sm"
-                        onClick={() => void toggleStatus(item)}
-                        disabled={archived || (editing && selected?.id === item.id)}
-                        aria-label={`切换「${item.title}」状态`}
-                        data-tip={editing && selected?.id === item.id ? "请先在看板中保存或取消编辑" : "点击切换状态"}
-                      >
-                        {statusLabel(item.status)}
-                      </button>
-                    </span>
-                    <span role="cell" className="d1-item-children">
-                      {children.length > 0 ? `${children.filter((c) => c.status === "done").length}/${children.length}` : "—"}
-                    </span>
-                    <span role="cell" className="d1-item-updated">{formatDateTime(item.updatedAt)}</span>
-                    <span role="cell" className="d1-item-actions">
-                      <button
-                        type="button"
-                        className="d1-icon-btn"
-                        aria-label={`打开「${item.title}」详情`}
-                        onClick={() => {
-                          setSelectedId(item.id);
-                          setDrawerClosed(false);
-                          setView("board");
-                        }}
-                      >
-                        <Eye size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="d1-icon-btn"
-                        aria-label={`删除事项「${item.title}」`}
-                        onClick={() => void remove(item)}
-                        disabled={archived || (editing && selected?.id === item.id)}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </span>
-                  </div>
-                );
-              })}
-              {visible.length === 0 ? (
-                <D1TableEmptyRow columns={6}>
-                  {archived ? "还没有开发事项。" : "还没有开发事项；用上方「新建事项」开始。"}
-                </D1TableEmptyRow>
-              ) : null}
-            </div>
           </div>
-        </D1Card>
-      ) : (
-        <div className="d1-cols" data-cols="2">
-          <D1Card title="按阶段分布" ariaLabel="事项阶段分布">
-            {visible.length === 0 ? (
-              <D1Empty>还没有事项，暂无可统计数据。</D1Empty>
-            ) : stageSegments.length === 0 ? (
-              <D1Empty>当前事项没有阶段标签。</D1Empty>
-            ) : (
-              <DistributionDonut label="按阶段分布" segments={stageSegments} />
-            )}
-          </D1Card>
-          <D1Card title="按状态分布" ariaLabel="事项状态分布">
-            {visible.length === 0 ? (
-              <D1Empty>还没有事项，暂无可统计数据。</D1Empty>
-            ) : (
-              <DistributionDonut label="按状态分布" segments={statusSegments} />
-            )}
-          </D1Card>
-        </div>
-      )}
-
-      <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)", paddingLeft: 2 }}>
-        {loadStatus === "ready" && `项目共 ${items.length} 条事项 · 当前筛选 ${visible.length} 条 · `}{project.name}
-        {project.status === "archived" ? "（已归档，只读）" : ""}
-      </span>
+        </ItemDetailDrawer>
+      ) : null}
     </div>
   );
 }

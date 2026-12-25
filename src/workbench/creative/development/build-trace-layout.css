@@ -1,22 +1,50 @@
-/* Share a row track for each pair, so both columns keep the same edges and gaps. */
-.d1-build-trace-layout {
-  container: d1-build-trace / inline-size;
-  min-inline-size: 0;
-}
-
-.d1-build-trace-grid {
+/* 原型 .builds-layout：左 350px 构建记录 + 右自适应详情栈，窄容器自然纵向堆叠（不反转 Tab 顺序）。 */
+.d1-builds-proto-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: stretch;
-  gap: var(--d1-gap);
+  grid-template-columns: var(--build-list-w) minmax(0, 1fr);
+  gap: var(--build-col-gap);
+  align-items: start;
   min-inline-size: 0;
 }
 
-@container d1-build-trace (min-width: 56rem) {
-  .d1-build-trace-grid {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+.d1-builds-detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--d1-gap, var(--space-4));
+  min-inline-size: 0;
+}
+
+.d1-build-pair-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--d1-gap, var(--space-4));
+  align-items: stretch;
+  min-inline-size: 0;
+}
+
+.d1-build-pair-grid > .d1-card {
+  height: 100%;
+}
+
+.d1-builds-unavailable-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--d1-gap, var(--space-4));
+  min-inline-size: 0;
+}
+
+@container build-trace (max-width: 58rem) {
+  .d1-builds-proto-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@container build-trace (max-width: 44rem) {
+  .d1-build-pair-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Keep this notice compact even when the shared note actions switch to full width. */
 .d1-build-ledger-warning {
   container: d1-build-ledger-warning / inline-size;

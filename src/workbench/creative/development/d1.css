@@ -14,9 +14,10 @@
 .wb-project.wb-project-dev {
   --d1-gap: var(--space-4);
   --d1-gap-sm: var(--space-3);
-  --d1-radius: var(--radius-xl);
+  /* 原型 V2 卡片圆角 18px、描边对齐 --color-border-default（与原型 line 色一致）、扁平无阴影。 */
+  --d1-radius: 18px;
   --d1-radius-sm: var(--radius-md);
-  --d1-border: var(--color-border-subtle);
+  --d1-border: var(--color-border-default);
   --d1-surface: var(--color-bg-surface);
   --d1-surface-soft: var(--color-bg-surface-secondary);
   --d1-muted: var(--color-text-muted);
@@ -216,6 +217,12 @@ button.d1-hero-path {
 .wb-project-dev .ws-tabs-spacer { min-inline-size: 0; }
 
 /* ── 页面骨架 ───────────────────────────────────────────────── */
+/* 作者样式 .pm-view { display:flex } 等类规则会盖过 UA [hidden]（jsdom 测不出，真机会叠影）：
+   在开发空间显式保证带 hidden 属性的容器真实 display:none。 */
+.wb-project-dev [hidden] {
+  display: none;
+}
+
 .d1-page {
   display: flex;
   flex-direction: column;
@@ -314,14 +321,18 @@ button.d1-hero-path {
   background: var(--d1-surface);
   border: 1px solid var(--d1-border);
   border-radius: var(--d1-radius);
-  padding: var(--space-5);
+  padding: var(--space-5) calc(var(--space-5) + var(--space-0-5));
   display: flex;
   flex-direction: column;
   gap: var(--space-3-5);
+  box-shadow: none;
   min-width: 0;
 }
 
-.d1-card[data-pad="tight"] { padding: var(--space-3-5) var(--space-4); gap: var(--space-2-5); }
+.d1-card[data-pad="tight"] {
+  padding: var(--space-4) calc(var(--space-4) + var(--space-0-5));
+  gap: var(--space-3);
+}
 .d1-card[data-pad="none"] { padding: 0; gap: 0; overflow: hidden; }
 
 .d1-card-head {
@@ -330,6 +341,7 @@ button.d1-hero-path {
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
+  min-block-size: calc(var(--space-6) + var(--space-0-5));
 }
 
 .d1-card-head[data-align="start"] { align-items: flex-start; }
@@ -346,7 +358,7 @@ button.d1-hero-path {
   min-width: 0;
 }
 
-.d1-card-title svg { color: var(--icon-accent); flex: 0 0 auto; }
+.d1-card-title svg { color: var(--d1-muted); flex: 0 0 auto; }
 
 .d1-card-sub {
   font-size: var(--font-size-caption);
@@ -364,9 +376,11 @@ button.d1-hero-path {
 .d1-card-foot {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: var(--space-2);
-  padding-top: 2px;
+  margin-block-start: auto;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border-subtle);
   flex-wrap: wrap;
 }
 
@@ -379,9 +393,9 @@ button.d1-hero-path {
   align-items: center;
   gap: var(--space-1);
   font-size: var(--font-size-secondary);
-  color: var(--color-brand);
+  color: var(--color-brand-text);
   cursor: pointer;
-  font-weight: 500;
+  font-weight: var(--font-weight-semibold);
 }
 
 .d1-card-link:hover { text-decoration: underline; }
@@ -1958,7 +1972,7 @@ button.d1-stat[aria-pressed="true"] {
 
 /* 来源表有自己的列定义。半栏不足以容纳五列时，先让可关联任务移到下方；
    指标行随之恢复等分两列（不再与单列双表共享列轨）。 */
-@container ui-page (max-width: 78rem) {
+@container ui-page (max-width: 46rem) {
   .wb-project-dev .ws-links-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
