@@ -60,7 +60,7 @@ import { messages as zhMessages } from "../../locales/zh-CN/files-navigation";
 import { messages as enMessages } from "../../locales/en-US/files-navigation";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
-import { togglePinnedDir } from "../../lib/filesWorkspace/homeDirs";
+import { togglePinnedDir } from "../../services/filesWorkspace/homeDirs";
 import { FILE_WORKSPACE_SETTING_KEY, FILE_WORKSPACE_VERSION } from "../../lib/filesWorkspace/persist";
 import { cancelFwDrag, clearFwClipboard } from "../../lib/filesWorkspace/interactions";
 import { FW_EVENT } from "../../lib/filesWorkspace/events";

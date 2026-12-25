@@ -46,7 +46,7 @@ import {
   WorkflowRouteIcon,
   type IconComponent,
 } from "../components/ui";
-import type { Tab } from "../store/useUiStore";
+import type { Tab } from "./contracts/navigation";
 import type { MessageKey, MessageParams } from "../i18n/messages";
 import type { CapsuleCategory } from "./capsuleModel";
 import { DESKTOP_NAV_ENTRY } from "./desktopNavEntry";

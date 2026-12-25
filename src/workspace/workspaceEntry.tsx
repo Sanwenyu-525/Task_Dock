@@ -28,7 +28,7 @@ import { ensureAgentOperationSync } from "../store/useAgentOperationsStore";
 import {
   ensureAgentOperationBusinessRefresh,
   disposeAgentOperationBusinessRefresh,
-} from "../lib/agentOperationRefresh";
+} from "../services/agentOperationRefresh";
 
 // 本模块由 bootstrap.ts 动态 import：走到这里说明整个静态依赖图已下载+解析完成，
 // 模块主体开始执行。modules 阶段因此改为「主体执行」语义，不再是「加载开始」——

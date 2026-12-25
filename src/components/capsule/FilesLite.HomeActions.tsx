@@ -1,6 +1,6 @@
 //! 首页「添加目录 / 移除目录」按钮组（从 FilesLite 拆出，保持主文件不再膨胀）。
 //!
-//! 只承载按钮外观、无障碍名与提示文案；增删落库逻辑在 `lib/filesWorkspace/homeDirs` 内核。
+//! 只承载按钮外观、无障碍名与提示文案；增删落库逻辑在 `services/filesWorkspace/homeDirs` 内核。
 //! 两个按钮都用 `data-tip`（交互控件既定约定），不写 `title`。
 
 import { FolderPlus, Trash2 } from "lucide-react";

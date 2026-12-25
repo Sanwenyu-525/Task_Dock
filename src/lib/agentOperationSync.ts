@@ -45,7 +45,9 @@ export function startAgentOperationSync(
     }
   }
 
-  void scope.add(onAgentOperationChanged(ingest)).then((ok) => {
+  void scope.add(onAgentOperationChanged((operation) => {
+    if (!scope.closed) ingest(operation);
+  })).then((ok) => {
     if (!scope.closed) setSubscribed(ok);
   });
   void scope.add(onAgentOperationsDirty(wake));

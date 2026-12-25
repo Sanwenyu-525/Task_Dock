@@ -8,7 +8,7 @@ import {
   useFwClipboard,
 } from "../../../lib/filesWorkspace/interactions";
 import { basename } from "../../../lib/filesWorkspace/pathUtils";
-import { openDirInFilesWorkspace } from "../../../lib/filesWorkspace/reveal";
+import { openDirInFilesWorkspace } from "../../../services/filesWorkspace/reveal";
 import { tabTitle, useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
 
 /**

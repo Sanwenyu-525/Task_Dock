@@ -31,7 +31,7 @@ import {
 import { copyText } from "../../../lib/clipboard";
 import { errorMessage } from "../../../lib/errors";
 import { useLocale } from "../../../hooks/useLocale";
-import { requestOpenInEmbeddedBrowser } from "../../../lib/embeddedBrowserOpen";
+import { requestOpenInEmbeddedBrowser } from "../../../services/embeddedBrowserOpen";
 import { useBrowserGroupsKernel } from "../../../hooks/useBrowserGroupsKernel";
 import type { GroupColorToken, GroupIconKey, GroupPresentation } from "../../../lib/contracts/models/grouping";
 import WebsiteEditorDialog from "./WebsiteEditorDialog";

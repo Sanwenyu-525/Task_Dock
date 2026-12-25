@@ -5,8 +5,7 @@
 //!
 //! 覆盖：
 //! 1. 首页「新增目录」是带文字按钮（可见文案「新增目录」，不再叫收藏/加入收藏）；
-//! 2. 胶囊点「新增目录」→ 完整页（同一内核 useHomeDirs / store 镜像）同一帧看到该目录，
-//!    胶囊首页 chip 同时出现，且已写入设置快照 —— 无需刷新/延迟；
+//! 2. 新增目录后，胶囊 chip 与完整页 useHomeDirs 同帧更新，服务写入设置快照；
 //! 3. 完整页取消固定（togglePinnedDir）→ 胶囊首页对应 chip 即时消失；
 //! 4. 完整页加入首页（togglePinnedDir）→ 胶囊首页 chip 行即时出现；
 //! 5. 胶囊 chip 操作面板「从首页移除」→ 完整页即时看到被移除（同一帧同步）；
@@ -65,7 +64,8 @@ import {
   __resetDirCacheForTests,
   resetDirEventBridgeForTests,
 } from "../../lib/filesWorkspace/dirCache";
-import { useHomeDirs, togglePinnedDir } from "../../lib/filesWorkspace/homeDirs";
+import { useHomeDirs } from "../../hooks/useHomeDirs";
+import { togglePinnedDir } from "../../services/filesWorkspace/homeDirs";
 import { FILE_WORKSPACE_SETTING_KEY, type HomeDirSection } from "../../lib/filesWorkspace/persist";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";

@@ -248,7 +248,9 @@ Windows 桌面另发内部事件 `agent-operations-dirty`，载荷为 `null`，�
 
 `planning-changed` 只由 MCP bridge 广播；独立 CLI、REST、受控文件导入都不会发。
 若只同步操作状态，用户会看到「A 改完了」但列表还是旧数据。因此
-`src/lib/agentOperationRefresh.ts` 订阅操作终态：
+`src/services/agentOperationRefresh.ts` 订阅操作 store 的 `lastCommit`。此前从最近记录列表推断变更，
+窗口启动后才读回的历史也会触发刷新。现在由合并操作的 store 判断是否首次进入提交态。
+无游标页里的历史只用于恢复。已实时收到运行或中断状态、由恢复页补齐提交结果时仍会刷新。
 
 - 仅处理 `interface != 'mcp'` 且 `status = committed` 的操作；
 - 250ms 去抖后调用各 store 既有刷新入口（任务 / 笔记 / 规划局部刷新）；
@@ -260,8 +262,9 @@ Windows 桌面另发内部事件 `agent-operations-dirty`，载荷为 `null`，�
 主窗口与工作台窗口都在各自入口启动这层桥（`App.tsx` / `workspaceEntry.tsx`）。
 `disposeAgentOperationBusinessRefresh()` 退订、取消待执行的去抖定时器并清空本地去重/待刷新状态；
 主窗口由根组件 effect 清理调用，工作台由 `pagehide` 调用，释放后可重新启动。页面隐藏不停止此窗口级服务。
-公开 IPC/数据库不变；新增的是内部 TypeScript 清理入口。回归测试 `src/lib/agentOperationRefresh.test.ts`
-覆盖跨项目混合操作、同项目合并、历史/MCP/失败过滤、中断恢复与释放后重新启动。
+窗口释放时，已经在途的旧事件也不能重新写入 store。公开 IPC 和数据库不变。
+回归见 `src/services/agentOperationRefresh.test.ts` 和 `src/lib/agentOperationSync.test.ts`，
+覆盖跨项目混合操作、启动历史与同轮增量、MCP 和失败过滤、中断恢复、退订和重新启动。
 
 ---
 

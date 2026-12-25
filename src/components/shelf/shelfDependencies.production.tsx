@@ -47,7 +47,7 @@ import {
 } from "../../lib/bridge";
 import { ensureDir, getDirState, loadMore, refreshDir, reloadIfChanged, subscribeDir } from "../../lib/filesWorkspace/dirCache";
 import { searchPaneDirectory } from "../../lib/filesWorkspace/paneSearch";
-import { openDirInFilesWorkspace } from "../../lib/filesWorkspace/reveal";
+import { openDirInFilesWorkspace } from "../../services/filesWorkspace/reveal";
 import { shouldHandleShelfPaste } from "../../lib/pasteShortcut";
 import { useShelfStore } from "../../store/useShelfStore";
 import { useDropTargetsStore } from "../../store/useDropTargetsStore";

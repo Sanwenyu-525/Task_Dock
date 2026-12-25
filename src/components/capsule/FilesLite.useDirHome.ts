@@ -1,4 +1,4 @@
-//! 胶囊首页目录 / 分区的交互动作 hooks（落库仍只经 `lib/filesWorkspace/homeDirs` 唯一写入口）。
+//! 胶囊首页目录 / 分区的交互动作 hooks（落库仍只经 `services/filesWorkspace/homeDirs` 唯一写入口）。
 //!
 //! 统一处理 busy 互斥、内联提示与校验文案；UI 只负责呈现与行内编辑态。
 
@@ -14,8 +14,8 @@ import {
   removeHomeDir,
   renameDirSection,
   setDirSectionCollapsed,
-  useHomeDirs,
-} from "../../lib/filesWorkspace/homeDirs";
+} from "../../services/filesWorkspace/homeDirs";
+import { useHomeDirs } from "../../hooks/useHomeDirs";
 import {
   MAX_DIR_SECTIONS,
   MAX_PINNED_DIRS,

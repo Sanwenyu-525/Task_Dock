@@ -11,19 +11,9 @@
 //!   （因此用原始 `invoke`，不走 `invokeCommand`）；
 //! - 非 Tauri 环境（浏览器预览 / 单测）直接 no-op，不产生无效 IPC。
 
-import { invoke } from "@tauri-apps/api/core";
-
-export interface CloseTraceFields {
-  attemptId?: string | null;
-  windowLabel?: string | null;
-  route?: string | null;
-  module?: string | null;
-  duplicate?: boolean;
-  durationMs?: number;
-  result?: string | null;
-  /** 短标签（如 `chapter=a1b2c3d4`）；禁止正文。 */
-  detail?: string | null;
-}
+import { sendWorkbenchCloseTrace } from "./diagnostics";
+import type { CloseTraceFields } from "./contracts/models/diagnostics";
+export type { CloseTraceFields } from "./contracts/models/diagnostics";
 
 /** Tauri 运行时探测结果缓存：一次失败后不再反复尝试。 */
 let available: boolean | null = null;
@@ -50,7 +40,7 @@ export function traceWorkbenchClose(stage: string, fields: CloseTraceFields = {}
     const payload = { stage, ...fields };
     // 必须同步投递：动态 import 会让末段（FLUSH_COMPLETED / ALLOWED）晚于
     // 窗口销毁，或在关闭事务之间乱序，验收无法据此还原真实顺序。
-    void invoke<void>("workbench_close_trace", { payload }).catch(() => {
+    void sendWorkbenchCloseTrace(payload).catch(() => {
       // 窗口正在销毁时 IPC 可能直接失败：关闭通道，避免后续反复报错。
       available = false;
     });

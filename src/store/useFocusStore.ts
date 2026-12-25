@@ -6,86 +6,19 @@
 import { create } from "zustand";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-import { invokeCommand, normalizeError } from "../lib/errors";
+import { normalizeError } from "../lib/errors";
+import * as focus from "../lib/bridge/focus";
+import type {
+  FocusHistoryItem, FocusPrefsPatch, FocusSessionKind, FocusSessionState, FocusSessionView, FocusSnapshot,
+} from "../lib/contracts/models/focus";
 import type { MessageKey } from "../i18n";
 import { t } from "../i18n";
 import { localizedErrorMessage } from "../i18n/errors";
 
-export type FocusSessionKind = "focus" | "short_break" | "long_break";
-export type FocusSessionState =
-  | "focusing"
-  | "paused"
-  | "break"
-  | "completed"
-  | "cancelled";
-
-export interface FocusPrefs {
-  focus_minutes: number;
-  short_break_minutes: number;
-  long_break_minutes: number;
-  long_break_every: number;
-  auto_start_break: boolean;
-  auto_start_next: boolean;
-  sedentary_enabled: boolean;
-  sedentary_interval_minutes: number;
-}
-
-export type FocusPrefsPatch = Partial<FocusPrefs>;
-
-export interface FocusSessionView {
-  id: string;
-  kind: FocusSessionKind;
-  state: FocusSessionState;
-  task_id: string | null;
-  task_title: string;
-  task_deleted: boolean;
-  planned_seconds: number;
-  extension_seconds: number;
-  accumulated_ms: number;
-  remaining_ms: number;
-  started_at: string;
-  running_since: string | null;
-  paused_at: string | null;
-  pause_reason: string | null;
-  round_index: number;
-  clock_jumps: number;
-}
-
-export interface FocusTodayStats {
-  day: string;
-  focus_ms: number;
-  break_ms: number;
-  completed_focus: number;
-}
-
-export interface FocusSedentaryView {
-  enabled: boolean;
-  interval_minutes: number;
-  next_at: string | null;
-}
-
-export interface FocusSnapshot {
-  active: FocusSessionView | null;
-  prefs: FocusPrefs;
-  today: FocusTodayStats;
-  rounds_since_long: number;
-  sedentary: FocusSedentaryView;
-  server_now: string;
-}
-
-export interface FocusHistoryItem {
-  id: string;
-  kind: FocusSessionKind;
-  state: FocusSessionState;
-  task_id: string | null;
-  task_title: string;
-  task_deleted: boolean;
-  planned_seconds: number;
-  accumulated_ms: number;
-  started_at: string;
-  ended_at: string | null;
-  round_index: number;
-}
+export type {
+  FocusHistoryItem, FocusPrefs, FocusPrefsPatch, FocusSedentaryView, FocusSessionKind,
+  FocusSessionState, FocusSessionView, FocusSnapshot, FocusTodayStats,
+} from "../lib/contracts/models/focus";
 
 interface FocusStoreState {
   snapshot: FocusSnapshot | null;
@@ -110,6 +43,7 @@ interface FocusStoreState {
 }
 
 let loadGeneration = 0;
+let historyGeneration = 0;
 
 function running(active: FocusSessionView | null): boolean {
   return (
@@ -216,28 +150,20 @@ function focusErrorMessage(raw: unknown): string {
   return localizedErrorMessage(error);
 }
 
-async function invokeSnapshot(
-  command: string,
-  args?: Record<string, unknown>,
-): Promise<FocusSnapshot> {
-  return invokeCommand<FocusSnapshot>(command, args);
-}
-
 export const useFocusStore = create<FocusStoreState>()((set, get) => {
-  const applySnapshot = (snapshot: FocusSnapshot) =>
-    set({ snapshot, snapshotAt: Date.now(), error: null });
-
   const run = async (
     action: string,
-    command: string,
-    args: Record<string, unknown> | undefined,
+    execute: () => Promise<FocusSnapshot>,
     after?: (snapshot: FocusSnapshot) => void,
   ) => {
     if (get().busyAction) return; // 单飞：重复点击不会发出第二个 IPC
     set({ busyAction: action, error: null });
     try {
-      const snapshot = await invokeSnapshot(command, args);
-      applySnapshot(snapshot);
+      const snapshot = await execute();
+      // 成功动作已拿到权威快照，动作前发起的读取不能再覆盖它。
+      ++loadGeneration;
+      ++historyGeneration;
+      set({ snapshot, snapshotAt: Date.now(), loading: false, error: null });
       after?.(snapshot);
     } catch (raw) {
       set({ error: focusErrorMessage(raw) });
@@ -256,88 +182,77 @@ export const useFocusStore = create<FocusStoreState>()((set, get) => {
 
     load: async () => {
       const generation = ++loadGeneration;
+      const historyAtStart = ++historyGeneration;
       set({ loading: true });
       try {
-        const snapshot = await invokeSnapshot("focus_snapshot");
-        // 快照时刻必须在拿到快照后立即记录，不能等历史请求返回：
-        // 否则倒计时会多算一段历史 IPC 的时延（先偏大，下一次事件又突然跳回）。
-        const snapshotAt = Date.now();
-        const history = await invokeCommand<FocusHistoryItem[]>(
-          "focus_history",
-          { limit: 12 },
-        );
+        const snapshot = await focus.focusSnapshot();
         if (generation !== loadGeneration) return;
-        set({
-          snapshot,
-          snapshotAt,
-          history,
-          loading: false,
-          error: null,
-        });
+        // 先应用快照，倒计时和会话状态都不能被历史请求拖慢。
+        set({ snapshot, snapshotAt: Date.now(), error: null });
+        if (historyAtStart === historyGeneration) await get().loadHistory();
       } catch (raw) {
-        if (generation !== loadGeneration) return;
-        set({ loading: false, error: focusErrorMessage(raw) });
+        if (generation === loadGeneration) set({ error: focusErrorMessage(raw) });
+      } finally {
+        if (generation === loadGeneration) set({ loading: false });
       }
     },
 
     loadHistory: async (limit = 12) => {
+      const generation = ++historyGeneration;
       try {
-        const history = await invokeCommand<FocusHistoryItem[]>(
-          "focus_history",
-          { limit },
-        );
-        set({ history });
+        const history = await focus.focusHistory(limit);
+        if (generation === historyGeneration) set({ history });
       } catch (raw) {
-        set({ error: focusErrorMessage(raw) });
+        if (generation === historyGeneration) set({ error: focusErrorMessage(raw) });
       }
     },
 
     start: async (taskId = null) => {
       if (get().snapshot?.active) return; // 已有会话：不重复开始
-      await run("start", "focus_start", { taskId });
+      await run("start", () => focus.focusStart(taskId));
     },
 
     pause: async () => {
       const active = get().snapshot?.active;
       if (!active || !running(active)) return;
-      await run("pause", "focus_pause", undefined);
+      await run("pause", focus.focusPause);
     },
 
     resume: async () => {
       const active = get().snapshot?.active;
       if (!active || active.state !== "paused") return;
-      await run("resume", "focus_resume", undefined);
+      await run("resume", focus.focusResume);
     },
 
     finish: async () => {
       if (!get().snapshot?.active) return;
-      await run("finish", "focus_finish", undefined, () => {
+      await run("finish", focus.focusFinish, () => {
         void get().loadHistory();
       });
     },
 
     cancel: async () => {
       if (!get().snapshot?.active) return;
-      await run("cancel", "focus_cancel", undefined, () => {
+      await run("cancel", focus.focusCancel, () => {
         void get().loadHistory();
       });
     },
 
     startBreak: async () => {
       if (get().snapshot?.active) return;
-      await run("break", "focus_start_break", undefined);
+      await run("break", focus.focusStartBreak);
     },
 
     extendBreak: async (minutes) => {
       const active = get().snapshot?.active;
       if (!active || !active.kind.endsWith("break")) return;
-      await run("extend", "focus_extend_break", { minutes });
+      await run("extend", () => focus.focusExtendBreak(minutes));
     },
 
     skipBreak: async () => {
       const active = get().snapshot?.active;
       if (!active || !active.kind.endsWith("break")) return;
-      await run("skip", "focus_skip_break", undefined, () => {
+      await run("skip", focus.focusSkipBreak, () => {
         void get().loadHistory();
       });
     },
@@ -346,7 +261,7 @@ export const useFocusStore = create<FocusStoreState>()((set, get) => {
       if (get().busyAction) return;
       set({ busyAction: "prefs", error: null });
       try {
-        await invokeCommand<FocusPrefs>("focus_update_prefs", { patch });
+        await focus.focusUpdatePrefs(patch);
         await get().load();
       } catch (raw) {
         set({ error: focusErrorMessage(raw) });
@@ -355,19 +270,7 @@ export const useFocusStore = create<FocusStoreState>()((set, get) => {
       }
     },
 
-    snoozeSedentary: async (minutes) => {
-      set({ busyAction: "snooze", error: null });
-      try {
-        const snapshot = await invokeSnapshot("focus_snooze_sedentary", {
-          minutes,
-        });
-        applySnapshot(snapshot);
-      } catch (raw) {
-        set({ error: focusErrorMessage(raw) });
-      } finally {
-        set({ busyAction: null });
-      }
-    },
+    snoozeSedentary: (minutes) => run("snooze", () => focus.focusSnoozeSedentary(minutes)),
   };
 });
 
@@ -444,4 +347,5 @@ export function resetFocusEventsForTest(): void {
     reloadTimer = null;
   }
   loadGeneration = 0;
+  historyGeneration = 0;
 }

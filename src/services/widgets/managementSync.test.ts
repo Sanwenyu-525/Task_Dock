@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createStore } from "zustand";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WidgetManagementCommand, WidgetManagementState } from "./desktopBridge";
+import type { WidgetManagementCommand, WidgetManagementState } from "../../lib/widgets/desktopBridge";
 
 const bus = vi.hoisted(() => ({
   commands: new Set<(payload: WidgetManagementCommand) => void>(),
@@ -10,7 +10,7 @@ const bus = vi.hoisted(() => ({
   publishState: vi.fn(),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));
-vi.mock("./desktopBridge", () => ({
+vi.mock("../../lib/widgets/desktopBridge", () => ({
   sendWidgetManagementCommand: async (payload: WidgetManagementCommand) => {
     bus.sendCommand(payload);
     for (const listener of bus.commands) listener(JSON.parse(JSON.stringify(payload)));
@@ -28,11 +28,11 @@ vi.mock("./desktopBridge", () => ({
     return () => { bus.states.delete(listener); };
   },
 }));
-vi.mock("./storage", () => ({ persistLayout: vi.fn(() => true), onLayoutReplaced: vi.fn(), readStoredLayout: vi.fn(() => null) }));
-vi.mock("../diagnostics", () => ({ logEvent: vi.fn() }));
+vi.mock("../../lib/widgets/storage", () => ({ persistLayout: vi.fn(() => true), onLayoutReplaced: vi.fn(), readStoredLayout: vi.fn(() => null) }));
+vi.mock("../../lib/diagnostics", () => ({ logEvent: vi.fn() }));
 import { useWidgetsStore, type WidgetsState } from "../../store/useWidgetsStore";
-import { defaultWidgetItems } from "./model";
-import { persistLayout } from "./storage";
+import { defaultWidgetItems } from "../../lib/widgets/model";
+import { persistLayout } from "../../lib/widgets/storage";
 import { connectWidgetManagement } from "./managementSync";
 
 function makeStore(hydrated = true) {

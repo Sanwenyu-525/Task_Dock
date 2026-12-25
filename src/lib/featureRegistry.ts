@@ -17,7 +17,7 @@
 //!   `"idle"`：仅留给「用户极可能进入」的默认页；`"never"`：设置类/低频重页。
 
 import { installBuiltinFeatures, type FeatureDefinition } from "./featureRuntime";
-import type { Tab } from "../store/useUiStore";
+import type { Tab } from "./contracts/navigation";
 import type { WorkbenchRoute } from "./workbenchLayout";
 
 /**

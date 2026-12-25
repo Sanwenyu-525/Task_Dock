@@ -10,7 +10,7 @@ import type { StoreApi } from "zustand";
 import type { PreviewRequest } from "../files/QuickPreviewDialog";
 import type { DirState } from "../../lib/filesWorkspace/dirCache";
 import type { searchPaneDirectory } from "../../lib/filesWorkspace/paneSearch";
-import type { RevealResult } from "../../lib/filesWorkspace/reveal";
+import type { RevealResult } from "../../services/filesWorkspace/reveal";
 import type { ShelfSendToStatus as ContractShelfSendToStatus } from "../../lib/contracts/models/shelf";
 
 import type {

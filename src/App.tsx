@@ -15,10 +15,10 @@ import { ensureAgentOperationSync } from "./store/useAgentOperationsStore";
 import {
   ensureAgentOperationBusinessRefresh,
   disposeAgentOperationBusinessRefresh,
-} from "./lib/agentOperationRefresh";
+} from "./services/agentOperationRefresh";
 import { useEdgeSnap, useWindowPersistence } from "./hooks/useEdgeSnap";
 import { useHotkeysRuntime } from "./store/useHotkeysStore";
-import { initializeCrossTabModules, disposeCrossTabModules } from "./lib/crossTab/initialize";
+import { initializeCrossTabModules, disposeCrossTabModules } from "./services/crossTab/initialize";
 import Toast from "./components/Toast";
 import TooltipLayer from "./components/ui/TooltipLayer";
 import SnapOverlay from "./components/SnapOverlay";

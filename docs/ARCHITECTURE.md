@@ -1551,6 +1551,10 @@ v80 追加 `quick_capture_attachments`（草稿/条目图片元数据，文件�
 模块位于 `focus/`（`core` / `model` / `store`），前端为 `components/focus/` 与
 `store/useFocusStore.ts`。状态由 Rust 侧权威维护，前端只读快照并用共享时钟推算展示。
 
+2026-12-25，工作台和桌面舱共用 `lib/bridge/focus.ts` 与 `lib/contracts/models/focus.ts`。
+工作台收到快照即记录时间并更新会话，历史列表独立读取。成功操作使旧快照查询失效，
+历史查询也只接纳最近请求的结果，避免延迟响应把刚开始的会话改回空闲或显示过期错误。
+
 - **时间模型**：有效时长只由单调时钟 `Instant` 增量累加，墙钟时间仅作锚点与持久化。
   两次 tick 间隔 **≥10 秒**视为进程被挂起/休眠，会话转「已暂停（unconfirmed_gap）」且
   **不补记**该区间。落库只发生在状态变化、完成与每 30 秒恢复点，**绝不每秒写库**。

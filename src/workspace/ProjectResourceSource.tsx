@@ -4,7 +4,7 @@ import type { PreviewRequest } from "../components/files/QuickPreviewDialog";
 import { fsStat, type FsStat, type WorkspaceResourceLink } from "../lib/bridge";
 import { errorMessage, invokeCommand } from "../lib/errors";
 import { basename, parentOf, samePath } from "../lib/filesWorkspace/pathUtils";
-import { openDirInFilesWorkspace, revealFileInFilesWorkspace } from "../lib/filesWorkspace/reveal";
+import { openDirInFilesWorkspace, revealFileInFilesWorkspace } from "../services/filesWorkspace/reveal";
 import { FileResearchOrigin } from "./FileResearchOrigin";
 import "./projectResourceSource.css";
 

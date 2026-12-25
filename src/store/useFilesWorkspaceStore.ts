@@ -455,7 +455,7 @@ export interface FilesWorkspaceActions {
   setLayoutEditMode: (value: boolean) => void;
 
   // 首页目录 / 分区 / 最近目录的增删不再挂在 store 上：唯一写入口是
-  // `lib/filesWorkspace/homeDirs.ts`（addPinnedDir / removeHomeDir / togglePinnedDir /
+  // `services/filesWorkspace/homeDirs.ts`（addPinnedDir / removeHomeDir / togglePinnedDir /
   // createDirSection / renameDirSection / deleteDirSection / moveDirSection /
   // setDirSectionCollapsed / moveDirToSection / recordRecentDir / clearRecentDirs），
   // 胶囊与完整页共用；store 只持有过滤/同步用的镜像。
@@ -504,7 +504,7 @@ function cancelPersistTimer(): void {
  * 显式写入一次完整快照（可行时附带全局字段覆盖）。
  * 走 persist.ts 的串行链，失败向上抛错由调用方决定反馈方式。
  */
-function writeSnapshot(
+export function writeFilesWorkspaceSnapshot(
   get: () => FilesWorkspaceStore,
   extra?: Partial<Pick<FilesWorkspacePersisted, "recentTemplates">>,
 ): Promise<void> {
@@ -522,7 +522,7 @@ function writeSnapshot(
 function flushPersist(get: () => FilesWorkspaceStore): () => Promise<void> {
   return async () => {
     try {
-      await writeSnapshot(get);
+      await writeFilesWorkspaceSnapshot(get);
       if (get().persistError !== null) applyPersistError?.(null);
     } catch (e) {
       // 持久化失败不打断交互；错误落入 store 供面板可见反馈（P0：不得静默）。
@@ -1687,7 +1687,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
       // 本次写入经 persist.ts 串行链执行，包含新布局 + 最近模板顺序。
       cancelPersistTimer();
       try {
-        await writeSnapshot(get, { recentTemplates });
+        await writeFilesWorkspaceSnapshot(get, { recentTemplates });
         if (get().persistError !== null) applyPersistError?.(null);
         return { ok: true, templateId };
       } catch (e) {

@@ -4,6 +4,33 @@
 
 import type { GroupColorToken, GroupIconKey } from "./models/grouping";
 
+/** 桌面各入口共用的逻辑页签，顺序和选中态由 UI store 管理。 */
+export type Tab =
+  | "workbench"
+  | "workspace"
+  | "files"
+  | "tasks"
+  | "life"
+  | "vault"
+  | "agents"
+  | "apps"
+  | "browser"
+  | "widgets"
+  | "actions"
+  | "clipboard"
+  | "mobile"
+  | "inbox"
+  | "shelf"
+  | "workflows"
+  | "history"
+  | "roadmap"
+  | "capability"
+  | "component-library"
+  | "settings"
+  | "help"
+  | "diagnostics"
+  | "resource";
+
 export type NavigationTargetType =
   | "application"
   | "url"

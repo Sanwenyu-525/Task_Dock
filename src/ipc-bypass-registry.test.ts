@@ -32,7 +32,6 @@ const REGISTRY: Record<string, { max: number; owner: string }> = {
   "lib/developmentLifecycleDelivery.ts": { max: 11, owner: "workbench" },
   "lib/featureTaskLinks.ts": { max: 5, owner: "tasks" },
   "workbench/creative/game/testExecutionApi.ts": { max: 5, owner: "workbench" },
-  "store/useFocusStore.ts": { max: 4, owner: "system" },
   "workbench/creative/game/lifecycle/releaseScopeApi.ts": { max: 4, owner: "workbench" },
   "lib/componentLibrary/storybook.ts": { max: 3, owner: "system" },
   "lib/developmentGitReview.ts": { max: 3, owner: "workbench" },

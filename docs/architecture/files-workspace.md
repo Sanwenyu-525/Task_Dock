@@ -56,6 +56,11 @@ SQLite（db/mod.rs MIGRATIONS 末尾追加） + 设置键 file_workspace_layouts
 
 - **唯一 Store**：`src/store/useFilesWorkspaceStore.ts`（树、标签、选择、收纳、固定/最近目录、
   布局撤销栈、持久化键）。目录列表数据不放进 Store，而在 `dirCache` 按路径缓存。
+- **首页目录与分区**（2026-12-25）。胶囊与完整页通过 `hooks/useHomeDirs.ts` 读取，
+  `services/filesWorkspace/homeDirs.ts` 协调写入，路径去重、分区规则和设置快照操作归 `lib/filesWorkspace/homeDirs.ts`。
+  已加载的现场立即更新并串行保存完整快照。连续操作以最后一次成功保存的完整快照为准，
+  后一笔可能包含前一笔未保存的改动。失败时仅当前项目且仍持有该次目录数组的现场可回滚，
+  避免迟到的失败覆盖新操作或重新载入的现场。未加载时仍只改设置，跨页定位走 `services/filesWorkspace/reveal.ts`。
 - **唯一布局持久化键**：`file_workspace_layouts`（`ALLOWED_KEYS` 注册；states≤8、模板≤20、
   ≤256KB）。不写 `workbench_layout` / `navigation_layout` / `workspace_instances.layout_json`。
 - **唯一文件 mutation 通道**：`bridge.ts` → Tauri 命令 → `file_workspace` / `fsops`。

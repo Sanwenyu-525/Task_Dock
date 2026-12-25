@@ -6,7 +6,7 @@ import { Dialog } from "../../ui/Dialog";
 import type { useLocale } from "../../../hooks/useLocale";
 import type { WorkspaceProject } from "../../../lib/bridge";
 import { samePath } from "../../../lib/filesWorkspace/pathUtils";
-import { togglePinnedDir } from "../../../lib/filesWorkspace/homeDirs";
+import { togglePinnedDir } from "../../../services/filesWorkspace/homeDirs";
 import OpenFolderLocations, { DirRow } from "../OpenFolderLocations";
 import type { OpenFolderMode } from "./panelTypes";
 

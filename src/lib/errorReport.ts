@@ -11,7 +11,7 @@
 import { normalizeError, type AppError } from "./errors";
 import { isLogged, logEvent, markLogged, reserveReport } from "./diagnostics";
 import { localizedErrorMessage } from "../i18n/errors";
-import { useUiStore } from "../store/useUiStore";
+import { presentError } from "./errorFeedback";
 
 export interface ReportOptions {
   /** 用户视角的操作名，如「创建任务」「打开应用」 */
@@ -136,7 +136,7 @@ export function reportError(raw: unknown, opts: ReportOptions = {}): AppError {
   logOwnedError(err, opts.operation, "report");
   if (!opts.silent) {
     const { message } = formatErrorForUser(err, opts.operation);
-    useUiStore.getState().showToast(message, {
+    presentError(message, {
       kind: opts.kind ?? "error",
       code: err.code,
       detail: err.detail,

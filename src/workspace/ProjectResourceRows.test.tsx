@@ -11,7 +11,7 @@ vi.mock("../lib/errors", async (original) => ({
   invokeCommand: api.getNote,
 }));
 vi.mock("../lib/bridge", () => ({ fsStat: api.files }));
-vi.mock("../lib/filesWorkspace/reveal", () => ({
+vi.mock("../services/filesWorkspace/reveal", () => ({
   openDirInFilesWorkspace: api.openDir, revealFileInFilesWorkspace: api.reveal,
 }));
 vi.mock("../components/files/QuickPreviewDialog", () => ({

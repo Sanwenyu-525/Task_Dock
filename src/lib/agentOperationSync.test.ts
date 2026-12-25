@@ -35,6 +35,23 @@ afterEach(() => {
 });
 
 describe("CLI 变更唤醒", () => {
+  it("异步监听尚未完成注册时释放，旧回调不得写入新状态", async () => {
+    let finish!: (off: () => void) => void;
+    onAgentOperationChanged.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const ingest = vi.fn();
+    const subscribed = vi.fn();
+    stop = startAgentOperationSync(vi.fn(), ingest, subscribed);
+    const receive = onAgentOperationChanged.mock.calls[0][0];
+    receive({ id: "live" });
+    stop();
+    receive({ id: "late" });
+    finish(offOperation);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ingest.mock.calls).toEqual([[{ id: "live" }]]);
+    expect(subscribed).not.toHaveBeenCalled();
+    expect(offOperation).toHaveBeenCalledOnce();
+  });
+
   it("刚同步完即响应通知，同一批只读一次，空闲时仍定时补漏", async () => {
     const sync = vi.fn(async () => {});
     stop = startAgentOperationSync(sync, vi.fn(), vi.fn());

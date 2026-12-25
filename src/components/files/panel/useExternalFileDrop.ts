@@ -25,7 +25,7 @@ import {
   type FileDropPayloadHandler,
 } from "../../../lib/fileDrop";
 import { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
-import { recordRecentDir } from "../../../lib/filesWorkspace/homeDirs";
+import { recordRecentDir } from "../../../services/filesWorkspace/homeDirs";
 import { useUiStore } from "../../../store/useUiStore";
 import { useLocale } from "../../../hooks/useLocale";
 

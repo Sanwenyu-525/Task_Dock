@@ -4,10 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ logEvent: vi.fn() }));
 
 vi.mock("./diagnostics", () => ({ logEvent: mocks.logEvent }));
-// 一致性校验模块会导入设置 store（其内部依赖 Tauri bridge）；这里只测纯校验逻辑。
-vi.mock("../store/useSettingsStore", () => ({
-  useSettingsStore: { getState: () => ({ settings: null }), subscribe: () => () => {} },
-}));
 
 import { checkNavigationLayout } from "./consistencyChecks";
 

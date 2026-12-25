@@ -2,6 +2,18 @@
 //!
 //! 本文件只含类型，不放运行时代码；由 `models.ts` barrel 汇总，外部继续从 `contracts/models` 导入。
 
+export interface CloseTraceFields {
+  attemptId?: string | null;
+  windowLabel?: string | null;
+  route?: string | null;
+  module?: string | null;
+  duplicate?: boolean;
+  durationMs?: number;
+  result?: string | null;
+  /** 短标签（如 `chapter=a1b2c3d4`）；禁止正文。 */
+  detail?: string | null;
+}
+
 export type DiagnosticLevel = "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "CRITICAL";
 
 export type DiagnosticStatusValue =

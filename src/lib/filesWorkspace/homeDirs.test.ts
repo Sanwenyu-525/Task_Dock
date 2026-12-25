@@ -31,7 +31,7 @@ import {
   renameDirSection,
   setDirSectionCollapsed,
   togglePinnedDir,
-} from "./homeDirs";
+} from "../../services/filesWorkspace/homeDirs";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 
@@ -134,6 +134,40 @@ describe("homeDirs 内核 · store 路径（已 hydrate）", () => {
     await clearRecentDirs();
     expect(useFilesWorkspaceStore.getState().recentDirs).toEqual([]);
     expect(useFilesWorkspaceStore.getState().pinnedDirs).toEqual(["D:\\Keep"]);
+  });
+
+  it.each(["project:b", "global"])("旧保存失败不回滚重新载入的现场 %s", async (key) => {
+    hydrateStore(["D:\\A"]);
+    mem.update = async () => { throw new Error("disk full"); };
+    const saving = addPinnedDir("D:\\Pending");
+    const next = { pinned: ["D:\\B"], recent: ["D:\\R"], sections: [
+      { id: "b", name: "B", collapsed: false, dirs: ["D:\\B"] },
+    ] };
+    useFilesWorkspaceStore.getState().hydrate({
+      tree: { type: "pane", paneId: "pane-1" }, panes: [], activePaneId: "pane-1",
+      pinnedDirs: next.pinned, dirSections: next.sections, recentDirs: next.recent,
+    }, key);
+    await expect(saving).rejects.toThrow("disk full");
+    expect(readHomeDirs()).toEqual(next);
+  });
+
+  it("前一笔失败不覆盖后来成功保存的完整目录快照", async () => {
+    hydrateStore(["D:\\A"]);
+    vi.spyOn(mem, "update").mockRejectedValueOnce(new Error("busy"));
+    const first = addPinnedDir("D:\\B");
+    const second = removeHomeDir("D:\\A");
+    await expect(first).rejects.toThrow("busy");
+    await expect(second).resolves.toBe(true);
+    expect(persisted().states.global.pinnedDirs).toEqual(["D:\\B"]);
+    expect(readHomeDirs().pinned).toEqual(persisted().states.global.pinnedDirs);
+  });
+
+  it("连续两笔写入都失败时退回最后成功的目录快照", async () => {
+    hydrateStore(["D:\\A"]);
+    mem.update = async () => { throw new Error("busy"); };
+    const results = await Promise.allSettled([addPinnedDir("D:\\B"), recordRecentDir("D:\\R")]);
+    expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect(readHomeDirs()).toEqual({ pinned: ["D:\\A"], recent: [], sections: [] });
   });
 
   it("上限：收藏 ≤ 12、最近 ≤ 8", async () => {
@@ -339,7 +373,6 @@ describe("静态守卫 · 收藏/最近单一实现", () => {
     for (const file of walk(SRC_ROOT)) {
       if (isTest(file)) continue;
       const rel = file.slice(SRC_ROOT.length + 1).replace(/\\/g, "/");
-      if (rel === "lib/filesWorkspace/homeDirs.ts") continue;
       const src = readFileSync(file, "utf8");
       if (/getState\(\)\s*\.\s*(togglePinnedDir|recordRecentDir|clearRecentDirs)\b/.test(src)) {
         offenders.push(`${rel}: getState() 旧动作`);

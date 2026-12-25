@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1，待评审） |
-| 最后更新 | 2026-12-12（桌面命令定位与检查边界） |
+| 最后更新 | 2026-12-25（专注命令与关闭诊断） |
 | 适用范围 | 桌面前端 ↔ Rust 后端 IPC；跨端同步 HTTP 协议 |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) §3.1 |
@@ -35,6 +35,10 @@ node --test scripts/architecture/ipc-context.test.mjs
 `bridge → errors → diagnostics → bridge` 的依赖闭环，并拉入整套业务出口；现直接读取
 `diagnostics_status`，保持对外 API、模式有效期与失败保留本地状态的语义。诊断自身失败不入诊断队列，
 防止递归上报。此例外仅限诊断基础设施，业务 IPC 仍经统一桥接。
+
+2026-12-25，关闭追踪也从 `diagnostics.ts` 的专用函数同步投递到 `workbench_close_trace`，
+避免等待日志批次或动态导入时窗口已销毁。`closeTrace.ts` 负责运行环境判断和失败后停发。
+专注命令由 `lib/bridge/focus.ts` 集中声明，桌面舱沿用原有导出。命令名、参数和返回结构不变。
 
 ```typescript
 // 命令契约：每个命令的 args / result 类型单一事实源

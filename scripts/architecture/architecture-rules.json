@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "updated": "2026-12-12",
+  "updated": "2026-12-25",
   "description": "TaskDock 架构守卫规则。三阶段渐进启用：report(当前) -> staged -> enforced。每个例外必须有 reason 与 exitWhen。",
   "stage": "report",
   "roots": {
@@ -41,43 +41,18 @@
     },
     {
       "id": "LAYER-001",
-      "name": "lib 不得反向依赖 store",
+      "name": "lib 不得反向依赖 store 或 services",
       "severity": "error",
       "enabled": true,
       "stage": "report",
       "check": "no-lib-to-store",
-      "description": "lib/ 层不得 import store/，避免层次倒置",
+      "description": "lib/ 层不得反向 import store/ 或承载跨 store 编排的 services/",
       "scope": ["src/lib/**"],
       "exceptions": [
-        {
-          "path": "src/lib/errorReport.ts",
-          "reason": "已知层次倒置 V1，Phase 3.4 修复（改事件上抛）",
-          "exitWhen": "errorReport 去除 useUiStore 依赖后移除"
-        },
         {
           "path": "src/lib/audioNotification.ts",
           "reason": "提示音服务读取设置的既有设计，非本次治理的倒置目标",
           "exitWhen": "若 Phase 3.4 统一改依赖注入则复核"
-        },
-        {
-          "path": "src/lib/commandRegistry.ts",
-          "reason": "命令注册表读取 UI store 以取上下文，既有设计",
-          "exitWhen": "若引入 Context 注入则复核"
-        },
-        {
-          "path": "src/lib/consistencyChecks.ts",
-          "reason": "一致性检查读取设置的既有设计",
-          "exitWhen": "若引入依赖注入则复核"
-        },
-        {
-          "path": "src/lib/featureRegistry.ts",
-          "reason": "feature 注册表按需读取 UI store，既有设计",
-          "exitWhen": "若改 Context 注入则复核"
-        },
-        {
-          "path": "src/lib/mainWindowNavigation.ts",
-          "reason": "主窗导航 singleton 读取布局/设置/UI store，既有设计，非错误上报倒置",
-          "exitWhen": "若改依赖注入则复核"
         },
         {
           "path": "src/lib/navigationLayout.ts",
@@ -85,18 +60,8 @@
           "exitWhen": "若改依赖注入则复核"
         },
         {
-          "path": "src/lib/navigationRegistry.ts",
-          "reason": "导航注册表读取 UI store，既有设计",
-          "exitWhen": "若改 Context 注入则复核"
-        },
-        {
-          "path": "src/lib/navVisibility.ts",
-          "reason": "导航显隐读取 UI store，既有设计",
-          "exitWhen": "若改依赖注入则复核"
-        },
-        {
           "path": "src/lib/workbenchLayout.ts",
-          "reason": "工作台布局 singleton 读取 UI/设置 store，既有设计",
+          "reason": "工作台布局读写设置 store，既有设计",
           "exitWhen": "若改依赖注入则复核"
         }
       ]
@@ -116,7 +81,7 @@
         { "path": "src/lib/widgets/desktopBridge.ts", "reason": "受控例外 V2，窗口/微件命令，归入 platform", "exitWhen": "Phase 3.1 收敛后移除" },
         { "path": "src/lib/dragCursorSession.ts", "reason": "受控例外 V2", "exitWhen": "Phase 3.1 归并后移除" },
         { "path": "src/workbench/windowFrame.ts", "reason": "受控例外 V2，窗口几何边界模糊", "exitWhen": "Phase 3.1 归并 platform 后移除" },
-        { "path": "src/lib/diagnostics.ts", "reason": "诊断上报动态 import invoke，低风险", "exitWhen": "统一封装后移除" }
+        { "path": "src/lib/diagnostics.ts", "reason": "诊断日志、模式和关闭追踪共用原始 IPC，避免失败递归上报", "exitWhen": "底层传输支持无诊断同步投递后复核" }
       ]
     },
     {
@@ -185,7 +150,7 @@
       "stage": "report",
       "check": "circular-deps",
       "description": "检测模块级静态 import 环（文件级，保守检测）",
-      "scope": ["src/lib/**", "src/store/**"],
+      "scope": ["src/lib/**", "src/store/**", "src/services/**"],
       "exceptions": [
         { "path": "featureRuntime->diagnostics", "reason": "已用延迟 import 打断，属正向处理", "exitWhen": "无（动态 import 已缓解，保持监控）" }
       ]

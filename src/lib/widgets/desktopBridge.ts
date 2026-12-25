@@ -11,13 +11,13 @@ import {
   type DesktopActionKind,
   type WidgetActionEvent,
   type WidgetBoundsReport,
+  type WidgetDesktopRuntime,
   type WidgetDismissedEvent,
   type WidgetSnapshotEnvelope,
   type WidgetSnapshotRequestEvent,
   type WidgetWindowInfo,
 } from "./desktop";
 import type { WidgetConfig, WidgetDesktopState, WidgetItem, WidgetType } from "./model";
-import type { WidgetDesktopRuntime } from "../../store/useWidgetsStore";
 
 export type WidgetChangedFields<T> = { [K in keyof T]?: T[K] | null };
 export interface WidgetLayoutPatch {

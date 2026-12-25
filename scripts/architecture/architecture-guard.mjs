@@ -155,6 +155,8 @@ function runRule(rule, files, ctx) {
       for (const im of collectImports(src)) {
         if (/store\/use[A-Z].*Store/.test(im.spec) || /\.Store['"]$/.test(im.spec) || im.spec.includes("../store/")) {
           V.push(violation(rule, relOf(f), im.line, `lib 层 import store: ${im.spec}`));
+        } else if (resolveRelative(relOf(f), im.spec)?.startsWith("src/services/")) {
+          V.push(violation(rule, relOf(f), im.line, `lib 层 import services: ${im.spec}`));
         }
       }
     }
@@ -254,7 +256,8 @@ function runRule(rule, files, ctx) {
       }
     }
   } else if (rule.check === "circular-deps") {
-    // 文件级保守环检测：只解析同目录相对 import，构建邻接表后找环
+    // 对范围内的相对静态依赖建图。预索引文件，避免每条边都重扫所有路径。
+    const modules = new Set(scoped.map((f) => relOf(f).replace(/\.tsx?$/, "")));
     const graph = new Map();
     for (const f of scoped) {
       const rel = relOf(f);
@@ -263,9 +266,8 @@ function runRule(rule, files, ctx) {
       for (const im of staticImports(readSource(f))) {
         const r = resolveRelative(rel, im.spec)?.replace(/\.tsx?$/, "");
         if (!r) continue;
-        for (const cand of [r, r + "/index"]) {
-          if (scoped.some((sf) => relOf(sf).replace(/\.(ts|tsx)$/, "") === cand)) deps.push(cand);
-        }
+        if (modules.has(r)) deps.push(r);
+        else if (modules.has(r + "/index")) deps.push(r + "/index");
       }
       graph.set(key, deps);
     }
@@ -308,7 +310,12 @@ function main() {
     let V = runRule(rule, allFiles, ctx);
     if (argv.changedFiles.length) {
       const changed = new Set(argv.changedFiles.map(toPosix));
-      V = V.filter((v) => changed.has(v.file) || v.file.split(" | ").some((p) => changed.has(p)));
+      if (rule.check === "circular-deps") {
+        const modules = new Set([...changed].map((path) => path.replace(/\.tsx?$/, "")));
+        V = V.filter((v) => v.file.split(" -> ").some((path) => modules.has(path)));
+      } else {
+        V = V.filter((v) => v.file.split(" | ").some((p) => changed.has(p)));
+      }
     }
     const total = V.length;
     const exempt = V.filter((v) => v.exempt).length;

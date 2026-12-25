@@ -55,7 +55,7 @@ theme → 无外部依赖
 
 | 编号 | 违规 | 位置 | 处置 |
 |---|---|---|---|
-| V1 | lib → store 层次倒置 | `lib/errorReport.ts:14` → `useUiStore` | Phase 3 修（事件上抛） |
+| V1 | lib → store 层次倒置 | 旧 `lib/errorReport.ts` → `useUiStore` | 2026-12-25 已解除该依赖，改由[窗口绑定提示](FRONTEND_ARCHITECTURE.md#4-状态管理规范)。音频、导航布局和工作台布局仍直接读取设置，例外见架构规则 |
 | V2 | IPC 多出口 | `creative/ipc.ts`、`desktopBridge.ts`、`dragCursorSession.ts`、`windowFrame.ts` | 受控例外 + 收敛计划 |
 | V3 | 页面静态导入绕过 registry | `FullView.tsx:38,481` | 默认页例外，显式注释 |
 | V4 | 跨端 DTO 双份维护 | 移动端 `protocol.ts` vs 桌面 `mobile_sync/` | Phase 3 共享契约 |

@@ -2,10 +2,10 @@
 import { isTauri } from "@tauri-apps/api/core";
 import type { StoreApi } from "zustand";
 import type { WidgetsState } from "../../store/useWidgetsStore";
-import { logEvent } from "../diagnostics";
-import { errorMessage } from "../errors";
-import { normalizeLayout } from "./model";
-import { persistLayout } from "./storage";
+import { logEvent } from "../../lib/diagnostics";
+import { errorMessage } from "../../lib/errors";
+import { normalizeLayout } from "../../lib/widgets/model";
+import { persistLayout } from "../../lib/widgets/storage";
 import {
   onWidgetManagementCommand,
   onWidgetManagementState,
@@ -14,7 +14,7 @@ import {
   type WidgetChangedFields,
   type WidgetLayoutPatch,
   type WidgetManagementCommand,
-} from "./desktopBridge";
+} from "../../lib/widgets/desktopBridge";
 
 function changedFields<T extends object>(previous: T, next: T): WidgetChangedFields<T> {
   const patch: WidgetChangedFields<T> = {};

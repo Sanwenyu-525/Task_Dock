@@ -43,6 +43,17 @@ describe("formatErrorForUser", () => {
 });
 
 describe("reportError", () => {
+  it("重试再次失败时通过同一窗口提示，保留操作上下文", async () => {
+    const retry = vi.fn().mockRejectedValue({ code: "NOT_FOUND", message: "任务不存在" });
+    reportError("暂时失败", { operation: "查看任务", retry });
+    useUiStore.getState().toast?.action?.run();
+    await Promise.resolve();
+    expect(retry).toHaveBeenCalledOnce();
+    expect(useUiStore.getState().toasts).toHaveLength(2);
+    expect(useUiStore.getState().toast?.message).toContain("查看任务失败");
+    expect(useUiStore.getState().toast?.code).toBe("NOT_FOUND");
+  });
+
   it("错误 Toast 携带稳定错误码与详情", () => {
     reportError(
       { code: "IO_ERROR", category: "io", message: "文件操作失败", detail: "os error 5", retryable: true },

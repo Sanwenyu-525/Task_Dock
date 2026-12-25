@@ -200,6 +200,27 @@ describe("导航事务结果（TabSwitchResult）", () => {
     expect(useUiStore.getState().pendingTab).toBeNull();
   });
 
+  it("后来的导航取代旧请求时给旧调用方一次取消回执，硬拒绝保留待决请求", () => {
+    let busy = false;
+    cleanups.push(registerTabGuard({
+      id: "replace", label: () => "草稿", isDirty: () => true, isBusy: () => busy, discard: vi.fn(),
+    }));
+    const first = vi.fn(), second = vi.fn(), after = vi.fn();
+    const { setTab, cancelPendingTab } = useUiStore.getState();
+    expect(setTab("browser", { onResolve: first, after })).toBe("pending");
+    busy = true;
+    expect(setTab("settings")).toBe("blocked");
+    expect(first).not.toHaveBeenCalled();
+    busy = false;
+    expect(setTab("workspace", { onResolve: second })).toBe("pending");
+    expect(first.mock.calls).toEqual([["cancelled"]]);
+    expect(second).not.toHaveBeenCalled();
+    expect(setTab("help", { force: true })).toBe("switched");
+    cancelPendingTab();
+    expect(second.mock.calls).toEqual([["cancelled"]]);
+    expect(after).not.toHaveBeenCalled();
+  });
+
   it("保存中：返回 blocked，不排队、不执行 after", () => {
     const after = vi.fn();
     cleanups.push(

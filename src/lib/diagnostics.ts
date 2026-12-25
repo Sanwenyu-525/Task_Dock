@@ -11,6 +11,9 @@
 //!   写入时通过 `metadata.suppressed_since_last` 带回，后端仍能得到真实发生次数；
 //! - **隐私**：只上送语义化字段 + 白名单 metadata；正文/路径/凭证由 Rust 端再次过滤。
 
+import { invoke } from "@tauri-apps/api/core";
+import type { CloseTraceFields } from "./contracts/models/diagnostics";
+
 export type DiagLevel = "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "CRITICAL";
 export type DiagStatus = "started" | "success" | "failed" | "cancelled" | "recovered";
 
@@ -74,10 +77,10 @@ export function setDiagnosticTransport(next: Transport | null): void {
   transport = next;
 }
 
-async function defaultTransport(events: DiagnosticInput[]): Promise<unknown> {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke("diagnostics_record", { events });
-}
+const defaultTransport: Transport = (events) => invoke("diagnostics_record", { events });
+// 关闭阶段必须同步投递，不能等批量日志定时器或动态加载。
+export const sendWorkbenchCloseTrace = (payload: CloseTraceFields & { stage: string }) =>
+  invoke<void>("workbench_close_trace", { payload });
 
 /**
  * 窗口标识 → 入口 HTML（与 `vite.config.ts` 的 `build.rollupOptions.input` 一一对应）。
@@ -165,7 +168,6 @@ export function applyModeFromStatus(status: DiagnosticModeStatus): void {
 export async function syncDiagnosticMode(): Promise<void> {
   try {
     // 与日志发送一样绕过业务 bridge，避免 bridge → errors → diagnostics → bridge。
-    const { invoke } = await import("@tauri-apps/api/core");
     applyModeFromStatus(await invoke<DiagnosticModeStatus>("diagnostics_status"));
   } catch {
     // 保留本地旧状态；后端仍按自身模式执行，设置页下次打开会再次同步。
@@ -324,13 +326,11 @@ function schedule(): void {
 
 /** 立即发送一批（最多 BATCH_SIZE 条）。失败静默计数，绝不上抛。 */
 export async function flushDiagnostics(): Promise<void> {
-  if (inflight >= MAX_INFLIGHT) return;
-  if (queue.length === 0) return;
+  if (inflight >= MAX_INFLIGHT || queue.length === 0) return;
   const batch = queue.splice(0, BATCH_SIZE);
-  const send = transport ?? defaultTransport;
   inflight += 1;
   try {
-    await send(batch);
+    await (transport ?? defaultTransport)(batch);
     sentLocal += batch.length;
   } catch {
     // 日志系统自身失败：只计数，不影响业务，也不触发二次错误上报。

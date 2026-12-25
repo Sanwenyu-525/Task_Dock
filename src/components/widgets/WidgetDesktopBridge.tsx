@@ -51,7 +51,7 @@ import { useAgentsStore } from "../../store/useAgentsStore";
 import { useTasksStore } from "../../store/useTasksStore";
 import { useUiStore, type Tab } from "../../store/useUiStore";
 import { useWidgetsStore, type WidgetDesktopPhase } from "../../store/useWidgetsStore";
-import { connectWidgetManagement } from "../../lib/widgets/managementSync";
+import { connectWidgetManagement } from "../../services/widgets/managementSync";
 import { openFullApp, openPanelOrWorkbench, openWorkbenchPageWithToast, openWorkbenchTarget } from "../capsule/actions";
 
 const REMINDER_DEBOUNCE_MS = 800;

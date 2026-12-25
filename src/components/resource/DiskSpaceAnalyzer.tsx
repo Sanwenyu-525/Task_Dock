@@ -26,7 +26,7 @@ import {
   openDirInFilesWorkspace,
   revealFileInFilesWorkspace,
   type RevealFailure,
-} from "../../lib/filesWorkspace/reveal";
+} from "../../services/filesWorkspace/reveal";
 import { formatBytes } from "../../lib/clipboardUi";
 import { resourceStamp } from "../../lib/resourceTime";
 import { localizedErrorMessage } from "../../i18n/errors";

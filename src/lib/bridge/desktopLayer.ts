@@ -4,7 +4,7 @@
 
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { WorkbenchNavTarget } from "../contracts/models";
-import type { FocusSnapshot } from "../../store/useFocusStore";
+import { focusFinish, focusSnapshot, focusStart } from "./focus";
 import { invokeCommand as invoke } from "../errors";
 
 export type DesktopLayerScene = "daily" | "coding" | "writing" | "focus";
@@ -324,14 +324,9 @@ export const desktopLayerOpenInWorkbench = (
 
 // ── 专注会话（复用既有 focus_* 命令，不新建状态）────────────────
 
-export const desktopLayerFocusSnapshot = () =>
-  invoke<FocusSnapshot>("focus_snapshot");
-
-export const desktopLayerFocusStart = () =>
-  invoke<FocusSnapshot>("focus_start", { taskId: null });
-
-export const desktopLayerFocusFinish = () =>
-  invoke<FocusSnapshot>("focus_finish");
+export const desktopLayerFocusSnapshot = focusSnapshot;
+export const desktopLayerFocusStart = () => focusStart(null);
+export const desktopLayerFocusFinish = focusFinish;
 
 // ── 桌面便签（舱内速记面板，仅桌面舱窗口可读写）────────────────
 

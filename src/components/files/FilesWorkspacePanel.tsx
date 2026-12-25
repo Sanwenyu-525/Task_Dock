@@ -85,7 +85,7 @@ import { usePanelHydration } from "./panel/usePanelHydration";
 import { useSelectAllInDir, type SelectAllProgress } from "./panel/useSelectAllInDir";
 import { LayoutDrawer } from "./panel/LayoutDrawer";
 import { OpenFolderDialog } from "./panel/OpenFolderDialog";
-import { useHomeDirs } from "../../lib/filesWorkspace/homeDirs";
+import { useHomeDirs } from "../../hooks/useHomeDirs";
 import { PanelDialogs } from "./panel/PanelDialogs";
 import { PanelToolbar } from "./panel/PanelToolbar";
 import { PanelOverlays } from "./panel/PanelOverlays";

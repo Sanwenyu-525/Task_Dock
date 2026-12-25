@@ -1,6 +1,8 @@
 import { installGlobalErrorHandlers } from "./lib/globalErrors";
 import { installNativeDragBridge } from "./lib/dragCursorSession";
-import { installStartupConsistencyChecks } from "./lib/consistencyChecks";
+import { installStartupConsistencyChecks } from "./boot/startupConsistencyChecks";
+// App 动态导入前即让全局错误进入主窗的 Toast 队列。
+import "./store/useUiStore";
 import { installDiagnosticsFlushHooks } from "./lib/diagnostics";
 import { installFeatureRegistry } from "./lib/featureRegistry";
 import { initLocale } from "./i18n";

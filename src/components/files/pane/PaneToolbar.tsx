@@ -27,7 +27,7 @@ import {
   type FolderTab,
 } from "../../../store/useFilesWorkspaceStore";
 import { basename, samePath } from "../../../lib/filesWorkspace/pathUtils";
-import { clearRecentDirs } from "../../../lib/filesWorkspace/homeDirs";
+import { clearRecentDirs } from "../../../services/filesWorkspace/homeDirs";
 
 type TemplateKind = "folder" | "text" | "markdown";
 

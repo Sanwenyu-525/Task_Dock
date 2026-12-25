@@ -32,7 +32,8 @@ import type {
   FilePreviewTarget,
   PreviewSelectionSummary,
 } from "../../lib/filesWorkspace/previewSelection";
-import { useHomeDirs, togglePinnedDir } from "../../lib/filesWorkspace/homeDirs";
+import { useHomeDirs } from "../../hooks/useHomeDirs";
+import { togglePinnedDir } from "../../services/filesWorkspace/homeDirs";
 import { PANE_ID, TAB_DETAILS_ID } from "./preview/previewPaneIds";
 import PreviewPaneActions from "./preview/PreviewPaneActions";
 import PreviewPaneBody from "./preview/PreviewPaneBody";

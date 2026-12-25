@@ -14,7 +14,7 @@ import {
   type FilesWorkspacePersisted,
 } from "../lib/filesWorkspace/persist";
 import { normalizePath } from "../lib/filesWorkspace/pathUtils";
-import { recordRecentDir, togglePinnedDir } from "../lib/filesWorkspace/homeDirs";
+import { recordRecentDir, togglePinnedDir } from "../services/filesWorkspace/homeDirs";
 import { useFilesWorkspaceStore } from "./useFilesWorkspaceStore";
 
 const memSettings: { settings: Record<string, unknown>; update: (patch: Record<string, unknown>) => Promise<void> } = {

@@ -13,7 +13,7 @@
 //!   `buildWorkflowCommands` 生成。
 //! - 本文件保持纯净：不 import 任何 store 值（仅 type），可单测。
 
-import type { Tab } from "../store/useUiStore";
+import type { Tab } from "./contracts/navigation";
 import type { MessageKey } from "../i18n/messages";
 import type { SettingsSectionId } from "./settingsSections";
 import { SETTINGS_SECTION_META } from "./settingsCategories";

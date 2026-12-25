@@ -1,7 +1,7 @@
 //! 胶囊文件首页「内部目录拖拽」协议（顶部 chips / 分区卡片 → 分区 / 未分区 chips）。
 //!
 //! 只负责自定义 MIME 常量与 dataTransfer 读写，不承载落库逻辑：
-//! 所有移动仍走 `lib/filesWorkspace/homeDirs.ts` 的唯一写入口 `moveDirToSection`。
+//! 所有移动仍走 `services/filesWorkspace/homeDirs.ts` 的唯一写入口 `moveDirToSection`。
 //! 用自定义 MIME（`application/x-taskdock-dir`）区分外部文件拖入（`Files` 类型），
 //! 让 HTML5 内部拖拽与 `lib/fileDrop` 外部 OAT/原生拖入互不认领。
 

@@ -15,7 +15,7 @@ function run(cmd) {
   return execSync(cmd, { cwd: ROOT, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 });
 }
 
-function guardFixture(t, files) {
+function guardFixture(t, files, args = []) {
   const root = mkdtempSync(join(tmpdir(), "taskdock-architecture-"));
   t.after(() => {
     assert.ok(root.startsWith(join(tmpdir(), "taskdock-architecture-")));
@@ -27,7 +27,7 @@ function guardFixture(t, files) {
     writeFileSync(path, src);
   }
   const out = execFileSync(process.execPath, [
-    join(ARCH, "architecture-guard.mjs"), "--config", join(ARCH, "architecture-rules.json"), "--json",
+    join(ARCH, "architecture-guard.mjs"), "--config", join(ARCH, "architecture-rules.json"), "--json", ...args,
   ], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   return Object.fromEntries(JSON.parse(out).results.map((r) => [r.rule, r]));
 }
@@ -91,6 +91,22 @@ test("CIRC-001 只报告静态值依赖环，忽略动态加载、类型查询�
     ].join("\n"),
   });
   assert.deepEqual(rules["CIRC-001"].violations.map((v) => v.file), ["src/lib/a -> src/lib/b -> src/lib/a"]);
+});
+
+test("基础库不得通过应用服务间接回到 store，按变更文件检查也不能漏掉跨层环", (t) => {
+  const files = {
+    "src/lib/a.ts": 'import { run } from "../services/run";',
+    "src/services/run.ts": 'import { store } from "../store/session";',
+    "src/store/session.ts": 'import "../lib/a";',
+    "src/lib/unrelated.ts": 'import "./unrelated";',
+  };
+  const rules = guardFixture(t, files, ["--changed-file", "src/lib/a.ts"]);
+  assert.deepEqual(rules["LAYER-001"].violations.map((v) => v.file), ["src/lib/a.ts"]);
+  const cycle = ["src/lib/a -> src/services/run -> src/store/session -> src/lib/a"];
+  assert.deepEqual(rules["CIRC-001"].violations.map((v) => v.file), cycle);
+  const service = guardFixture(t, files, ["--changed-file", "src/services/run.ts"]);
+  assert.equal(service["LAYER-001"].active, 0);
+  assert.deepEqual(service["CIRC-001"].violations.map((v) => v.file), cycle);
 });
 
 test("DOMAIN-001 的 **/ 同时覆盖顶层和深层 models，测试文件仍排除", (t) => {

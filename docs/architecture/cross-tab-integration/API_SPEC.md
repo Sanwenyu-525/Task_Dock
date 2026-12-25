@@ -49,7 +49,7 @@
 
 ## 2. 前端入口
 
-- [装配](../../../src/lib/crossTab/initialize.ts) 在各窗口安装动作和订阅。[动作注册表](../../../src/lib/crossTab/actionRegistry.ts) 用 `resolveAvailableActions` 选择可用动作，`executeAction` 复查可用性和确认。
+- [装配](../../../src/services/crossTab/initialize.ts) 在各窗口安装动作和订阅。[动作注册表](../../../src/lib/crossTab/actionRegistry.ts) 用 `resolveAvailableActions` 选择可用动作，`executeAction` 复查可用性和确认。
 - [上下文](../../../src/lib/crossTab/contextResolver.ts) 负责窗口、模块和当前对象。[事件订阅](../../../src/lib/crossTab/eventBus.ts) 的 `subscribe` 返回释放函数。`transfer:batch-changed` 的批次标识是 `id`。
 - [工作篮 store](../../../src/store/useTransferStore.ts) 负责命令和轮询，事件到达后仍按当前批次 ID 与监控代次回查。展示按 [TransferBatchEntries](../../../src/components/transfer/TransferBatchEntries.tsx) 处理。
 

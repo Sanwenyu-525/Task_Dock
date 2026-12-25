@@ -8,6 +8,7 @@ import {
   subscribeEmbeddedBrowserOpen,
 } from "./embeddedBrowserOpen";
 import { useUiStore } from "../store/useUiStore";
+import { registerTabGuard } from "../lib/tabGuard";
 
 beforeEach(() => {
   __resetEmbeddedBrowserOpenForTests();
@@ -15,6 +16,28 @@ beforeEach(() => {
 });
 
 describe("embeddedBrowserOpen", () => {
+  it("仅切页确认后交付网址，取消或被其他导航取代不留旧请求", () => {
+    const release = registerTabGuard({
+      id: "edit", label: () => "草稿", isBusy: () => false, isDirty: () => true, discard: () => {},
+    });
+    const ui = useUiStore.getState();
+    let notified = 0;
+    const stop = subscribeEmbeddedBrowserOpen(() => { notified++; });
+    try {
+      requestOpenInEmbeddedBrowser("https://old.example/");
+      expect(notified).toBe(0);
+      ui.setTab("settings");
+      ui.cancelPendingTab();
+      expect(consumeEmbeddedBrowserOpen()).toBeNull();
+      requestOpenInEmbeddedBrowser("https://new.example/");
+      ui.confirmPendingTab();
+      expect(notified).toBe(1);
+      expect(consumeEmbeddedBrowserOpen()?.url).toBe("https://new.example/");
+    } finally {
+      stop();
+      release();
+    }
+  });
   it("请求后切到 browser 模块，并只消费一次待打开网址", () => {
     expect(requestOpenInEmbeddedBrowser("  https://example.com/a  ")).toBe(true);
     expect(useUiStore.getState().tab).toBe("browser");

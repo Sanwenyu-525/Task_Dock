@@ -4,6 +4,7 @@
 //! 新增契约直接加到对应域文件，不在本文件堆类型。
 
 export * from "./models/tasks";
+export * from "./models/focus";
 export * from "./models/agents";
 export * from "./models/settings";
 export * from "./models/clipboard-core";

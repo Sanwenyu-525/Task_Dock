@@ -12,7 +12,7 @@
 //! 未知字段忽略；宽度钳制到可用范围；`route` 必须是已注册功能 ID。
 
 import { useMemo } from "react";
-import type { Tab } from "../store/useUiStore";
+import type { Tab } from "./contracts/navigation";
 import { useSettingsStore } from "../store/useSettingsStore";
 
 /** SQLite 设置键（ALLOWED_KEYS 已登记；后端只校验结构）。 */

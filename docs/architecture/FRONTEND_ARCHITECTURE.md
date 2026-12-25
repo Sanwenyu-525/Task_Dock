@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1，待评审） |
-| 最后更新 | 2026-12-05 |
+| 最后更新 | 2026-12-25 |
 | 适用范围 | 桌面前端 `src/`（含 workspace/workbench 窗口） |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) §2.1/§3.1/§4.1 |
@@ -44,7 +44,15 @@
 - **状态与编排**：[全局搜索](../global-search/README.md)由 store 管理输入、作用域、请求代际和一次性定位。`src/services/globalSearchCommands.ts` 负责命令来源和执行，`globalSearchNavigation.ts` 复用 `setTab` 的草稿确认。服务仍依赖已有领域 store，不将它们的状态复制到搜索模块。
 - **可见性**：`WorkbenchHome` 在首页激活时读取工作流和暂存统计，隐藏时停止整点计时和后续活动查询，丢弃迟到的统计。Agent 快照由宿主同步，首页仅在可见且缺快照时补读。首页的「今日重点详情」来自任务列表，与用户主动指定的「当前任务详情」分开。
 - **待收敛**：文件、暂存、笔记、剪贴板按用例逐步提取编排。规划、行动、Agent 引导和快捷键的跨 store 调用优先利用已有事件和服务。
-- **层次倒置修复**：`lib/errorReport.ts` 不得 import `store/useUiStore`；改为错误事件上抛，由 app 层决定如何提示。
+- **窗口与服务边界**。跨状态库的操作刷新、工作篮装配、微件双窗同步和文件定位放在 `src/services/`。
+  基础库不反向导入这些服务。逻辑页签和专注数据归 `lib/contracts`，微件运行状态归 `lib/widgets/desktop.ts`，
+  原 store 继续导出相同类型，组件无需跟随迁移。启动时的一次性设置订阅由 `boot/startupConsistencyChecks.ts` 持有。
+- **切页事务**。`useUiStore.setTab` 用新请求替换待决请求时，给旧请求一次 `cancelled` 回执，
+  防止等待确认的调用方一直挂起。保存中拒绝的新请求不替换旧请求。
+  内嵌浏览器仅在切页成功的 `after` 中交付网址，取消或改去其他页面不会遗留待打开请求。
+- **错误提示**。`lib/errorReport.ts` 通过 `lib/errorFeedback.ts` 报告可见错误，
+  `useUiStore` 为当前窗口绑定唯一的 Toast 队列。主窗口在动态加载 App 前完成绑定。
+  重试仍走原上报入口，静默错误和无提示宿主的小窗保留诊断记录。
 - 组件卸载后异步任务必须处理；避免重复请求、重复订阅、过期响应覆盖新状态。
 
 ## 5. UI 与样式约束

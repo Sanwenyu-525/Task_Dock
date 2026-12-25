@@ -9,7 +9,7 @@ vi.mock("../lib/featureRegistry", () => ({ installFeatureRegistry: vi.fn() }));
 vi.mock("../lib/dragCursorSession", () => ({ installNativeDragBridge: vi.fn() }));
 vi.mock("../workbench/windowFrame", () => ({ initWorkbenchWindowFrame: () => () => {} }));
 vi.mock("../store/useAgentOperationsStore", () => ({ ensureAgentOperationSync: vi.fn() }));
-vi.mock("../lib/agentOperationRefresh", () => ({
+vi.mock("../services/agentOperationRefresh", () => ({
   ensureAgentOperationBusinessRefresh: vi.fn(),
   disposeAgentOperationBusinessRefresh: vi.fn(),
 }));

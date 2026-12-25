@@ -179,6 +179,8 @@ export interface AgentOperationsState {
   active: AgentOperation[];
   /** 最近结束的操作（时间倒序，含失败/冲突/中断）。 */
   recent: AgentOperation[];
+  /** 仅在首次观测到新的提交时更换引用，业务刷新不依赖历史列表的截断和排序。 */
+  lastCommit: AgentOperation | null;
   /** 最近首次观测到的 Agent CLI 操作；仅用于短时窗口反馈。 */
   cliReceiptId: string | null;
   activeCount: number;
@@ -194,8 +196,8 @@ export interface AgentOperationsState {
   /** 最近一次拒绝原因（`stale@opId` 之类，直接可读）。 */
   lastMergeIssue: string;
   /** 合并一条操作（事件或同步结果）。重复与乱序在此处收敛。
-   *  `flash=false` 用于启动恢复：历史终态只进「最近记录」，不在资源上闪一下。 */
-  ingest: (op: AgentOperation, options?: { flash?: boolean }) => void;
+   *  启动恢复默认不闪烁。单独禁用资源提示不影响增量写入后的业务刷新。 */
+  ingest: (op: AgentOperation, options?: { bootstrap?: boolean; flash?: boolean }) => void;
   /** 短暂停留结束：只从索引与 byId 移除，历史仍保留在 recent。 */
   expire: (id: string) => void;
   /** 单飞游标同步：并发调用复用同一请求；hasMore 时连续读取，页数有上限。 */
@@ -218,6 +220,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
   index: {},
   active: [],
   recent: [],
+  lastCommit: null,
   cliReceiptId: null,
   activeCount: 0,
   cursor: null,
@@ -263,7 +266,10 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
         return;
       }
     }
-    const flash = options?.flash ?? true;
+    const flash = options?.flash ?? !options?.bootstrap;
+    // 启动页只恢复历史。若之前已实时看到运行或中断，则本次终态仍是一次新提交。
+    const committed = op.status === "committed" && prev?.status !== "committed" &&
+      (!options?.bootstrap || prev?.status === "running" || prev?.status === "interrupted");
     const previousKey = prev ? operationResourceKey(prev) : "";
     const nextKey = operationResourceKey(op);
     const byId: Record<string, AgentOperation> = { ...state.byId };
@@ -316,6 +322,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
       active: lists.active,
       activeCount: lists.active.length,
       recent,
+      lastCommit: committed ? op : state.lastCommit,
       cliReceiptId,
     });
   },
@@ -352,7 +359,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
           const batch = result.operations ?? [];
           // 无游标页只把历史终态放进「最近记录」，不触发资源闪烁；
           // 同轮带游标的后续页已是增量，与实时事件一样按真实变更闪烁。
-          for (const op of batch) get().ingest(op, { flash: !bootstrap });
+          for (const op of batch) get().ingest(op, { bootstrap });
           const advanced =
             !!result.cursor &&
             (!cursor ||
@@ -401,6 +408,7 @@ export const useAgentOperationsStore = create<AgentOperationsState>((set, get) =
       index: {},
       active: [],
       recent: [],
+      lastCommit: null,
       cliReceiptId: null,
       activeCount: 0,
       cursor: null,

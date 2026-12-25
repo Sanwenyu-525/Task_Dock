@@ -61,7 +61,7 @@ import {
   shouldStackPreviewPane,
   type InspectorDirectoryOverview,
 } from "../../lib/filesWorkspace/previewLayout";
-import { useHomeDirs } from "../../lib/filesWorkspace/homeDirs";
+import { useHomeDirs } from "../../hooks/useHomeDirs";
 import { useFilesWorkspaceStore, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 import { type FileMenuSource, type NewFileTemplate } from "./fileContextMenu";

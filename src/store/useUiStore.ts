@@ -2,32 +2,10 @@ import { create } from "zustand";
 import type { VisualSourceFeature, WorkspaceVisualTarget } from "./workspaceVisualFocus";
 import type { Task } from "../lib/bridge";
 import { activeTabGuard } from "../lib/tabGuard";
+import { bindErrorPresenter } from "../lib/errorFeedback";
+import type { Tab } from "../lib/contracts/navigation";
 
-export type Tab =
-  | "workbench"
-  | "workspace"
-  | "files"
-  | "tasks"
-  | "life"
-  | "vault"
-  | "agents"
-  | "apps"
-  | "browser"
-  | "widgets"
-  | "actions"
-  | "clipboard"
-  | "mobile"
-  | "inbox"
-  | "shelf"
-  | "workflows"
-  | "history"
-  | "roadmap"
-  | "capability"
-  | "component-library"
-  | "settings"
-  | "help"
-  | "diagnostics"
-  | "resource";
+export type { Tab } from "../lib/contracts/navigation";
 
 /**
  * 快捷键逻辑顺序：Ctrl+1…9 映射前九个逻辑 Tab、Ctrl+0=设置。
@@ -138,7 +116,7 @@ export interface PendingTabNav {
   guardId: string;
   after: (() => void) | null;
   /**
-   * 用户对待决导航做出最终选择时回调：`confirmed` 在切页之后调用
+   * 待决导航被另一请求取代时也要回传 cancelled。`confirmed` 在切页之后调用
    * （after 抛错也保证调用），`cancelled` 不切页。跨窗口导航事务用它把
    * 「pending」变成确定的最终结果，避免调用方只能等到超时。
    */
@@ -334,6 +312,7 @@ export const useUiStore = create<{
               onResolve: opts?.onResolve ?? null,
             },
           });
+          state.pendingTab?.onResolve?.("cancelled");
           return "pending";
         }
       }
@@ -344,6 +323,7 @@ export const useUiStore = create<{
       pendingTab: null,
       helpReturnTab: t === "help" ? s.helpReturnTab : null,
     }));
+    state.pendingTab?.onResolve?.("cancelled");
     opts?.after?.();
     return "switched";
   },
@@ -557,3 +537,8 @@ export const useUiStore = create<{
     };
   },
 }));
+
+const unbindErrorPresenter = bindErrorPresenter((message, options) =>
+  useUiStore.getState().showToast(message, options),
+);
+if (import.meta.hot) import.meta.hot.dispose(unbindErrorPresenter);

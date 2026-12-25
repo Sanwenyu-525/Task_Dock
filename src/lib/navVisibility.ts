@@ -36,7 +36,7 @@ import {
   type NavGroup,
   type NavSurface,
 } from "./navigationRegistry";
-import type { Tab } from "../store/useUiStore";
+import type { Tab } from "./contracts/navigation";
 
 /** SQLite 设置键：配置不进备份白名单之外的独立表，也不新增 IPC。 */
 export const NAV_LAYOUT_SETTING_KEY = "navigation_layout";

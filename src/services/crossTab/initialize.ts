@@ -7,12 +7,12 @@
 //! 但批次监听只会建立一次，不会因为切换形态而重复订阅或重复请求后端。
 
 import { useTransferStore } from "../../store/useTransferStore";
-import { currentWindowLabel } from "./contextResolver";
-import { TRANSFER_EVENTS, subscribe } from "./eventBus";
-import { installTaskActions, uninstallTaskActions } from "./modules/tasks";
-import { installTrayActions, uninstallTrayActions } from "./modules/tray";
-import { getContext } from "./transferClient";
-import type { TransferContext } from "./types";
+import { currentWindowLabel } from "../../lib/crossTab/contextResolver";
+import { TRANSFER_EVENTS, subscribe } from "../../lib/crossTab/eventBus";
+import { installTaskActions, uninstallTaskActions } from "../../lib/crossTab/modules/tasks";
+import { installTrayActions, uninstallTrayActions } from "../../lib/crossTab/modules/tray";
+import { getContext } from "../../lib/crossTab/transferClient";
+import type { TransferContext } from "../../lib/crossTab/types";
 
 let initialized = false;
 let unwire: (() => void) | null = null;

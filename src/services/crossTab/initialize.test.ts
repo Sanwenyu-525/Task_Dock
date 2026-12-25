@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TransferContext } from "./types";
+import type { TransferContext } from "../../lib/crossTab/types";
 
 const mocks = vi.hoisted(() => ({
   label: vi.fn(), context: vi.fn(), set: vi.fn(), batch: vi.fn(), off: vi.fn(),
   handlers: new Map<string, (payload: unknown) => void>(),
 }));
 vi.mock("../../store/useTransferStore", () => ({ useTransferStore: { getState: () => ({ setContext: mocks.set, handleBatchEvent: mocks.batch }) } }));
-vi.mock("./contextResolver", () => ({ currentWindowLabel: mocks.label }));
-vi.mock("./transferClient", () => ({ getContext: mocks.context }));
-vi.mock("./modules/tasks", () => ({ installTaskActions: vi.fn(), uninstallTaskActions: vi.fn() }));
-vi.mock("./modules/tray", () => ({ installTrayActions: vi.fn(), uninstallTrayActions: vi.fn() }));
-vi.mock("./eventBus", () => ({
+vi.mock("../../lib/crossTab/contextResolver", () => ({ currentWindowLabel: mocks.label }));
+vi.mock("../../lib/crossTab/transferClient", () => ({ getContext: mocks.context }));
+vi.mock("../../lib/crossTab/modules/tasks", () => ({ installTaskActions: vi.fn(), uninstallTaskActions: vi.fn() }));
+vi.mock("../../lib/crossTab/modules/tray", () => ({ installTrayActions: vi.fn(), uninstallTrayActions: vi.fn() }));
+vi.mock("../../lib/crossTab/eventBus", () => ({
   TRANSFER_EVENTS: { contextChanged: "context", batchChanged: "batch" },
   subscribe: (event: string, handler: (payload: unknown) => void) => { mocks.handlers.set(event, handler); return mocks.off; },
 }));

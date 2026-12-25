@@ -15,7 +15,7 @@ import {
   type FilesWorkspacePersisted,
 } from "../lib/filesWorkspace/persist";
 import { tabTitle, useFilesWorkspaceStore } from "./useFilesWorkspaceStore";
-import { clearRecentDirs, recordRecentDir } from "../lib/filesWorkspace/homeDirs";
+import { clearRecentDirs, recordRecentDir } from "../services/filesWorkspace/homeDirs";
 
 /** 总是取最新状态（zustand getState 快照在动作后不自动更新）。 */
 function state() {

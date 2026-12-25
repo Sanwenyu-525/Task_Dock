@@ -20,7 +20,7 @@ import { subscribeBrowserEvents, type BrowserBounds } from "../../lib/browser";
 import {
   consumeEmbeddedBrowserOpen,
   subscribeEmbeddedBrowserOpen,
-} from "../../lib/embeddedBrowserOpen";
+} from "../../services/embeddedBrowserOpen";
 import { useNavigationStore } from "../../store/useNavigationStore";
 import {
   flushBrowserSession,

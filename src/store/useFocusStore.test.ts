@@ -211,6 +211,50 @@ describe("会话文案键", () => {
 });
 
 describe("快照加载", () => {
+  it("读取旧历史期间开始专注，迟到的空闲快照不得覆盖新会话", async () => {
+    let finish!: (value: unknown[]) => void;
+    invoke.mockResolvedValueOnce(snapshot(null))
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(snapshot(session()));
+    const loading = useFocusStore.getState().load();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("focus_history", { limit: 12 }));
+    await useFocusStore.getState().start();
+    finish([]);
+    await loading;
+    expect(useFocusStore.getState().snapshot?.active?.id).toBe("s1");
+    expect(useFocusStore.getState().loading).toBe(false);
+  });
+
+  it("较晚请求的历史优先，早期查询的错误不覆盖新结果", async () => {
+    let fail!: (reason: Error) => void;
+    invoke.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }))
+      .mockResolvedValueOnce([{ id: "new" }]);
+    const old = useFocusStore.getState().loadHistory();
+    await useFocusStore.getState().loadHistory();
+    fail(new Error("过期请求"));
+    await old;
+    expect(useFocusStore.getState().history).toEqual([{ id: "new" }]);
+    expect(useFocusStore.getState().error).toBeNull();
+  });
+
+  it("启动专注后忽略尚未返回的空闲快照及旧历史错误", async () => {
+    let resolve!: (value: FocusSnapshot) => void;
+    let reject!: (reason: Error) => void;
+    invoke.mockImplementationOnce(() => new Promise<FocusSnapshot>((done) => { resolve = done; }))
+      .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }))
+      .mockResolvedValueOnce(snapshot(session()));
+    const load = useFocusStore.getState().load();
+    const history = useFocusStore.getState().loadHistory();
+    await useFocusStore.getState().start();
+    resolve(snapshot(null));
+    reject(new Error("旧历史失败"));
+    await Promise.all([load, history]);
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(useFocusStore.getState()).toMatchObject({
+      snapshot: { active: { id: "s1" } }, error: null, loading: false,
+    });
+  });
+
   it("快照时刻在快照返回后立即记录，不把历史请求时延算进倒计时", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-04T10:00:00.000Z"));

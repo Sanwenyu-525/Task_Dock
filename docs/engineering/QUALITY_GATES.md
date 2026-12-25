@@ -73,7 +73,8 @@ node scripts/architecture/ipc-context.mjs --check              # 桌面静态命
 node --test scripts/architecture/ipc-context.test.mjs          # 定位器自测
 ```
 
-- `FEAT-001` 依据页面注册与页面路径检查外壳、导航和注册表的静态值依赖，默认页例外仅限 `FullView → TasksPanel`。`CIRC-001` 检查静态值依赖成环。两者均剔除动态加载和纯类型引用，使用启发式扫描，不能据此证明实际首包大小。`arch:deps` 仍展示包含类型和动态引用的宽口径关系。
+- `FEAT-001` 依据页面注册与页面路径检查外壳、导航和注册表的静态值依赖，默认页例外仅限 `FullView → TasksPanel`。`CIRC-001` 检查 `lib`、`store`、`services` 之间的静态值依赖环。按 `--changed-file` 筛选时，环上任一文件命中就报告。两者均剔除动态加载和纯类型引用，使用启发式扫描，不能据此证明实际首包大小。`arch:deps` 仍展示包含类型和动态引用的宽口径关系。
+- `LAYER-001` 同时检查基础库对 store 的依赖和指向 `src/services/` 的相对导入，含类型引用。共享类型应放在契约或领域模型中，防止应用服务又被基础库反向调用。
 - [IPC 检查](../architecture/IPC_ARCHITECTURE.md#1-现状事实)是独立命令，需要已安装的项目依赖。[契约工作流](../../.github/workflows/architecture-contracts.yml)在 PR 和主干推送时运行检查器自测、静态注册对照及搜索参数和结果测试。增加其他命令时仍须跑对应领域测试。工作流配置与远端执行成功分开核验。
 - 规则与例外在 `scripts/architecture/architecture-rules.json`；每个例外必须有 `reason` 与 `exitWhen`（单测保证）。
 - 2026-11-29：诊断模式同步已绕过业务 bridge，移除对应旧环豁免并补防回归测试。

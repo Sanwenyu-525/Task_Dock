@@ -8,6 +8,7 @@
 
 export * from "./contracts/models";
 export * from "./bridge/tasks";
+export * from "./bridge/focus";
 export * from "./bridge/agents";
 export * from "./bridge/agentPlanning";
 export * from "./bridge/clipboard";

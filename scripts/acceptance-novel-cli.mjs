@@ -92,7 +92,7 @@ const evidence = { origin: origin.origin, binaries: { ...(cliBin ? { cli: digest
 if (values["project-resources-only"] || values["file-research-only"]) {
   const files = values["project-resources-only"] ? ["src/workspace/ProjectWorkspaceExtras.tsx", "src/workspace/ProjectResourceRows.tsx",
     "src/workspace/ProjectResourceSource.tsx", "src/workspace/projectResourceSource.css",
-    "src/lib/filesWorkspace/reveal.ts",
+    "src/services/filesWorkspace/reveal.ts",
     "src/workbench/creative/novel/ManuscriptChapterNavigation.tsx",
     "src/workbench/creative/novel/BookResearchResources.tsx", "src/workbench/creative/novel/bookResearchResources.css",
     "scripts/acceptance/novel-project-resources.mjs"] : [

@@ -10,7 +10,7 @@
 
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { useUiStore, type TabSwitchResult } from "../../store/useUiStore";
-import { parentOf } from "./pathUtils";
+import { parentOf } from "../../lib/filesWorkspace/pathUtils";
 
 export type RevealFailure = "open-failed" | "tab-pending" | "tab-blocked";
 
