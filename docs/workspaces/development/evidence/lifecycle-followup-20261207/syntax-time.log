@@ -1,8 +1,0 @@
-Syntax OK: LifecycleArchivedTaskSource.tsx
-Syntax OK: LifecyclePlanningTask.tsx
-Syntax OK: LifecyclePlanningTask.test.tsx
-Time contract OK: 2026-03-08T01:30 2026-03-08T06:30:00.000Z invalid=false
-Time contract OK: 2026-03-08T02:30 2026-03-08T07:30:00.000Z invalid=true
-Time contract OK: 2026-11-01T01:30 2026-11-01T05:30:00.000Z invalid=false
-Time contract OK: UTC+08
-EXIT_CODE=0

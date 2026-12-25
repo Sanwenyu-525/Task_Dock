@@ -38,7 +38,7 @@
 
 [main.rs](../../src-tauri/src/main.rs) 分流无头子命令和桌面启动。[lib.rs](../../src-tauri/src/lib.rs) 的 `run()` 仍负责插件、状态、窗口事件和应用生命周期的装配。桌面命令在 `invoke_handler` 汇合，具体注册方式见 §4。
 
-按 [ADR-0002](../adr/0002-modular-monolith-no-rewrite.md) 逐项迁移，内部模块使用 `pub(crate)`，保留公开入口、命令名和行为。
+按 ADR-0002 逐项迁移，内部模块使用 `pub(crate)`，保留公开入口、命令名和行为。
 
 | 目标模块 | 承接内容 | 当前定义 |
 |---|---|---|
@@ -74,9 +74,9 @@ Db (保留公开 API 作为 Facade)
 
 **迁移与备份兼容**
 
-- [迁移装配](../../src-tauri/src/db/migrations.rs) 的 `MigrationTable::as_slice` 依次合并分片和后续登记项。`apply_migrations` 将每步 SQL 与 `user_version` 更新置于同一事务。新迁移只追加到末尾，按 [ADR-0004](../adr/0004-migration-redline.md) 保留已发布版本、顺序和表结构，文件化时保留原 SQL。版本与登记口径见[数据库架构 §1.1](DATABASE_ARCHITECTURE.md#11-最小事实登记供-docs-check-机器核对)。
+- [迁移装配](../../src-tauri/src/db/migrations.rs) 的 `MigrationTable::as_slice` 依次合并分片和后续登记项。`apply_migrations` 将每步 SQL 与 `user_version` 更新置于同一事务。新迁移只追加到末尾，按 ADR-0004 保留已发布版本、顺序和表结构，文件化时保留原 SQL。版本与登记口径见[数据库架构 §1.1](DATABASE_ARCHITECTURE.md#11-最小事实登记供-docs-check-机器核对)。
 - 新表在[备份清单](../../src-tauri/src/commands/backup/schema.rs)的 `BACKUP_TABLES` 声明策略。扩展表还要按依赖顺序加入 `EXTENDED_TABLES`，供[写出](../../src-tauri/src/commands/backup/write_bundle.rs)与[恢复](../../src-tauri/src/commands/data/restore.rs)遍历。恢复时逆序清理、正序插入。仅声明 `restore_order` 无法让扩展表进入归档。
-- 用隔离库回放迁移，检查[表覆盖](../../src-tauri/src/commands/backup/tests/part_04.rs)和[恢复依赖顺序](../../src-tauri/src/commands/backup/tests/restore_order.rs)，验证新旧备份以及 Full、Quick 的非空数据往返。受管原件与本机数据策略见 [ADR-0037](../adr/0037-capability-assets-backup.md)。
+- 用隔离库回放迁移，检查[表覆盖](../../src-tauri/src/commands/backup/tests/part_04.rs)和[恢复依赖顺序](../../src-tauri/src/commands/backup/tests/restore_order.rs)，验证新旧备份以及 Full、Quick 的非空数据往返。受管原件与本机数据策略见 ADR-0037。
 
 Application Service 迁移优先关注任务、备份及数据管理，原始 SQL 计数见[架构审计](CURRENT_STATE_AUDIT.md)。任务完成的当前事务边界见 §1。后续需要拆分持久化层的用例按 Repository trait、具体实现、Command 接入的顺序迁移，并验证原有行为。
 

@@ -1,8 +1,0 @@
-
-> task-dock@0.5.0 typecheck
-> tsc --noEmit
-
-src/components/files/WorkspaceFoldersDialog.tsx(112,41): error TS2345: Argument of type '"fw.folders.pickReason.notFound" | "fw.folders.pickReason.notDir" | "fw.folders.pickReason.unreadable" | "fw.folders.pickReason.error" | "fw.folders.pickReason.invalid" | "fw.folders.pickReason.denied" | "fw.folders.pickReason.unreachable"' is not assignable to parameter of type '"common.cancel" | "common.confirm" | "common.close" | "common.retry" | "common.clear" | "common.all" | "common.loading" | "common.unknown" | "common.open" | "common.copy" | ... 6686 more ... | "shelf.delivery.emptyEligible"'.
-  Type '"fw.folders.pickReason.invalid"' is not assignable to type '"common.cancel" | "common.confirm" | "common.close" | "common.retry" | "common.clear" | "common.all" | "common.loading" | "common.unknown" | "common.open" | "common.copy" | ... 6686 more ... | "shelf.delivery.emptyEligible"'. Did you mean '"fw.folders.pickInvalid"'?
-src/workbench/creative/development/GitRiskPanel.tsx(566,17): error TS2367: This comparison appears to be unintentional because the types '"branch"' and '"commits"' have no overlap.
-src/workbench/creative/development/GitRiskPanel.tsx(755,40): error TS2304: Cannot find name 'ShieldCheck'.

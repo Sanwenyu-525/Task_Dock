@@ -5,7 +5,7 @@
 > 最后更新：2026-12-06
 >
 > 2026-12-17 补充：工作台大窗口新增了一级模块「浏览器」（内嵌 WebView2，见
-> [内嵌浏览器](../../features/embedded-browser/README.md) 与 [ADR-0046](../../adr/0046-embedded-webview-browser.md)）。
+> [内嵌浏览器](../../features/embedded-browser/README.md) 与 ADR-0046）。
 > 那是独立的真实网页浏览能力；本文件的「浏览器」仍是网址管理与外部浏览器启动器，两者并存：
 > 网址卡片的默认打开方式不变（外部浏览器），更多菜单额外提供「在 Task Dock 浏览器中打开」。
 

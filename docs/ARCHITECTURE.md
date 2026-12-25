@@ -432,7 +432,7 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
 ### 5.1 内嵌浏览器（embedded_browser/，2026-12-17）
 
 - 工作台大窗口（label `workspace`）左侧导航新增一级模块「浏览器」；与 `docs/apps/browser/`
-  的「网址管理与外部浏览器启动器」是两套能力。ADR 见 [0046](adr/0046-embedded-webview-browser.md)，
+  的「网址管理与外部浏览器启动器」是两套能力。ADR 见 0046，
   模块文档见 [features/embedded-browser](features/embedded-browser/README.md)。
 - 后端 `embedded_browser/`：`manager.rs` 为每个标签用 `Window::add_child` 在 `workspace` 窗口内挂一个
   WebView2 子 WebView（label `browser-tab-<tabId>`），同一时刻只显示活动标签；空白新标签不建 WebView，
@@ -1309,7 +1309,7 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
 这是"鼠标在吸附条与悬浮窗口之间来回跳动"的结构性修复。细节见
 [docs/ui-themes/13-capsule-redesign.md](ui-themes/13-capsule-redesign.md)。
 
-自 [ADR-0033](adr/0033-retire-floating-panel.md) 起，停靠期保留胶囊轨道、分类内容和极简标签。以下历史演进中的「完整面板」已退役。展开完整业务或脱离停靠时打开大型工作台。
+自 ADR-0033 起，停靠期保留胶囊轨道、分类内容和极简标签。以下历史演进中的「完整面板」已退役。展开完整业务或脱离停靠时打开大型工作台。
 
 - 几何唯一来源：`src/lib/capsuleLayout.ts`（前端布局与命中判定）与
   `src-tauri/src/window_shape.rs::capsule_regions`（区域裁剪），两端单测锁定同一组常量
@@ -2216,7 +2216,7 @@ notification / autostart / global-shortcut / 窗口几何/拖拽权限。业务 
 
 - Phase A（外壳/无项目首页/导航/路由/错误边界/回执/布局）：**已实现**，自动化验证；
 - Phase B/C（全部完整功能页复用既有面板）：**已实现**，自动化与原生逐页走查通过；
-- Phase D 在 2026-11-14 首先把 11 个大型管理页迁入工作台。2026-12-05 决定退役独立小面板，其余完整页面和操作入口由同一工作台承接；常驻主窗口继续提供胶囊、提醒和微件服务。见 [ADR-0033](adr/0033-retire-floating-panel.md)。
+- Phase D 在 2026-11-14 首先把 11 个大型管理页迁入工作台。2026-12-05 决定退役独立小面板，其余完整页面和操作入口由同一工作台承接；常驻主窗口继续提供胶囊、提醒和微件服务。见 ADR-0033。
 - Phase E（开发/游戏/AI 漫剧/小说专业模块）：开发项目页与 Profile 模块已在工作台内复用；
   游戏/漫剧仍只有事项阶段承载（与旧边界一致）；小说（B1，2026-11-16）已接入
   v57 类型 + v58 `novel_volumes`/`novel_chapters`、`manuscript` 模块与纯文本正文自动保存，

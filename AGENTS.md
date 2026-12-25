@@ -15,7 +15,7 @@ Windows 桌面任务/启动器/Agent 中枢：Tauri 2 + Rust、React + TypeScrip
 - 自动化脚本 `scripts/`：[脚本规范](scripts/AGENTS.md)
 - 本地补丁依赖 `vendor/native-tls/`：[vendor 规范](vendor/native-tls/AGENTS.md)
 
-术语查 [CONTEXT.md](CONTEXT.md)；文档按 [索引](docs/README.md) 定位。
+术语查 [CONTEXT.md](CONTEXT.md)；按任务找代码入口先看 [AI 作业路由](docs/AI_ROUTING.md)；文档按 [索引](docs/README.md) 定位。
 
 - 开工执行 `git status --short`、检查暂存区，明确本次写入范围；未提交/未跟踪改动默认属于其他任务。
 - 先读相关源码/测试；文档按 [索引](docs/README.md) 定位，只读相关章节，不递归展开全部链接。
@@ -48,7 +48,7 @@ Windows 桌面任务/启动器/Agent 中枢：Tauri 2 + Rust、React + TypeScrip
 及对应模块章节。分层、安全、数据兼容与异步资源生命周期不得绕过。
 涉及文件规模或模块拆分时，先读 [编码规范 §11](docs/engineering/CODING_STANDARDS.md#11-代码规模与模块拆分)
 与 [质量门禁 §7](docs/engineering/QUALITY_GATES.md#7-代码规模与模块拆分门禁)。
-`src-tauri/components/` 与 `src-tauri/boot/` 是不在构建内的遗留平行源码树（架构守卫 `DUP-001`），禁止修改、迁移或删除，除非任务明确授权清理。
+架构守卫 `DUP-001` 保留用于防止新增平行源码树；原 `src-tauri/components/`、`src-tauri/boot/` 遗留平行树已于 2026-12-25 清理。
 
 ## 5. 检查与验收
 

@@ -6,9 +6,9 @@
 > 维护角色：文件工作区维护者
 > 最后更新：2026-12-06
 > 最后源码核对：2026-12-06
-> 核对基准：2026-12-06 共享工作树的本轮源码契约；历史 Phase 1 范围见[当时 HEAD 与范围指纹](evidence/final-20261204/source-scope.json)，不作本轮二进制证明
+> 核对基准：2026-12-06 共享工作树的本轮源码契约；历史 Phase 1 范围见当时 HEAD 与范围指纹，不作本轮二进制证明
 > 适用范围：Desktop / Windows
-> 事实依据：[唯一功能台账](../../features/files-workspace.md)、[文件工作区架构](../../architecture/files-workspace.md)、[测试矩阵](../../testing/files-workspace.md)、[验收矩阵](../../acceptance/files-workspace.md)、2026-12-03 源码抽查
+> 事实依据：[唯一功能台账](../../features/files-workspace.md)、[文件工作区架构](../../architecture/files-workspace.md)、[测试矩阵](../../testing/files-workspace.md)、验收矩阵、2026-12-03 源码抽查
 > 替代关系：无（首次并入）
 
 **一句话定位**：在现有文件工作区之上增量接入 Known Folders、统一卷目录、卷详情、安全属性修改、目录大小分析、ZIP、网络驱动器、设备安全弹出和系统剪贴板导出。本文同时保留目标设计和已落地契约；各节明确区分拟议与实际接口，实现和验收状态以唯一台账为准。
@@ -18,7 +18,7 @@
 ### 0.1 唯一事实源
 
 - 功能 ID、优先级、实现状态、测试和验收状态只登记在 [docs/features/files-workspace.md](../../features/files-workspace.md)，本文不建立第二份状态表。
-- 测试“要测什么、怎么测”归属 [docs/testing/files-workspace.md](../../testing/files-workspace.md)；实际结论归属 [docs/acceptance/files-workspace.md](../../acceptance/files-workspace.md)。
+- 测试“要测什么、怎么测”归属 [docs/testing/files-workspace.md](../../testing/files-workspace.md)；实际结论归属 docs/acceptance/files-workspace.md。
 - 架构事实归属 [docs/architecture/files-workspace.md](../../architecture/files-workspace.md)；本文只描述新增能力的边界与契约。
 - 整体扩展路线仍为 `Proposed`；已落地接口单独标注，不因文档或源码存在宣称通过验收。
 
@@ -40,8 +40,8 @@
 - 分支：`main`。
 - 第二轮启动 HEAD：`02746a29171abef08c15fdfe4ff0184316e2537a`（加当时的共享工作树差异）；第一轮启动 `ec779f3`，历史文档并入 `0e83188`。
 - 工作树存在大量其他任务的未提交改动；本规范不读取、不覆盖、不清理这些改动。
-- 第二轮隔离 Dev 二进制 SHA-256：`20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a`，对应[专项报告](03-Phase1第二轮收口与验收报告-20261204.md)、[构建来源](evidence/round2-20261204/isolated-build-provenance.json)和[当时的源码范围指纹](evidence/round2-20261204/source-scope-post-build.json)。
-- 最终收口工作树[范围指纹](evidence/final-20261204/source-scope.json)逐文件哈希（包含未跟踪文件），不是整个共享工作树锁定证明，也不是第二轮二进制的源码哈希。
+- 第二轮隔离 Dev 二进制 SHA-256：`20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a`，对应[专项报告](03-Phase1第二轮收口与验收报告-20261204.md)、构建来源和当时的源码范围指纹。
+- 最终收口工作树范围指纹逐文件哈希（包含未跟踪文件），不是整个共享工作树锁定证明，也不是第二轮二进制的源码哈希。
 
 ### 0.5 Phase 1 初始实现及首批隔离复核（历史，2026-12-03 至 12-04）
 
@@ -478,7 +478,7 @@ interface FsSetAttributesRequest {
 解压在完整条目/路径/预算预校验和源身份检查后独占创建最终目录，同名换名、不合并旧树；
 逐项写入并校验，全部成功才报告 completed。运行中目录可能可见，不提供整目录原子发布。
 失败/取消倒序核对创建身份和内容后清理，目录只删空目录；外来内容、已被改写/替换或无法安全清理的对象保留并报告 `rollback-incomplete`。
-具体选择、Windows 子句柄约束和代价见 [ADR-0043](../../adr/0043-windows-archive-publication.md)。
+具体选择、Windows 子句柄约束和代价见 ADR-0043。
 
 `fsops/archive.rs` 使用既有 worker 和 `JobRegistry`，任务 `kind=compress/extract`、`total=1`；
 尚无逐条或字节进度，`bytesTotal=0`，UI 不显示逐字节进度或速率。暂停和取消在 ZIP 条目及流式块检查点生效；

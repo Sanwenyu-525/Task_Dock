@@ -1,5 +1,0 @@
-warning: in the working copy of 'docs/workspaces/development/README.md', LF will be replaced by CRLF the next time Git touches it
-EXIT_CODE=0
-Checked added/untracked source: src/workbench/creative/development/lifecycle/LifecycleArchivedTaskSource.tsx
-Checked added/untracked source: src/workbench/creative/development/lifecycle/LifecyclePlanningTask.tsx
-Checked added/untracked source: src/workbench/creative/development/lifecycle/LifecyclePlanningTask.test.tsx

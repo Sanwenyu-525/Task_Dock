@@ -161,10 +161,10 @@
       "enabled": true,
       "stage": "report",
       "check": "duplicate-source-tree",
-      "description": "检测未跟踪/分叉的平行源码树（src-tauri/components、src-tauri/boot）",
+      "description": "检测分叉的平行源码树（历史监控 src-tauri/components、src-tauri/boot，2026-12-25 已清理）",
       "scope": ["src-tauri/**"],
       "exceptions": [],
-      "monitoredPaths": ["src-tauri/components", "src-tauri/boot"]
+      "monitoredPaths": []
     },
     {
       "id": "DOC-001",

@@ -187,7 +187,7 @@ flowchart TD
 | P2 | 带 fallback 的 `--danger`（47）/`--warning`（40）/`--success`（7）不随主题变化 | 替换为 `--color-error/warning/success` 并删除 fallback |
 | P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface` | 逐页迁移到 `--color-border-*` / `--radius-card` / `--color-bg-*`，再删旧名；`--surface-2` 已完成 |
 | P2 | 全仓 CSS 1,165 处 hex（全局层 845 / 页面 CSS 320）、40 处裸数字 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |
-| P2 | ~~`ProjectHubPanel.tsx` 1 处原生 `<select>`（L1017）~~ | 该组件已随 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 删除（2026-12-01）；「清零」当时不成立（2026-12-14 复核仍有 8 个文件 9 处），当日全部迁移到 `ui/Select` 后真正清零，并由 `src/native-select-guard.test.ts` 长期守住 |
+| P2 | ~~`ProjectHubPanel.tsx` 1 处原生 `<select>`（L1017）~~ | 该组件已随 ADR-0027 删除（2026-12-01）；「清零」当时不成立（2026-12-14 复核仍有 8 个文件 9 处），当日全部迁移到 `ui/Select` 后真正清零，并由 `src/native-select-guard.test.ts` 长期守住 |
 | P2 | 5 个基元缺独立测试：`Dialog/ConfirmDialog`、`NumberInput`、`Checkbox/Switch`、`Tooltip`、`CalendarGrid` | 按 [19 §5.4](19-ui-component-library.md) 逐个补齐，优先 Dialog 与 Toggle；`EmptyState` 已有测试 |
 | P2 | `context-menu` / `tab-hint` 沿用仅含 themes / flat 的轻量链，已纳入入口契约 | 评估是否补齐核心四层；补齐会改变观感，需单独立项（[18 §10.4](18-theme-token-and-webview-contract.md)） |
 | P3 | `14-enterprise-design-system.md` 的 `--elev-*` 取值、`08/09` 的 Escape 优先级过期 | 在各自归属章节更正，并在 17/18/20 保留「源码为准」的说明 |

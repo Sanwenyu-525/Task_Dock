@@ -102,7 +102,7 @@ flowchart TD
 - Props：`value: T | "" | null | undefined`、`options: readonly SelectOption<T>[]`（`value/label/disabled/icon/hint/group`）、`onChange(value: T)`、`placeholder`、`disabled`、`ariaLabel`、`id`、`className`、`triggerClassName`、`size: "sm" | "md"`、`appearance: "classic" | "island" | "chips"`（默认 `classic`，2026-12-18 视觉选型四案，见 [26](26-visual-variant-decisions-20261218.md)）、`align: "start" | "center" | "end" | "auto"`（默认 `start`；`chips` 未显式指定时居中于触发器下方）、`placement?: Placement`、`block?: boolean`、`menuMinWidth?: number`。
 - 依赖：`Popover`、`overlayStack`、`positioning`。
 - 适用：所有单选枚举（筛选、排序、设置项）。不适用：需要输入过滤（用 `Combobox`）、多选（无对应基元，需业务组合）。
-- 重复实现：全仓 JSX 使用文件约 77 个；原生 `<select>` 现存 **0 处**（最后 3 处随 `ProjectHubPanel.tsx` 于 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 退役删除，2026-12-01）。**[源码]**
+- 重复实现：全仓 JSX 使用文件约 77 个；原生 `<select>` 现存 **0 处**（最后 3 处随 `ProjectHubPanel.tsx` 于 ADR-0027 退役删除，2026-12-01）。**[源码]**
 
 #### Combobox
 - 路径/导出：`src/components/ui/Combobox.tsx` · index ✓
@@ -371,7 +371,7 @@ flowchart TD
 
 **重复/遗留实现清单（2026-11-29 重新统计）**：
 
-1. 原生 `<select>` **0 处**：`ProjectHubPanel.tsx`（L1017）随 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 删除后曾记为清零，但 2026-12-14 复核发现 10 个文件 14 处回归（笔记分类、收集箱投递、重名冲突、MCP 枚举字段、样式预览、会话状态、来源目录/状态、图谱路径深度），当日全部迁移到 `ui/Select` 后真正清零，并由 `src/native-select-guard.test.ts` 阻止新增。
+1. 原生 `<select>` **0 处**：`ProjectHubPanel.tsx`（L1017）随 ADR-0027 删除后曾记为清零，但 2026-12-14 复核发现 10 个文件 14 处回归（笔记分类、收集箱投递、重名冲突、MCP 枚举字段、样式预览、会话状态、来源目录/状态、图谱路径深度），当日全部迁移到 `ui/Select` 后真正清零，并由 `src/native-select-guard.test.ts` 阻止新增。
 2. 旧族 `.modal` 2 处（`AppPicker`、`WorkspaceLauncher`），共用 `--dialog-*` 但未走 `Dialog`，属兼容现状；新代码不得再新增 `.modal` 变体。
 3. 自建 `role="menu"` **3 处 / 3 文件**：`ProjectionMoreMenu`（贴边工具栏保留特殊实现）、`TargetMenu`（自建菜单键盘索引）、`context-menu/ContextMenuApp`（独立右键窗口宿主）。`FilesWorkspacePanel` / `RecycleWorkspaceView` / `ShelfContextMenu` 已改用 `PointerMenu`，不再计入重复实现。
 4. 提示：`data-tip` 约 **754 处 / 204 文件**，`Tooltip` 组件 0 处直接使用，说明统一提示层策略已落地；原生 `title` 属性约 **260 处**，其中大部分是截断文案提示（允许），抽查时需区分「控件提示」与「截断说明」。

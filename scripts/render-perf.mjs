@@ -5,8 +5,8 @@
 //! 测量：
 //!   1) 首屏可见（导航开始 → 300 行出现，含应用启动与 mock IPC）；
 //!   2) 全量重渲染提交耗时（搜索开关改变 TasksPanel state → 300 个 TaskItem 重渲染）。
-//! 预算：重渲染提交 p50 ≤ 100ms（docs/V05_DESIGN.md）。
-//! 结果写入 docs/performance/results/R-render-<时间戳>.json。
+//! 预算：重渲染提交 p50 ≤ 100ms。
+//! 结果写入 tmp/performance/results/R-render-<时间戳>.json（tmp/ 不入库）。
 
 import { chromium } from "playwright";
 import { createServer } from "node:http";
@@ -122,7 +122,7 @@ const report = {
   pass: errors.length === 0 && median <= BUDGET_MS,
 };
 
-const outDir = join(ROOT, "docs/performance/results");
+const outDir = join(ROOT, "tmp/performance/results");
 mkdirSync(outDir, { recursive: true });
 const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
 const out = join(outDir, `R-render-${ts}.json`);

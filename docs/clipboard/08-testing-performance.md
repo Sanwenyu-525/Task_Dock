@@ -515,7 +515,7 @@ cargo 1.95.0 / rustc 1.95.0 / Node v22.22.3 / npm 10.9.8、Git HEAD `356bc44`。
 三臂归因（N1 通知开 / N2 通知关 / N3 空闲）：通知路径 **≈72.8 KB/条**（另有 ≈30 MB 的
 toast/COM 固定开销），接入路径 **≈0.49 KB/事件增量**，`live_bytes` 基本不动
 （`private_minus_live = 7.76 MB`）⇒ 分配器保留 / 原生内存，不是 Rust 堆泄漏。
-完整数据与边界见 [../V05_FINAL_ACCEPTANCE.md](../V05_FINAL_ACCEPTANCE.md) §5.5、
+完整数据与边界见 ../V05_FINAL_ACCEPTANCE.md §5.5、
 `docs/performance/results/MEM-ATTRIBUTION-v05r5.json`。第五轮门禁复跑见
 [10-remediation-acceptance.md](10-remediation-acceptance.md) §8.3。
 
@@ -649,7 +649,7 @@ release 编译 4m03s，`TAURI_BUILD_EXIT=0`，日志 `evidence/bundle-build-2026
   `npx tsc --noEmit` / `npm run build` / `npx vitest run`（23 文件 / 166 用例）/
   `npm run tauri build` 全绿；`clipboard_perf` 2/2、`actions_perf` p95 3.22 ms、
   真实用户库 v11→v13 升级通过。详见
-  [../V05_FINAL_ACCEPTANCE.md](../V05_FINAL_ACCEPTANCE.md)。
+  ../V05_FINAL_ACCEPTANCE.md。
 - 微信与 Agent 应用保持 `ENVIRONMENT BLOCKED / NOT VERIFIED`，未用单元测试替代。
 - 总体判定 **CONDITIONAL PASS**：不得把本文的历史 PASS 或部分数据外推为
   “所有应用/所有场景已验证”。最终依据见 `11-final-release-acceptance.md`。

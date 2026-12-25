@@ -1,8 +1,8 @@
 # Task Dock 性能与消息管线架构（v0.5）
 
 > 本文描述 v0.5 性能专项后的真实实现。性能目标、测量方法与结果见
-> [PERFORMANCE_TESTING.md](PERFORMANCE_TESTING.md) 与
-> [PERFORMANCE_ACCEPTANCE_REPORT.md](PERFORMANCE_ACCEPTANCE_REPORT.md)。
+> PERFORMANCE_TESTING.md 与
+> PERFORMANCE_ACCEPTANCE_REPORT.md。
 > 所有阈值/默认值均可在代码中检索到对应常量或设置键。
 
 ## 1. 目标与边界
@@ -298,7 +298,7 @@ CDP/Playwright 可在请求层按命令名计数（不拦截、不阻塞）。�
 - 后台任务：启动 20s 后执行一次，此后每 6 小时一次；结果通过
   `agent-retention` 事件上报（设置页也可手动触发）。
 - 归档文件可用 `agent_archive_list` 列出；恢复方式见
-  [PERFORMANCE_TESTING.md](PERFORMANCE_TESTING.md#归档恢复)。
+  PERFORMANCE_TESTING.md。
 
 ### 5.4 导出/备份
 
@@ -332,7 +332,7 @@ CDP/Playwright 可在请求层按命令名计数（不拦截、不阻塞）。�
   恢复峰值为 **619.0 MB WS**（`read_bundle` 把表行 materialize 为 JSON）。
   **2026-11-04 更正**：读取端已改为表行按表落盘到会话 `rows_dir`，仅元信息与设置常驻内存，
   同一夹具恢复峰值降至 **54.9 MB WS**（bundle 63.96 MB），不再是非流式恢复；
-  旧数据保留在 [PERFORMANCE_FINAL_ACCEPTANCE.md](PERFORMANCE_FINAL_ACCEPTANCE.md) §7 与
+  旧数据保留在 PERFORMANCE_FINAL_ACCEPTANCE.md §7 与
   §14 的日期记录中。
 
 ## 6. 托盘与通知聚合
@@ -407,7 +407,7 @@ CDP/Playwright 可在请求层按命令名计数（不拦截、不阻塞）。�
    SQLite）的 500/s×10min、200/s×60s、3 个真实安装 Agent 的 Hook 协议投递
    （实时会话未验证）、30 分钟分进程采样与故障注入；
    未覆盖磁盘写满、8 小时以上长跑、WebView2 逐帧帧率与真实鼠标交互延迟（见
-   [PERFORMANCE_FINAL_ACCEPTANCE.md](PERFORMANCE_FINAL_ACCEPTANCE.md) §8、§11、§13）。
+   PERFORMANCE_FINAL_ACCEPTANCE.md §8、§11、§13）。
 7. **压测数据与真实状态隔离（v0.5）**：压测脚本默认写入 `bench` 来源，
    服务端判定为 `benchmark` 归属——不进入真实 Agent 状态、行动中心「需介入」，
    也不触发系统通知；历史压测/自测数据的清理走「设置 → 数据审计」的
@@ -423,7 +423,7 @@ CDP/Playwright 可在请求层按命令名计数（不拦截、不阻塞）。�
    接入路径 ≈0.49 KB/事件。
    **边界**：只覆盖 20 事件/秒、单实例、单显示器；未做 ETW/Heap 逐分配点归因；
    未覆盖 500 事件/秒持续负载、8 小时以上长跑与安装形态；这不等于「已证明无泄漏」。
-   详见 [V05_FINAL_ACCEPTANCE.md](V05_FINAL_ACCEPTANCE.md) §5.5（§5.4 的历史判定不改写）。
+   详见 V05_FINAL_ACCEPTANCE.md §5.5（§5.4 的历史判定不改写）。
 
 ## 9. 智能剪贴板采集与渲染（v0.5）
 

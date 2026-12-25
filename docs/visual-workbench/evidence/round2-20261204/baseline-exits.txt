@@ -1,4 +1,0 @@
-baseline docs:check exit=0
-baseline docs:check:strict exit=1
-baseline arch:guard exit=0
-baseline styles:guard exit=0

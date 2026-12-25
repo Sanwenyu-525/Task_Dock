@@ -3,7 +3,7 @@
 > **唯一事实源**：[src/lib/featureCatalog.ts](../src/lib/featureCatalog.ts)。
 > 在工作台按 Ctrl+9 打开「**路线图与协作**」（`roadmap`），选择「内置路线图」查看只读功能目录，或切换到「协作中心」。
 > 编辑用户项目计划请进入「工作空间 → 选择项目 → 项目管理 → 目标与计划」。开发项目的模块名为「研发管理」。
-> 用户项目计划保存在 SQLite 的 `planning_*` 表中，不写回本目录或 `featureCatalog.ts`。入口归属见 [ADR-0027](adr/0027-project-workspace-single-lifecycle-entry.md)。
+> 用户项目计划保存在 SQLite 的 `planning_*` 表中，不写回本目录或 `featureCatalog.ts`。入口归属见 ADR-0027。
 > 12 项核心功能使用固定 ID 并由自动化测试锁定数量（`featureCatalog.test.ts` / `featureRoadmapContract.test.ts`），
 > 防止遗漏或重命名。**「核心 12 项」是固定 ID 集合，不等于某个展示分区的条目数**。
 
@@ -54,7 +54,7 @@
 
 | 功能 | 状态 | 已具备 / 缺口摘要 |
 |---|---|---|
-| 统一大型工作台 `workbench.unified` | implemented | 所有完整业务页面在工作台打开，胶囊、提醒与微件提供快捷入口，见 [ADR-0033](adr/0033-retire-floating-panel.md)。导航复用 navigationRegistry 与 navVisibility，workbench_layout 恢复路由、项目、右栏与分栏宽度。ModuleRunControl 与 useLifecycleStore 管理模块启停，专业模块通过 workbenchOnly 与 workspaceProfiles 接入。2026-11-15 的 20 路由验收为部分通过（Windows 原生通道未执行） |
+| 统一大型工作台 `workbench.unified` | implemented | 所有完整业务页面在工作台打开，胶囊、提醒与微件提供快捷入口，见 ADR-0033。导航复用 navigationRegistry 与 navVisibility，workbench_layout 恢复路由、项目、右栏与分栏宽度。ModuleRunControl 与 useLifecycleStore 管理模块启停，专业模块通过 workbenchOnly 与 workspaceProfiles 接入。2026-11-15 的 20 路由验收为部分通过（Windows 原生通道未执行） |
 | 窗口形态与贴边胶囊 `workbench.shell` | implemented | 四边贴边吸附用 SetWindowRgn 在「轨道」与「轨道∪面板」间切换，停靠期间窗口不动。胶囊可进入任务、收集箱、剪贴板、应用、路线图与协作及工作空间，Agent 由顶部状态球直达。支持几何记忆与重启恢复、多显示器收敛、失败回滚与有界重试。真实吸附手感与多显示器/混合 DPI 桌面合成待原生真机验收 |
 | 路线图与协作 `workbench.planning-center` | implemented | 内置路线图支持按分区筛选、搜索与查看详情。协作中心处理需求、Bug 和方案。用户项目的功能列表、看板与里程碑在项目工作空间维护，MCP 按显式授权访问项目数据。 |
 | 知识与 AI 能力中心 `capability.center` | implemented | 五个子页：知识库（引用/导入、索引、搜索、关联）、Skill（扫描/导入/风险标注、只读不执行）、外部 MCP（stdio、工具清单、高风险确认、调用日志）、上下文装配、能力配方；默认关闭或只读。PDF/DOCX 解析、向量嵌入、HTTP MCP、移动端编辑与云同步未实现（P2） |
@@ -282,4 +282,4 @@
 ### 2026-11-19 构建基础设施简化
 
 - 已按用户要求移除构建调度器，开发、测试与构建命令直接执行；保留集成快照与磁盘保护。
-- 本文此前提及构建调度器的记录为移除前历史，不代表当前仍存在。决策见 [ADR-0007](adr/0007-remove-build-scheduler.md)。
+- 本文此前提及构建调度器的记录为移除前历史，不代表当前仍存在。决策见 ADR-0007。

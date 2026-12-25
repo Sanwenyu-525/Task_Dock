@@ -13,7 +13,7 @@
 | D 附件备份恢复 | ADR Proposed，**未实施迁移**，等待确认 |
 | 整体 | **CONDITIONAL PASS**（缺 ChatGPT 真机，不得 PASS） |
 
-详见 [`docs/acceptance/collection-rework-2026-11-28/report.md`](../acceptance/collection-rework-2026-11-28/report.md)。
+详见 `docs/acceptance/collection-rework-2026-11-28/report.md`。
 
 ## 2. 环境与证据
 

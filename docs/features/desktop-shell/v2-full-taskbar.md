@@ -1,7 +1,7 @@
 # 桌面壳层 v2 · 完整功能任务栏实施方案
 
 > 状态：已批准（2026-12-19，基于「完整功能任务栏 · 拟态液态玻璃 v3」原型 `output/taskbar-beautify.html` 定稿并实施）。
-> 决策记录：[ADR-0048](../../adr/0048-desktop-shell-full-taskbar.md)；原首版架构见 [README](README.md) 与 [ADR-0047](../../adr/0047-desktop-shell-taskbar-replacement.md)。
+> 决策记录：ADR-0048；原首版架构见 [README](README.md) 与 ADR-0047。
 
 ## 1. 目标与边界
 

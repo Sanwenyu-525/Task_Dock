@@ -1,7 +1,0 @@
-PASS wide-docked-directory-expanded
-PASS wide-folded-directory
-PASS narrow-drawer-during-resize
-PASS narrow-draft-selection-scroll-dark
-PASS explicit-close-survives-dock-and-mode
-PASS extreme-width-reduced-motion
-evidence D:\Develop\task_dock\docs\novel-workspace\ui-governance\evidence\chapter-drawer-20261205\native-1796451837567

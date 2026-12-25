@@ -4,7 +4,7 @@
 - 模块：`workspace/files`、`workbench/context`、`transfer`（工作篮/剪贴板页签）
 - 状态：**代码、测试、文档同轮落地；Windows WebView2 原生验收按 04 的清单执行/记录**
 - 唯一功能台账：[`docs/features/files-workspace.md`](../../features/files-workspace.md)
-- 验收矩阵：[`docs/acceptance/files-workspace.md`](../../acceptance/files-workspace.md)
+- 验收矩阵：`docs/acceptance/files-workspace.md`
 - 测试矩阵：[`docs/testing/files-workspace.md`](../../testing/files-workspace.md)
 - 总览路线图：[`docs/files-workspace/00-总览与开发路线图.md`](../00-总览与开发路线图.md)
 

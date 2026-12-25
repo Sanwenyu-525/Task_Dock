@@ -329,7 +329,7 @@ cargo test --lib shelf::url_image::tests
   → ENVIRONMENT BLOCKED（不得记为测试通过）。
 - 真实 Tauri 运行态：未执行（同上），结论 NOT_ASSESSED。
 
-证据：[分区落点与折叠修复报告](../acceptance/shelf-group-drop-2026-12-05/report.md)。
+证据：分区落点与折叠修复报告。
 
 自动化通过不等于 Windows 运行态通过。还需在真实 Tauri / WebView2 环境检查：
 

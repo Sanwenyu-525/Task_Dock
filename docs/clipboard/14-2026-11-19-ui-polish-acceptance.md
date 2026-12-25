@@ -293,21 +293,21 @@
 
 | 文件 | 场景 | 实测要点 |
 |---|---|---|
-| [`01-default-light.png`](../screenshots/clipboard/2026-11-19/01-default-light.png) | 1600×1000 默认：浅色、舒适、筛选展开 | 内容 1294、4 列、卡 309、5 行、错位 0；宽图舞台约 114、竖图舞台 186–206 |
-| [`02-card-alignment.png`](../screenshots/clipboard/2026-11-19/02-card-alignment.png) | 同页下滚：混合图片/文字行 | 内容 1294、4 列、5 行、错位 0 |
-| [`03-long-text.png`](../screenshots/clipboard/2026-11-19/03-long-text.png) | 长文字：标题 2 行、正文上限 | 内容 1294、单卡 309；正文上限由 `--clip-text-lines` 控制 |
-| [`04-image-card.png`](../screenshots/clipboard/2026-11-19/04-image-card.png) | 竖图：不裁切、固定舞台 | 1024 内容 718、2 列、卡 340；竖图舞台 186–206 |
-| [`05-files-card.png`](../screenshots/clipboard/2026-11-19/05-files-card.png) | 多文件：文件行与元数据 | 1024 内容 718、2 列、卡 340 |
-| [`06-groups.png`](../screenshots/clipboard/2026-11-19/06-groups.png) | 分组：整组复制、删除菜单 | 1600 内容 1294、3 列、卡 417、10 组、4 行、错位 0 |
-| [`07-preview-text.png`](../screenshots/clipboard/2026-11-19/07-preview-text.png) | **页面本地右栏**（文字） | 内容 974、3 列、`railOpen=true`、`detailFallback=false`、`previewedCards=1` |
-| [`08-preview-image.png`](../screenshots/clipboard/2026-11-19/08-preview-image.png) | **页面本地右栏**（图片） | 内容 974、3 列、`railOpen=true`、`detailFallback=false`、`previewedCards=1` |
-| [`09-batch.png`](../screenshots/clipboard/2026-11-19/09-batch.png) | 批量选择 3 项 | 内容 1294、4 列、5 行；选中态与预览态独立 |
-| [`10-compact.png`](../screenshots/clipboard/2026-11-19/10-compact.png) | 紧凑密度 | 内容 1294、5 列、卡 247、缩略图保留、正文 2 行、140px 起；来源名完整、使用次数隐藏 |
-| [`11-list.png`](../screenshots/clipboard/2026-11-19/11-list.png) | 列表密度 | 内容 1294、1 列、19 行、行宽 1266、缩略图保留 |
-| [`12-dark.png`](../screenshots/clipboard/2026-11-19/12-dark.png) | 深色主题 | 内容 1294、4 列、卡 309 |
-| [`13-narrow.png`](../screenshots/clipboard/2026-11-19/13-narrow.png) | 720 窄窗 | 内容 414、1 列、卡 386、工具栏 70（两行）、搜索 510、无横向溢出 |
-| [`14-medium.png`](../screenshots/clipboard/2026-11-19/14-medium.png) | 1024 中等窗口 | 内容 718、2 列、卡 340、10 行 |
-| [`15-wide.png`](../screenshots/clipboard/2026-11-19/15-wide.png) | 1920 大窗口 | 内容 1614、5 列、卡 309、4 行、无横向溢出 |
+| `01-default-light.png` | 1600×1000 默认：浅色、舒适、筛选展开 | 内容 1294、4 列、卡 309、5 行、错位 0；宽图舞台约 114、竖图舞台 186–206 |
+| `02-card-alignment.png` | 同页下滚：混合图片/文字行 | 内容 1294、4 列、5 行、错位 0 |
+| `03-long-text.png` | 长文字：标题 2 行、正文上限 | 内容 1294、单卡 309；正文上限由 `--clip-text-lines` 控制 |
+| `04-image-card.png` | 竖图：不裁切、固定舞台 | 1024 内容 718、2 列、卡 340；竖图舞台 186–206 |
+| `05-files-card.png` | 多文件：文件行与元数据 | 1024 内容 718、2 列、卡 340 |
+| `06-groups.png` | 分组：整组复制、删除菜单 | 1600 内容 1294、3 列、卡 417、10 组、4 行、错位 0 |
+| `07-preview-text.png` | **页面本地右栏**（文字） | 内容 974、3 列、`railOpen=true`、`detailFallback=false`、`previewedCards=1` |
+| `08-preview-image.png` | **页面本地右栏**（图片） | 内容 974、3 列、`railOpen=true`、`detailFallback=false`、`previewedCards=1` |
+| `09-batch.png` | 批量选择 3 项 | 内容 1294、4 列、5 行；选中态与预览态独立 |
+| `10-compact.png` | 紧凑密度 | 内容 1294、5 列、卡 247、缩略图保留、正文 2 行、140px 起；来源名完整、使用次数隐藏 |
+| `11-list.png` | 列表密度 | 内容 1294、1 列、19 行、行宽 1266、缩略图保留 |
+| `12-dark.png` | 深色主题 | 内容 1294、4 列、卡 309 |
+| `13-narrow.png` | 720 窄窗 | 内容 414、1 列、卡 386、工具栏 70（两行）、搜索 510、无横向溢出 |
+| `14-medium.png` | 1024 中等窗口 | 内容 718、2 列、卡 340、10 行 |
+| `15-wide.png` | 1920 大窗口 | 内容 1614、5 列、卡 309、4 行、无横向溢出 |
 
 **截图边界**
 

@@ -45,7 +45,7 @@
   - `generates_loadable_identity_with_stable_fingerprint`、`corrupted_files_are_regenerated`、
     `fingerprint_matches_spki_of_signing_key`（指纹与 SPKI 一致）
 
-Windows 互传服务的签名密钥必须与发出的叶证书对应，也必须承受同一 Windows 账户同时运行多个桌面实例。桌面依赖补丁为每次导入创建独立的密钥容器。每个实例都需要经过外部客户端的真实握手验证，只核对磁盘公钥或配对二维码不足以发现运行时签名错误。见 [ADR 0035](../adr/0035-windows-mobile-tls-identity.md)。
+Windows 互传服务的签名密钥必须与发出的叶证书对应，也必须承受同一 Windows 账户同时运行多个桌面实例。桌面依赖补丁为每次导入创建独立的密钥容器。每个实例都需要经过外部客户端的真实握手验证，只核对磁盘公钥或配对二维码不足以发现运行时签名错误。见 ADR 0035。
 
 ## 4. 手机端：强制 HTTPS + 指纹比对
 

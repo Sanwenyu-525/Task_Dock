@@ -1,6 +1,6 @@
 # 文档索引与按需读取
 
-本页用于找归属，不是开工必读清单。先读根 [AGENTS.md](../AGENTS.md)，已知任务路径时直接进入对应文档。
+本页用于找归属，不是开工必读清单。先读根 [AGENTS.md](../AGENTS.md)，已知任务路径时直接进入对应文档；要快速定位代码入口与验证命令，先看 [AI 作业路由](AI_ROUTING.md)。
 
 ## 读取方式
 
@@ -43,7 +43,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 2026-12 全模块专项 | [工程审计、修复与回归](acceptance/full-project-audit-2026-12.md) · [产品能力评估与路线图](acceptance/product-capability-assessment-2026-12.md) |
 | 还有什么没做完、先排哪个 | [长期待办清单](BACKLOG.md)：官方目录 29 项未完成、模块级零实现、已核实的过期描述 |
 | 哪些改动已落盘但还没验收 | [待验收队列](acceptance/待验收队列.md)；逐轮过程日志在 commit message 与 `tmp/acceptance/` |
-| 历史版本交付与验收记录（v0.2–v0.4、R12） | [归档目录](archive/README.md)；已停止维护，结论不代表当前状态 |
+| AI 作业路由（任务 → 代码入口 → 验证命令） | [AI_ROUTING](AI_ROUTING.md) |
 
 ## 模块入口
 
@@ -56,23 +56,23 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 页面产品化治理 | [全局页面普查与整改顺序](ui-governance/GLOBAL_PAGE_AUDIT.md)、[页面 UI 验收清单](ui-governance/PAGE_UI_CHECKLIST.md)；首个样板为开发空间「工作项 → 质量与验收」 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |
-| 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)、[测试](testing/files-workspace.md)、[Windows 系统能力集成规范](files-workspace/windows-integration/README.md)、[Windows 原生操作体验专项](files-workspace/windows-native-operations/README.md)、[2026-12-01 专项修复记录](files-workspace/remediation-2026-12-01/README.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |
+| 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[测试](testing/files-workspace.md)、[Windows 系统能力集成规范](files-workspace/windows-integration/README.md)、[Windows 原生操作体验专项](files-workspace/windows-native-operations/README.md)、[2026-12-01 专项修复记录](files-workspace/remediation-2026-12-01/README.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |
 | 候选包构建、安装包载荷一致性 | [说明](architecture/candidate-build-payload-consistency.md)；命令 `npm run build:candidate` / `verify:candidate` |
 | 剪贴板 | [剪贴板文档总入口](clipboard/README.md)（产品定位、架构、数据模型、安全/授权、UI、IPC、测试、已知问题、文档索引）；安全专项见 `clipboard/security-governance/` |
 | 应用与浏览器 | 应用库沿用 `src/components/apps/AppsPanel.tsx` 与既有导航文档；浏览器（常用网址管理、外部浏览器启动、Favicon、自定义分区）见 [浏览器应用文档](apps/browser/README.md)，含架构、数据模型、[分区规范](apps/browser/GROUP_SPECIFICATION.md)、UI、图标、安全与验收；跨模块分区抽象见 [公共分区架构](architecture/grouping-system.md) |
 | 收集与暂存（快速捕获、收集箱、图片附件、拖入收集） | [收集领域索引](collection/README.md)；窗口细节见 [quick-capture](quick-capture/README.md)，原生 OLE 见 [DRAG_INPUT](DRAG_INPUT.md)，暂存架见 [shelf](shelf/README.md) |
-| 收集与暂存 V2 实施进展（implemented，运行态未验证） | [总体架构](collection/CONTENT_FLOW_V2.md)、[Shelf 分区与拖拽](shelf/GROUPS_AND_DRAG.md)、[分区落点与折叠交互](shelf/DROP_TARGET_INTERACTION.md)、[分区投递](shelf/GROUP_DELIVERY.md)、[专注处理](collection/FOCUS_MODE.md)、[批量处理](collection/BATCH_OPERATIONS.md)、[捕获追加笔记](collection/CAPTURE_TO_NOTE_APPEND.md)、[笔记分类标签](notes/CATEGORIES_AND_TAGS.md)、[笔记引用暂存](notes/SHELF_REFERENCES.md)；P1–P6 已实现并有定向自动化，P7 运行态未验收；最新证据见 [分区落点与折叠修复报告](acceptance/shelf-group-drop-2026-12-05/report.md)（旧的 [12-03 报告](acceptance/collection-notes-v2-2026-12-03/report.md) 保留历史结论） |
+| 收集与暂存 V2 实施进展（implemented，运行态未验证） | [总体架构](collection/CONTENT_FLOW_V2.md)、[Shelf 分区与拖拽](shelf/GROUPS_AND_DRAG.md)、[分区落点与折叠交互](shelf/DROP_TARGET_INTERACTION.md)、[分区投递](shelf/GROUP_DELIVERY.md)、[专注处理](collection/FOCUS_MODE.md)、[批量处理](collection/BATCH_OPERATIONS.md)、[捕获追加笔记](collection/CAPTURE_TO_NOTE_APPEND.md)、[笔记分类标签](notes/CATEGORIES_AND_TAGS.md)、[笔记引用暂存](notes/SHELF_REFERENCES.md)；P1–P6 已实现并有定向自动化，P7 运行态未验收 |
 | 笔记（长期知识载体、编辑器、自动保存、搜索分页） | [笔记领域索引](notes/README.md)；架构/数据模型/自动保存/搜索/编辑器/来源转换/测试与验收见目录内专题 |
 | Agent 接入与导航 | [适配器](AGENT_ADAPTERS.md)、[覆盖矩阵](../AGENT_COVERAGE_MATRIX.md)、[导航矩阵](../APP_NAVIGATION_MATRIX.md) |
 | Agent 工作空间 | [模块索引](agent-workspace/README.md)；设计与已实现状态分别核对 |
 | 开发效率中枢 | [模块索引](developer-efficiency/README.md)；八项开发效率能力、迭代状态与验收档案 |
 | 协作中心 | [模块索引](collab-center/README.md)；需求、Bug、方案、审批、任务拆解与证据闭环；可视化编辑迁入 Visual Workbench（数据模型与安全章节仍作为现有实现基线） |
 | 可视化工作台 | [Visual Workbench 文档索引](visual-workbench/README.md)（Proposed）；README + 00–09 与 11、ADR-0029、4 份分阶段 Agent 提示词；公共工作空间入口、Visual DSL、Renderer、样式/模板/提示词资源、MCP 与安全规范 |
-| 公共图谱画布与小说知识图谱 | [专题索引](graph-canvas/README.md)、[ADR-0030](adr/0030-shared-graph-canvas.md)；共享视口不持有业务数据 |
+| 公共图谱画布与小说知识图谱 | [专题索引](graph-canvas/README.md)、ADR-0030；共享视口不持有业务数据 |
 | 知识与 AI 能力中心 | [模块索引](ai-capability-center/README.md)（含 [v1.0 工程文档体系](ai-capability-center/TaskDock_AI能力中心工程文档体系/README.md)，2026-11-29 长期工程设计基线）；知识库、Skill、MCP、项目上下文与能力配方 |
-| 项目工作空间沉浸模式 | [设计文档包索引](immersive-workspace/00-总览与索引.md)；决策 [ADR-0013](adr/0013-immersive-workspace-p0.md)（P0、P1、工作空间范围搜索基础版、P2-2、P2-3 已实施；P2-4 Release 未进入，以正文为准） |
-| 项目生命周期与项目管理 | [ADR-0027](adr/0027-project-workspace-single-lifecycle-entry.md)（唯一入口=项目工作空间「项目管理」模块；项目中枢 UI 退役，`project_hub` 领域服务保留）；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，历史设计见 [project-hub](project-hub/README.md) 与 [规划中心](roadmap/planning-center.md) |
-| 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 [ADR-0013](adr/0013-immersive-workspace-p0.md) |
+| 项目工作空间沉浸模式 | [设计文档包索引](immersive-workspace/00-总览与索引.md)；决策 ADR-0013（P0、P1、工作空间范围搜索基础版、P2-2、P2-3 已实施；P2-4 Release 未进入，以正文为准） |
+| 项目生命周期与项目管理 | ADR-0027（唯一入口=项目工作空间「项目管理」模块；项目中枢 UI 退役，`project_hub` 领域服务保留）；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，历史设计见 [project-hub](project-hub/README.md) 与 [规划中心](roadmap/planning-center.md) |
+| 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 ADR-0013 |
 | 长期研发需求管理与交付闭环 | [原始方案与范围](workspaces/development/long-term-delivery/README.md)、[当前实现与数据归属](workspaces/development/ARCHITECTURE.md)、[实际验收记录](workspaces/development/ACCEPTANCE.md)。开发项目从「研发管理 → 工作项」进入需求、功能、任务、质量与版本交付。 |
 | AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；00–20：领域模型、模块交互、接口契约、文件安全、Agent 能力、备份恢复与实施路线 |
 | 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)、[创作生命周期验收](novel-workspace/acceptance/00-整体验收报告.md)、[UI 治理](novel-workspace/ui-governance/README.md)、[本地文本引擎设计](novel-workspace/text-engine/README.md)、[外部资料接入](novel-workspace/source-ingestion/README.md) |
@@ -80,8 +80,8 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
 | Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |
 | 安全保险箱 | [专题索引](features/secure-vault/README.md) |
-| 桌面壳层（替换 Windows 任务栏） | [需求、架构、边界与原生验收清单](features/desktop-shell/README.md)；[ADR-0047](adr/0047-desktop-shell-taskbar-replacement.md)；首版覆盖应用启动与搜索，原生真机验收待执行 |
-| 桌面层（壁纸层上的常驻胶囊与桌面舱） | [落地方案、分期与验收清单](features/desktop-layer/README.md)（P0 骨架与 P1 桌面舱已实现，P2 接管图标未开始；验收状态见文内）；[ADR-0048](adr/0048-desktop-layer-workerw-attachment.md) |
+| 桌面壳层（替换 Windows 任务栏） | [需求、架构、边界与原生验收清单](features/desktop-shell/README.md)；ADR-0047；首版覆盖应用启动与搜索，原生真机验收待执行 |
+| 桌面层（壁纸层上的常驻胶囊与桌面舱） | [落地方案、分期与验收清单](features/desktop-layer/README.md)（P0 骨架与 P1 桌面舱已实现，P2 接管图标未开始；验收状态见文内）；ADR-0048 |
 | 诊断与资源清理 | [DIAGNOSTICS](DIAGNOSTICS.md)、[RESOURCE_CLEANUP](RESOURCE_CLEANUP.md) 对应章节 |
 | 产品状态与未来规划 | [产品介绍](../README.md)、[ROADMAP](ROADMAP.md)；功能目录事实源 `src/lib/featureCatalog.ts` |
 | 战略规划 | [战略](AGENT_ERA_STRATEGY.md) + [事实核对](AGENT_ERA_STRATEGY_FACTCHECK.md)，不把草案当实现 |
@@ -92,8 +92,8 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 
 - **当前规范**：维护约束、接口、行为和兼容边界；改实现时更新原归属章节，不追加一串任务日记。
 - **方案/规划**：标明 Proposed、待确认、planned 等状态；是否实施要看代码、迁移与真实验证。
-- **历史证据**：TESTING、带日期验收报告、旧版本整改记录只证明当时的范围；撤回/更正保留。
-- 构建调度器已退役，决策见 [ADR-0007](adr/0007-remove-build-scheduler.md)。旧手册和其中的验收记录可用
+- **历史证据**：TESTING、带日期验收报告、旧版本整改记录只证明当时的范围；历史验收证据与逐篇 ADR 已从仓库收敛，需要追溯时查 git 历史。
+- 构建调度器已退役，决策见 ADR-0007。旧手册和其中的验收记录可用
   `git show 58d2d1e:docs/BUILD_SCHEDULER.md` 追溯。当前操作见 [DEVELOPMENT §7.8](DEVELOPMENT.md)。
 - 当前状态不靠全仓搜索某个旧的「PASS」推断；未确认的偏差记录待确认，不伪造历史。
 

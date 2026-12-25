@@ -284,7 +284,7 @@ Operation，并把守卫叠入业务事务。完成态重放与在途拒绝不�
 RequestCacheGuard 在业务事务内将其置 done 并延长到 24 小时；响应写失败则删除、版本和 Operation 一并回滚。
 普通 `execute` 保留 committed 指针恢复协议，未扩大其缓存语义；本机未注册身份仍不承诺跨进程幂等。
 缓存守卫实现归于 `store/request_cache_guard.rs`，事务叠加归于 `domains/idempotency/transaction.rs`；
-不新增数据模型。设计取舍与状态见 [ADR-0026](../adr/0026-atomic-domain-delete-response.md)。
+不新增数据模型。设计取舍与状态见 ADR-0026。
 幂等清理必须保留 committed 待恢复标记；租约过期只影响未提交请求的执行权。根因与回归见[清理缺口修复记录](../development/agent-request-cache-committed-prune.md)。
 
 ### 12.2 一次外部写请求的唯一性

@@ -1,7 +1,7 @@
 # 生活效率系统 v1（Life Efficiency）
 
 > 桌面生活页更新于 2026-12-06，当前交互见第 3 节。2026-11-22 第一阶段的验证记录保存在
-> [验收报告](acceptance/life-efficiency-v1/report.md) 与 [测试结果](acceptance/life-efficiency-v1/test-results.md)。
+> 验收报告 与 测试结果。
 
 ## 1. 范围
 

@@ -7,7 +7,7 @@
 - 唯一功能台账：[`docs/features/files-workspace.md`](../../features/files-workspace.md)
 - 架构与数据契约：[`docs/architecture/files-workspace.md`](../../architecture/files-workspace.md)
 - 测试矩阵与执行记录：[`docs/testing/files-workspace.md`](../../testing/files-workspace.md)
-- 验收矩阵与结论：[`docs/acceptance/files-workspace.md`](../../acceptance/files-workspace.md)
+- 验收矩阵与结论：`docs/acceptance/files-workspace.md`
 - 总览路线图：[`docs/files-workspace/00-总览与开发路线图.md`](../00-总览与开发路线图.md)
 
 > 本文是本次专项的**唯一修复记录**：只记录缺陷、根因、契约、取舍、证据与回滚，

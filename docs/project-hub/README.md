@@ -35,7 +35,7 @@
 > 三个领域职责边界（中枢=生命周期、规划=计划编辑、工作空间=生产现场）见
 > `docs/adr/0010-unified-project-context-and-lifecycle-workbench.md`。
 
-> **当前整改与证据（2026-12-04）**：见 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) §14 和 [最终整改与验收记录](11-ADR-0027最终整改与验收-2026-12-04.md)。上轮 Windows Dev 专项与收尾重跑状态独立记录；Release 不继承 Dev 结果。
+> **当前整改与证据（2026-12-04）**：见 ADR-0027 §14 和 [最终整改与验收记录](11-ADR-0027最终整改与验收-2026-12-04.md)。上轮 Windows Dev 专项与收尾重跑状态独立记录；Release 不继承 Dev 结果。
 
 > **状态更新（2026-12-01，ADR-0027：独立 UI 退役）**：项目中枢**不再是独立用户页面**。
 > 项目生命周期操作已收敛到项目工作空间的公共「项目管理」模块（目标与计划 / 能力与资源 /
@@ -43,7 +43,7 @@
 > **历史设计 + 领域服务参考**：`src-tauri/src/project_hub/`（service / resources / creation /
 > schema）、`project_*` 数据表、`project_hub_*` 兼容命令与 Agent Access 调用链**全部保留**，
 > 退役的只是 `src/components/roadmap/ProjectHubPanel.tsx` 及其专属样式/测试。
-> 决策与边界见 [`docs/adr/0027-project-workspace-single-lifecycle-entry.md`](../adr/0027-project-workspace-single-lifecycle-entry.md)。
+> 决策与边界见 `docs/adr/0027-project-workspace-single-lifecycle-entry.md`。
 
 > **状态更新（2026-11-21，第三轮：一致性修复）**：资源关联项目化（迁移 v89）、计划删除弱引用清理、
 > 多计划任务按 active 计划归属、项目中枢内嵌规划编辑、进度口径统一、Agent Access 迁出能力中心。

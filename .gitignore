@@ -19,6 +19,14 @@ dist/
 # 视觉走查临时截图（单次取证产物，长期证据请归档 docs/ 对应目录）
 /.screenshots/
 
+# 本地验收/调试/原型临时区（不入库；2026-12-25 精简后统一排除）
+/.tmp/
+/output/
+/apps/mobile/tmp/
+/.playwright-cli/
+/.sessions/
+/.vitest-cache/
+
 # Tauri / Rust（src-tauri/target-* 通配覆盖 target-accept/-dbg/-measure/-gate 及未来隔离目录；
 # 归属与清理见 scripts/build-guard.mjs，docs/DEVELOPMENT.md「构建产物与磁盘空间管理」）
 src-tauri/target/
@@ -71,10 +79,7 @@ taskdock_icons_tauri_ready.zip
 visual-audit.json
 visual-audit.err
 
-# 性能 harness 原始运行日志（DIAG-*）只在本地 tmp/ 归档，不入库；
-# 结构化结果（meta/load/stimulus JSON，含 p50/p95、计数、退出码）仍归档 docs/performance/results/
-docs/performance/results/DIAG-*-app.log
-docs/performance/results/DIAG-*.jsonl
+# 性能 harness 原始运行日志（DIAG-*）只在本地 tmp/ 归档，不入库；docs/performance 已收敛
 
 # pdfjs-dist 运行时静态资源（由 vite.config 调用 scripts/pdfjs-assets.mjs 从依赖同步）
 public/pdfjs/

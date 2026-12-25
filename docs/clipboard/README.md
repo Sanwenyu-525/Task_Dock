@@ -312,7 +312,7 @@ delete_items / delete_group / cleanup / clear_history
 | [security-governance/06-backup-recovery.md](security-governance/06-backup-recovery.md) | 现行（2026-11-28 修订） | 备份/恢复材料边界 |
 | [security-governance/07-test-matrix.md](security-governance/07-test-matrix.md) | 现行（2026-11-28 修订） | 安全测试矩阵 |
 | [security-governance/08-implementation-plan.md](security-governance/08-implementation-plan.md) | 现行（2026-11-28 修订） | 批次与落地状态 |
-| [../adr/0012-clipboard-static-encryption.md](../adr/0012-clipboard-static-encryption.md) | 现行（2026-11-28 修订） | 静态加密决策 |
+| ../adr/0012-clipboard-static-encryption.md | 现行（2026-11-28 修订） | 静态加密决策 |
 
 ## 十三、版本与更新记录
 

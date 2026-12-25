@@ -38,8 +38,7 @@ const DEFAULT_THRESHOLD_MS: u64 = 1000;
 /// 慢操作诊断事件的稳定错误码（诊断中心可按它筛选）。
 const SLOW_OPERATION_CODE: &str = "SLOW_OPERATION";
 
-/// 默认慢阈值表（毫秒）。设计文档 §4.5.2 候选值，**待实测校准**
-/// （正式基线见 `docs/acceptance/logging-performance-report.md`）。
+/// 默认慢阈值表（毫秒）。设计文档 §4.5.2 候选值，**待实测校准**。
 fn default_threshold_ms(module: &str) -> u64 {
     match module {
         // 桌面启动（首屏可交互）

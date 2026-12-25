@@ -1,4 +1,0 @@
-scoped git diff --check exit=2
-npm run docs:check exit=0
-npm run docs:check:strict exit=1
-scoped git diff --check retry exit=0

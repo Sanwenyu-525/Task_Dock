@@ -74,8 +74,8 @@ SQLite（db/mod.rs MIGRATIONS 末尾追加） + 设置键 file_workspace_layouts
 | 复制/移动/删除 | `fs_copy_paths`、`fs_move_paths`、`fs_delete_paths` | 逐条报告；删除默认回收站 |
 | 任务 | `fs_copy_job_start`、`fs_move_job_start`、`fs_delete_job_start`、`fs_job_status`、`fs_job_cancel`、`fs_job_pause`、`fs_job_resume`、`fs_job_retry`、`fs_job_report`、`fs_batch_rename_job_start` | 事件 `recycle:job-progress`；`paused` 为协作式暂停，在条目/批次边界生效；retry 仅复制/移动/删除失败项 |
 | 预览 | `fs_preview_image`、`fs_read_text`、`fs_preview_media_url`、`fs_release_preview_url`、`fs_thumbnail` | 短期 token + Range；只读 |
-| 独立编辑 | `fs_editor_read({path})`、`fs_editor_save({path,base64,expectedRevision})` | 完整文本 ≤8 MiB，DOCX ≤32 MiB。读取返回字节、格式、只读状态及版本。保存遇到 `CONFLICT` 时保留草稿；已写入但未能复核新版本时返回 `revision: null`，下次保存前须重读。如有未清理的恢复副本，返回 `backupPath`。新增命令，Breaking Change: No。见 [ADR-0040](../adr/0040-local-file-editors.md) |
-| Windows 新建 | `fs_windows_new_menu_list({parent})`、`fs_windows_new_menu_create({session,id})`、`fs_windows_new_menu_dismiss({session})` | 读取 Windows New 菜单并返回项目与会话。项目可附带 `iconDataUrl`，为原生菜单位图编码的 PNG。项目 ID 绑定同一窗口、原始目录和同一 Shell 处理程序。支持主动释放，未操作的会话到期释放。沿用既有缓存和目录刷新。新增命令，向后兼容。见 [ADR-0044](../adr/0044-windows-new-menu.md) |
+| 独立编辑 | `fs_editor_read({path})`、`fs_editor_save({path,base64,expectedRevision})` | 完整文本 ≤8 MiB，DOCX ≤32 MiB。读取返回字节、格式、只读状态及版本。保存遇到 `CONFLICT` 时保留草稿；已写入但未能复核新版本时返回 `revision: null`，下次保存前须重读。如有未清理的恢复副本，返回 `backupPath`。新增命令，Breaking Change: No。见 ADR-0040 |
+| Windows 新建 | `fs_windows_new_menu_list({parent})`、`fs_windows_new_menu_create({session,id})`、`fs_windows_new_menu_dismiss({session})` | 读取 Windows New 菜单并返回项目与会话。项目可附带 `iconDataUrl`，为原生菜单位图编码的 PNG。项目 ID 绑定同一窗口、原始目录和同一 Shell 处理程序。支持主动释放，未操作的会话到期释放。沿用既有缓存和目录刷新。新增命令，向后兼容。见 ADR-0044 |
 | 系统 | `fs_open`、`fs_open_with`、`fs_reveal`、`fs_show_properties`、`fs_open_terminal`、`fs_drag_out` | `fs_show_properties` 走常驻 STA + `SHObjectProperties`；`fs_open_with` 走主线程 `SHOpenWithDialog`（UTF-16，IPC 先返回）；均不写文件 |
 | 回收站 | `recycle_stats/list/sync/sync_status/sync_cancel/restore/purge/empty` | 索引只是缓存，Shell 为准；清空按 `EmptyOutcome` 五态收口，取消/未核实不得当成功 |
 | 手机文件 | `mobile_file_list/offer/delete/reveal/open_inbox/import_shelf/thumbnail` | 文件本体在 `data_dir/mobile_files` |
@@ -2274,7 +2274,7 @@ FilePane / FileList / Sidebar / Dialogs
 
 本章是 §24 的落地补充，只描述**当前代码事实**（`src-tauri/src/file_workspace/sample.rs`、
 `known_folders/service.rs`、`volume_catalog.rs`、`volume_catalog/{probe,windows}.rs`）。
-验收记录见 [`docs/acceptance/files-workspace.md`](../acceptance/files-workspace.md)，
+验收记录见 `docs/acceptance/files-workspace.md`，
 测试口径见 [`docs/testing/files-workspace.md`](../testing/files-workspace.md)。
 
 ### 25.1 四个故障域与本轮边界
@@ -2481,7 +2481,7 @@ ZIP 的创建、解压均使用既有 worker、`JobRegistry`、进度事件和�
 
 ZIP 文件独立暂存后按句柄无覆盖发布；解压在预校验后独占创建最终目录，逐项写入和校验完成才报告成功，
 运行中目录可能可见。失败/取消按本次创建身份倒序清理，保留外来内容并报告未清理数量与首个错误。
-Windows 子句柄对整目录改名的影响、文件/目录策略分开维护及可见性代价见 [ADR-0043](../adr/0043-windows-archive-publication.md)。
+Windows 子句柄对整目录改名的影响、文件/目录策略分开维护及可见性代价见 ADR-0043。
 
 任务 `kind=compress/extract`、`total=1`；当前引擎没有逐条/字节进度，`bytesTotal=0`，不得伪造速率或字节进度。
 暂停/取消在条目与流式块检查点生效；成功完成后的晚到取消保留 completed，清理失败保留 failed。
@@ -2491,7 +2491,7 @@ ZIP 暂不支持失败项重试，既有复制/移动/删除重试不变。成�
 解压先预览再确认，预览返回 `sourceVersion`，入队回传 `expectedVersion`；原路径 ZIP 已替换或修改时拒绝并要求重新预览，防止确认内容与实际来源脱节。
 创建和解压的目标重名均保留两者。完成后按后台实际结果路径刷新父目录，只有来源窗格、
 标签、目录、项目、选区和搜索筛选仍与发起时匹配，才清除该标签的源搜索条件，并定位到产物。接口、命名规则和安全上限见[集成规范 §3.6](../files-workspace/windows-integration/01-Windows能力集成规范.md#36-zip)；
-测试和原生证据见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)及[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。
+测试和原生证据见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)及验收记录。
 
 原生产物曾已落盘却没有保留列表选中，源码核对确认两个清理入口：首次无持久化现场时，自己的设置写回
 被当作迟到初始现场重新 hydrate；跨目录解压同步导航与选中后，`FilePane` 的目录变化 effect 又清掉新选区。

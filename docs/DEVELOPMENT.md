@@ -431,8 +431,8 @@ npm run cargo -- test --release --test clipboard_perf -- --ignored --nocapture
 npm run build && node scripts/make-preview.mjs && node scripts/render-perf.mjs
 ```
 
-方法和判定标准见 [PERFORMANCE_TESTING.md](PERFORMANCE_TESTING.md)，本次实测见
-[PERFORMANCE_ACCEPTANCE_REPORT.md](PERFORMANCE_ACCEPTANCE_REPORT.md)。
+方法和判定标准见 PERFORMANCE_TESTING.md，本次实测见
+PERFORMANCE_ACCEPTANCE_REPORT.md。
 
 ## 四、代码规范
 
@@ -643,7 +643,7 @@ exe 路径只通过本机诊断 IPC 返回，不写入应用日志。
 历史 `.git/taskdock-build-sched/` 日志保留，
 不自动删除、不终止仍在运行的其他会话进程。
 
-调度器移除原因见 [ADR-0007](adr/0007-remove-build-scheduler.md)，构建准入决策见 [ADR-0041](adr/0041-windows-single-build-slot.md)。
+调度器移除原因见 ADR-0007，构建准入决策见 ADR-0041。
 
 优先局部验证。磁盘守卫、Dev 实例复用、集成快照、
 独立构建工作区与构建日志仍保留。正式构建继续走 `npm run integrate -- build`。

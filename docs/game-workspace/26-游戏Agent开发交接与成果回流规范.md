@@ -1,6 +1,6 @@
 # 26 · 游戏 Agent 开发交接与成果回流规范
 
-> v2.1.0 | **Accepted · v115 已实现（2026-11-28，W6）** | 决策见 [ADR-0022](../adr/0022-game-agent-handoff-and-delivery.md)。实现边界：不执行引擎/命令/任意文件，`reported` 回执必须经独立核验后才为 `verified`；真实引擎/CI 回执留 W7。
+> v2.1.0 | **Accepted · v115 已实现（2026-11-28，W6）** | 决策见 ADR-0022。实现边界：不执行引擎/命令/任意文件，`reported` 回执必须经独立核验后才为 `verified`；真实引擎/CI 回执留 W7。
 
 ## 1. 基础原则
 

@@ -22,16 +22,16 @@ P0 工程包已按白名单并入仓库并链接文档索引。后续按 `04` �
 
 ## 验证与退出码
 
-- [原定向基线](evidence/20261204/initial-vitest.log)：45/45，0。
-- [GraphEditor / 公共画布定向集合](evidence/p1-shared-20261204/final.log)：30/30，0；[P1 TypeScript](evidence/p1-shared-20261204/typecheck.log) 0。
-- [小说面板/纯投影/来源回归](evidence/20261204/novel-graph-final-vitest.log)：52/52，0。其后补全了两处测试夹具类型，尚未重跑该集。独立[叙事来源](evidence/20261204/narrative-providers-vitest.log) 3/3，0，与 52 项有交集，不相加。
-- [关系 IPC 和既有前端调用方](evidence/20261204/relation-paging-legacy-vitest.log)：69/69，0。
-- [三个画布样式文件](evidence/20261204/styles-graph-guard.log)：0，无新增字面量。
-- [最近一次全仓 TypeScript](evidence/20261204/typecheck.log)：2，两个新增测试夹具类型错误已改为完整类型，未重跑最终组合。
-- [Rust 定向测试命令](evidence/20261204/relation-paging-cargo.log)：编译时为减轻资源压力取消，退出 1，**0 项执行**，不计通过。现有用户 Dev 构建没有停止。
-- [Debug 排队记录](evidence/20261204/debug-build.log)：为避免与用户 Dev 重复构建，在实际编译前取消，退出 1。
-- [文档检查](evidence/20261204/docs-check.log)：报告模式 0；[严格模式](evidence/20261204/docs-check-strict.log) 1。报告保留全仓实际诊断。
-- [原生预演 1](evidence/20261204/native-harness-preflight-1.log)、[原生预演 2](evidence/20261204/native-harness-preflight-2.log)：1，不是生产验收。正式脚本在 [native-graph.mjs](evidence/20261204/native-graph.mjs)。
+- 原定向基线：45/45，0。
+- GraphEditor / 公共画布定向集合：30/30，0；P1 TypeScript 0。
+- 小说面板/纯投影/来源回归：52/52，0。其后补全了两处测试夹具类型，尚未重跑该集。独立叙事来源 3/3，0，与 52 项有交集，不相加。
+- 关系 IPC 和既有前端调用方：69/69，0。
+- 三个画布样式文件：0，无新增字面量。
+- 最近一次全仓 TypeScript：2，两个新增测试夹具类型错误已改为完整类型，未重跑最终组合。
+- Rust 定向测试命令：编译时为减轻资源压力取消，退出 1，**0 项执行**，不计通过。现有用户 Dev 构建没有停止。
+- Debug 排队记录：为避免与用户 Dev 重复构建，在实际编译前取消，退出 1。
+- 文档检查：报告模式 0；严格模式 1。报告保留全仓实际诊断。
+- 原生预演 1、原生预演 2：1，不是生产验收。正式脚本在 native-graph.mjs。
 
 ## 修改边界与下一步
 
@@ -42,11 +42,11 @@ P0 工程包已按白名单并入仓库并链接文档索引。后续按 `04` �
 
 ## 2026-12-04：复用产物的续验
 
-- 同一份 Windows MSVC Rust 测试产物，小说域 27/27 通过，明确包含兼容旧响应和完整分页的专项用例，exit 0：[Rust 日志](evidence/20261204/rust-shared.log)。先前取消的尝试仍保留。
-- 复用 `206125578507…` Windows Debug，真实 Tauri 分页 2/2/1、键盘选点与选边、缩放与适应画布，以及明暗各 5 档 CSS 宽度，合计 13/13，0 页面异常、10 张截图：[原生结果](evidence/20261204/current-dev/evidence.json)、[日志](evidence/20261204/native-current.log)。验收过程中取证代码指纹不变。
-- 全仓类型检查已在同一工作树的串行联合验收中复跑，exit 0：[日志](../visual-workbench/evidence/round3-final-20261204/typecheck-rerun.log)。这是当时工作树结果，不覆盖之后新增的布局改动。
+- 同一份 Windows MSVC Rust 测试产物，小说域 27/27 通过，明确包含兼容旧响应和完整分页的专项用例，exit 0：Rust 日志。先前取消的尝试仍保留。
+- 复用 `206125578507…` Windows Debug，真实 Tauri 分页 2/2/1、键盘选点与选边、缩放与适应画布，以及明暗各 5 档 CSS 宽度，合计 13/13，0 页面异常、10 张截图：原生结果、日志。验收过程中取证代码指纹不变。
+- 全仓类型检查已在同一工作树的串行联合验收中复跑，exit 0：日志。这是当时工作树结果，不覆盖之后新增的布局改动。
 - 400 对象压力、额外系统 DPI、其他对象的精确导航、Release 仍未验证或不在本轮实现范围；不能把 6 人合成原生数据当成 400 对象压力测试。
 
 ## 大数据续验
 
-隔离 Windows Debug 通过真实 IPC 写入 400 人物、399 条人物关系；分页无重复，界面读完后为 401 节点、400 条边（含势力投影）。缩放、适应画布、键盘选中末尾人物通过。2 项通过，退出 0：[日志](evidence/20261204/native-400.log)、[结果](evidence/20261204/scale-400-dev-verified/evidence.json)、[截图](evidence/20261204/scale-400-dev-verified/400-people-native.png)。初次未翻完关系分页的日志保留。额外 DPI 与 Release 未测。
+隔离 Windows Debug 通过真实 IPC 写入 400 人物、399 条人物关系；分页无重复，界面读完后为 401 节点、400 条边（含势力投影）。缩放、适应画布、键盘选中末尾人物通过。2 项通过，退出 0：日志、结果、截图。初次未翻完关系分页的日志保留。额外 DPI 与 Release 未测。

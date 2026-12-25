@@ -1,6 +1,6 @@
 # 桌面层快速抽屉（默认态分区胶囊 + 暂存托盘只读预览）
 
-2026-12-20 增量，对应 `output/desktop-layer-v2-AD方案.md` §1 / §2.1 / §2.4 与 [ADR 0048](../../adr/0048-desktop-layer-workerw-attachment.md)。默认态左侧四分区胶囊（开发项目 / 文档资料 / 常用应用 / 待整理）与暂存托盘胶囊在悬停 170ms 后弹出只读预览抽屉，移出立即收起；点击胶囊打开桌面舱并定位分区或直达暂存托盘面板。抽屉、桌面舱与暂存托盘均为普通窗口，桌面层窗口本身不放文本输入。
+2026-12-20 增量，对应 `output/desktop-layer-v2-AD方案.md` §1 / §2.1 / §2.4 与 ADR 0048。默认态左侧四分区胶囊（开发项目 / 文档资料 / 常用应用 / 待整理）与暂存托盘胶囊在悬停 170ms 后弹出只读预览抽屉，移出立即收起；点击胶囊打开桌面舱并定位分区或直达暂存托盘面板。抽屉、桌面舱与暂存托盘均为普通窗口，桌面层窗口本身不放文本输入。
 
 ## 窗口与权限
 
@@ -26,6 +26,6 @@
 
 - Vitest：抽屉模型 / 悬停 hook / 抽屉页面 3 文件 10 用例；`DesktopLayer.test.tsx` 15 用例（含悬停 170ms、提前离开取消、移出收起、跨胶囊、点击开舱定位、专注/接管禁用）；`DesktopLayerCabin.test.tsx` 7 用例（含 `panel=shelf` 自动展开与普通重开不展开）；桌面层全量 21 文件 160 用例通过。
 - 真实 Chromium（Edge 通道）页面验收：`tmp/acceptance/desktop-layer-p2/20261220/drawer/verify-ui.mjs` 3 PASS / 0 FAIL，截图见同目录 `shots/`；覆盖文档分区 12 项网格（总数 14）、暂存最近 4 项（总数 6）、左侧胶囊悬停 170ms 弹出/移出收起/点击按 `zone` 与 `panel=shelf` 开舱。
-- 未完成项与限制见[验收报告 §12](../../acceptance/desktop-layer-p2-20261220/report.md#12-增量默认态分区胶囊暂存托盘胶囊与快速抽屉2026-12-20)：Rust 全仓 `cargo check --no-default-features` 与前端 `npx tsc --noEmit` 均已通过（exit 0）；Rust 定向单测因无关并行文件 `agent_access/cli/project_update_tests.rs` 未闭合而未执行；独立桌面原生验收未执行（现有旧二进制不含抽屉命令，且独立桌面无 Progman）。
+- 未完成项与限制见验收报告 §12：Rust 全仓 `cargo check --no-default-features` 与前端 `npx tsc --noEmit` 均已通过（exit 0）；Rust 定向单测因无关并行文件 `agent_access/cli/project_update_tests.rs` 未闭合而未执行；独立桌面原生验收未执行（现有旧二进制不含抽屉命令，且独立桌面无 Progman）。
 
 共享的 `docs/features/desktop-layer/README.md` 当时被并行任务的暂存/未暂存改动占用，本文件先作为该模块独立说明；待共享文档收敛后再在 README 中补充入口链接。

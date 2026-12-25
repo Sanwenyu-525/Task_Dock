@@ -20,7 +20,7 @@
 >
 > **第二轮复核声明（2026-10-30 18:08→18:56）**：整改收尾后在**当前源码**上重跑了
 > 全部工程门禁与两项性能/迁移采样，结果见 **§8.1**；现行发布判定以
-> [../V05_FINAL_ACCEPTANCE.md](../V05_FINAL_ACCEPTANCE.md) 为准。
+> ../V05_FINAL_ACCEPTANCE.md 为准。
 
 ## 一、结论摘要
 
@@ -351,7 +351,7 @@ M5 首轮粘贴落在 VS Code 欢迎页，文件未变化；任务如实报告 `
 
 **失败记录全部保留**：首次 `actions_perf` 失败与两次 `cargo fmt` 失败均在日志中留档，
 未删除、未放宽断言、未放宽预算。第二轮整体判定与剩余未验证项见
-[../V05_FINAL_ACCEPTANCE.md](../V05_FINAL_ACCEPTANCE.md)。
+../V05_FINAL_ACCEPTANCE.md。
 
 ### 8.2 第四轮门禁（2026-10-30 23:36→23:50）与「自退」取证归因
 
@@ -387,8 +387,8 @@ M5 首轮粘贴落在 VS Code 欢迎页，文件未变化；任务如实报告 `
 `scripts/perf/exit-forensics.py`，按「shutdown report 是否存在」区分
 `GRACEFUL_REQUEST_EXIT` / `EXTERNAL_KILL` / `SURVIVED`；③测量副本改名（进程名含 task/dock
 且与并行会话不同名），既让 ① 的拒绝检查生效，又避免采样按进程名串组。
-完整证据链见 [../performance/results/EXIT-FORENSICS-20261030.md](../performance/results/EXIT-FORENSICS-20261030.md)
-与 [../PERFORMANCE_TESTING.md](../PERFORMANCE_TESTING.md) §9.7。
+完整证据链见 ../performance/results/EXIT-FORENSICS-20261030.md
+与 ../PERFORMANCE_TESTING.md §9.7。
 
 ### 8.3 第五轮门禁复跑（2026-10-31 09:07 → 09:41）：两次失败归因到装置/环境
 
@@ -420,7 +420,7 @@ cargo 1.95.0 / rustc 1.95.0；`cwd=src-tauri`）：
 （`sha256=1217fb86…`），结束 159 files changed / +6,479（`sha256=052adaee…`）。
 并行会话在此期间持续编辑，门禁对应的是「这期间可编译的树」，因此 472/474 的差额如实记录、不当成稳定计数。
 装置缺陷 #16（工具链绕过）与 #18（未核对磁盘空间）已写入
-[../V05_COMPREHENSIVE_REMEDIATION.md](../V05_COMPREHENSIVE_REMEDIATION.md) §13.5.4。
+../V05_COMPREHENSIVE_REMEDIATION.md §13.5.4。
 
 ### 8.4 第五轮收口（2026-10-31 09:46 → 10:24）：fmt/clippy 修复与最终产物
 
@@ -440,7 +440,7 @@ cargo 1.95.0 / rustc 1.95.0；`cwd=src-tauri`）：
 3 个失败 = 2 个前述前台锁用例 + `agents::inbox::tests::concurrent_writers_never_exceed_capacity`
 偶发一次（`实际 11 > 上限 10`）。后者随后单测 20 次、整 lib 套件 5 次全绿（477/0/3），
 独占打开探针也未能复现统计偏差 → 未做推测性修改，按遗留风险记录
-（[../V05_FINAL_ACCEPTANCE.md](../V05_FINAL_ACCEPTANCE.md) §3.5）。
+（../V05_FINAL_ACCEPTANCE.md §3.5）。
 `clipboard_perf` 未在本轮重跑，沿用 09:41 的 **2/2、exit 0**。
 
 补充快照（10:28→10:33，`gate-final4-*20261031-1028.*`）：并行会话 v0.6 编辑恢复可编译后，

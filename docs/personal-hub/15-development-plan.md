@@ -3,7 +3,7 @@
 - 日期：2026-11-19
 - 阶段：**P0 已完成；按基线 P1–P8 执行**
 - 唯一架构事实源：[ARCHITECTURE_BASELINE_v1.0.md](ARCHITECTURE_BASELINE_v1.0.md)（阶段门以基线 §14 为准）
-- 执行依据：根目录 `TaskDock_Personal_Hub_Agent_Execution_Prompt.md`
+- 执行依据：以本目录基线 `ARCHITECTURE_BASELINE_v1.0.md` 为准（原根目录执行提示词已收敛）
 
 > 修订记录：阶段编号统一为基线 P0–P8；P3 由「加密虚拟网络（WireGuard）」改为「设备身份与二维码配对」；
 > P4 改为 WebRTC 私有加密通道；移除 WireGuard 实施；C1–C5 已由基线锁定，不再是待决策项。

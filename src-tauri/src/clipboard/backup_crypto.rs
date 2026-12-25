@@ -1,6 +1,6 @@
 //! 备份 bundle 剪贴板段的密钥信封：独立 BEK + 口令（Argon2id）/ 恢复密钥（HKDF）双 slot。
 //!
-//! 设计边界（与 `docs/adr/0012-clipboard-static-encryption.md` §8 一致）：
+//! 设计边界（见 `docs/adr/README.md` 中 ADR 0012 摘要）：
 //! - 每次备份生成**独立随机 BEK**，不复用剪贴板 CEK，也不复用保险箱 DEK/KEK；
 //! - BEK 只用口令或恢复密钥封装；两者派生域互不相同（HKDF info 分离），
 //!   因此在同一份信封里任一 slot 可解出同一 BEK，便于"忘记口令仍可用密钥恢复"；

@@ -1,6 +1,6 @@
 //! 剪贴板静态加密基础设施（Phase 1）：CEK、DPAPI 信封、字段/资产编解码。
 //!
-//! 安全边界（与 `docs/adr/0012-clipboard-static-encryption.md` 一致）：
+//! 安全边界（见 `docs/adr/README.md` 中 ADR 0012 摘要）：
 //! - 剪贴板使用**独立随机 CEK**，不复用保险箱 DEK/KEK，不读取保险箱会话；
 //! - CEK 只以 **DPAPI 当前用户作用域**封装态落库（不传 `CRYPTPROTECT_LOCAL_MACHINE`，
 //!   `CRYPTPROTECT_UI_FORBIDDEN`，应用专属 entropy），同机其他用户无法解封装；

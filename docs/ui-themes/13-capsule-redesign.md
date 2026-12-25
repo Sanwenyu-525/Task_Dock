@@ -6,7 +6,7 @@
 > 相关文档：[01-design-spec.md](01-design-spec.md)、[03-window-composition.md](03-window-composition.md)、
 > [12-v06-window-corners.md](12-v06-window-corners.md)。
 
-自 [ADR-0033](../adr/0033-retire-floating-panel.md) 起，主窗口承载胶囊和贴边标签。轨道上的「工作台」、详情和编辑入口打开大型工作台。下文保留过去各版本的几何测量与交互演进，其中独立完整面板和三种悬浮布局均已退役。
+自 ADR-0033 起，主窗口承载胶囊和贴边标签。轨道上的「工作台」、详情和编辑入口打开大型工作台。下文保留过去各版本的几何测量与交互演进，其中独立完整面板和三种悬浮布局均已退役。
 
 ## 一、要解决的问题
 

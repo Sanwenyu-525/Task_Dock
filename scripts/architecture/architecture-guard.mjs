@@ -346,7 +346,7 @@ function main() {
       }
       if (r.violations.length > 8) process.stdout.write(`   ... 另有 ${r.violations.length - 8} 条\n`);
     }
-    process.stdout.write("\n报告模式：不阻断构建。阶段升级见 docs/adr/0005-architecture-guard-phased.md\n");
+    process.stdout.write("\n报告模式：不阻断构建。阶段升级见 docs/adr/README.md 中 ADR 0005 摘要\n");
   }
 }
 

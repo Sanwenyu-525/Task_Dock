@@ -1,10 +1,10 @@
 # 桌面壳层（Desktop Shell）
 
 > 状态：v2 已实现（代码、TypeScript 检查与前端定向单测通过；Rust 编译检查与 Windows 真机验收按 `docs/ACCEPTANCE_ROUTING.md` 执行并归档）。
-> 决策记录：[ADR-0047](../../adr/0047-desktop-shell-taskbar-replacement.md)（首版两窗口）、[ADR-0048](../../adr/0048-desktop-shell-full-taskbar.md)（v2 三岛 + 共享浮层）。
+> 决策记录：ADR-0047（首版两窗口）、ADR-0048（v2 三岛 + 共享浮层）。
 > 实施方案：[v2-full-taskbar.md](v2-full-taskbar.md)。视觉基准：`output/taskbar-beautify.html`（「完整功能任务栏 · 透明高亮液态玻璃 v31」）。
 > 下一阶段增量方案：[v3-plan.md](v3-plan.md)（打包身份与系统深度集成：Radio 真实开关、系统通知镜像、Windows 本地日历、自动定位天气、原生任务栏临时预览）。
-> v3 增量已实施（2026-12-19）：`identity / radios / notifications / local_calendar / geolocation / tray_items / preview` 模块、设置页系统集成状态、托盘面板真实项与原生预览返回浮窗；决策记录 [ADR-0049](../../adr/0049-desktop-shell-v3-deep-integration.md)。未打包或未授权时按降级矩阵如实提示，不伪造状态。稀疏 MSIX 打包身份真机探针与 UI 验收已执行，随后完成无 Vite 依赖的 Release 独立启动复验（含 `app-manifest.xml` 纯 ASCII 构建期防护），结果与未执行项见 [验收报告](../../acceptance/desktop-shell-v3-20261219/report.md)。
+> v3 增量已实施（2026-12-19）：`identity / radios / notifications / local_calendar / geolocation / tray_items / preview` 模块、设置页系统集成状态、托盘面板真实项与原生预览返回浮窗；决策记录 ADR-0049。未打包或未授权时按降级矩阵如实提示，不伪造状态。稀疏 MSIX 打包身份真机探针与 UI 验收已执行，随后完成无 Vite 依赖的 Release 独立启动复验（含 `app-manifest.xml` 纯 ASCII 构建期防护），结果与未执行项见 验收报告。
 > 开始菜单全量应用索引（2026-12-20）：新增 `installed_apps.rs` 与 `desktop_shell_installed_apps`，复用 `navigation::app_discovery` 的扫描缓存把已安装应用并入搜索与「全部应用」视图；`installed:` 条目启动前按当前索引复核 app_key，图标走 `nav_app_icon(app_key)`。
 > 多显示器副任务栏（2026-12-20）：新增 `secondary.rs`、副屏入口 `desktop-shell-secondary.html` 与 `SecondaryTaskbar.tsx`；每块副屏底部预留条带生成整宽任务栏，隐去 `Shell_SecondaryTrayWnd` 并用空窗口区域保留 Explorer 工作区预留；共享浮层按来源窗口 label 锚定到对应副屏；单屏环境为空操作，多屏真机验证需在有双屏的 Windows 环境执行。
 > 副屏任务栏自动协调（2026-12-20）：新增 `secondary_watch.rs` 独立后台隐藏窗口，监听 `TaskbarCreated` / `WM_DISPLAYCHANGE` 广播并 1 秒定时兜底；显示器热插拔、分辨率/DPI/排列变化自动重建副屏任务栏，Explorer 重启只刷新并隐去新的原生副任务栏句柄；`OP_LOCK` 串行化协调与启停/原生预览生命周期。

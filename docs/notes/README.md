@@ -28,7 +28,7 @@
 - [引用文件暂存资料](SHELF_REFERENCES.md)
 - [捕获追加到已有笔记](../collection/CAPTURE_TO_NOTE_APPEND.md)
 
-上述文档原标注为 Proposed 目标设计；分类、标签、Shelf 弱引用、捕获追加与多来源追踪已按 V2 落地（partial），笔记附件仍未实施。实施证据见 [V2 进展报告](../acceptance/collection-notes-v2-2026-12-02/report.md)。
+上述文档原标注为 Proposed 目标设计；分类、标签、Shelf 弱引用、捕获追加与多来源追踪已按 V2 落地（partial），笔记附件仍未实施。实施证据见 V2 进展报告。
 
 > 更正（2026-12-03）：本轮复核确认 `notes_capture_sources` 多来源追踪、追加 CAS/幂等、标签补全与全量筛选、分类排序失败回滚、Shelf 引用多选分页均已落地；自动化结果为前端 37 例、Rust notes 21 例通过，真实窗口 UI 尚未运行态验收。
 

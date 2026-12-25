@@ -6,7 +6,7 @@
   R14.2 把检查器由「工作区右侧独立列」改为嵌进活动目录窗格；jsdom 全绿 + 静态样式走查，原生验收未执行）
 - 模块：`workspace/files`
 - 相关文档：[技术架构与数据模型](../architecture/files-workspace.md)、
-  [测试矩阵](../testing/files-workspace.md)、[验收矩阵](../acceptance/files-workspace.md)
+  [测试矩阵](../testing/files-workspace.md)、验收矩阵
 - 既有专项记录：[矩形框选与选择状态](../files-workspace-marquee-selection.md)、
   [ARCHITECTURE 文件工作区章节](../ARCHITECTURE.md)、[WORKSPACE_PROJECTS](../WORKSPACE_PROJECTS.md)、
   [shelf/README](../shelf/README.md)、[global-search/README](../global-search/README.md)
@@ -24,7 +24,7 @@
    在架构文档确定唯一实现后再开发。
 3. **状态只允许**：`PLANNED`、`DESIGNING`、`IMPLEMENTING`、`TESTING`、`PARTIAL`、`PASS`、
    `BLOCKED`、`DEPRECATED`。
-4. **Dev 不替代 Release**：`main@ec779f3` 是第一轮历史基线，[第一轮独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)不作当前结论。第二轮启动于 `main@02746a29171abef08c15fdfe4ff0184316e2537a` 的共享工作树；[第二轮专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)将实际隔离 Dev 二进制 SHA-256 `20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a` 与[第二轮构建后源码指纹](../files-workspace/windows-integration/evidence/round2-20261204/source-scope-post-build.json)绑定。最终收口工作树以[本轮源码范围指纹](../files-workspace/windows-integration/evidence/final-20261204/source-scope.json)识别，不与第二轮二进制混用；见[最终收口报告](../files-workspace/windows-integration/04-Phase1最终收口与交付报告-20261204.md)。
+4. **Dev 不替代 Release**：`main@ec779f3` 是第一轮历史基线，[第一轮独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)不作当前结论。第二轮启动于 `main@02746a29171abef08c15fdfe4ff0184316e2537a` 的共享工作树；[第二轮专项报告](../files-workspace/windows-integration/03-Phase1第二轮收口与验收报告-20261204.md)将实际隔离 Dev 二进制 SHA-256 `20afdb6568c9ac5dcdd6bf33edacbdce5c0282069b380e67fa35f44eafe2cc3a` 与第二轮构建后源码指纹绑定。最终收口工作树以本轮源码范围指纹识别，不与第二轮二进制混用；见[最终收口报告](../files-workspace/windows-integration/04-Phase1最终收口与交付报告-20261204.md)。
 5. **每个 Feature 的 DoD**（进入 `TESTING` 的最低条件）：
    产品方案、UI 入口、API/函数、数据模型、错误处理、自动化测试、实际交互测试、验收证据、
    本表状态更新，九项齐全。缺少任一项不得标 `PASS`。
@@ -766,7 +766,7 @@ fsops::start_delete（任务收尾，整批一次）
 
 #### FW-PREVIEW-001 文件内容预览 `P1` · `PARTIAL`（第一阶段已交付，待正式构建原生验收）
 
-在文件列表中选中一个文本文件或 DOCX，点选区操作条的「编辑」进入独立编辑窗口，Ctrl+S 保存。快速预览底部的「编辑」会打开正在预览的文件，沿用预览中的可编辑文件及顺序，保留底层列表选区。文本支持 UTF-8 及带 BOM 的 UTF-16，写回保留编码和原有换行。旧 DOC 的「用默认程序编辑」调用系统关联。详见 [ADR-0040](../adr/0040-local-file-editors.md)。
+在文件列表中选中一个文本文件或 DOCX，点选区操作条的「编辑」进入独立编辑窗口，Ctrl+S 保存。快速预览底部的「编辑」会打开正在预览的文件，沿用预览中的可编辑文件及顺序，保留底层列表选区。文本支持 UTF-8 及带 BOM 的 UTF-16，写回保留编码和原有换行。旧 DOC 的「用默认程序编辑」调用系统关联。详见 ADR-0040。
 
 快速预览和编辑窗口都在标题栏右侧显示「文件 2 / 3」，在正文左右两侧各留一条切换文件的安全区。滚动内容时箭头留在窗口两侧，首尾禁用相应方向。只有一个文件时隐藏箭头，正文使用全部宽度。
 
@@ -1088,10 +1088,10 @@ fsops::start_delete（任务收尾，整批一次）
 - 现有：2026-12-06 接入 Rust `file_workspace/archive/`、`fsops/archive.rs` 和既有文件任务队列；菜单和底部更多操作提供「压缩为 ZIP」，单 ZIP 提供「解压到同名文件夹 / 解压到…」，先预览解压内容再确认。
 - API：`fs_archive_preview`、`fs_compress_job_start`、`fs_extract_job_start`、`fs_archive_job_result`；失败详情复用 `fs_job_report`。Breaking Change: No；替代的是未发布的拟议接口，无数据库变化。
 - 数据模型：`FsArchivePreview { entries, entryCount, totalBytes, sourceVersion }`、`FsArchiveResult { path, entryCount, totalBytes }`；确认解压必须回传 `expectedVersion`，源 ZIP 变更时拒绝并要求重新预览。任务 `kind=compress/extract`、`total=1`，暂不提供逐字节进度或 ZIP 重试。
-- 边界：Rust `zip`，Store/Deflate；同父目录 1–500 项压缩，单 ZIP 解压到独立同名目录；重名保留两者。上限 20,000 条目、深度 64、单文件 2 GiB、总量 8 GiB；拒绝加密、链接、特殊文件、穿越及 Windows 非法名称。ZIP 文件独立暂存后按句柄无覆盖发布；解压预校验后独占创建最终目录，运行中可能可见，全部写入并校验成功才报告完成。失败/取消按创建身份倒序清理，保留外来内容并报告未清理数量及首个错误，决策见 [ADR-0043](../adr/0043-windows-archive-publication.md)。
+- 边界：Rust `zip`，Store/Deflate；同父目录 1–500 项压缩，单 ZIP 解压到独立同名目录；重名保留两者。上限 20,000 条目、深度 64、单文件 2 GiB、总量 8 GiB；拒绝加密、链接、特殊文件、穿越及 Windows 非法名称。ZIP 文件独立暂存后按句柄无覆盖发布；解压预校验后独占创建最终目录，运行中可能可见，全部写入并校验成功才报告完成。失败/取消按创建身份倒序清理，保留外来内容并报告未清理数量及首个错误，决策见 ADR-0043。
 - 依赖：FW-OPS-001/003/004；进度、暂停、取消和报告复用现有队列，结果只按后台实际 `path` 定位。用户离开源现场后不覆盖新标签或选区。
 - 产物定位：源窗格、标签、选区和筛选仍与发起时相符时，成功后退出该标签的搜索与筛选，在实际产物所在目录选中它，直接按 Enter 可打开。操作期间改了搜索或筛选时，保留新现场并继续提示实际产物路径。
-- 测试/验收：目录发布与产物回显修正后，本轮前端联合回归及 Dev 基础链通过，含外部 ZIP、连续重名、源替换/穿越拒绝和 CRC 损坏后的失败清理；见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)和[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。Rust 单元编译被其他模块阻断；原生取消/大包、外来内容注入及 Release 未覆盖，不标整项 `PASS`。
+- 测试/验收：目录发布与产物回显修正后，本轮前端联合回归及 Dev 基础链通过，含外部 ZIP、连续重名、源替换/穿越拒绝和 CRC 损坏后的失败清理；见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)和验收记录。Rust 单元编译被其他模块阻断；原生取消/大包、外来内容注入及 Release 未覆盖，不标整项 `PASS`。
 - 历史：2026-12-03 仅并入目标契约，未实现或执行测试；现行接口和安全边界见[Windows 集成规范 §3.6](../files-workspace/windows-integration/01-Windows能力集成规范.md#36-zip)。
 
 ### 3.6 工作区、项目与协作
@@ -1408,7 +1408,7 @@ fsops::start_delete（任务收尾，整批一次）
 - 数据模型：沿用 `ResourceDiskScanReport`，追加 `cancelled`、`excludedProtected`（前端可选以兼容旧后端，Rust 始终返回）；无持久化。
 - 边界：协作时间预算 8 秒、24 万条目、深度 40、最多 2 个扫描、每次扫描最多 64 个打开目录句柄；只支持本地盘符路径，拒绝 UNC、映射网络盘、设备路径和带重解析点祖先的扫描根，遍历不跟随 symlink/reparse point。取消和时间预算在检查点生效，不能打断单次系统 I/O，总耗时可能更长。扫描根和遍历过程均拒绝或排除实际保护树，不返回其名称、字节和文件数。
 - UI：显示字节、文件/子目录数、访问失败、跳过链接与保护树排除说明；取消、预算截断或跳过内容均说明统计范围。关闭、隐藏或换路径取消旧扫描并丢弃迟到结果。整卷容量与可读文件逻辑大小分开，不将后者当实际分配空间。
-- 测试/验收：自动化覆盖取消和生命周期，Dev 已核对目录详情的主动统计与真实 IPC 字节；原生取消竞态、权限/重解析点/预算边界和 Release 未验。范围见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)，结论见[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)，不标整项 `PASS`。
+- 测试/验收：自动化覆盖取消和生命周期，Dev 已核对目录详情的主动统计与真实 IPC 字节；原生取消竞态、权限/重解析点/预算边界和 Release 未验。范围见[测试 §37](../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)，结论见验收记录，不标整项 `PASS`。
 
 #### FW-VIEW-001 分组与详细信息列增强 `P1` · `PARTIAL`
 - 目的/场景：按类型、日期、大小分组；列选择、顺序、宽度、可见性持久化，保持虚拟化。
@@ -1805,7 +1805,7 @@ P2：9
 
 | 候选能力 | 现有证据 | 建议 |
 |---|---|---|
-| 新建文件/文件夹 | 目录空白菜单读取本机 Windows 新建项目并交由系统创建，Markdown 保留内置入口。系统入口不可用时保留文件夹、文本及 Markdown 的命名流程 | 归入 `FW-SYS-002`。[Windows 创建设计](../adr/0044-windows-new-menu.md) |
+| 新建文件/文件夹 | 目录空白菜单读取本机 Windows 新建项目并交由系统创建，Markdown 保留内置入口。系统入口不可用时保留文件夹、文本及 Markdown 的命名流程 | 归入 `FW-SYS-002`。Windows 创建设计 |
 | 列表列配置与列宽持久化 | 专项规范 [`files-workspace-list-columns.md`](../files-workspace-list-columns.md)；`columnWidths.test.ts`、`FileList.headerAlign.test.tsx`；持久化走 `file_workspace_layouts` | 评估新分配 `FW-LIST-001`；补窄窗格、网格模式与跨重启持久化验收 |
 | 排序 | `FolderTab` 已有 `sortField/sortAsc`，随布局持久化；台账无独立条目 | 优先并入 `FW-FILTER-001`，不单列 ID |
 | 跨应用/外部内容来源矩阵 | `FW-DRAG-002` 覆盖本地路径、网页图片/文件等部分载荷；OLE 物理交互未原生验收 | 不新增 ID，补进 `FW-DRAG-002` 与 `FW-COLLECT-001/002` 的验收场景（资源管理器/浏览器/虚拟文件/混合载荷/手机） |

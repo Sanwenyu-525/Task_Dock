@@ -31,9 +31,9 @@
 | 轮次 | 报告 | 基线 | 证据 |
 |---|---|---|---|
 | 第一轮 | [02 修复与独立验收报告](02-Phase1修复与独立验收报告-20261204.md) | 历史 | 见报告内引用 |
-| 第二轮 | [03 第二轮收口与验收报告](03-Phase1第二轮收口与验收报告-20261204.md) | `02746a2` 起 | [`evidence/round2-20261204/`](evidence/round2-20261204/README.md) |
-| 第二轮最终收口 | [04 最终收口与交付报告](04-Phase1最终收口与交付报告-20261204.md) | `76a432c` | [`evidence/final-20261204/source-scope.json`](evidence/final-20261204/source-scope.json)（同目录内有命令日志与 `git-delivery-scope.json`，无独立 README） |
-| 第三轮（独立复验） | [05 最终独立验收与收口报告](05-Phase1最终独立验收-20261205.md) | `b74d908` | [`evidence/final-20261205/`](evidence/final-20261205/README.md) |
+| 第二轮 | [03 第二轮收口与验收报告](03-Phase1第二轮收口与验收报告-20261204.md) | `02746a2` 起 | `evidence/round2-20261204/` |
+| 第二轮最终收口 | [04 最终收口与交付报告](04-Phase1最终收口与交付报告-20261204.md) | `76a432c` | `evidence/final-20261204/source-scope.json`（同目录内有命令日志与 `git-delivery-scope.json`，无独立 README） |
+| 第三轮（独立复验） | [05 最终独立验收与收口报告](05-Phase1最终独立验收-20261205.md) | `b74d908` | `evidence/final-20261205/` |
 
 证据索引规则：
 

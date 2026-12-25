@@ -106,10 +106,10 @@ DWM `corner_preference=2, system_backdrop=2` = Mica，`material=glass`）。
 
 | 区域 | 液态玻璃 | Solid |
 | --- | --- | --- |
-| 右上（含关闭按钮） | ![before-glass-tr](../screenshots/v07/corners/before-glass-top-right.png) | ![before-solid-tr](../screenshots/v07/corners/before-solid-top-right.png) |
-| 右下 | ![before-glass-br](../screenshots/v07/corners/before-glass-bottom-right.png) | ![before-solid-br](../screenshots/v07/corners/before-solid-bottom-right.png) |
-| 左上 | ![before-glass-tl](../screenshots/v07/corners/before-glass-top-left.png) | ![before-solid-tl](../screenshots/v07/corners/before-solid-top-left.png) |
-| 左下 | ![before-glass-bl](../screenshots/v07/corners/before-glass-bottom-left.png) | ![before-solid-bl](../screenshots/v07/corners/before-solid-bottom-left.png) |
+| 右上（含关闭按钮） | before-glass-tr | before-solid-tr |
+| 右下 | before-glass-br | before-solid-br |
+| 左上 | before-glass-tl | before-solid-tl |
+| 左下 | before-glass-bl | before-solid-bl |
 
 ---
 
@@ -274,13 +274,13 @@ python scripts/check-corners.py docs/screenshots/v07/matrix/*.json --summary
 
 | 组合 | 截图 |
 | --- | --- |
-| 梦幻渐变 · 浅 · 任务页（标题栏/四角在 Web 内容层的呈现） | ![v07 dream light](../screenshots/v07/v07-dream-light-tasks-400x620.png) |
-| 液态玻璃 · 浅 · 任务页 | ![v07 glass light](../screenshots/v07/v07-glass-light-tasks-400x620.png) |
-| 液态玻璃 · 深 · 任务页 | ![v07 glass dark](../screenshots/v07/v07-glass-dark-tasks-400x620.png) |
-| 梦幻渐变 · 深 · 任务页 | ![v07 dream dark](../screenshots/v07/v07-dream-dark-tasks-400x620.png) |
-| Solid 回退（液态玻璃预设） | ![v07 glass solid](../screenshots/v07/v07-glass-light-tasks-400x620-solid.png) |
-| 窄窗剪贴板整页（320×560） | ![v07 clip 320](../screenshots/v07/v07-dream-light-clip-320x560.png) |
-| 侧栏底部添加（hover） | ![v07 add hover](../screenshots/v07/v07-dream-light-add-hover.png) |
+| 梦幻渐变 · 浅 · 任务页（标题栏/四角在 Web 内容层的呈现） | v07 dream light |
+| 液态玻璃 · 浅 · 任务页 | v07 glass light |
+| 液态玻璃 · 深 · 任务页 | v07 glass dark |
+| 梦幻渐变 · 深 · 任务页 | v07 dream dark |
+| Solid 回退（液态玻璃预设） | v07 glass solid |
+| 窄窗剪贴板整页（320×560） | v07 clip 320 |
+| 侧栏底部添加（hover） | v07 add hover |
 
 > 这些图证明 DOM/CSS 层没有黑角、没有标题栏残影、窄窗没有内缩；
 > **不能证明 DWM 合成后的角部像素**。原生「修复后」截图必须在解锁会话后重采。

@@ -270,7 +270,7 @@ npx vitest run src/lib/featureRuntime.test.ts src/lib/featureRegistry.test.ts \
   src/components/feature/FeatureSwitchStability.test.tsx
 ```
 
-实测数据、未验证项与限制见 [ON_DEMAND_LOADING_ACCEPTANCE.md](ON_DEMAND_LOADING_ACCEPTANCE.md)。
+实测数据、未验证项与限制见 ON_DEMAND_LOADING_ACCEPTANCE.md。
 
 ## 11. 已知边界
 

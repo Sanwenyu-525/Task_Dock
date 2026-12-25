@@ -45,7 +45,7 @@
 
 ### 2.1 旧极简面板的尺寸记录
 
-独立的完整、紧凑和极简面板已按 [ADR-0033](adr/0033-retire-floating-panel.md) 退役。本节及 §2.2 保留原尺寸和启动占位的测量记录。当前完整业务使用 `workspace`，`main` 只显示停靠的胶囊及其标签。
+独立的完整、紧凑和极简面板已按 ADR-0033 退役。本节及 §2.2 保留原尺寸和启动占位的测量记录。当前完整业务使用 `workspace`，`main` 只显示停靠的胶囊及其标签。
 
 极简窗口的高度/宽度由 `mode_min_size()` 决定，而模式切换时窗口尺寸会先落到最小值再设目标值。
 
@@ -226,7 +226,7 @@ DPI 100/125/150/200%，最大化/还原、跨屏移动、模式切换、重启�
 - **关闭策略不改变几何持久化**：`window_close_behavior = close_window` 走 CloseRequested
   的快照/落库链路；`quit_app` 由 `request_exit` 开头的 `persist_geometry_on_exit` 兜底。
   两条路径共享同一几何存储，不新增第二套。
-- 关闭场景的真机判定标准见 [WORKSPACE_CLOSE_ACCEPTANCE.md](WORKSPACE_CLOSE_ACCEPTANCE.md) §4。
+- 关闭场景的真机判定标准见 WORKSPACE_CLOSE_ACCEPTANCE.md §4。
 
 已知无法在本机完成的项（单显示器、系统缩放固定 125%）必须写 `ENVIRONMENT BLOCKED`，
 不得用「应该/理论上」代替证据。

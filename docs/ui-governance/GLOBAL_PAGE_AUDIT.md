@@ -81,7 +81,7 @@
 | 看板 | 同上 | 是 | 有 | 列宽在 960 px 下偏挤 |
 | 关系图 | `LifecycleGraph*` | 是 | 有 | 图例与筛选的联动需在第二轮统一 |
 | 路线图 | `LifecycleRoadmapView.tsx` | 是 | 有（本轮已修：待排程三列、时间轴空框、说明行） | 改造前四层标题栈、搜索框被拉宽 |
-| 质量 | `LifecycleQualityView/Panel` | 改造前两套筛选 | 改造前仅 `<p>` 文案 | 本轮样板，验收见 [质量页报告](../acceptance/ui-productization-quality-2026-12-09/report.md) |
+| 质量 | `LifecycleQualityView/Panel` | 改造前两套筛选 | 改造前仅 `<p>` 文案 | 本轮样板，验收见 质量页报告 |
 | 版本 | `LifecycleRelease*` | 是 | 有 | 与「构建与验收」职责需在文案上区分 |
 
 ### 2.4 真机复核补充（E1）

@@ -2,14 +2,14 @@
 
 办公文件预览的回归覆盖检查器和空格打开的快速预览。用真实的 Word 97–2003 二进制文件与 OOXML 文档分别验证版式和正文回退，使用多工作表和多页演示验证内部导航。RTF 样本同时检查中文与段落。切换文件、关闭窗口、受密码保护、数据读取超限和文件损坏均应有独立断言。打包验证须检查 Worker 与 WASM 在离线状态下可加载。[格式与范围](../features/files-workspace.md#fw-preview-001-文件内容预览-p1--partial第一阶段已交付待正式构建原生验收)
 
-本地菜单第一批使用[逐项验收清单](../files-workspace/windows-native-operations/07-本地文件菜单测试与验收清单.md)。公共树的碰撞、斜向悬停、portal、焦点与极窄菜单分别见 `DropdownMenu.cascade`、`DropdownMenu.geometry` 和 `menuPointerIntent` 测试。文件域以 `FilePane.menuSafety` 覆盖命名、来源失效和菜单动作，以 `useMenuTransfer` 覆盖选择器取消、目标导航及预演后的复核。Windows 文件落盘、Explorer 接收文件对象及终端实际 CWD 须独立取证。[本轮实测记录](../acceptance/files-workspace.md#本地文件菜单第一批2026-12-05)
+本地菜单第一批使用[逐项验收清单](../files-workspace/windows-native-operations/07-本地文件菜单测试与验收清单.md)。公共树的碰撞、斜向悬停、portal、焦点与极窄菜单分别见 `DropdownMenu.cascade`、`DropdownMenu.geometry` 和 `menuPointerIntent` 测试。文件域以 `FilePane.menuSafety` 覆盖命名、来源失效和菜单动作，以 `useMenuTransfer` 覆盖选择器取消、目标导航及预演后的复核。Windows 文件落盘、Explorer 接收文件对象及终端实际 CWD 须独立取证。本轮实测记录
 
 > Windows Phase 1 当前复核（2026-12-04），基线 `main@ec779f3`：见 [独立验收报告](../files-workspace/windows-integration/02-Phase1修复与独立验收报告-20261204.md)。原 2026-12-03 文档并入、编译阻断及旧 Dev 结果为历史证据，不继承为当前结果；Dev 不替代 Release。
 
 - 日期：2026-11-18
 - 阶段：Phase 1 开发前基线（**本轮未执行测试**）
 - 功能台账：[docs/features/files-workspace.md](../features/files-workspace.md)
-- 验收矩阵：[docs/acceptance/files-workspace.md](../acceptance/files-workspace.md)
+- 验收矩阵：docs/acceptance/files-workspace.md
 - 通用测试规范：[docs/TESTING.md](../TESTING.md)、[docs/ACCEPTANCE_ROUTING.md](../ACCEPTANCE_ROUTING.md)
 
 > 本文件只定义「要测什么、怎么测、证据在哪」；测试结果写入
@@ -1759,7 +1759,7 @@ Windows Dev 实际复跑退出 0，24 条断言通过（真实 WebView2、同批
 
 ## 30. Phase 1 最终收口测试记录（2026-12-05，HEAD b74d908）
 
-证据目录：[`docs/files-workspace/windows-integration/evidence/final-20261205/`](../files-workspace/windows-integration/evidence/final-20261205/)。
+证据目录：`docs/files-workspace/windows-integration/evidence/final-20261205/`。
 源码范围指纹 `DC42091A6149D30615A19BAFF4A6AF2BBA45E7B56003C96CE2F421147E1CE0D4`（140 个文件），
 Debug EXE SHA-256 `34A79CC3793A6F070DDCA6A4FB7924A02B70060DC51929BCF3AE9CB8A789FF91`。
 
@@ -1852,7 +1852,7 @@ TASK_DOCK_TEST_MANIFEST=1 npm run cargo -- test --lib file_workspace:: -- --test
 ## 31. Windows 原生操作 A1/A2 测试记录（2026-12-05）
 
 专项文档见 [`docs/files-workspace/windows-native-operations/`](../files-workspace/windows-native-operations/README.md)；
-证据目录 [`evidence/native-ops-20261205/native-ops-summary.md`](../files-workspace/windows-native-operations/evidence/native-ops-20261205/native-ops-summary.md)。
+证据目录 `evidence/native-ops-20261205/native-ops-summary.md`。
 
 ### 31.1 用例与结果
 
@@ -1892,12 +1892,12 @@ Release 构建；多显示器与 125%/150%/200% DPI；极窄窗格（< 320px）�
 
 ## 32. Windows 原生操作 B1 测试记录（2026-12-05）
 
-`pathCopyText.test.ts` 验证 CRLF、多选、盘符/UNC 根、跨盘/共享、点段和长中文路径。实际 `FilePane` 组件测试覆盖剪贴板服务参数、整组禁用、分隔线键盘跳过和删除确认。详见 [本轮命令、退出码与证据](../files-workspace/windows-native-operations/evidence/b1-20261205/README.md)。组件测试不代表实机剪贴板。
+`pathCopyText.test.ts` 验证 CRLF、多选、盘符/UNC 根、跨盘/共享、点段和长中文路径。实际 `FilePane` 组件测试覆盖剪贴板服务参数、整组禁用、分隔线键盘跳过和删除确认。详见 本轮命令、退出码与证据。组件测试不代表实机剪贴板。
 
 ## 33. Windows 原生操作 R2 测试记录（2026-12-05）
 
 专项矩阵见 [`04-测试与验收矩阵.md` §13](../files-workspace/windows-native-operations/04-测试与验收矩阵.md#13-r2-定向验收矩阵2026-12-05)；
-原生证据目录 [`evidence/native-ops-r2-20261205/`](../files-workspace/windows-native-operations/evidence/native-ops-r2-20261205/README.md)。
+原生证据目录 `evidence/native-ops-r2-20261205/`。
 本节记录实际命令与退出码；未执行项必须写 `NOT_RUN`，环境阻塞写 `BLOCKED`。
 
 ### 33.1 计划执行的自动化命令
@@ -1934,7 +1934,7 @@ A1/A2 地址栏与终端 R2 原生结果见 §33.4；B1 原生文本复制仍未
 ### 33.3 B2 原生（Windows Dev）
 
 `scripts/acceptance-files-b2-final.mjs`：`PASS 10 / FAIL 0 / NOT_RUN 3`。详见
-[B2 证据 README](../files-workspace/windows-native-operations/evidence/b2-r2-20261205/README.md)。
+B2 证据 README。
 `NOT_RUN` 为：并发占用→`writeFailed`（Win11 允许并发打开剪贴板，不可重复）、部分成功
 （校验与写入同任务，外部删除无法稳定落窗）、非 Windows 隐藏入口（宿主限制）。
 
@@ -1949,7 +1949,7 @@ A1/A2 地址栏与终端 R2 原生结果见 §33.4；B1 原生文本复制仍未
 - 原生脚本：`scripts/acceptance-files-native-ops-r2.mjs`，隔离 `TASK_DOCK_DATA_DIR` / WebView2；
   真实 UI 输入路径、Ctrl+L、真实 shell 进程 PEB `CurrentDirectory` 读数
   （`scripts/native-proc-cwd.ps1`），不以 IPC/进程存在/单测替代。证据目录
-  [`evidence/native-ops-r2-20261205/`](../files-workspace/windows-native-operations/evidence/native-ops-r2-20261205/README.md)。
+  `evidence/native-ops-r2-20261205/`。
 - 结果：`PASS 17 / FAIL 2 / NOT_RUN 1`（run `run-20261205-190055`）。
   - PASS：输入路径打开真实目录；Ctrl+L 全选（0..120）；不存在路径保留输入/目录/历史且回退禁用；
     含 `&`、`;`、反引号、`$(` 的合法路径导航；非法命令参数拒绝；cmd / powershell / pwsh 真实 CWD（中文、
@@ -1988,7 +1988,7 @@ A1/A2 地址栏与终端 R2 原生结果见 §33.4；B1 原生文本复制仍未
 - 实测：`export_paths` 中文/空格路径与顺序去重、六类校验拒绝、部分成功与 `changed`/`writeFailed`
   映射、`50ms` 截止对 `150ms` 原生工作返回 `timeout` 且第二次请求 `busy`、慢探测模拟网络共享
   同样 `timeout` 并在工作返回后可再次执行。
-- 日志：[`evidence/b2-r2-20261205/rust-clipboard-export-tests.log`](../files-workspace/windows-native-operations/evidence/b2-r2-20261205/rust-clipboard-export-tests.log)。
+- 日志：`evidence/b2-r2-20261205/rust-clipboard-export-tests.log`。
 - 说明：首次尝试（16:52）被其他 Agent 当时的 `terminal_tests` 编译错误阻塞，该文件于 16:53
   更新后本轮重跑通过；阻塞期间的日志不作为结论。
 
@@ -2050,7 +2050,7 @@ A1/A2 地址栏与终端 R2 原生结果见 §33.4；B1 原生文本复制仍未
 成功后目标目录中的实际产物行应可见且选中，按 Enter 进入后能看到文件内容。若任务期间修改搜索词或筛选，
 完成时保留新现场。覆盖 `FilePane.archiveEntries.test.tsx` 与 `useFileArchiveActions.test.tsx`。
 
-本轮复用统一卷目录、资源空间扫描和文件任务队列；以下是新增范围的检查要求，执行结果与未覆盖项见[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。历史批次结果不计入本轮。
+本轮复用统一卷目录、资源空间扫描和文件任务队列；以下是新增范围的检查要求，执行结果与未覆盖项见验收记录。历史批次结果不计入本轮。
 
 | 范围 | 自动化重点 | 原生 Dev 必验 |
 |---|---|---|
@@ -2123,7 +2123,7 @@ CRC 损坏内容的失败回收和已有文件保留，以及目录扫描与卷�
 最终结果为 `tmp/acceptance/files-windows-tools-20261206/native-2026-12-06T11-35-40-694Z-8f042b/results.json`，
 12/12，通过的 EXE SHA-256 为 `942a3a47ca2e15d68241e0a651082dda065a85e76915f7dfcc6aaa62a1fa59bc`。
 运行前后均核对相关源码未漂移。早期 10/10 与后续同名改名/产物回显失败记录保留为历史；
-当前按直接预占最终目录和选区修正后的最终轮次判定，范围见[验收记录](../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)。
+当前按直接预占最终目录和选区修正后的最终轮次判定，范围见验收记录。
 
 ## 38. 打开文件夹的目录语义检索（2026-12-14）
 

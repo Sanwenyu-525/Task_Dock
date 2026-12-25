@@ -144,7 +144,7 @@ flowchart TD
 | BD-06 | 组件库项目切换两条断言曾在批次失败，单独运行均通过，原文件整套 6/6；主 Agent 联合回归也通过 | 本轮证据未确认产品串项目。保留原断言；实际用户项目的扫描与外部预览仍待验证 |
 | BD-04 / P1；BD-07 / P2 | Full、Quick 的原件范围及外部重绑由用户确认；事务、恢复日志与文件归属由主 Agent 集成。备份格式探测限制首行读取量 | 换目录、旧包、声明缺件、错误码和当前测试结果见下文。格式探测的限读不改变旧 JSON 导入器自身的内存需求 |
 
-小说批次可先在仓库根运行 `git apply --check docs/acceptance/patches/BD-03-novel-sources-async.patch` 核对当前基线。确认与本批次其他改动相容后应用，在原目录重跑随补丁交付的 useNovelSources.async.test.ts。补丁内含产品改动和回归用例。交付文件 SHA-256 为 `47719ee7adbaf5a977acb653e5a1048baf074de44a0e1442e92fa989df3a4b2f`。补丁应用后的两个文件与 17 项复跑输入逐字节相同（primary-patch-final.log）。[独立补丁](patches/BD-03-novel-sources-async.patch)
+小说批次可先在仓库根运行 `git apply --check docs/acceptance/patches/BD-03-novel-sources-async.patch` 核对当前基线。确认与本批次其他改动相容后应用，在原目录重跑随补丁交付的 useNovelSources.async.test.ts。补丁内含产品改动和回归用例。交付文件 SHA-256 为 `47719ee7adbaf5a977acb653e5a1048baf074de44a0e1442e92fa989df3a4b2f`。补丁应用后的两个文件与 17 项复跑输入逐字节相同（primary-patch-final.log）。独立补丁
 
 ## 实际测试与失败复核
 
@@ -172,7 +172,7 @@ flowchart TD
 - Full 只枚举已登记受管对象，流式复制、校验 SHA-256，按清单恢复。单包受管原件最多 2 GiB、2 万个文件、4 万个遍历项；临时空间需容纳受管副本及归档。Quick 保留记录与缓存。旧包兼容读入，原机路径在目标设备解除绑定；知识单文件显式重选可在同库匹配一条缺件记录。
 - 恢复前在同一 SQLite 快照保存原有 Skill 派生索引，文件按既有恢复日志暂存、提交、续跑或回滚。用户创建 Full 时原件意外缺失会报错。修复本机已经缺失的文件时，本机恢复点允许准确记录这一缺失，按部分恢复规则告知用户。额外文件会导致原地 Skill 恢复停止；空目录本身不单独归档。
 - 写入范围扩展经唯一归属交接。资产枚举／严格验证与恢复点缺件策略由 B/D 编写，真实换目录和故障注入夹具由 A/C 编写；主 Agent 复核两份差异，检查文件、回执及数据库回读，负责归档读写入口、恢复状态机、设置页与最终编译。交付前发现另一个任务在 `skill_files.rs` 和 `skills.rs` 接入 managed_index，本批仅集成限读、索引一致性和对应测试。
-- 协议兼容细节见 [ADR-0037](../adr/0037-capability-assets-backup.md)。新 Full 需要能识别新资产的版本。现有设置备份 IPC 保持原返回值，备份列表新增可选 `partial_reasons`，设置页按包显示记录与恢复确认信息。无 SQLite 迁移。
+- 协议兼容细节见 ADR-0037。新 Full 需要能识别新资产的版本。现有设置备份 IPC 保持原返回值，备份列表新增可选 `partial_reasons`，设置页按包显示记录与恢复确认信息。无 SQLite 迁移。
 
 ### 本轮增补验证
 
@@ -182,7 +182,7 @@ flowchart TD
 - 真实 stdio 子进程与临时 loopback 宿主在独立 Windows 桌面执行 5/5，通过握手、读取与写入、并发冲突、撤销令牌、重连、宿主不可用和缺少授权等断言。子进程采用上述 afe490af 二进制，证据见 mcp-host-current.log。
 - 组件重绑从已断开的来源入口保留原 ID 和作用域，扫描按稳定键保留人工分类。主 Agent 复跑两个版本的 Rust 组件测试各 8/8，覆盖实际目录、SQLite、扫描与提交；当前工作树与固定 HEAD 各 14/14，分别见 rebind-ui-integrated.log 与 asset-kernel/rebind/head-vitest.log。首轮工作树类型检查识别到重绑测试夹具缺少在途扫描发布字段，补齐夹具后全仓 `npm run typecheck` 退出 0，见 typecheck-integrated.log。
 - 共享工作树 v135 隔离库回放生产 v136 迁移后，248 张表的表名集合与注册表完全一致。本轮 12 条新增登记位于 830–841。另修正了开发空间探测记录与在途小说扫描都占用恢复顺序 702 的碰撞，将无依赖的开发空间探测移至 706。物理恢复顺序与旧包读取契约保持兼容。见 device-kernel-final.log、device-order-final.log。
-- 12 项补充策略及逐表依据见 [ADR-0037](../adr/0037-capability-assets-backup.md)。主 Agent 负责注册表、通用行序列化、导入事务与回滚。组件来源负责人交接可应用于现有工作树及原提交版的独立差异。测试负责人只负责新建的隔离恢复夹具。
+- 12 项补充策略及逐表依据见 ADR-0037。主 Agent 负责注册表、通用行序列化、导入事务与回滚。组件来源负责人交接可应用于现有工作树及原提交版的独立差异。测试负责人只负责新建的隔离恢复夹具。
 
 ### 文档严格检查收尾（2026-12-06）
 
@@ -207,7 +207,7 @@ flowchart TD
 | 顺序 | 剩余问题及影响 | 完成条件 |
 |---|---|---|
 | P1 | 小说来源乱序补丁已单独验证，主树 hook 仍由原批次负责 | 原批次将补丁和测试合入后，重跑 A/B 乱序与同一来源关闭再打开 |
-| P1 | Windows 原生 OLE 延迟投递、双手机互传与真实断网恢复缺少实机证明 | 独立桌面拖入虚拟文件后切换目标。用两部手机核对同一投递的可见性与隐藏效果，断网重连后回读任务 ID 和摘要。[Windows 记录](files-workspace.md) · [手机互传记录](../mobile/08-file-transfer.md) |
+| P1 | Windows 原生 OLE 延迟投递、双手机互传与真实断网恢复缺少实机证明 | 独立桌面拖入虚拟文件后切换目标。用两部手机核对同一投递的可见性与隐藏效果，断网重连后回读任务 ID 和摘要。Windows 记录 · [手机互传记录](../mobile/08-file-transfer.md) |
 | P1 | 本地一体化投屏窗口、Hub 配对与跨网服务尚缺全链路验收 | 实机核对投屏窗口和输入，跨端核对 Hub 批准、撤销与重连。Hub 远控所需的客户端 WebRTC、逐会话授权、画面和输入仍待实现。[投屏](../mobile/13-android-screen-control.md) · [Hub 能力矩阵](../personal-hub/README.md) |
 | 首批 A | 产品评估发现的任务绑定与 MCP 配置选择差异已纳入授权实施 | 桌面任务实际预览与 MCP 共用选择规则，各自按调用身份装配可见资料。原调查与实施进展见[产品评估](product-capability-assessment-2026-12.md) |
 | P2 | 文档门禁有 5 项待源码合入，架构守卫仍有有效发现 | 移动 v13 与 21 条备份规则按序合入后再跑 strict；按模块消除依赖倒置、重复目录及类型环 |

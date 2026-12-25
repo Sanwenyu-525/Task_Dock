@@ -153,7 +153,7 @@ SPKI SHA-256（v2 扫码配对必有；手动输码配对在首轮连接后落�
   native-tls（Windows schannel）acceptor 完成 TLS 握手；**没有明文监听、没有静默降级**，
   明文客户端在握手处被直接断开。选 RSA 而非 ECDSA 的原因：native-tls 的 Windows 后端
   经 legacy CryptoAPI 导入私钥，不支持 EC 密钥（实测报 ASN.1 错误）。
-  Windows 每次加载身份时新建独立的签名密钥容器，已有证书、手机固定指纹和配对令牌可以继续使用。见 [ADR 0035](../adr/0035-windows-mobile-tls-identity.md)。
+  Windows 每次加载身份时新建独立的签名密钥容器，已有证书、手机固定指纹和配对令牌可以继续使用。见 ADR 0035。
 - **服务端身份 = 证书 SPKI（SubjectPublicKeyInfo DER）的 SHA-256**，64 位小写 hex，
   通过二维码 `tls=` 参数离线送达。二维码经「屏幕 → 相机」的短时信道 + 一次性 6 位码
   双保险，攻击者无法在不被发现的情况下替换指纹。

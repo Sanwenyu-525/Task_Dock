@@ -5,7 +5,7 @@
 > 责任模块：workspace/files
 > 最后更新：2026-12-05
 > 适用平台：Windows Desktop / WebView2
-> 事实依据：[唯一功能台账](../../features/files-workspace.md)、[文件工作区架构](../../architecture/files-workspace.md)、[测试矩阵](../../testing/files-workspace.md)、[验收矩阵](../../acceptance/files-workspace.md)、[Windows 能力集成规范](../windows-integration/README.md)
+> 事实依据：[唯一功能台账](../../features/files-workspace.md)、[文件工作区架构](../../architecture/files-workspace.md)、[测试矩阵](../../testing/files-workspace.md)、验收矩阵、[Windows 能力集成规范](../windows-integration/README.md)
 
 本目录承载「补入口、补命令意图解析、统一快捷键语义」的专项方案：地址栏命令入口、终端类型选择、
 右键动作、系统剪贴板导出、文件分组。它不替代 Windows 集成规范，也不重新定义已登记的 Windows 能力。
@@ -20,7 +20,7 @@
 | [04 测试与验收矩阵](04-测试与验收矩阵.md) | 单元、组件、Rust、原生、Release 验收 | 验收计划 |
 | [05 开发 Agent 执行提示词](05-开发Agent执行提示词.md) | 受约束的实施说明 | 执行约定 |
 | [06 本地文件操作与级联菜单规范](06-本地文件操作与级联菜单规范.md) | 第一批菜单结构、上下文与本地操作 | 设计约束 |
-| [07 本地文件菜单测试与验收清单](07-本地文件菜单测试与验收清单.md) | UI、目标快照、Windows 文件与跨应用闭环 | 验收标准，实测见[文件工作区验收](../../acceptance/files-workspace.md) |
+| [07 本地文件菜单测试与验收清单](07-本地文件菜单测试与验收清单.md) | UI、目标快照、Windows 文件与跨应用闭环 | 验收标准，实测见文件工作区验收 |
 | [08 本地文件菜单开发 Agent 提示词](08-本地文件菜单开发Agent提示词.md) | 第一批实施范围及延期项 | 原始任务说明 |
 
 第一批覆盖公共菜单树、目录与选区菜单，以及现有创建、传输、剪贴板和终端入口。2026-12-06 继续接入卷详情与系统动作、显式目录大小统计、ZIP 与既有任务队列。目录空白菜单还提供视图尺寸、独立分组与组内排序、刷新、撤销删除和新建。完整列管理、安全属性、移动与重命名的撤销、文件重做均为后续项。
@@ -29,10 +29,10 @@
 
 | 批次 | 范围 | 状态 | 证据 |
 |---|---|---|---|
-| A1 | 地址栏意图解析、cmd / powershell / pwsh / wt、Ctrl+L 全选、建议层 | **IMPLEMENTED / TESTED**；原生 `PARTIAL`：cmd、powershell、pwsh 的真实进程 CWD 已通过；`wt` 在本机为无窗口 no-op，记 `BLOCKED`；不得记完整 `DEV VERIFIED` | `src/lib/filesWorkspace/addressInput.ts` + 纯函数用例；`FilePane.addressBar.test.tsx`；原生见 `evidence/native-ops-20261205` 与 [R2 验收](evidence/native-ops-r2-20261205/README.md) |
+| A1 | 地址栏意图解析、cmd / powershell / pwsh / wt、Ctrl+L 全选、建议层 | **IMPLEMENTED / TESTED**；原生 `PARTIAL`：cmd、powershell、pwsh 的真实进程 CWD 已通过；`wt` 在本机为无窗口 no-op，记 `BLOCKED`；不得记完整 `DEV VERIFIED` | `src/lib/filesWorkspace/addressInput.ts` + 纯函数用例；`FilePane.addressBar.test.tsx`；原生见 `evidence/native-ops-20261205` 与 R2 验收 |
 | A2 | 目录空白处「在此文件夹中打开终端」 | **IMPLEMENTED / TESTED**；原生 `PARTIAL`：空白菜单可打开，但默认 WT 在本机 no-op，未取得 shell CWD，记 `BLOCKED` | 组件用例；R2 证据同上 |
-| B1 | 复制文件名 / 父目录 / 相对路径、菜单分组 | **IMPLEMENTED**；自动化与原生分别记录 | [B1 证据](evidence/b1-20261205/README.md) |
-| B2 | 系统剪贴板 `CF_HDROP` 导出 | **IMPLEMENTED / TESTED**；单任务槽、`6s` 截止与状态分档已完成；Dev 原生 `PASS 10 / FAIL 0 / NOT_RUN 3` | [B2 收口证据](evidence/b2-r2-20261205/README.md)（历史见 [b2-20261205](evidence/b2-20261205/README.md)） |
+| B1 | 复制文件名 / 父目录 / 相对路径、菜单分组 | **IMPLEMENTED**；自动化与原生分别记录 | B1 证据 |
+| B2 | 系统剪贴板 `CF_HDROP` 导出 | **IMPLEMENTED / TESTED**；单任务槽、`6s` 截止与状态分档已完成；Dev 原生 `PASS 10 / FAIL 0 / NOT_RUN 3` | B2 收口证据（历史见 b2-20261205） |
 | C1/C2 | 分组、列配置 | 分组已接入。完整列配置待实现 | [分组交互](02-UI与交互规范.md#7-文件分组-ui-fw-view-001) |
 | D1 | F5/F6 迁移 | `DEFERRED`（需单独评审） | — |
 
@@ -40,12 +40,12 @@
 
 | 范围 | 实际集成边界 | 验收状态 |
 |---|---|---|
-| 卷详情与系统动作 | 打开文件夹的磁盘卷行原地展开；复用统一库存、Explorer、Windows 驱动器属性与刷新，整卷容量和扫描文件大小分名 | 本轮结果见[验收记录](../../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)，不继承 Phase 1 历史通过 |
+| 卷详情与系统动作 | 打开文件夹的磁盘卷行原地展开；复用统一库存、Explorer、Windows 驱动器属性与刷新，整卷容量和扫描文件大小分名 | 本轮结果见验收记录，不继承 Phase 1 历史通过 |
 | 目录大小 | 目录详细信息和卷详情复用资源扫描；显式开始、协作取消，过期结果不回填 | 已实现；Dev 基础字节与 UI 已验证；原生取消/权限/预算边界未验。UNC、映射网络盘和设备路径不支持 |
-| ZIP | 压缩文件按句柄发布；解压独占创建最终目录、按创建身份清理，均进入既有队列。运行中目录可能可见，取舍见 [ADR-0043](../../adr/0043-windows-archive-publication.md) | 已实现；本轮 Dev 的连续重名、外部 ZIP、源替换/穿越拒绝、产物回显及 CRC 失败清理通过。Rust 单元编译阻断，原生取消/大包、外来内容注入与 Release 未验 |
+| ZIP | 压缩文件按句柄发布；解压独占创建最终目录、按创建身份清理，均进入既有队列。运行中目录可能可见，取舍见 ADR-0043 | 已实现；本轮 Dev 的连续重名、外部 ZIP、源替换/穿越拒绝、产物回显及 CRC 失败清理通过。Rust 单元编译阻断，原生取消/大包、外来内容注入与 Release 未验 |
 | 网络驱动器 | Windows 原生映射界面处理凭据；所选盘符在确认与身份复核后非强制断开，完成后刷新统一库存 | 已实现；前端与 Dev 无效根拒绝已验证；不操作用户真实映射盘补证，原生凭据界面和实际映射/断开未验 |
 
-本轮最新联合前端 15 文件 / 187 项、修正后隔离 Windows Dev 12 项 / 12 项通过。当前原生结论仅取最终轮次，早期单轮通过和中间失败保留历史。范围以[本轮验收记录](../../acceptance/files-workspace.md#磁盘目录大小与-zip2026-12-06)为准，不等于全部规划能力、真实网络映射/断开或 Release 通过。
+本轮最新联合前端 15 文件 / 187 项、修正后隔离 Windows Dev 12 项 / 12 项通过。当前原生结论仅取最终轮次，早期单轮通过和中间失败保留历史。范围以本轮验收记录为准，不等于全部规划能力、真实网络映射/断开或 Release 通过。
 
 接口、安全上限和不支持项归属[Windows 集成规范 §3.5–3.6](../windows-integration/01-Windows能力集成规范.md#35-目录大小分析)；测试范围归属[测试矩阵 §37](../../testing/files-workspace.md#37-磁盘目录大小与-zip2026-12-06)，不在此重复维护命令和测试数字。
 
@@ -63,7 +63,7 @@
 | P1 | 终端按裸程序名启动；`terminal_working_dir` 用 `is_dir()` 静默把失效目标退到父目录；同步 IPC 在慢盘上阻塞；UNC + CMD 生成错误 CWD；前端重新包装 Error 导致重复诊断；多选仍可点单目标终端 | 受信解析（固定系统/store 位置 + 受限 PATH）；显式终端缺失/不可用不回退；UNC + CMD 明确拒绝；异步 `spawn_blocking`；元数据分类错误码；保留原错误归属；多选禁用条目终端入口；GUI 宿主用 `CreateProcessW` 新控制台且不继承标准句柄 | Rust 终端用例 + 原生 cmd / powershell / pwsh 真实 CWD；wt 宿主机无窗口记 `BLOCKED` |
 | B1 | 相对路径基准文案易误解；未来「复制相对项目路径」需求未登记 | 文案明确「相对当前窗格目录」；仅登记未来需求，不扩实现 | 菜单用例 + 原生文本复制 |
 | B2 | 真实 `CF_HDROP` 与 Explorer 粘贴未验证 | 不重写平台；独立验收脚本核对真实剪贴板格式、序列号与粘贴结果 | R2 证据 |
-| B2 收口 | 超时/忙/平台不支持/写入失败混为一个错误；超时不释放槽可重复启动；非 Windows 仍展示入口；`C:` 被猜成盘符根 | 进程内单任务槽 + 调用方 `6s` 截止（超时只放弃等待、槽由原生工作返回才释放）；状态分档 `busy/timeout/unsupported/writeFailed` 独立文案；前端按宿主平台隐藏入口、后端保留 `unsupported`；地址栏拒绝 `C:` 与 `C:item` | Rust 单测（槽/超时/慢探测）+ 组件用例 + Dev 原生 10 PASS / 3 NOT_RUN（[证据](evidence/b2-r2-20261205/README.md)） |
+| B2 收口 | 超时/忙/平台不支持/写入失败混为一个错误；超时不释放槽可重复启动；非 Windows 仍展示入口；`C:` 被猜成盘符根 | 进程内单任务槽 + 调用方 `6s` 截止（超时只放弃等待、槽由原生工作返回才释放）；状态分档 `busy/timeout/unsupported/writeFailed` 独立文案；前端按宿主平台隐藏入口、后端保留 `unsupported`；地址栏拒绝 `C:` 与 `C:item` | Rust 单测（槽/超时/慢探测）+ 组件用例 + Dev 原生 10 PASS / 3 NOT_RUN（证据） |
 
 R2 的源码范围固定为：`src/lib/filesWorkspace/addressInput.ts`、`folderPicker.ts`、
 `src/components/files/FilePane.tsx`（地址栏与菜单段）、`src/lib/bridge.ts`（新增探测入口）、

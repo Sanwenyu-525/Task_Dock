@@ -1,7 +1,7 @@
 # 桌面壳层 v3 · 系统深度集成增量方案
 
 > 状态：已实施（2026-12-19，代码、类型检查与定向前端单测通过；真机验收范围与未执行项见 `docs/acceptance/desktop-shell-v3-20261219/report.md`）。
-> 基线：已实现的 v2 完整功能任务栏（三岛 + 共享浮层），见 [v2-full-taskbar.md](v2-full-taskbar.md)、[ADR-0048](../../adr/0048-desktop-shell-full-taskbar.md)、[README](README.md)。视觉原型：`output/taskbar-beautify.html`（「完整功能任务栏 · 拟态液态玻璃 v3」）。
+> 基线：已实现的 v2 完整功能任务栏（三岛 + 共享浮层），见 [v2-full-taskbar.md](v2-full-taskbar.md)、ADR-0048、[README](README.md)。视觉原型：`output/taskbar-beautify.html`（「完整功能任务栏 · 拟态液态玻璃 v3」）。
 > 本方案只描述 **v2 之上需要新增/替换的增量**，不重做 v2 已完成的三岛布局、共享浮层、系统资源、蓝牙电量、音量/亮度、电源菜单、任务视图、显示桌面、运行态应用、磨砂快照与恢复兜底。
 
 ## 1. 背景与已确认决策

@@ -36,14 +36,14 @@
 | 07-安全版本并发与数据生命周期.md | 安全、版本、审计、备份 |
 | 08-测试与验收标准.md | 自动化测试和验收矩阵 |
 | 09-开发计划与Agent协作边界.md | 阶段、依赖、文件所有权 |
-| [ADR-0029](../adr/0029-visual-workbench-cross-workspace-capability.md) | Proposed 架构决策（正文位于 `docs/adr`，不在本目录重复） |
+| ADR-0029 | Proposed 架构决策（正文位于 `docs/adr`，不在本目录重复） |
 | 11-文档接入与维护说明.md | 如何并入长期文档体系 |
 | [12-第二轮整改验收报告.md](12-第二轮整改验收报告.md) | 本轮命令、退出码、证据与遗留事项 |
 | [13-第三轮整改验收报告.md](13-第三轮整改验收报告.md) | 第三轮核心整改：编辑会话、图片事务、安全与渲染 |
 | [14-第三轮验收遗留问题复验-20261204.md](14-第三轮验收遗留问题复验-20261204.md) | 遗留复验：Feature 导航、外部定位、资产完整性与归档引用；另记预算、样式与索引收尾 |
 | agent-prompts/ | 四份明确文件边界的执行提示词 |
 
-第 13 号记录第三轮核心整改，证据见 [`evidence/round3-20261204/`](evidence/round3-20261204/current-native-final-console.log)；第 14 号只补充遗留问题证据，历史复验日志（含首跑失败）见 [`evidence/round3-followup-20261204/`](evidence/round3-followup-20261204/independent-vitest-initial.log)。本次收尾结果在第 14 号中另列，不沿用历史通过结论。
+第 13 号记录第三轮核心整改，证据见 `evidence/round3-20261204/`；第 14 号只补充遗留问题证据，历史复验日志（含首跑失败）见 `evidence/round3-followup-20261204/`。本次收尾结果在第 14 号中另列，不沿用历史通过结论。
 
 ## 4. 核心架构结论
 
@@ -60,7 +60,7 @@
 
 ## 5. 阅读顺序
 
-评审产品：README → 00 → 01 → [ADR-0029](../adr/0029-visual-workbench-cross-workspace-capability.md)。
+评审产品：README → 00 → 01 → ADR-0029。
 评审架构/数据：00 → 02 → 03 → 04 → 07。  
 Agent 接入：03 → 05 → 06 → 07。  
 开始实施：09 → 对应 Agent Prompt → 08。

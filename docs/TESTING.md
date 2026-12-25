@@ -380,8 +380,8 @@ exe 后可正常运行；主程序 exe 自带清单不受影响。该问题与�
 
 ### 0.0.3 复验轮：真实 Agent 自动接入 / 异常退出与故障注入 / 内存归因（2026-10-30 23:00→）
 
-> 完整结论见 [PERFORMANCE_FINAL_ACCEPTANCE.md](PERFORMANCE_FINAL_ACCEPTANCE.md) §14；
-> 方法学见 [PERFORMANCE_TESTING.md](PERFORMANCE_TESTING.md) §10。
+> 完整结论见 PERFORMANCE_FINAL_ACCEPTANCE.md §14；
+> 方法学见 PERFORMANCE_TESTING.md §10。
 > **每条结论绑定被测二进制 sha256，不与历史数据混用。**
 
 | 验收项 | 结果 | 证据 |
@@ -415,8 +415,8 @@ exe 后可正常运行；主程序 exe 自带清单不受影响。该问题与�
 > 被测 release 二进制：15,603,200 B，`sha256=fb5e0eef708ff3e7193e5094f703d81f35ebbf422e6445fed61efdb718e27378`
 > （2026-10-30 23:50 由 `cargo build --bins --features tauri/custom-protocol --release` 构建，
 > **MSVC 工具链**，产物含 `task_dock.pdb`）。每条结论绑定该二进制，不与历史采样混用。
-> 方法学见 [PERFORMANCE_TESTING.md](PERFORMANCE_TESTING.md) §10.5，完整结论见
-> [V05_FINAL_ACCEPTANCE.md](V05_FINAL_ACCEPTANCE.md) §5.5。
+> 方法学见 PERFORMANCE_TESTING.md §10.5，完整结论见
+> V05_FINAL_ACCEPTANCE.md §5.5。
 
 **五臂内存链**（20 事件/秒，隔离数据目录，`task-dock-acc9.exe` 改名副本）：
 
@@ -651,7 +651,7 @@ datetime-local 互转、Agent 树聚合（10 例）；
 - v0.3 记录的两项缺口（AgentHub::ingest 集成测试、前端组件 UI 测试）中，
   前端已引入 testing-library 并补充组件测试；AgentHub 集成测试仍缺。
 
-### 5. v0.5 性能验收（实测摘要，详见 [最终验收](PERFORMANCE_FINAL_ACCEPTANCE.md) 与 PERFORMANCE_ACCEPTANCE_REPORT.md）
+### 5. v0.5 性能验收（实测摘要，详见 最终验收 与 PERFORMANCE_ACCEPTANCE_REPORT.md）
 
 | 场景 | 实测 | 判定 |
 |---|---|---|
