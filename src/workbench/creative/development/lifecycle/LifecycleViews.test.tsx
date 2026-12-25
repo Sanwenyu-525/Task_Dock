@@ -270,6 +270,7 @@ describe("研发工作项视图", () => {
     const props = { plans: [{ id: "old-plan", title: "历史迭代", archived: true, active: false }],
       ...options, onFiltersChange };
     const { rerender } = render(<LifecycleToolbar {...props} filters={filters} />);
+    fireEvent.click(screen.getByRole("button", { name: /^筛选/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "搜索工作项" }), { target: { value: "预览" } });
     expect(onFiltersChange).toHaveBeenLastCalledWith({ ...filters, query: "预览" });
     const history = { ...filters, planScope: "history" as const };

@@ -158,7 +158,6 @@ describe("项目工作空间页宽一致性契约", () => {
     expect(new Set(gutterRules)).toEqual(
       new Set([
         '.wb-root:not([data-workspace-immersive="true"]) .tab-content-workspace:has(> .wb-project-novel) | stable both-edges',
-        ".tab-content-workspace:has(> .wb-project-dev:not(.wb-project-immersive)), .wb-project-dev.wb-project-immersive > .wb-project-main | stable both-edges",
       ]),
     );
   });

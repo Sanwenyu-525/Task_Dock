@@ -1181,7 +1181,7 @@ describe("BuildTracePanel", () => {
 
     render(<BuildTracePanel {...props()} />);
 
-    const history = within(await screen.findByRole("table", { name: "构建历史" }));
+    const history = within(await screen.findByRole("region", { name: "构建历史" }));
     const details = within(screen.getByRole("region", { name: "构建详情" }));
     const conflict = "失败（退出码 0，状态冲突）";
     const unknown = "未知（退出码 0）";
@@ -1250,10 +1250,11 @@ describe("BuildTracePanel", () => {
     });
 
     render(<BuildTracePanel {...props()} />);
-    const history = await screen.findByRole("table", { name: "构建历史" });
-    const rows = within(history).getAllByRole("button");
-    expect(rows.map((row) => row.textContent?.trim())).toEqual([
-      "latest-utc", "older-local", "unknown-time",
+    const history = await screen.findByRole("region", { name: "构建历史" });
+    const list = within(history).getByRole("list", { name: "构建历史列表" });
+    const rows = within(list).getAllByRole("button");
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "选择构建 latest-utc（repo-a）", "选择构建 older-local（repo-a）", "选择构建 unknown-time（repo-a）",
     ]);
     expect(rows[0].getAttribute("aria-pressed")).toBe("true");
     const details = within(screen.getByRole("region", { name: "构建详情" }));
@@ -1279,8 +1280,8 @@ describe("BuildTracePanel", () => {
 
     render(<BuildTracePanel {...props()} />);
     const card = within(await screen.findByRole("region", { name: "构建历史" }));
-    const table = within(await card.findByRole("table", { name: "构建历史" }));
-    const visibleBuilds = () => within(card.getByRole("table", { name: "构建历史" })).getAllByRole("button").map((button) => button.textContent);
+    const list = within(await card.findByRole("list", { name: "构建历史列表" }));
+    const visibleBuilds = () => within(card.getByRole("list", { name: "构建历史列表" })).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
     expect(visibleBuilds()).toHaveLength(6);
     const filters = within(card.getByRole("group", { name: "构建状态筛选" }));
     const expectActiveFilter = (name: string) => {
@@ -1291,14 +1292,14 @@ describe("BuildTracePanel", () => {
 
     fireEvent.click(filters.getByRole("button", { name: "成功 1" }));
     expectActiveFilter("成功 1");
-    expect(visibleBuilds()).toEqual(["confirmed-success"]);
+    expect(visibleBuilds()).toEqual(["选择构建 confirmed-success（repo-a）"]);
 
     fireEvent.click(filters.getByRole("button", { name: "失败 1" }));
     expectActiveFilter("失败 1");
-    expect(visibleBuilds()).toEqual(["confirmed-failure"]);
+    expect(visibleBuilds()).toEqual(["选择构建 confirmed-failure（repo-a）"]);
     const details = within(screen.getByRole("region", { name: "构建详情" }));
     expect(details.getByText("构建详情 confirmed-failure")).toBeTruthy();
-    expect(table.getByRole("button", { name: "选择构建 confirmed-failure（repo-a）" }).getAttribute("aria-pressed")).toBe("true");
+    expect(list.getByRole("button", { name: "选择构建 confirmed-failure（repo-a）" }).getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(filters.getByRole("button", { name: "进行中 0" }));
     expectActiveFilter("进行中 0");
@@ -1308,7 +1309,8 @@ describe("BuildTracePanel", () => {
     fireEvent.click(filters.getByRole("button", { name: "全部 6" }));
     expectActiveFilter("全部 6");
     expect(visibleBuilds()).toEqual(expect.arrayContaining([
-      "success-conflict", "failure-conflict", "unverified-success", "unknown-status",
+      "选择构建 success-conflict（repo-a）", "选择构建 failure-conflict（repo-a）",
+      "选择构建 unverified-success（repo-a）", "选择构建 unknown-status（repo-a）",
     ]));
   });
 
@@ -1327,7 +1329,7 @@ describe("BuildTracePanel", () => {
 
     const user = userEvent.setup();
     render(<BuildTracePanel {...props()} />);
-    const history = await screen.findByRole("table", { name: "构建历史" });
+    const history = await screen.findByRole("region", { name: "构建历史" });
     const recent = within(history).getByRole("button", { name: "选择构建 bld-shared（repo-recent）" });
     const old = within(history).getByRole("button", { name: "选择构建 bld-shared（repo-old）" });
     const pipeline = within(screen.getByRole("region", { name: "构建流水线" }));
@@ -1425,7 +1427,7 @@ describe("BuildTracePanel", () => {
     expect(history.queryByRole("button", { name: "选择构建 same（repo-b）" })).toBeNull();
   });
 
-  it("近 7 天包含当前和恰好七天的构建，不计过期、未来或无效时间", async () => {
+  it("构建统计 KPI 卡移除后仍完整呈现全部构建列表", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-16T09:00:00.000Z"));
     try {
       api.dwsBuildTrace.mockResolvedValue({
@@ -1442,8 +1444,10 @@ describe("BuildTracePanel", () => {
         },
       });
       render(<BuildTracePanel {...props()} />);
-      expect(await screen.findByText("+2（近 7 天）")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "全部 6" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "构建统计" })).toBeNull();
+      expect(screen.queryByText("构建成功率")).toBeNull();
+      await screen.findByRole("button", { name: "全部 6" });
+      expect(within(screen.getByRole("list", { name: "构建历史列表" })).getAllByRole("button")).toHaveLength(6);
     } finally {
       clock.mockRestore();
     }

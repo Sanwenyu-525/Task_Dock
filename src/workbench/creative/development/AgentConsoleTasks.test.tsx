@@ -42,4 +42,17 @@ describe("AgentConsoleTasks", () => {
     expect(screen.getByRole("status").textContent).toContain("部分任务的接续数据尚未读取。");
     expect(screen.queryByText("没有符合当前筛选的任务。")).toBeNull();
   });
+
+  it("传入 searchSlot 与 headingLabel 时搜索框落在清单卡内且任务按钮可访问名不变", () => {
+    render(<AgentConsoleTasks tasks={[first, second]} handoffs={{}} selectedTaskId="t1"
+      onSelectTask={vi.fn()} onManage={vi.fn()} headingLabel="关联任务"
+      searchSlot={<input type="search" aria-label="搜索协作任务" />} />);
+    const card = screen.getByRole("region", { name: "关联任务清单" });
+    expect(screen.getByRole("heading", { name: /关联任务.*2 项/ })).toBeTruthy();
+    expect(card.contains(screen.getByRole("searchbox", { name: "搜索协作任务" }))).toBe(true);
+    expect(within(card).getByRole("button", { name: "任务一" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(card).getByRole("button", { name: "任务二" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("combobox", { name: "协作任务筛选" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "管理任务关联" })).toBeTruthy();
+  });
 });

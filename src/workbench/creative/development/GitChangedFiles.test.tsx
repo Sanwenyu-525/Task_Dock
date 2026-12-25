@@ -16,6 +16,9 @@ it("在已读取的文件中组合状态与路径筛选，并可打开匹配项"
 
   const search = screen.getByRole("searchbox", { name: "搜索变更文件" });
   const filter = screen.getByRole("button", { name: "未暂存 1" });
+  const group = screen.getByRole("group", { name: "变更文件状态" });
+  expect(group.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(document.querySelectorAll(".d1-filegroup-head")).toHaveLength(0);
   const list = () => within(screen.getByRole("region", { name: "变更文件列表" }));
   fireEvent.click(filter);
   expect(filter.getAttribute("aria-pressed")).toBe("true");

@@ -58,8 +58,10 @@ describe("开发事项", () => {
 
   it("筛选同步更新泳道、详情和图表，零结果隐藏原有操作", () => {
     render(<ItemsPanel {...props()} />);
+    expect(screen.queryByLabelText("事项详情")).toBeNull();
     search("窄窗");
-    expect(screen.getByLabelText("待办泳道").textContent).toContain("(0)");
+    expect(screen.getByLabelText("待办泳道").querySelector(".d1-board-count")?.textContent).toBe("0");
+    click(`事项 ${child.title}`);
     expect(within(screen.getByLabelText("事项详情")).getByText(child.title)).toBeTruthy();
     click("统计");
     expect(screen.getByLabelText("事项阶段分布").textContent).not.toContain("联调");
@@ -73,35 +75,58 @@ describe("开发事项", () => {
     expect(screen.queryByLabelText("事项详情")).toBeNull();
     expect(screen.queryByRole("button", { name: "删除事项" })).toBeNull();
     click("清空筛选");
-    expect(screen.getByLabelText("事项详情")).toBeTruthy();
-  });
-
-  it("保留主仓状态卡筛选，重复点击恢复当前搜索范围", () => {
-    render(<ItemsPanel {...props()} />);
-    search("窄窗");
-    const metrics = within(screen.getByLabelText("事项统计"));
-    const blocked = metrics.getByRole("button", { name: /受阻/ });
-    fireEvent.click(blocked);
-    expect(blocked.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByLabelText("事项详情")).toBeNull();
-    fireEvent.click(blocked);
-    expect(screen.getByDisplayValue("窄窗")).toBeTruthy();
-    expect(within(screen.getByLabelText("事项详情")).getByText(child.title)).toBeTruthy();
   });
 
-  it("事项统计覆盖全部五个状态栏，总数口径可见待办", () => {
+  it("事项状态筛选按状态过滤泳道并同步计数，切回全部保留搜索词", async () => {
     render(<ItemsPanel {...props()} />);
-    const metrics = within(screen.getByLabelText("事项统计"));
-    for (const label of ["全部事项", "待办", "进行中", "受阻", "已完成", "归档"]) {
-      expect(metrics.getByRole("button", { name: new RegExp(label) })).toBeTruthy();
+    expect(screen.queryByLabelText("事项统计")).toBeNull();
+    search("窄窗");
+    expect(screen.getByText("当前筛选 1 / 2 项")).toBeTruthy();
+
+    const statusSelect = screen.getByRole("combobox", { name: "事项状态筛选" });
+    fireEvent.click(statusSelect);
+    fireEvent.click(await screen.findByRole("option", { name: "状态：待办" }));
+    expect(screen.getByText("当前筛选 0 / 2 项")).toBeTruthy();
+    expect(screen.getByText("没有符合当前筛选的事项。请调整搜索条件或清空筛选。")).toBeTruthy();
+    expect(screen.queryByLabelText("事项详情")).toBeNull();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "事项状态筛选" }));
+    fireEvent.click(await screen.findByRole("option", { name: "状态：已完成" }));
+    expect(screen.getByText("当前筛选 1 / 2 项")).toBeTruthy();
+    expect(screen.getByLabelText("已完成泳道").querySelector(".d1-board-count")?.textContent).toBe("1");
+    expect(screen.getByLabelText("待办泳道").querySelector(".d1-board-count")?.textContent).toBe("0");
+
+    fireEvent.click(screen.getByRole("combobox", { name: "事项状态筛选" }));
+    fireEvent.click(await screen.findByRole("option", { name: "状态：全部" }));
+    expect(screen.getByDisplayValue("窄窗")).toBeTruthy();
+    expect(screen.getByText("当前筛选 1 / 2 项")).toBeTruthy();
+    click("清空筛选");
+    expect(screen.getByText("当前筛选 2 / 2 项")).toBeTruthy();
+  });
+
+  it("看板五个泳道列展示完整状态名与独立计数胶囊", () => {
+    render(<ItemsPanel {...props()} />);
+    const board = document.querySelector(".d1-board") as HTMLElement;
+    expect(board).toBeTruthy();
+    const expected: Array<[string, string]> = [["待办", "1"], ["进行中", "0"], ["受阻", "0"], ["已完成", "1"], ["归档", "0"]];
+    const cols = board.querySelectorAll(":scope > .d1-board-col");
+    expect(cols).toHaveLength(5);
+    for (const [label, count] of expected) {
+      const lane = screen.getByLabelText(`${label}泳道`);
+      expect(lane.parentElement).toBe(board);
+      expect(lane.querySelector(".d1-board-col-title")?.textContent).toBe(label);
+      expect(lane.querySelector(".d1-board-count")?.textContent).toBe(count);
+      expect(within(lane).getByRole("button", { name: "添加事项" })).toBeTruthy();
     }
   });
 
   it("只显示一份带父事项名称的草稿，失败后保留输入与归属", async () => {
     const addItem = vi.fn().mockResolvedValue("failed");
     render(<ItemsPanel {...props({ addItem })} />);
+    click(`事项 ${parent.title}`);
     click("新增子事项");
-    expect(screen.getByRole("dialog").textContent).toContain(parent.title);
+    expect(screen.getByRole("dialog", { name: "添加子事项" }).textContent).toContain(parent.title);
     const field = screen.getByLabelText("新子事项标题");
     await waitFor(() => expect(document.activeElement).toBe(field));
     fireEvent.change(field, { target: { value: "检查归属" } });
@@ -112,14 +137,18 @@ describe("开发事项", () => {
     expect(screen.getByDisplayValue("检查归属")).toBeTruthy();
   });
 
-  it("编辑状态期间不提供即时切换入口", () => {
+  it("编辑状态期间不提供即时切换入口，保存按钮只在底栏出现一次", () => {
     render(<ItemsPanel {...props()} />);
+    click(`事项 ${parent.title}`);
     const detail = within(screen.getByLabelText("事项详情"));
     expect(detail.getByRole("button", { name: "待办" })).toBeTruthy();
     click("编辑事项");
     expect(detail.queryByRole("button", { name: "待办" })).toBeNull();
     expect(detail.getByLabelText("事项状态")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "保存" })).toHaveLength(1);
+    expect(detail.queryByRole("button", { name: "保存" })).toBeNull();
     click("取消");
     expect(detail.getByRole("button", { name: "待办" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
   });
 });

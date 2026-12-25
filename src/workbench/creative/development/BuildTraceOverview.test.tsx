@@ -50,7 +50,7 @@ afterEach(cleanup);
 it("成功、失败和无匹配筛选同步历史、流水线、详情与关联目标", async () => {
   render(<BuildTracePanel {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "成功 1" }));
-  expect(screen.getByRole("table", { name: "构建历史" }).textContent).toContain("qa-ok");
+  expect(screen.getByRole("list", { name: "构建历史列表" }).textContent).toContain("qa-ok");
   fireEvent.click(screen.getByRole("button", { name: "使用当前构建 qa-ok" }));
   fireEvent.click(screen.getByRole("button", { name: "失败 1" }));
   expect(screen.getByLabelText("构建 buildId")).toHaveProperty("value", "");

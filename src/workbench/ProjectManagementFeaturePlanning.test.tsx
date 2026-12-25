@@ -102,7 +102,7 @@ describe("项目管理中的功能规划来源往返", () => {
     expect(screen.getByRole("button", { name: "返回来源需求" })).toBeTruthy();
     view.rerender(<ProjectManagementPanel project={project("root-b")} archived={false} onNotice={onNotice} />);
     await waitFor(() => expect(api.projectHubGetProject).toHaveBeenCalledWith("root-b"));
-    await userEvent.click(screen.getByRole("tab", { name: "目标与计划" }));
+    await userEvent.click(screen.getByRole("tab", { name: "计划与资源" }));
     expect(screen.queryByRole("button", { name: "返回来源需求" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "导出中文文件名" })).toBeNull();
   });

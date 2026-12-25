@@ -53,8 +53,13 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function chooseWorkView(label: string) {
+  await userEvent.click(screen.getByRole("combobox", { name: "工作项视图" }));
+  await userEvent.click(await screen.findByRole("option", { name: label }));
+}
+
 async function triage() {
-  await userEvent.click(await screen.findByRole("tab", { name: "待分诊" }));
+  await chooseWorkView("待分诊");
   await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(expect.objectContaining({ typeFilter: "triage" })));
 }
 
@@ -97,7 +102,8 @@ describe("待分诊队列的真实查询和范围", () => {
       page(request.workspaceProjectId, request.planningProjectId === "history-root-a" ? [] : [item(request.workspaceProjectId)]));
     render(workspace());
     await triage();
-    await user.click(screen.getByRole("combobox", { name: "工作项范围" }));
+    await user.click(screen.getByRole("button", { name: /^筛选/ }));
+    await user.click(await screen.findByRole("combobox", { name: "工作项范围" }));
     await user.click(screen.getByRole("option", { name: "当前计划" }));
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(expect.objectContaining({
       workspaceProjectId: "root-a", typeFilter: "triage", planScope: "current",
@@ -124,7 +130,7 @@ describe("待分诊队列的真实查询和范围", () => {
     await triage();
     fireEvent.change(screen.getByRole("textbox", { name: "搜索工作项" }), { target: { value: "待分诊独立关键词" } });
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(expect.objectContaining({ typeFilter: "triage", query: "待分诊独立关键词" })));
-    await userEvent.click(screen.getByRole("tab", { name: "列表" }));
+    await chooseWorkView("列表");
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(expect.objectContaining({
       workspaceProjectId: "root-a", typeFilter: "bug", query: "列表原关键词", statusFilter: "issue:open", priorityFilter: "issue:P2",
       planScope: "history", planningProjectId: "history-root-a",

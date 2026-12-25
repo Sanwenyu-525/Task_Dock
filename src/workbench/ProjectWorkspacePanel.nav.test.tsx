@@ -19,6 +19,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appStylesCss as globalStyles } from "../test/stylesCssSource";
 import panelStyles from "./ProjectWorkspacePanel.css?raw";
+import settingsDevStyles from "./projectSettingsDev.css?raw";
 import { WorkbenchDetailHostProvider } from "./pageDetail";
 import { ProjectContextProvider } from "./ProjectContext";
 import { __resetWindowHostForTests, setWindowHostRole } from "../lib/windowHost";
@@ -1706,7 +1707,11 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
       context: { status: "ready", items: [], links: [] },
     });
     expect(await screen.findByTestId("links-stat-available")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "已关联任务" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "可关联任务" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "任务关联统计" })).toBeTruthy();
     expect(screen.getByText("来源分布")).toBeTruthy();
+    expect(screen.queryByText("关联规则")).toBeNull();
     expect(screen.queryByText(/将写作与/)).toBeNull();
   });
 
@@ -1765,42 +1770,62 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     expect((screen.getByRole("button", { name: "恢复为进行中" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("项目设置主区/辅助区的 DOM 顺序与分组一致，CSS 不再用 order 重排", async () => {
+  it("项目设置原型单列分节的 DOM 顺序与左侧导航一致，CSS 不再用 order 重排", async () => {
     renderPanel({
       kind: "development",
       layout: devLayout("settings"),
     });
     expect(await screen.findByText(/资源与开发流程的协同/)).toBeTruthy();
-    const settings = document.querySelector(".ws-settings");
+    const settings = document.querySelector(".ws-settings-dev-proto");
     expect(settings).not.toBeNull();
-    const columns = Array.from(settings!.children);
-    expect(columns).toHaveLength(2);
+    expect(document.querySelector(".ws-settings")).toBeNull();
 
-    // 左主区：项目信息 → 项目目标资料 → 能力 → 仓库 → 项目资源。
-    expect(columns[0].className).toContain("ws-settings-main");
-    const left = Array.from(columns[0].children);
-    expect(left[0].className).toContain("ws-settings-info");
-    // 2026-12-01（ADR-0027）：项目根字段（目标/描述/目标日期）并入设置页，紧跟项目信息。
-    expect(left[1].className).toContain("ws-settings-root");
-    expect(left[2].className).toContain("ws-settings-cap");
-    expect(left[3].className).toContain("ws-settings-repos");
-    expect(left[4].getAttribute("data-testid")).toBe("resources-stub");
+    // 左侧吸顶导航卡：8 个真实 button 导航项 + 当前工作空间摘要块。
+    const nav = screen.getByRole("complementary", { name: "设置导航" });
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "项目信息",
+      "目标资料",
+      "工作空间能力",
+      "仓库与目录配置",
+      "成员与权限",
+      "数据与安全",
+      "界面布局",
+      "项目生命周期",
+    ]);
+    expect(within(nav).getByText("当前工作空间")).toBeTruthy();
 
-    // 右辅助区：只读工作空间配置 + 只读说明（成员与权限/数据与安全）+ 可写项目管理。
-    expect(columns[1].className).toContain("ws-settings-aside");
-    const right = Array.from(columns[1].children);
-    expect(right).toHaveLength(4);
-    expect(right[0].className).toContain("ws-settings-workspace");
-    expect(right[0].getAttribute("data-mode")).toBe("readonly");
-    expect(right[1].className).toContain("ws-settings-members");
-    expect(right[1].getAttribute("data-mode")).toBe("readonly");
-    expect(right[2].className).toContain("ws-settings-security");
-    expect(right[2].getAttribute("data-mode")).toBe("readonly");
-    expect(right[3].className).toContain("ws-settings-danger");
-    expect(right[3].getAttribute("data-mode")).toBe("editable");
+    // 右侧 stack 分节顺序 = 左侧导航顺序（DOM 自然顺序，无 order 重排）。
+    const ids = [
+      "dev-settings-info",
+      "dev-settings-goal",
+      "dev-settings-cap",
+      "dev-settings-repo",
+      "dev-settings-members",
+      "dev-settings-security",
+      "dev-settings-config",
+      "dev-settings-lifecycle",
+    ];
+    const sections = ids.map((id) => document.getElementById(id)!);
+    for (let i = 0; i < sections.length - 1; i += 1) {
+      expect(
+        sections[i].compareDocumentPosition(sections[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+
+    // 原有 aria-label 与只读/可写 data-mode 契约保留；项目资源卡仍在页内。
+    expect(screen.getByLabelText("项目目标资料").id).toBe("dev-settings-goal");
+    expect(screen.getByLabelText("工作空间能力").id).toBe("dev-settings-cap");
+    expect(screen.getByLabelText("仓库与目录配置").id).toBe("dev-settings-repo");
+    expect(screen.getByLabelText("工作空间配置").getAttribute("data-mode")).toBe("readonly");
+    expect(screen.getByLabelText("成员与权限").getAttribute("data-mode")).toBe("readonly");
+    expect(screen.getByLabelText("数据与安全").getAttribute("data-mode")).toBe("readonly");
+    expect(screen.getByLabelText("项目生命周期").getAttribute("data-mode")).toBe("editable");
+    expect(screen.getByLabelText("界面布局").getAttribute("data-mode")).toBeNull();
+    expect(screen.getByTestId("resources-stub")).toBeTruthy();
 
     // DOM 顺序即视觉与键盘顺序；旧的小屏 order 重排不得回归。
     expect(panelStyles).not.toMatch(/\.ws-settings-(?:info|cap|danger)[^{]*\{[^}]*[;{\s]order\s*:/);
+    expect(settingsDevStyles).not.toMatch(/(?:^|[;{\s])order\s*:/);
   });
 });
 

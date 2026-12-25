@@ -110,6 +110,17 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function chooseWorkView(label: string) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: "工作项视图" }));
+  await user.click(await screen.findByRole("option", { name: label }));
+}
+
+async function openWorkFilters(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /^筛选/ }));
+  await screen.findByRole("combobox", { name: "工作项范围" });
+}
+
 function workspace(root = "root-a", archived = false, onNotice = vi.fn()) {
   // 生产入口 ProjectManagementPanel 同样以项目根 ID 为 key 隔离整个子工作区。
   return <LifecycleWorkspace key={root} workspaceProjectId={root} active archived={archived}
@@ -153,7 +164,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("研发工作项真实工作区用户路径", () => {
-  it("研发管理六个业务页签平级，工作项内部保留五种显示", async () => {
+  it("研发管理四个一级分段下工作项保留五种视图选择", async () => {
     localStorage.setItem("task-dock:lifecycle:root-a:view:quality:filters", JSON.stringify({
       planScope: "history", planningProjectId: "previous-plan", type: "feature", status: "all", priority: "all", query: "",
     }));
@@ -162,25 +173,24 @@ describe("研发工作项真实工作区用户路径", () => {
     const user = userEvent.setup();
     const main = within(management.getByRole("tablist", { name: "研发管理视图" }));
     expect(main.getAllByRole("tab").map(tab => tab.textContent)).toEqual(
-      ["工作项", "目标与计划", "能力与资源", "交付与验收", "质量与验收", "版本与发布"],
+      ["工作项", "计划与资源", "交付与质量", "版本与发布"],
     );
-    const workModes = within(management.getByRole("tablist", { name: "工作项视图" }));
-    expect(workModes.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["列表", "待分诊", "看板", "关系图", "路线图"]);
-    workModes.getByRole("tab", { name: "列表" }).focus();
-    await user.keyboard("{ArrowRight}");
-    expect(workModes.getByRole("tab", { name: "待分诊" })).toBe(document.activeElement);
-    await user.keyboard("{ArrowRight}");
-    expect(workModes.getByRole("tab", { name: "看板" })).toBe(document.activeElement);
+    const viewPicker = () => screen.getByRole("combobox", { name: "工作项视图" });
+    await user.click(viewPicker());
+    const options = screen.getAllByRole("option").map(option => option.textContent);
+    expect(options).toEqual(["列表", "待分诊", "看板", "关系图", "路线图"]);
+    await user.keyboard("{Escape}");
+    await chooseWorkView("看板");
+    expect(viewPicker().textContent).toContain("看板");
 
-    const quality = main.getByRole("tab", { name: "质量与验收" });
-    await user.click(quality);
-    expect(quality.getAttribute("aria-selected")).toBe("true");
-    expect(management.queryByRole("tablist", { name: "工作项视图" })).toBeNull();
+    const verification = main.getByRole("tab", { name: "交付与质量" });
+    await user.click(verification);
+    expect(verification.getAttribute("aria-selected")).toBe("true");
+    expect(management.queryByRole("combobox", { name: "工作项视图" })).toBeNull();
     // 质量与验收页按需懒加载（LifecycleBusinessPages），jsdom 首次加载可能超过默认 1s 等待。
-    expect(await management.findByRole("heading", { name: "质量与验收" }, { timeout: 10000 })).toBeTruthy();
-    await waitFor(() => expect(api.queryLifecycleQualityQueue).toHaveBeenCalledWith(
-      expect.objectContaining({ planScope: "history", planningProjectId: undefined })));
-    expect(document.getElementById(quality.getAttribute("aria-controls")!)).toBeTruthy();
+    expect((await management.findAllByRole("heading", { name: "质量与验收" }, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(await management.findByRole("region", { name: "交付与验收" })).toBeTruthy();
+    expect(document.getElementById(verification.getAttribute("aria-controls")!)?.getAttribute("aria-labelledby")).toBe(verification.id);
 
     const releases = main.getByRole("tab", { name: "版本与发布" });
     await user.click(releases);
@@ -188,10 +198,7 @@ describe("研发工作项真实工作区用户路径", () => {
     expect(await management.findByRole("heading", { name: "版本清单与发布记录" })).toBeTruthy();
     await user.click(main.getByRole("tab", { name: "工作项" }));
 
-    const returned = within(management.getByRole("tablist", { name: "工作项视图" })).getByRole("tab", { name: "看板" });
-    expect(returned.getAttribute("aria-selected")).toBe("true");
-    const panel = document.getElementById(returned.getAttribute("aria-controls")!);
-    expect(panel?.getAttribute("aria-labelledby")).toBe(returned.id);
+    expect(viewPicker().textContent).toContain("看板");
   }, 30000);
 
   it("从旧版本入口偏好进入一级版本页，并仍能恢复最后工作项视图", async () => {
@@ -200,9 +207,9 @@ describe("研发工作项真实工作区用户路径", () => {
     render(<ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} />);
     expect(screen.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByRole("heading", { name: "版本清单与发布记录" })).toBeTruthy();
-    expect(screen.queryByRole("tablist", { name: "工作项视图" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "工作项视图" })).toBeNull();
     await userEvent.click(screen.getByRole("tab", { name: "工作项" }));
-    expect(screen.getByRole("tab", { name: "看板" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("combobox", { name: "工作项视图" }).textContent).toContain("看板");
   });
 
   it("外部定位请求只在新 token 时切视图，不覆盖用户后续手动选择", async () => {
@@ -214,7 +221,7 @@ describe("研发工作项真实工作区用户路径", () => {
     const view = render(panel({ token: 1, view: "quality" }));
     const main = within(within(screen.getByRole("region", { name: "研发管理" }))
       .getByRole("tablist", { name: "研发管理视图" }));
-    await waitFor(() => expect(main.getByRole("tab", { name: "质量与验收" }).getAttribute("aria-selected")).toBe("true"));
+    await waitFor(() => expect(main.getByRole("tab", { name: "交付与质量" }).getAttribute("aria-selected")).toBe("true"));
     expect(main.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("false");
 
     await userEvent.click(main.getByRole("tab", { name: "工作项" }));
@@ -246,7 +253,7 @@ describe("研发工作项真实工作区用户路径", () => {
     const user = userEvent.setup();
     render(workspace());
     await screen.findByText(row.title);
-    await user.click(screen.getByRole("tab", { name: "关系图" }));
+    await chooseWorkView("关系图");
     await user.click(await screen.findByRole("combobox", { name: "关系图中心对象" }));
     await user.click(screen.getByRole("option", { name: new RegExp(row.title) }));
     const panel = within(await screen.findByRole("region", { name: "工作项详情" }));
@@ -283,7 +290,7 @@ describe("研发工作项真实工作区用户路径", () => {
     const user = userEvent.setup();
     await screen.findByText("先建立计划");
     expect(screen.queryByText(/没有匹配的工作项/)).toBeNull();
-    await user.click(screen.getByRole("tab", { name: "看板" }));
+    await chooseWorkView("看板");
     expect(screen.getAllByText("先建立计划")).toHaveLength(1);
     expect(screen.queryByText(/没有匹配的工作项/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "前往目标与计划" }));
@@ -295,7 +302,7 @@ describe("研发工作项真实工作区用户路径", () => {
     render(workspace());
     await screen.findByText("还没有工作项。点击上方「新建需求」或「新建 Bug」登记第一条。");
     expect(screen.queryByText(/没有匹配的工作项/)).toBeNull();
-    await userEvent.click(screen.getByRole("tab", { name: "看板" }));
+    await chooseWorkView("看板");
     await screen.findByText("还没有工作项。点击上方「新建需求」或「新建 Bug」登记第一条。");
   });
 
@@ -307,7 +314,7 @@ describe("研发工作项真实工作区用户路径", () => {
     fireEvent.change(screen.getByLabelText("搜索工作项"), { target: { value: "不存在的工作项" } });
     await screen.findByText(/没有匹配的工作项/);
     expect(screen.queryByText("先建立计划")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "看板" }));
+    await chooseWorkView("看板");
     await screen.findByText(/没有匹配的工作项/);
     expect(screen.queryByText("先建立计划")).toBeNull();
   });
@@ -318,7 +325,7 @@ describe("研发工作项真实工作区用户路径", () => {
     render(workspace());
     await screen.findByText("先建立计划");
     expect(screen.getByRole("button", { name: /选择功能需求：既有项目需求/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "看板" }));
+    await chooseWorkView("看板");
     expect(await screen.findByText(readable.title)).toBeTruthy();
     expect(screen.getByText("先建立计划")).toBeTruthy();
   });
@@ -364,9 +371,9 @@ describe("研发工作项真实工作区用户路径", () => {
   it("从关系图切到待分诊，不保留旧中心的详情和操作", async () => {
     render(workspace());
     fireEvent.click(await screen.findByRole("button", { name: "选择功能需求：root-a 的需求" }));
-    fireEvent.click(screen.getByRole("tab", { name: "关系图" }));
+    await chooseWorkView("关系图");
     await screen.findByRole("heading", { name: "root-a 的需求" });
-    fireEvent.click(screen.getByRole("tab", { name: "待分诊" }));
+    await chooseWorkView("待分诊");
     expect(screen.queryByRole("region", { name: "工作项详情" })).toBeNull();
     expect(screen.queryByRole("button", { name: "添加追溯关系" })).toBeNull();
   });
@@ -379,9 +386,9 @@ describe("研发工作项真实工作区用户路径", () => {
     api.queryLifecycleObject.mockImplementation(async (ref: EntityRef) => detail(ref.id === "scheduled" ? feature : item()));
     render(workspace());
     fireEvent.click(await screen.findByRole("button", { name: "选择功能需求：root-a 的需求" }));
-    fireEvent.click(screen.getByRole("tab", { name: "关系图" }));
+    await chooseWorkView("关系图");
     await screen.findByRole("heading", { name: "root-a 的需求" });
-    fireEvent.click(screen.getByRole("tab", { name: "路线图" }));
+    await chooseWorkView("路线图");
     const row = await screen.findByRole("button", { name: "待验收功能" });
     expect(screen.queryByRole("region", { name: "工作项详情" })).toBeNull();
     fireEvent.click(row);
@@ -397,7 +404,7 @@ describe("研发工作项真实工作区用户路径", () => {
     api.queryLifecycleQualityQueue.mockResolvedValue({ features: [{ ...feature, qualityState: "unrecorded" }], total: 1 });
     api.queryLifecycleQuality.mockResolvedValue(lifecycleQuality());
     render(<ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} />);
-    await user.click(screen.getByRole("tab", { name: "质量与验收" }));
+    await user.click(screen.getByRole("tab", { name: "交付与质量" }));
     await user.click(await screen.findByRole("button", { name: "验收目标" }));
     await user.click(await screen.findByRole("button", { name: "返回验收待办" }));
     await user.click(screen.getByRole("combobox", { name: "人工验收状态筛选" }));
@@ -439,7 +446,7 @@ describe("研发工作项真实工作区用户路径", () => {
     await user.click(within(dialog).getByRole("button", { name: "返回来源对象" }));
     await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("group", { name: `${source.title}的功能与 Bug` })).toBeTruthy());
     await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("tab", { name: "看板" }));
+    await chooseWorkView("看板");
     const card = await screen.findByRole("region", { name: "需求工作项" });
     expect(within(card).getByRole("button", { name: "查看 Bug：中文文件名乱码（已修复 · 待验证）" })).toBeTruthy();
   });
@@ -468,10 +475,10 @@ describe("研发工作项真实工作区用户路径", () => {
     const list = await screen.findByRole("region", { name: /工作项列表，可横向滚动/ });
     list.scrollTop = 97;
     fireEvent.scroll(list);
-    fireEvent.click(screen.getByRole("tab", { name: "看板" }));
+    await chooseWorkView("看板");
     expect(search().value).toBe("版本来源");
     fireEvent.change(search(), { target: { value: "看板关键词" } });
-    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+    await chooseWorkView("列表");
     expect(search().value).toBe("版本来源");
     expect((await screen.findByRole("region", { name: /工作项列表，可横向滚动/ })).scrollTop).toBe(97);
     rerender(workspace("root-b"));
@@ -546,7 +553,8 @@ describe("研发工作项真实工作区用户路径", () => {
       onOpenFeature={vi.fn()} onNotice={vi.fn()} focusRequest={{ token: 8, ref }} onFocusConsumed={consumed} />);
     await waitFor(() => expect(api.queryLifecycleObject).toHaveBeenCalledWith(ref));
     expect(consumed).toHaveBeenCalledWith(8);
-    expect(screen.getByRole("tab", { name: "关系图" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("combobox", { name: "工作项视图" }).textContent).toContain("关系图");
+    fireEvent.click(screen.getByRole("button", { name: /^筛选/ }));
     expect(screen.getByRole("combobox", { name: "工作项范围" }).textContent).toContain("历史计划");
     expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(expect.objectContaining({ workspaceProjectId: "root-a", planScope: "history" }));
   });
@@ -587,7 +595,7 @@ describe("研发工作项真实工作区用户路径", () => {
       onOpenFeature={vi.fn()} onNotice={vi.fn()} focusRequest={{ token: 10, ref }} />);
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(expect.objectContaining({ planScope: "history" })));
     expect(localStorage.getItem(key + ":list:filters")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "列表" }));
+    await chooseWorkView("列表");
     fireEvent.click(screen.getByRole("button", { name: "返回工作项" }));
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ planScope: "current", query: daily.query }),
@@ -598,7 +606,7 @@ describe("研发工作项真实工作区用户路径", () => {
     focused.unmount();
 
     render(workspace());
-    expect(screen.getByRole("tab", { name: "列表" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("combobox", { name: "工作项视图" }).textContent).toContain("列表");
     const restored = screen.getByRole<HTMLInputElement>("textbox", { name: "搜索工作项" });
     expect(restored.value).toBe(daily.query);
   });
@@ -611,7 +619,8 @@ describe("研发工作项真实工作区用户路径", () => {
     ];
     api.queryLifecycleItems.mockResolvedValue(page("root-a", [], { plans }));
     render(workspace());
-    await user.click(await screen.findByRole("combobox", { name: "工作项范围" }));
+    await openWorkFilters(user);
+    await user.click(screen.getByRole("combobox", { name: "工作项范围" }));
     await user.click(screen.getByRole("option", { name: "当前计划" }));
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ planScope: "current" }),
@@ -643,7 +652,8 @@ describe("研发工作项真实工作区用户路径", () => {
     api.previewLifecycleIssue.mockReturnValueOnce(pending.promise);
     render(workspace());
 
-    await user.click(await screen.findByRole("combobox", { name: "工作项范围" }));
+    await openWorkFilters(user);
+    await user.click(screen.getByRole("combobox", { name: "工作项范围" }));
     await user.click(screen.getByRole("option", { name: "当前计划" }));
     await waitFor(() => expect(api.queryLifecycleItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ planScope: "current" }),
@@ -689,7 +699,8 @@ describe("研发工作项真实工作区用户路径", () => {
       ],
     }));
     render(workspace());
-    await user.click(await screen.findByRole("combobox", { name: "工作项范围" }));
+    await openWorkFilters(user);
+    await user.click(screen.getByRole("combobox", { name: "工作项范围" }));
     await user.click(screen.getByRole("option", { name: "当前计划" }));
     expect(await screen.findByText("没有可写的当前计划")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "新建需求" })).toBeNull();
@@ -947,7 +958,7 @@ describe("研发工作项真实工作区用户路径", () => {
 
     await user.click(await screen.findByRole("combobox", { name: "工作项类型" }));
     await user.click(screen.getByRole("option", { name: "Bug" }));
-    await user.click(screen.getByRole("tab", { name: "看板" }));
+    await chooseWorkView("看板");
     const source = await screen.findByRole("region", { name: "进行中工作项" });
     const title = within(source).getByRole("button", { name: "选择Bug：占位线被拖拽图标挡住" });
     const target = screen.getByRole("region", { name: "已解决工作项" });
@@ -995,7 +1006,7 @@ describe("研发工作项真实工作区用户路径", () => {
     render(workspace());
     await user.click(await screen.findByRole("combobox", { name: "工作项类型" }));
     await user.click(screen.getByRole("option", { name: "Bug" }));
-    await user.click(screen.getByRole("tab", { name: "看板" }));
+    await chooseWorkView("看板");
     await user.click(await screen.findByRole("button", { name: "开始处理" }));
     const action = await screen.findByRole("dialog", { name: "开始处理" });
     expect(api.writeLifecycleIssue).not.toHaveBeenCalled();
@@ -1018,7 +1029,7 @@ describe("研发工作项真实工作区用户路径", () => {
     render(<ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} />);
     const main = within(within(screen.getByRole("region", { name: "研发管理" }))
       .getByRole("tablist", { name: "研发管理视图" }));
-    await user.click(main.getByRole("tab", { name: "交付与验收" }));
+    await user.click(main.getByRole("tab", { name: "交付与质量" }));
     const detail = await screen.findByRole("region", { name: "交付物详情" });
     await user.click(within(detail).getByRole("button", { name: "带入版本草稿" }));
 
@@ -1046,7 +1057,7 @@ describe("研发工作项真实工作区用户路径", () => {
 
     const main = within(within(screen.getByRole("region", { name: "研发管理" }))
       .getByRole("tablist", { name: "研发管理视图" }));
-    await waitFor(() => expect(main.getByRole("tab", { name: "质量与验收" }).getAttribute("aria-selected")).toBe("true"));
+    await waitFor(() => expect(main.getByRole("tab", { name: "交付与质量" }).getAttribute("aria-selected")).toBe("true"));
     // 只带功能 ID 也定位到该功能：后端按项目 + 功能读取质量详情。
     await waitFor(() => expect(api.queryLifecycleQuality).toHaveBeenCalledWith("root-a", "feature-a"));
     expect(await screen.findByRole("button", { name: "返回验收待办" })).toBeTruthy();
@@ -1054,6 +1065,6 @@ describe("研发工作项真实工作区用户路径", () => {
     // 同一个质量页被「只看队列」的入口再次请求：清掉旧定位，回到待办列表。
     view.rerender(panel({ token: 2, view: "quality" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "返回验收待办" })).toBeNull());
-    expect(await screen.findByRole("heading", { name: "质量与验收" })).toBeTruthy();
+    expect((await screen.findAllByRole("heading", { name: "质量与验收" })).length).toBeGreaterThan(0);
   });
 });

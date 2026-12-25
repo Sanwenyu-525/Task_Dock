@@ -127,7 +127,7 @@ describe("输入到方案和验证的可达路径", () => {
     await user.click(screen.getByRole("button", { name: "返回来源需求" }));
     expect(await screen.findByRole("dialog", { name: "回流改进需求" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tab", { name: "列表" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("combobox", { name: "工作项视图" }).textContent).toContain("列表");
     expect(search().value).toBe("回流改进");
     expect(await screen.findByRole("region", { name: "行内工作项详情" })).toBeTruthy();
     expect(localStorage.getItem(pref)).toBe("workItems");
