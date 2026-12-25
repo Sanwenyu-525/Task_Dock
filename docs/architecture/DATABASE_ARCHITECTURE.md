@@ -6,9 +6,9 @@
 | 文档类型 | Architecture |
 | 责任模块 | 桌面数据库 / 移动端本地数据库 |
 | 维护角色 | 架构与数据治理负责人 |
-| 最后更新 | 2026-12-06 |
-| 最后源码核对 | 2026-12-06 |
-| 核对基准 | v126–v130 已合入 `main@5d9b72b`。后续迁移和工作树在途修改见 §1.1。早期历史核对保留原日期。 |
+| 最后更新 | 2026-12-25 |
+| 最后源码核对 | 2026-12-25 |
+| 核对基准 | 本次核对 §1.1 的迁移登记与备份规则。v126–v130 已合入 `main@5d9b72b`。早期历史核对保留原日期。 |
 | 适用范围 | 桌面 `src-tauri/src/db/`、各模块 store、移动端 `apps/mobile/src/db/` |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | `src-tauri/src/db/mod.rs`、`src-tauri/src/commands/backup.rs`、`src-tauri/src/project_hub/service.rs`、`apps/mobile/src/db/schema.ts`、`apps/mobile/src/db/database.ts`；测试文件存在不等于本轮已执行 |
@@ -22,27 +22,27 @@
 |---|---|
 | 主库位置 | Tauri `app_data_dir()` 下的 `task-dock.db`；应用标识 `com.taskdock.desktop`。`TASK_DOCK_DATA_DIR` 可覆盖数据目录（测试/便携模式同时隔离数据库、备份与缓存） |
 | 连接模型 | 单写连接 `Mutex<Connection>` + 3 只读连接（`READ_POOL_SIZE = 3`）；WAL、`foreign_keys=ON`、`busy_timeout=5s`；只读连接 `query_only=true` |
-| 迁移 | 已提交 HEAD `main@44c6cc4`：`MIGRATIONS` 共 **117 个顶层登记条目**，最新登记版本 **v119**（能力中心：Skill 领域模型、文件索引、确认令牌、默认 Profile、运行状态，`crate::capability::schema::MIGRATION_118`/`MIGRATION_119`）；当前工作区（并行 DB 拆分的 `src-tauri/src/db/migrations.rs`）为 **120 条**，在 117 条基础上追加 v120（`crate::navigation::MIGRATION_120`，`navigation_targets.browser_target_id`，纯追加列）、v121（收集与暂存 V2：分区外观、笔记分类/标签、来源关系、Shelf 弱引用、投递记录）与 v122（可视化跨工作空间：`collab_visual_assets.workspace_project_id` 回填、`collab_visual_links` 新表）。HEAD 编号 1–86、88、89、90–109、111–119，**缺口 v87、v110**，登记顺序中 **v89 在 v88 之前**（源码注释说明 v89 编号必须大于已落库最高版本 v88）。v118/v119 已进入 HEAD `src-tauri/src/db/mod.rs` 的注册列表；并行的 DB 拆分工作区 `src-tauri/src/db/migrations.rs` 也保留同样两条，合并时不得丢失。本文只登记源码现状，不修改迁移源码。混合内联 SQL 与 `crate::*::MIGRATION_N` 外部常量；`BEGIN IMMEDIATE` + `execute_batch` + `user_version` + `COMMIT`，失败 `ROLLBACK` |
+| 迁移（历史快照，现值见 §1.1） | 当时 HEAD `main@44c6cc4`：`MIGRATIONS` 共 **117 个顶层登记条目**，最新登记版本 **v119**（能力中心：Skill 领域模型、文件索引、确认令牌、默认 Profile、运行状态，`crate::capability::schema::MIGRATION_118`/`MIGRATION_119`）；当前工作区（并行 DB 拆分的 `src-tauri/src/db/migrations.rs`）为 **120 条**，在 117 条基础上追加 v120（`crate::navigation::MIGRATION_120`，`navigation_targets.browser_target_id`，纯追加列）、v121（收集与暂存 V2：分区外观、笔记分类/标签、来源关系、Shelf 弱引用、投递记录）与 v122（可视化跨工作空间：`collab_visual_assets.workspace_project_id` 回填、`collab_visual_links` 新表）。HEAD 编号 1–86、88、89、90–109、111–119，**缺口 v87、v110**，登记顺序中 **v89 在 v88 之前**（源码注释说明 v89 编号必须大于已落库最高版本 v88）。v118/v119 已进入 HEAD `src-tauri/src/db/mod.rs` 的注册列表；并行的 DB 拆分工作区 `src-tauri/src/db/migrations.rs` 也保留同样两条，合并时不得丢失。本文只登记源码现状，不修改迁移源码。混合内联 SQL 与 `crate::*::MIGRATION_N` 外部常量；`BEGIN IMMEDIATE` + `execute_batch` + `user_version` + `COMMIT`，失败 `ROLLBACK` |
 | 事务 API | `with_transaction()`（`TransactionBehavior`）、`with_read()`（`try_lock` 跳过忙连接）、`with_conn()` |
 | Repository 现状 | 各模块 store 层并存，覆盖不完整；具体类清单以当前源码为准，不在本文固化易漂移计数 |
-| 备份 | 已提交 HEAD `main@44c6cc4` 的 `BACKUP_TABLES` 为 **210 条登记规则**；当前工作区为 **216 条**（新增 `note_categories`、`note_tags`、`note_capture_sources`、`note_shelf_links`、`capture_shelf_deliveries`、`collab_visual_links`，`src-tauri/src/commands/backup/schema.rs`）。计数方式为从 `BACKUP_TABLES` 数组到闭合 `];` 按顶层 `rule!` 计数，表名无重复 |
-| 移动端 | `expo-sqlite` 唯一入口在 `apps/mobile/src/db/`；`MIGRATIONS` 为 **v1–v12 共 12 个条目**，最新版本 **v12**，`SCHEMA_VERSION` 取最后一项；Outbox 表 + 三态补丁 + 同事务。桌面 `user_version` 与移动端 `user_version` 相互独立，不能互相推断 |
+| 备份（历史快照，现值见 §1.1） | 当时 HEAD `main@44c6cc4` 的 `BACKUP_TABLES` 为 **210 条登记规则**；当前工作区为 **216 条**（新增 `note_categories`、`note_tags`、`note_capture_sources`、`note_shelf_links`、`capture_shelf_deliveries`、`collab_visual_links`，`src-tauri/src/commands/backup/schema.rs`）。计数方式为从 `BACKUP_TABLES` 数组到闭合 `];` 按顶层 `rule!` 计数，表名无重复 |
+| 移动端 | `expo-sqlite` 唯一入口在 `apps/mobile/src/db/`，迁移现值见 §1.1，`SCHEMA_VERSION` 取最后一项；Outbox 表 + 三态补丁 + 同事务。桌面 `user_version` 与移动端 `user_version` 相互独立，不能互相推断 |
 
 ### 1.1 最小事实登记（供 `docs-check` 机器核对）
 
 | 事实项 | 值 | 口径 |
 |---|---|---|
-| 桌面迁移最新版本 | v167 | v157 增加 Wiki 页面，v158 增加章节字数目标，v159 登记本机正文恢复草稿，v160 保存人物势力归属，v161 保护游戏测试执行历史，v162 增加场景前置条件，v163 扩展场景设定关联，v164 增加结构化目标字段与目标关联表，v165 增加计划 ↔ 目标关联表，v166 增加事项 ↔ 需求/Bug 关联表，v167 增加能力需求 ↔ 研发需求来源关联表 |
-| 桌面迁移注册条目 | 165 | 按已提交的分片装配顺序统计，保留 v87、v110 两个历史缺口 |
+| 桌面迁移最新版本 | v173 | v157 增加 Wiki 页面，v158 增加章节字数目标，v159 登记本机正文恢复草稿，v160 保存人物势力归属，v161 保护游戏测试执行历史，v162 增加场景前置条件，v163 扩展场景设定关联，v164 增加结构化目标字段与目标关联表，v165 增加计划 ↔ 目标关联表，v166 增加事项 ↔ 需求/Bug 关联表，v167 增加能力需求 ↔ 研发需求来源关联表，v168 增加开发事项逐条验收，v169 增加小说资料分类，v170–v173 增加小说同步、草稿接收、审校关联与阅读接力 |
+| 桌面迁移注册条目 | 171 | 按已提交的分片装配顺序统计，保留 v87、v110 两个历史缺口 |
 | 桌面迁移编号缺口 | v87、v110 | 已提交 HEAD |
 | 桌面迁移登记顺序异常 | v88 | 已提交 HEAD；v89 先于 v88 登记 |
-| 桌面迁移在途最新版本 | v168 | v157 增加 Wiki 页面，v158 增加章节字数目标，v159 登记本机正文恢复草稿，v160 保存人物势力归属，v161 保护游戏测试执行历史，v162 增加场景前置条件，v163 扩展场景设定关联，v164 增加结构化目标字段与目标关联表，v165 增加计划 ↔ 目标关联表，v166 增加事项 ↔ 需求/Bug 关联表，v167 增加能力需求 ↔ 研发需求来源关联表，v168 增加开发事项逐条人工验收记录表 |
-| 桌面迁移在途注册条目 | 166 | 按工作树迁移装配顺序统计，保留 v87、v110 两个历史缺口 |
-| 移动端迁移最新版本 | v13 | 工作树；已提交 HEAD 为 v12 |
-| 移动端迁移注册条目 | 13 | 工作树；已提交 HEAD 为 12 条 |
-| 备份表登记规则 | 283 | 工作树 283 条，HEAD 282 条。含 v164、v165 的两张目标关联表、v166 的事项关联表、v167 的能力需求来源关联表与 v168 的事项验收记录表。登记范围含[小说试读副本与反馈](../novel-workspace/target-v1.1/15-出版、排版与作品导出.md#7-试读副本与原始反馈)和[企划摘录来源](../novel-workspace/03-领域模型与数据字典.md#novel_brief_adoptionsv143)，新增人物采纳、章节调研、对象调研、写作活动和本地调研来源及对应恢复规则。资产与删除任务的恢复边界见 ADR-0037 与 ADR-0042。 新增发布范围、计划绑定、测试来源、执行请求、执行回执和游戏角色。各表按外键依赖恢复。详见 [游戏数据字典](../game-workspace/04-领域模型与数据字典.md)。v152 连续性审校来源凭证按所属项目恢复。v154 按项目先恢复复查基线，再恢复观察。v155 在企划和大纲之后恢复采用关系版本及字段记录。v156 在章节、快照和文件溯源之后恢复合章账本。v157 的 Wiki 页面随 Full 和 Quick 备份保存，在 `knowledge_bases` 之后恢复。旧包缺少 Wiki 数据段时恢复为空 Wiki 表，沿用既有备份版本。v159 的正文恢复草稿登记为本机临时表，Full/Quick 均跳过草稿内容。v166 的事项关联表随 Full 和 Quick 保存，在 `collab_issues` 与 `workspace_items` 之后恢复，旧包缺少该段时恢复为空表。v167 的能力需求来源关联表随 Full 和 Quick 保存，在 `collab_issues` 与 `project_capability_requirements` 之后恢复，旧包缺少该段时恢复为空表。 |
+| 桌面迁移在途最新版本 | v173 | 与 HEAD 一致 |
+| 桌面迁移在途注册条目 | 171 | 与 HEAD 一致 |
+| 移动端迁移最新版本 | v15 | 与 HEAD 一致，v14 增加小说只读副本，v15 增加设定与审校快照 |
+| 移动端迁移注册条目 | 15 | 工作树与 HEAD 一致，编号连续 |
+| 备份表登记规则 | 289 | 工作树与 HEAD 一致。含 v164、v165 的两张目标关联表、v166 的事项关联表、v167 的能力需求来源关联表与 v168 的事项验收记录表。登记范围含[小说试读副本与反馈](../novel-workspace/target-v1.1/15-出版、排版与作品导出.md#7-试读副本与原始反馈)和[企划摘录来源](../novel-workspace/03-领域模型与数据字典.md#novel_brief_adoptionsv143)，新增人物采纳、章节调研、对象调研、写作活动和本地调研来源及对应恢复规则。资产与删除任务的恢复边界见 ADR-0037 与 ADR-0042。 新增发布范围、计划绑定、测试来源、执行请求、执行回执和游戏角色。各表按外键依赖恢复。详见 [游戏数据字典](../game-workspace/04-领域模型与数据字典.md)。v152 连续性审校来源凭证按所属项目恢复。v154 按项目先恢复复查基线，再恢复观察。v155 在企划和大纲之后恢复采用关系版本及字段记录。v156 在章节、快照和文件溯源之后恢复合章账本。v157 的 Wiki 页面随 Full 和 Quick 备份保存，在 `knowledge_bases` 之后恢复。旧包缺少 Wiki 数据段时恢复为空 Wiki 表，沿用既有备份版本。v159 的正文恢复草稿登记为本机临时表，Full/Quick 均跳过草稿内容。v166 的事项关联表随 Full 和 Quick 保存，在 `collab_issues` 与 `workspace_items` 之后恢复，旧包缺少该段时恢复为空表。v167 的能力需求来源关联表随 Full 和 Quick 保存，在 `collab_issues` 与 `project_capability_requirements` 之后恢复，旧包缺少该段时恢复为空表。 |
 
-> 本表是 `docs-check` 的定向事实输入：标签与值格式必须保持稳定。“已提交 HEAD”由 `git show HEAD:<path>` 读取，“工作区在途”读取当前文件；提取失败时检查器报告 `database_fact_doc_error` / `database_fact_source_error`，不会回落为 0 或猜测值。若源码迁移或备份规则变化，必须同时更新本表并重跑检查。
+> 本表是 `docs-check` 的定向事实输入：标签与值格式必须保持稳定。“已提交 HEAD”由 `git show HEAD:<path>` 读取，“工作区在途”读取当前文件；提取失败时检查器报告 `database_fact_doc_error` / `database_fact_source_error`，不会回落为 0 或猜测值。若源码迁移或备份规则变化，必须同时更新本表并重跑检查。分片后的追加项可使用显式版本元组或命名为 `MIGRATION_N` 的整条常量。后者按常量名读取编号，需另核实常量值。
 
 > 2026-12-06 的事实表记录源码登记情况。上节 2026-12-01 和 12-02 的核对、历史隔离库测试、已集成基线与正式发布各有独立范围。
 

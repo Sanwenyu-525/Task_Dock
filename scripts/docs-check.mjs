@@ -1187,12 +1187,13 @@ function readDesktopMigrationFacts(rootDir, source = "worktree") {
   if (text.slice(start).startsWith("pub(crate) const MIGRATIONS: MigrationTable")) {
     const assembly = text.slice(start).match(/let mut table = Vec::new\(\);([\s\S]*?)\n\s*table\s*\n/);
     if (!assembly) return { status: "parse_error", path: sourceResult.path, reason: "未找到分片迁移装配" };
-    const operations = assembly[1].trim().split(";");
+    const operations = assembly[1].replace(/^[ \t]*\/\/[^\r\n]*/gm, "").split(";");
     for (const raw of operations) {
       const line = raw.trim();
       if (!line) continue;
       const part = line.match(/^table\.extend_from_slice\(MIGRATIONS_PART_(\d+)\)$/);
-      const push = line.match(/^table\.push\(\(\s*(\d+)\s*,/);
+      const push = line.match(/^table\.push\(\(\s*(\d+)\s*,/) ??
+        line.match(/^table\.push\(\s*(?:crate::(?:\w+::)*)?MIGRATION_(\d+)\s*,?\s*\)$/);
       if (push) {
         entries.push(Number(push[1]));
       } else if (part) {

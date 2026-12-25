@@ -1102,6 +1102,31 @@ table
   }
 });
 
+test("governance: 迁移装配识别带注释的常量并保留重复与乱序检查，未知语句仍报错", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    const setAssembly = (last) => write(root, "src-tauri/src/db/mod.rs", `pub(crate) const MIGRATIONS: MigrationTable = MigrationTable;
+let mut table = Vec::new();
+table.push((1, include_str!("feature.sql")));
+// v3; 接入独立模块
+table.push(crate::mobile_sync::sync::MIGRATION_3);
+table.push(MIGRATION_2);
+${last}
+table
+`);
+    setAssembly("table.push(crate::other::MIGRATION_3);");
+    const facts = jsonCli(root, ["--strict"]).data.governance.databaseFacts.desktopWorktree;
+    assert.equal(facts.entries, 4);
+    assert.deepEqual(facts.duplicateVersions, [3]);
+    assert.deepEqual(facts.orderViolations, [2]);
+    setAssembly("table.push(crate::other::UNRECOGNIZED);");
+    assert.equal(jsonCli(root, ["--strict"]).data.governance.databaseFacts.desktopWorktree.status, "parse_error");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("governance: mobile HEAD and worktree migration sequences must agree", () => {
   const root = fixture();
   try {
