@@ -51,6 +51,7 @@ describe("Office 格式与错误归属", () => {
     [{ code: "ooxml-resource-limit" }, "limit"], [{ code: "ooxml-decoded-image-limit" }, "limit"],
     [{ code: "encrypted" }, "encrypted"], [{ code: "unsupported-content" }, "unsupported"],
     [{ code: "not-ooxml" }, "invalid"], [{ name: "TimeoutError" }, "timeout"],
+    [{ code: "office-runtime-unavailable" }, "runtime"],
     [new Error("路径或正文都不用于错误归属"), "unknown"], [null, "unknown"],
   ])("按结构化字段归属错误", (error, kind) => expect(officePreviewFailureKind(error)).toBe(kind));
 });

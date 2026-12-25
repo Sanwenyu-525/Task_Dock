@@ -25,9 +25,22 @@ export interface OfficeRuntimeViewer {
   getPosition(): OfficePreviewPosition;
 }
 
+let moduleLoadAttempt = 0;
+
 async function loadModule<T>(path: string): Promise<T> {
-  const url = new URL(`/office-preview/${path}`, document.baseURI).href;
-  return import(/* @vite-ignore */ url) as Promise<T>;
+  const url = new URL(`/office-preview/${path}`, document.baseURI);
+  // 每次加载带递增查询串：失败过的模块地址不会被浏览器缓存的失败结果挡住，重试才会真的重新请求。
+  url.searchParams.set("attempt", String(++moduleLoadAttempt));
+  try {
+    return await import(/* @vite-ignore */ url.href) as T;
+  } catch (cause) {
+    // 解析器模块没有随页面加载成功（开发服务器已停止或资源缺失）：归类为运行环境不可用，
+    // 由界面给出可操作提示，而不是把原始英文异常直接展示给用户。
+    throw Object.assign(new Error(`Office 预览组件加载失败：${url.href}`), {
+      code: "office-runtime-unavailable",
+      cause,
+    });
+  }
 }
 
 // 不注册在线字体源；不让文档链接打开外部窗口。解析、版式、图像都有本地资源预算。

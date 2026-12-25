@@ -54,9 +54,10 @@ export function isLegacyOfficePreviewExt(ext: string): boolean {
   return LEGACY_EXT.has(normalizeOfficeExt(ext));
 }
 
-export function officePreviewFailureKind(error: unknown): "limit" | "encrypted" | "unsupported" | "timeout" | "invalid" | "unknown" {
+export function officePreviewFailureKind(error: unknown): "limit" | "encrypted" | "unsupported" | "timeout" | "invalid" | "runtime" | "unknown" {
   if (!error || typeof error !== "object") return "unknown";
   const code = "code" in error ? error.code : undefined;
+  if (code === "office-runtime-unavailable") return "runtime";
   if (["ooxml-resource-limit", "ooxml-decoded-image-limit", "font-source-limit", "office-input-limit"].includes(String(code))) return "limit";
   if (["encrypted", "invalid-password", "unsupported-encryption"].includes(String(code))) return "encrypted";
   if (["unsupported-content", "legacy-binary-format", "unsupported-image-effect"].includes(String(code))) return "unsupported";

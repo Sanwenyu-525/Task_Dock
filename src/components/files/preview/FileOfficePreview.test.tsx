@@ -127,6 +127,18 @@ describe("超限、失败和异步生命周期", () => {
     expect(mocks.read).toHaveBeenCalledTimes(2);
   });
 
+  it("预览组件加载失败时提示重启开发服务器，不展示原始英文异常", async () => {
+    mocks.mount.mockRejectedValueOnce(Object.assign(
+      new Error("Failed to fetch dynamically imported module: http://localhost:1420/office-preview/core/docx.mjs"),
+      { code: "office-runtime-unavailable" },
+    ));
+    render(<FileOfficePreview {...base} />);
+    await screen.findByText("fw.preview.office.runtime");
+    expect(screen.getByText("fw.preview.office.runtimeDevHint")).toBeTruthy();
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    expect(screen.getByText("common.retry")).toBeTruthy();
+  });
+
   it("切换时丢弃迟到字节，关闭时销毁迟到会话", async () => {
     const oldRead = deferred<typeof binary>();
     mocks.read.mockReturnValueOnce(oldRead.promise);

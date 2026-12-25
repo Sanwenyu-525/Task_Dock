@@ -238,8 +238,12 @@ export default function FileOfficePreview({ path, name, size, revisionKey }: Pro
                 : failure === "unsupported" ? "fw.preview.office.unsupported"
                 : failure === "timeout" ? "fw.preview.office.timeout"
                 : failure === "invalid" ? "fw.preview.office.invalid"
+                : failure === "runtime" ? "fw.preview.office.runtime"
                 : "fw.preview.office.failed")}
-              detail={error} hint={t("fw.preview.fallbackOpen")}
+              detail={failure === "runtime" && tooLarge === null ? null : error}
+              hint={failure === "runtime" && tooLarge === null
+                ? t(import.meta.env.DEV ? "fw.preview.office.runtimeDevHint" : "fw.preview.office.runtimeHint")
+                : t("fw.preview.fallbackOpen")}
               onRetry={tooLarge === null ? () => setAttempt((value) => value + 1) : undefined}
               retryLabel={t("common.retry")} />
           </div>
