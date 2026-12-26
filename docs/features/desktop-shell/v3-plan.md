@@ -51,7 +51,7 @@ desktop_shell/
 ### 3.1 打包身份与权限（`identity.rs` + 稀疏 MSIX）
 
 - **首选稀疏包（Sparse MSIX）**：`AppxManifest.xml` 描述包身份与能力，`Application` 的 `Executable` 指向安装目录 `task-dock.exe`；不改变 NSIS 安装目录、更新流程与 `%APPDATA%\com.taskdock.desktop` 数据路径。
-- **开发/验收注册**：自签证书导入受信任根/开发者模式后 `Add-AppxPackage -Register <manifest>`；卸载用 `Remove-AppxPackage` 或注册清理。正式发布证书与安装器集成单列（需受信任代码签名证书）。
+- **开发/验收注册**：自签证书导入受信任根/开发者模式后，运行 `scripts/desktop-shell/register-sparse-msix.ps1`（打包身份包 → 签名 → 把 `src-tauri/msix/Assets` 部署到外部位置 `Assets/` → `Add-AppxPackage -ExternalLocation`）；卸载用 `Remove-AppxPackage` 或脚本 `-Unregister`。清单引用的视觉资产（`Assets/Square44x44Logo.png` 等，尺寸须符合清单要求：44×44 / 150×150 / 310×310 / 50×50 / 310×150）**运行时从外部位置解析，不来自 `.msix`**；外部位置缺 `Assets/` 时，带包身份的窗口在任务栏会显示为空白图标。正式发布证书与安装器集成单列（需受信任代码签名证书），集成时安装器同样需把 `Assets/` 部署到安装目录。
 - **Manifest 能力（以 Batch 0 实测为准）**：
   - `<uap:Capability Name="userNotificationListener" />`
   - `<uap:Capability Name="appointments" />`

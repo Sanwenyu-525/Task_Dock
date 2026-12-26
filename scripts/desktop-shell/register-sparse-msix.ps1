@@ -13,8 +13,10 @@
 # 流程（依据 Microsoft「Grant identity by packaging with external location manually」）：
 #   1) 生成自签代码签名证书（Subject 必须等于清单 Publisher），导入当前用户 TrustedPeople；
 #   2) makeappx 打包只含 AppxManifest.xml + Assets 的身份包（/nv 跳过文件路径校验）；
-#   3) signtool 签名；Add-AppxPackage -Path <msix> -ExternalLocation <含 task-dock.exe 的目录>。
+#   3) signtool 签名；把 Assets 部署到外部位置，再 Add-AppxPackage -Path <msix> -ExternalLocation <含 task-dock.exe 的目录>。
 # 说明：task-dock.exe 必须已嵌入与清单一致的 <msix> 应用清单元数据（src-tauri/app-manifest.xml）。
+#       清单引用的视觉资产（Square44x44Logo 等）运行时从外部位置解析，不来自 .msix；
+#       Assets 缺失时，带包身份的窗口在任务栏会显示为空白图标。
 $ErrorActionPreference = "Stop"
 
 function Resolve-SdkTool([string]$name) {
@@ -91,6 +93,16 @@ if ($LASTEXITCODE -ne 0) { throw "makeappx 失败：$LASTEXITCODE" }
 Write-Host "签名身份 MSIX"
 & $signtool sign /fd SHA256 /f $pfxPath /p $PfxPassword $msixPath
 if ($LASTEXITCODE -ne 0) { throw "signtool 失败：$LASTEXITCODE" }
+
+# 稀疏包清单引用的视觉资产在运行时从外部位置解析（不在 .msix 内），
+# 必须先部署到外部位置（与 task-dock.exe 同级的 Assets），否则任务栏图标为空白。
+$externalAssets = Join-Path $ExternalLocation "Assets"
+if (Test-Path -LiteralPath $externalAssets) { Remove-Item -LiteralPath $externalAssets -Recurse -Force }
+Copy-Item -LiteralPath $AssetsDir -Destination $externalAssets -Recurse -Force
+if (-not (Test-Path -LiteralPath (Join-Path $externalAssets "Square44x44Logo.png"))) {
+  throw "图标资产未部署到外部位置：$externalAssets"
+}
+Write-Host "已部署图标资产：$AssetsDir -> $externalAssets"
 
 # 同版本重复注册会报 0x80073CF9：先精确移除本包名的旧注册。
 Get-AppxPackage -Name "TaskDock.DesktopShell" -ErrorAction SilentlyContinue | Remove-AppxPackage
