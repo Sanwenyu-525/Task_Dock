@@ -284,7 +284,7 @@ remindAt/advanceMinutes/recurrenceRule/completedAt/createdAt`），三态语义�
   `src/lib/sync/backgroundTask.ts`（`runBackgroundPull` / `syncBackgroundPullSchedule` /
   `registerBackgroundPullTask`）、`src/lib/sync/engine.ts` 的 `pullOnlyNow`、`syncConnection.ts`
   在配对变更/解除后请求重新评估注册、`SyncScreen.tsx` 开关。设计见
-  [11-background-sync-design.md](11-background-sync-design.md) §6，边界见 `apps/mobile/AGENTS.md` §1.2。
+  [11-background-sync-design.md](11-background-sync-design.md) §6。
 - **边界**：不做后台 push、附件上传、iOS 后台任务、常驻服务/轮询；真机系统唤醒与厂商
   后台存活率未验证（无设备），不承诺准时执行。
 

@@ -4,12 +4,12 @@
 > 文档类型：Engineering Governance
 > 责任模块：Engineering Workflow
 > 维护角色：架构治理
-> 最后更新：2026-12-23
+> 最后更新：2026-12-26
 > 最后源码核对：未核对
 > 核对基准：未核对
 > 适用范围：Task Dock 仓库（Desktop / Mobile / Control Plane / Scripts）
-> 事实依据：根 `AGENTS.md`；[DEVELOPMENT](../DEVELOPMENT.md)；[ACCEPTANCE_ROUTING](../ACCEPTANCE_ROUTING.md)；[QUALITY_GATES](QUALITY_GATES.md)；[21 样式治理](../ui-themes/21-style-component-governance.md) §3.2 / §7 / §8；[26 选型决策](../ui-themes/26-visual-variant-decisions-20261218.md)；[AGENT_SKILL_ROUTING](../AGENT_SKILL_ROUTING.md)；[ui-responsive-layout](../ui-responsive-layout.md) §7；`.agents/skills/*`
-> 替代关系：无；上位约束为根 [AGENTS.md](../../AGENTS.md) 与各子目录 `AGENTS.md`，冲突时以 `AGENTS.md` 与源码为准
+> 事实依据：[DEVELOPMENT](../DEVELOPMENT.md)；[ACCEPTANCE_ROUTING](../ACCEPTANCE_ROUTING.md)；[QUALITY_GATES](QUALITY_GATES.md)；[21 样式治理](../ui-themes/21-style-component-governance.md) §3.2 / §7 / §8；[26 选型决策](../ui-themes/26-visual-variant-decisions-20261218.md)；[AGENT_SKILL_ROUTING](../AGENT_SKILL_ROUTING.md)；[ui-responsive-layout](../ui-responsive-layout.md) §7；`.agents/skills/*`
+> 替代关系：无
 
 ## 0. 这份文档是什么
 
@@ -19,28 +19,16 @@
 ## 1. 项目速览
 
 - **形态**：Windows 桌面任务 / 启动器 / Agent 中枢（Tauri 2 + Rust；React + TypeScript + Vite + Zustand；SQLite）；另有 Android 伴随端 `apps/mobile/`、云端控制面 `services/personal-hub-control-plane/`、脚本 `scripts/`、本地补丁依赖 `vendor/native-tls/`。
-- **规则分层（更具体者优先）**：
-
-| 路径 | 规范 |
-|---|---|
-| 仓库根 | [AGENTS.md](../../AGENTS.md)（通用规则 + 必读入口） |
-| `src/` | 无独立 AGENTS，按 [FRONTEND_ARCHITECTURE](../architecture/FRONTEND_ARCHITECTURE.md) |
-| `src-tauri/` | `src-tauri/AGENTS.md` |
-| `apps/mobile/` | `apps/mobile/AGENTS.md` |
-| `services/personal-hub-control-plane/` | 同目录 `AGENTS.md` |
-| `scripts/` | `scripts/AGENTS.md` |
-| `vendor/native-tls/` | 同目录 `AGENTS.md` |
-
+- 各模块的代码与文档入口见[速查表](../AI_ROUTING.md)。
 - 术语查 `CONTEXT.md`；文档按 [docs/README.md](../README.md) 索引**按需读取**：只读命中章节，不递归展开，不默认通读全仓。
 - 事实优先级：代码与可复现输出 > 测试 / 真机证据 > 文档；历史通过不代表当前通过。
 
 ## 2. 开工（每次任务的第一步）
 
 1. `git status --short` + 看暂存区 → 明确并声明本次写入范围；未提交 / 未跟踪改动默认属于其他任务。
-2. 读路径上的 `AGENTS.md` 与相关文档章节；涉及 Rust / Tauri / IPC / 数据库 / Agent / 剪贴板 / 窗口，先读 [ARCHITECTURE.md 开发边界](../ARCHITECTURE.md#开发边界)；涉及拆分先读 [CODING_STANDARDS §11](CODING_STANDARDS.md#11-代码规模与模块拆分) 与 [QUALITY_GATES §7](QUALITY_GATES.md#7-代码规模与模块拆分门禁)。
+2. 查阅相关文档章节；涉及 Rust / Tauri / IPC / 数据库 / Agent / 剪贴板 / 窗口，先读 [ARCHITECTURE.md 开发边界](../ARCHITECTURE.md#开发边界)；涉及拆分先读 [CODING_STANDARDS §11](CODING_STANDARDS.md#11-代码规模与模块拆分) 与 [QUALITY_GATES §7](QUALITY_GATES.md#7-代码规模与模块拆分门禁)。
 3. 判断任务类型 → 选验收通道（§4）→ 定完成标准与失败判据。
 4. 确认内存条件（§3 构建纪律）。
-5. 需要 Skill 时按 [AGENT_SKILL_ROUTING](../AGENT_SKILL_ROUTING.md) 选 `.agents/skills/` 里对应的一个并实际读取（现有 7 个：`spec-one-round-review`、`taskdock-acceptance`、`taskdock-audit-repair`、`taskdock-performance-audit`、`taskdock-remediation-prompt`、`taskdock-ui-acceptance`、`taskdock-ux-review`）。
 
 ## 3. 构建与命令门禁
 
@@ -84,11 +72,10 @@
 - **巨型 CSS 拆分**：只移动文本、不改声明；用脚本做逐节点 / 逐声明等价性校验；域文件规模参考 [CODING_STANDARDS §11](CODING_STANDARDS.md#11-代码规模与模块拆分)（普通源码 ≤ 400 行，新增原则上 ≤ 400 行，> 500 行必须拆分）；已拆：`styles-resource` 18 域、`novel/css` 21 域、`files.css` 23 域等。
 - **原型流程（用户习惯）**：先出 4 套视觉方案 → 用户逐组选 → 定稿落组件库 / 风格库 → 再同步正式 UI；多套方案必须「同一功能、只换样式」；原型用在线 HTML + 截图交付，改版覆盖发布到同一链接。
 - **视觉验收**：外框对齐只是底线，还要核对视觉轴（标签、正文首行、图标、折叠箭头）；改前 / 改后同内容、状态、主题、缩放、取景截全图并逐张看；不只量 DOM；交付说明剩余问题（位置、现象、影响、原因、状态），区分已修复 / 仍存在 / 缺证据。
-- **冻结契约**：资源管理左侧「概览」选中态冻结——无用户明确授权不得改其底色、边框、内描边、字重、圆角或可见表现（[AGENTS.md](../../AGENTS.md) §6、21 文档）。
+- **冻结契约**：资源管理左侧「概览」选中态冻结——无用户明确授权不得改其底色、边框、内描边、字重、圆角或可见表现（[样式治理 §3.2](../ui-themes/21-style-component-governance.md)）。
 
 ## 6. 移动端（apps/mobile）专属
 
-- 开工先读 `apps/mobile/AGENTS.md`。
 - **硬边界**：网络只限用户已配对的局域网，所有请求走证书固定的 `secureFetch`；不接云端模型、外部地图等新网络边界；前台服务类型只允许投屏用 `mediaProjection`，禁止 `location`；后台只做「仅拉取」（WorkManager 最短约 15 分钟）；新增原生依赖要单独说明体积影响并取得用户同意。
 - **真机验收基准**：vivo V2323A / Android 16 / 360dp 宽 + 系统手写体；覆盖安装确认数据保留；看 logcat 有无 FATAL / ANR / ReactNativeJS 异常；覆盖模拟器测不到的通知、扫码、深色、主屏小组件等。
 - **交付**：写明 APK 版本号 / versionCode / SHA-256 / 安装时间；未真机验证要写清原因（如 `adb devices` 无设备）。
@@ -123,7 +110,7 @@
 
 ## 10. 一页检查清单
 
-- **开工前**：`git status --short` → 读 AGENTS / 相关章节 → 声明写入范围 → 定验收通道 → 确认内存 < 85% → 选 Skill。
+- **开工前**：`git status --short` → 读相关章节 → 声明写入范围 → 定验收通道 → 确认内存 < 85%。
 - **改完**：定向测试 → 按影响扩大 → 对应守卫（arch / size / styles / docs）→ 文档同步 → `docs:check`。
 - **交付前**：不自动提交；获授权才精确路径 `git add`；按五段式交付；未测如实写。
 - **UI 专项**：先查复用与 Token → 按 21 §7 禁止项自查 → 跑对应守卫测试 → 改前后真实截图 → 剩余问题写清。

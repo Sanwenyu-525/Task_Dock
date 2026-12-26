@@ -26,7 +26,7 @@
 
 ## 二、开工第一步：真实工程调查
 
-1. 读取根 `AGENTS.md`、`docs/README.md` 和对应专题文档。
+1. 读取 `docs/README.md` 和对应专题文档。
 2. 运行 `git status --short`。
 3. 检查所有目标文件的 staged / unstaged diff 和 untracked 状态。
 4. 重新检查当前 migration tail、`BACKUP_TABLES`、Tauri command registry、bridge 类型和测试目录。

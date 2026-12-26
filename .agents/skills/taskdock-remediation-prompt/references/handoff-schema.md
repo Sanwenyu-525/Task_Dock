@@ -9,7 +9,7 @@
 - `scope`：允许关注的模块/功能；`out_of_scope`：不得顺手改的事项。
 - `findings`：每项 `id`, `severity`(P0–P3), `status`(`CONFIRMED` 或 `NEEDS_VERIFICATION`), `observed`, `expected`, `evidence` (证据位置或说明), `suspected_cause` (可选，推测不得改写为事实)。
 - `acceptance`：可操作的正反验收标准字符串列表。
-- `constraints`：本任务特有的限制（除了 `AGENTS.md` 的全局规则）。
+- `constraints`：本任务特有的限制。
 
 生成方式：
 

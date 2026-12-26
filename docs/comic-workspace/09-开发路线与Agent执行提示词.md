@@ -128,7 +128,7 @@ UI-R2 的重点是：
 
 ## 4.1 长期 Agent 执行规范（Current）
 
-新的漫剧开发任务必须遵守 [工程任务模板](../templates/ENGINEERING_TASK_TEMPLATE.md) 与根 [AGENTS.md](../../AGENTS.md)，并由任务发起方单独生成任务分配单。本文件不再追加新的一次性执行提示词。
+新的漫剧开发任务必须遵守 [工程任务模板](../templates/ENGINEERING_TASK_TEMPLATE.md)，并由任务发起方单独生成任务分配单。本文件不再追加新的一次性执行提示词。
 
 最低要求：
 

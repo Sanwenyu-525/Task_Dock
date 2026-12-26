@@ -4,7 +4,7 @@
 
 ## 一、前置调查
 
-先阅读根 `AGENTS.md`、文档包 README、00/02/03/07/08、ADR-0011/0027/0028。开始前检查 git status、目标文件 diff、当前 DB 最大 migration、`planning_projects.workspace_project_id` 数据、项目/计划删除和备份恢复路径。保护用户未提交修改。
+先阅读文档包 README、00/02/03/07/08、ADR-0011/0027/0028。开始前检查 git status、目标文件 diff、当前 DB 最大 migration、`planning_projects.workspace_project_id` 数据、项目/计划删除和备份恢复路径。保护用户未提交修改。
 
 本任务只改 Rust 后端数据模型与服务，不改前端和 MCP 注册。
 

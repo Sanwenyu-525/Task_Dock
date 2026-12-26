@@ -173,11 +173,10 @@ JS 侧（`src/screens/CaptureScreen.tsx` voice 模式）：运行时申请 `RECO
 ## 7. 前台自动同步与离线队列
 
 `src/lib/sync/autoSync.ts`。**只在前台运行**：不注册后台任务、不做常驻轮询、
-不监听网络变化、不申请前台服务（同步自身没有任何例外；投屏会话是 `AGENTS.md` §1.1
-另行限定的唯一前台服务，与同步解耦）。
+不监听网络变化、不申请前台服务（同步自身没有任何例外；[投屏会话](20-cast-streaming.md)的前台服务与同步解耦）。
 
 > 更正（2026-12-19，P1-③）：新增**默认关闭、用户显式开启**的「后台仅拉取」周期任务
-> （`expo-background-task` / WorkManager，只 pull），见 `AGENTS.md` §1.2 与
+> （`expo-background-task` / WorkManager，只 pull），见
 > [11-background-sync-design.md](11-background-sync-design.md) §6；前台自动同步的上述边界不变。
 
 触发点（`App.tsx`）：

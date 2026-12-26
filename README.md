@@ -129,7 +129,6 @@ Tauri 2（Rust 1.90+ 后端 + WebView2）／React 19 + TypeScript 5.9 + Vite 7�
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) / [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)：架构与开发约定
 - [docs/ROADMAP.md](docs/ROADMAP.md)：功能规划目录；应用内「路线图与协作」（`Ctrl+9`）内置路线图与 [src/lib/featureCatalog.ts](src/lib/featureCatalog.ts) 同源，截至 2026-11-20 登记 62 项（已实现 33 / 部分实现 24 / 待开发 5；之后新增模块以专题文档为准）
 - 模块专题：[小说工作空间](docs/novel-workspace/00-总览与文档治理.md)（[外部资料接入](docs/novel-workspace/source-ingestion/README.md)）· [移动端](docs/mobile/README.md) · [桌面层](docs/features/desktop-layer/README.md) / [桌面壳层](docs/features/desktop-shell/README.md) · [组件库](docs/component-library/README.md)
-- [AGENTS.md](AGENTS.md)：协作规范（工作树可能被多个会话共享，动手前先看这里）
 
 ## License
 

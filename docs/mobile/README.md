@@ -31,7 +31,6 @@
 | [21-remote-actions.md](21-remote-actions.md) | 手机 → 桌面远程动作通道：`POST /v1/actions` 与状态查询、四个白名单动作、幂等、限流、审计、安全边界 | —（手机端专项） |
 | [design-refs/](design-refs/README.md) | 移动端视觉参照：用户选定的《开发效率中枢 · 蓝青专业版》概念稿（1122×1402） | 设计稿/参考图 |
 | [../MOBILE_STACK.md](../MOBILE_STACK.md) | 选型与共享边界**设计稿**（含未实现能力的规划，不是现状） | 选型报告 |
-| [../../apps/mobile/AGENTS.md](../../apps/mobile/AGENTS.md) | 本目录的开发红线与提交前自检 | 根 `AGENTS.md` |
 
 任务级验收报告在 `tmp/acceptance/mobile-app-skeleton/report.md`（`tmp/` 不入库）。
 
@@ -216,7 +215,7 @@
 
 > 对应评审 P1「WorkManager 仅 pull 的周期性后台同步」。采用 11 号设计推荐的官方包路径
 > （`expo-background-task`，Android 底层 WorkManager），范围收紧为**只 pull / 默认关闭 / 用户显式开启**；
-> 边界登记在 `apps/mobile/AGENTS.md` §1.2，设计见 [11-background-sync-design.md](11-background-sync-design.md) §6。
+> 设计与适用范围见 [11-background-sync-design.md](11-background-sync-design.md) §6。
 
 - **仅拉取引擎**：`engine.ts` 新增 `pullOnlyNow()`，与 `syncNow()` 共用单飞与 `execute` 主体；
   只跑 `pullAll`（最多 10 页），不读/不写 outbox、不打 `/v1/ops`、不做 push 后二次 pull；
@@ -351,7 +350,7 @@
 | 语音速记 | **已实现**（2026-11-14）：本地 AAC 录制、计时、试听、取消清理。2026-12-14 起语音页为双模式：**录音保存**（保留音频，界面明示「尚未转写」）与**转成文字**（系统 `SpeechRecognizer`，见下行） |
 | 语音转文字 | **已实现（2026-12-14，代码层）**：`modules/speech-recognition`，Android 13+ 且装中文离线包时走 `createOnDeviceSpeechRecognizer` 纯离线，否则回退系统服务并在界面明示「经过系统语音服务」；与录音互斥（同一麦克风）。真机未验证，见 [19](19-doc-scan-and-speech.md) §2 |
 | 文档扫描：手动四角 + 透视校正 | **已实现（2026-12-14，代码层）**：编辑页第三模式，拖四角 → `TaskDockMedia.warpQuadAsync`（`Matrix.setPolyToPoly`）→ JPEG；拒绝退化/自交/过小选区，输出上限 12MP。自动边缘检测与 OCR 未实现。真机未验证，见 [19](19-doc-scan-and-speech.md) §1 |
-| 手机投屏（3A：手机推流 → 桌面窗口） | **已实现（2026-12-14，代码层）**：`modules/cast-stream` 的 `MediaProjection` 抓帧 → JPEG(q70, 长边≤1280, 5fps) → TLS 帧流（一次性票据 + SPKI 固定）→ 桌面「手机互传 → 手机投屏」显示；会话以 `mediaProjection` 类型前台服务运行，通知带「停止」。**同轮新增的唯一前台服务例外**（`AGENTS.md` §1.1）。**单向画面**，不做音频 / 剪贴板 / 触摸按键回传（20 号文档 §1）。真机未验证（无设备在位），见 [20](20-cast-streaming.md) |
+| 手机投屏（3A：手机推流 → 桌面窗口） | **已实现（2026-12-14，代码层）**：`modules/cast-stream` 的 `MediaProjection` 抓帧 → JPEG(q70, 长边≤1280, 5fps) → TLS 帧流（一次性票据 + SPKI 固定）→ 桌面「手机互传 → 手机投屏」显示；会话以 `mediaProjection` 类型前台服务运行，通知带「停止」。**单向画面**，不做音频 / 剪贴板 / 触摸按键回传（20 号文档 §1）。真机未验证（无设备在位），见 [20](20-cast-streaming.md) |
 | 远程动作通道（S4.1：手机让桌面做事） | **已实现（2026-12-14，代码层；仅桌面通道 + 手机服务层）**：`POST /v1/actions` + `GET /v1/actions/{id}`，白名单只有 `workflow.run` / `workflow.cancel` / `scenario.launch` / `clipboard.push`；含参数校验、幂等键、每设备 20 次/分钟限流、`security_audit_log` 留痕。**动作记录只在内存**（桌面重启即丢），不做推送，手机轮询。**手机端只有 `features/actions/` 服务层，全仓无任何 UI 调用点；路由表没有工作流/场景目录接口（手机拿不到 `id`）；`entryRegistry` 的 `workflow` / `scene-workspace` 仍标 `unavailable`**（2026-12-19 补注，现状是「curl 能用、App 不能用」）。**（2026-12-19 S4.2 更新：已新增 `GET /v1/catalog` 只读目录与手机端 `RemoteActionsScreen` 面板，上述 UI/目录/入口缺口已闭合；动作记录只在内存、不推送仍成立；真机仍未验证）**。见 [21](21-remote-actions.md) |
 | 系统快捷方式（长按图标） | **已实现**（2026-11-14）：4 个静态 shortcut + 跳板 Activity，冷/热启动统一入口；磁贴与通知常驻未做 |
 | 前台自动同步 / 待同步计数 / 失败退避 | **已实现**（2026-11-14）：回前台与本地写入后自动同步，单飞 + 8s 防抖 + 5min 最小间隔 + 30s–5min 退避；**仅前台**，后台同步仍未实现。**2026-12-19 更新**：可选的「后台仅拉取」已落地代码层（默认关闭、只 pull，见 §8），后台 push 仍未实现 |

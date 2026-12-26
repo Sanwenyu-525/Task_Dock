@@ -69,7 +69,7 @@ def render(data: dict) -> str:
 {lines(out_of_scope)}
 
 ## 开工检查（必须）
-1. 读取根 `AGENTS.md`、相关子目录规范、正式文档及实际代码/测试；检查 `git status` 与本轮关联 diff，不覆盖其他并行会话改动。
+1. 读取正式文档及实际代码/测试；检查 `git status` 与本轮关联 diff，不覆盖其他并行会话改动。
 2. 先复现或证实 findings 中的现象；`NEEDS_VERIFICATION` 不得当已确认缺陷；验证真正根因后再确定修改位置。
 3. 根据本仓库的 IPC、SQLite/备份、Agent pipeline、剪贴板 Win32、窗口/DPI 与事件释放约束，确认相关边界；不要无关重构或引入新依赖。
 

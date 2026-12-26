@@ -16,5 +16,5 @@
     }
   ],
   "acceptance": ["复现问题后验证正向行为与至少一个边界条件"],
-  "constraints": ["按仓库 AGENTS.md 和 docs/ACCEPTANCE_ROUTING.md 执行"]
+  "constraints": ["按 docs/ACCEPTANCE_ROUTING.md 执行"]
 }

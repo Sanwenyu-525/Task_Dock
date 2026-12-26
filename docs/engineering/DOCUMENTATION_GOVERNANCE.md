@@ -5,13 +5,13 @@
 > 文档类型：Engineering Governance
 > 责任模块：Architecture Governance
 > 维护角色：Architecture Governance Maintainer
-> 最后更新：2026-11-30
+> 最后更新：2026-12-26
 > 最后源码核对：未核对
 > 核对基准：未核对
 > 适用范围：Shared
-> 事实依据：仓库根 `AGENTS.md`；[docs/README.md](../README.md)；[docs/ACCEPTANCE_ROUTING.md](../ACCEPTANCE_ROUTING.md)；`src/lib/featureCatalog.ts`
+> 事实依据：[docs/README.md](../README.md)；[docs/ACCEPTANCE_ROUTING.md](../ACCEPTANCE_ROUTING.md)；`src/lib/featureCatalog.ts`
 > 替代关系：无
-> 上位约束：仓库根 `AGENTS.md`；文档入口：[docs/README.md](../README.md)
+> 文档入口：[docs/README.md](../README.md)
 
 ---
 
@@ -28,7 +28,6 @@
 
 本规范不取代以下现有文档，也不重复定义其具体技术规则：
 
-- 仓库根 `AGENTS.md`：开发权限、Git 安全、多 Agent 协作、架构红线和交付要求。
 - `docs/README.md`：文档导航、按需读取和现有文档归属。
 - `docs/ARCHITECTURE.md` 与 `docs/architecture/`：系统架构和模块设计。
 - `docs/DEVELOPMENT.md`：开发环境、命令与操作流程。
@@ -37,7 +36,7 @@
 - `docs/INTEGRATION_BUILD.md`：集成快照、构建、正式验收和交付状态机。
 - `docs/adr/`：重大架构决策及其取舍原因。
 
-发生冲突时，遵循根 `AGENTS.md` 的事实优先级和权限约束。本文件是文档治理补充，不授权任何代码修改、数据迁移或破坏性操作。
+本文件是文档治理补充，不授权任何代码修改、数据迁移或破坏性操作。
 
 ## 2. 文档事实来源与权威性
 
@@ -397,11 +396,11 @@ ID 只要求在本专题内唯一，不建立一个需要人工维护的全局�
 
 1. 主 Agent 负责确定文档归属、公共术语、接口契约和最终索引；文档归属按文件维护所有权清单登记，一篇长期文档只有一个唯一写入者。
 2. 子 Agent 只修改明确分配的文档路径；共享架构文档指定唯一写入者。
-3. 共享枢纽同时写必须串行并指定唯一所有者，包括根 `AGENTS.md`、`docs/README.md`、ADR 索引、本治理规范、模板库；其他 Agent 不得并行改动同一枢纽文件。
+3. 共享枢纽同时写必须串行并指定唯一所有者，包括 `docs/README.md`、ADR 索引、本治理规范、模板库；其他 Agent 不得并行改动同一枢纽文件。
 4. 多个 Agent 同时需要修改同一文档时，先拆分到独立专题或串行修改；冲突协调先读双方 diff，不整文件覆盖；不能安全合并时停止冲突部分并上报协调。
 5. 子 Agent 提交文档时，至少提供：修改路径、对应代码/测试依据、状态变化、待确认问题、链接影响。
 6. 主 Agent 独立核对文档与源码的一致性，不以子 Agent 自我验收代替。
-7. 文档任务同样遵守根 `AGENTS.md` 的 Git 安全和未提交修改保护规则。
+7. 文档任务同样保护其他任务的未提交修改。
 
 ## 11. 文档质量门禁
 
@@ -446,7 +445,7 @@ ID 只要求在本专题内唯一，不建立一个需要人工维护的全局�
 | 本地链接与目录入口 | `docs/` 与根目录 Markdown 的本地相对链接、图片、引用定义 | 目标不存在；目录缺入口文件 | 外链前缀、Windows 绝对路径、未支持的 Markdown 语法 | `docs-check.test.mjs` 行内/引用/括号/空格/转义/围栏用例 |
 | npm 命令作用域 | 文档中的 `npm run` / `npm run-script`；按文件位置、代码围栏内 `cd`、`--prefix` 解析 package 作用域 | 脚本未声明；脚本只在另一作用域；无法解析执行目录登记为 `pendingConfirmation`，严格模式失败 | 禁止/不存在等非执行引用、历史归档命令、注释示例 | 脚本名、跨行禁止、同句多命令、根/移动作用域、`cd` 用例 |
 | 配置与目录 | 根目录、`docs/`、根 `package.json` | 扫描目录不存在；根 package 缺失或解析失败 → 退出码 2，报告模式也不例外 | 临时 fixture 缺少 package | 缺 docs、坏 package、空 docs 用例 |
-| 核心文档入口 | `AGENTS.md`、`docs/README.md`、架构/开发/验收/集成/数据库/治理/模板/ADR 索引 | 任一入口缺失 | 入口迁移后需同步清单 | 核心入口存在/缺失用例 |
+| 核心文档入口 | `docs/README.md`、架构/开发/验收/集成/数据库/治理/模板/ADR 索引 | 任一入口缺失 | 入口迁移后需同步清单 | 核心入口存在/缺失用例 |
 | 长期文档元数据 | `DATABASE_ARCHITECTURE.md`、`DOCUMENTATION_GOVERNANCE.md`、`MASTER_PROMPT.md`、`docs/adr/README.md` | 缺字段、状态/日期不合法、有核对日期但无 commit 基准 | 元数据格式演进；仅覆盖选定的核心文档 | 缺字段、坏基准、合法元数据用例 |
 | ADR 索引与正文状态 | `docs/adr/README.md` 表格与 `docs/adr/NNNN-*.md` 正文 | 索引与正文决策状态不一致；正文未登记索引 | 正文状态写法不在已支持模式 | 状态一致/不一致/漏登记用例 |
 | 数据库关键事实 | 桌面 `MIGRATIONS`、移动端 `MIGRATIONS`、`BACKUP_TABLES` 与 DATABASE 事实表 | 提取失败、0 条、文档值与 HEAD/工作区源码不一致 | 迁移源码格式变化；仅覆盖已登记三项事实 | HEAD/工作区双读、提取失败、数量不一致用例 |

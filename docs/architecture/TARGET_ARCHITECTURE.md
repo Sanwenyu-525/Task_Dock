@@ -48,7 +48,7 @@ Platform 层    ← Win32 / Tauri / Android 原生 API 适配
 | 有界 Agent 管线 | `agents/pipeline.rs` | 保留；修正持锁跨 await |
 | Integration Snapshot | `scripts/taskdock-integration.mjs` | 保留；2026-11-19 按用户要求删除构建调度器，快照构建直接执行 |
 | 启动诊断/日志/异常 | `diagnostics/`、`globalErrors.ts` | 保留；纳入生命周期规范 |
-| 文件所有权与集成规范 | `AGENTS.md` §3 | 保留；重构线强制串行写共享枢纽文件 |
+| 文件所有权与集成规范 | [开发手册](../DEVELOPMENT.md) §8 | 保留；重构线强制串行写共享枢纽文件 |
 
 ---
 
@@ -154,7 +154,7 @@ src-tauri/src/
 | 认证授权 | 收口手动输码配对的 TOFU 窗口；配对 v2 与数据 API v1 语义文档化 |
 | 测试盲区 | 补 notifications、App.tsx、原生 secure-http 单测 |
 
-具体见 [MOBILE_ARCHITECTURE.md](MOBILE_ARCHITECTURE.md) 与 `apps/mobile/AGENTS.md`。
+具体见 [MOBILE_ARCHITECTURE.md](MOBILE_ARCHITECTURE.md)。
 
 ---
 

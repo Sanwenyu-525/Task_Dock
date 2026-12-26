@@ -82,7 +82,7 @@
 - **阻塞**：证据不足或环境拒绝时缩小结论范围，不为拿全绿去修改范围外代码。
 
 ## 执行前固定检查
-- 仓库及子目录 `AGENTS.md`、`git status`、相关 diff。
+- `git status`、相关 diff。
 - 相关正式文档以及源代码、测试与迁移。
 - 用户原始成功标准和当前开发状态。
 - **现有 Dev 环境**：`Get-Process task-dock -ErrorAction SilentlyContinue | Select-Object Id, Path` 只读盘点是否已有本仓库 Dev 实例在跑；有就复用，不重复起窗口。

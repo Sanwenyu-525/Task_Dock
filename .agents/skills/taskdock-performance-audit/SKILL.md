@@ -1,13 +1,13 @@
 ---
 name: taskdock-performance-audit
-description: "专项审计 task_dock 常驻性能与资源生命周期：用户说内存越来越高、隐藏页面后 CPU 仍高、Agent 消息积压、越来越卡或卡死时使用；先做静态生命周期检查与低侵入采样，不默认运行高成本压测。只问功能是否实现时用 taskdock-acceptance，只问视觉或原生手感时用 taskdock-ui-acceptance。"
+description: "专项审计 task_dock 常驻性能与资源生命周期：用户说内存越来越高、隐藏页面后 CPU 仍高、Agent 消息积压、越来越卡或卡死时使用；先做静态生命周期检查与低侵入采样，不默认运行高成本压测。"
 ---
 
 # task_dock：性能、背压与资源生命周期审计
 
 ## 边界
 - 默认只读，**不默认启动高负载压测**；未经用户授权不杀未知进程、不清理其他 Agent 缓存、不修改用户数据、不抢前台。
-- 权威规则：根 `AGENTS.md`、`docs/PERFORMANCE_ARCHITECTURE.md`、`docs/PERFORMANCE_TESTING.md`、`docs/ACCEPTANCE_ROUTING.md`；具体代码比历史指标优先。
+- 权威规则：`docs/PERFORMANCE_ARCHITECTURE.md`、`docs/PERFORMANCE_TESTING.md`、`docs/ACCEPTANCE_ROUTING.md`；具体代码比历史指标优先。
 - 不能凭单次峰值断言泄漏，也不能凭短测无增长断言“没有泄漏”。并行开发造成的编译/资源峰值需要隔离归因。
 
 ## 工作流
@@ -33,4 +33,4 @@ description: "专项审计 task_dock 常驻性能与资源生命周期：用户�
 
 ## 产物
 - 参考 `assets/templates/perf-plan.template.md` 写最小方案；只保留对结论有用的图表或数值与原始证据，放 `tmp/acceptance/<task-name>/` 或 `tmp/debug/<task-name>/`。
-- 报告：复现场景、样本与环境、基线/负载/恢复对比、模块根因与确定性、修复方向、回归测例、阻塞/限制。必要时再调用 `taskdock-remediation-prompt`。
+- 报告：复现场景、样本与环境、基线/负载/恢复对比、模块根因与确定性、修复方向、回归测例、阻塞/限制。需要整理整改提示词时可选用 `taskdock-remediation-prompt`。

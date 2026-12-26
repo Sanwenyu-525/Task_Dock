@@ -1,10 +1,9 @@
 # 验收方法论与通道路由（Task Dock）
 
 本文件是 Task Dock 的执行级验收方法论：**四步顺序、A–F 通道、高风险场景判定前提、证据口径、
-性能规则、并行约束与交付自检**。它补充而不是复制 [AGENTS.md](../AGENTS.md) 与
-[TESTING.md](TESTING.md)：
+性能规则、并行约束与交付自检**。相关资料见下文。
 
-- Git 安全底线见 [AGENTS.md](../AGENTS.md)，模块安全与兼容规则见 [架构开发边界](ARCHITECTURE.md#开发边界)；
+- 模块安全与兼容规则见 [架构开发边界](ARCHITECTURE.md#开发边界)；
   报告字段、P0–P3 与结论四态由本文 §6–9 维护；
   跨文档的五维验收标签映射见 [文档治理 §4.5](engineering/DOCUMENTATION_GOVERNANCE.md#45-维度-e验收结论互斥单值)，不改变四态展示口径；
 - 测试结果与历史记录由 [TESTING.md](TESTING.md) 记录，本文不写结果；

@@ -2,7 +2,7 @@
 
 把用户确认过的导航目标 / 任务创建 / 场景进入 / 工作现场恢复编排为**可重复执行的白名单动作序列**；
 场景工作区把现场 / 应用 / 网页 / 目录 / 工作流组合为「一键进入」的预设环境。
-事实优先级与总体约束见仓库根 `AGENTS.md`；本文只记录本模块的架构与契约。
+本文只记录本模块的架构与契约。
 
 - 入口：完整模式左侧导航「工作流」（Ctrl+7）；场景工作区嵌在工作流页内，不新增导航入口
 - 前端：`src/components/workflows/`、`src/store/useWorkflowsStore.ts`、`src/store/useScenarioStore.ts`、
@@ -275,5 +275,5 @@ running/paused ──应用异常退出──▶ interrupted（启动恢复标�
   （命令、退出码）为准，不在文档预填结论。
 - 真机窗口跳转 / 现场恢复步骤联动 / 深浅主题走查：**NOT VERIFIED（本轮）**——本轮未在真机执行
   进入场景与工作流运行的窗口级验证；此前文档引用的 `tmp/acceptance/one-click-workflows/report.md`
-  在仓库内不存在对应存档，按失效引用修正，后续真机验收结果按 AGENTS.md 记录到
+  在仓库内不存在对应存档，按失效引用修正，后续真机验收结果记录到
   `tmp/acceptance/<task-name>/` 并在此回填。

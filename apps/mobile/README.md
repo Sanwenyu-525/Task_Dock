@@ -9,7 +9,7 @@ Task Dock 的手机端。业务数据全部落在本机 SQLite；支持**局域�
 远程推送与后台 push 未实现。协议与边界见 `docs/mobile/06-pairing.md`、`07-sync.md`、
 `08-file-transfer.md`、`12-transport-security.md`、`11-background-sync-design.md`。
 
-> 开发红线与提交前自检以 [AGENTS.md](AGENTS.md) 为准；`docs/mobile/` 为专题规范。
+> 移动端专题文档见 [docs/mobile](../../docs/mobile/README.md)。
 
 ## 技术栈
 
@@ -25,7 +25,6 @@ Task Dock 的手机端。业务数据全部落在本机 SQLite；支持**局域�
 
 | 文档 | 内容 |
 |---|---|
-| [AGENTS.md](AGENTS.md) | 本目录开发红线与提交前自检 |
 | [docs/mobile/README.md](../../docs/mobile/README.md) | 规范索引与能力现状矩阵 |
 | [docs/mobile/01-architecture.md](../../docs/mobile/01-architecture.md) | 分层、启动序列、提醒子系统 |
 | [docs/mobile/02-data-model.md](../../docs/mobile/02-data-model.md) | 表结构、迁移、三态补丁、重复规则契约 |
@@ -121,7 +120,7 @@ npm run typecheck                      # tsc --noEmit
 ```
 
 Release 构建（本机验证用）：在仓库根执行 `npm --prefix apps/mobile run build:android`
-（启动前检查物理内存；正式 APK 只从集成快照构建，见 [AGENTS.md](AGENTS.md) §5 与
+（启动前检查物理内存；正式 APK 只从集成快照构建，见
 [INTEGRATION_BUILD.md](../../docs/INTEGRATION_BUILD.md)）。
 
 `android/local.properties` 需要指向本机 Android SDK；`reactNativeArchitectures` 默认只出

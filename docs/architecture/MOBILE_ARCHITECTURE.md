@@ -5,7 +5,7 @@
 | 文档状态 | 生效（Phase 1，待评审） |
 | 最后更新 | 2026-11-19 |
 | 适用范围 | Android 移动端 `apps/mobile/` |
-| 上级 | [目标架构](TARGET_ARCHITECTURE.md)；专项规范 `apps/mobile/AGENTS.md`（优先） |
+| 上级 | [目标架构](TARGET_ARCHITECTURE.md)；[移动端专题](../mobile/README.md) |
 | 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) §2.3/§3.3/§3.4 |
 
 ---
@@ -39,7 +39,7 @@ plugins/           5 个 config plugin
 | 本地优先 Outbox | `schema.ts:50-59` + 三态补丁 + 同事务 rev+1 | 保持并文档化 |
 | TLS-only + SPKI 固定 | `secureFetch.ts`、`SecureHttpModule.kt` | 保持，补文档 |
 | 前台自动同步取消机制 | `autoSync.ts` cancel + 退避 + 单飞 | 保持 |
-| 无后台服务 | 无 WorkManager/前台服务 | 保持（符合 AGENTS.md） |
+| 后台任务与前台服务 | [可选的后台拉取](../mobile/11-background-sync-design.md)使用 WorkManager，[投屏](../mobile/20-cast-streaming.md)使用前台服务 | 后台拉取默认关闭，投屏服务随会话结束 |
 
 ## 3. 重点改善项
 
@@ -57,7 +57,7 @@ plugins/           5 个 config plugin
 ### 3.2 配对安全（P1）
 
 - 手动输码配对存在 TOFU 首用信任窗口（`pairClient.ts:148-149,214-217`、`SecureHttpModule.kt:40-44`）；同步阶段已由 `engine.ts:137` fail-closed 兜住。
-- 目标：收窄 TOFU 窗口——配对完成即绑定指纹，后续连接缺指纹/不匹配一律拒绝，不退回 TOFU；与 `apps/mobile/AGENTS.md:20-21` 的字面要求对齐。
+- 目标：收窄 TOFU 窗口——配对完成即绑定指纹，后续连接缺指纹/不匹配一律拒绝，不退回 TOFU。
 - `HostnameVerifier` 恒 true 以 SPKI 固定补偿属设计取舍，需在 SECURITY.md 记录理由与证书轮换风险。
 
 ### 3.3 超大页面与测试盲区（P1/P2）

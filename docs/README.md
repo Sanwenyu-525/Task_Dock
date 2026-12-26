@@ -1,6 +1,6 @@
 # 文档索引与按需读取
 
-本页用于找归属，不是开工必读清单。先读根 [AGENTS.md](../AGENTS.md)，已知任务路径时直接进入对应文档；要快速定位代码入口与验证命令，先看 [AI 作业路由](AI_ROUTING.md)。
+本页用于找归属，不是开工必读清单。已知任务路径时可直接进入对应文档，代码入口与验证命令见[速查表](AI_ROUTING.md)。
 
 ## 读取方式
 
@@ -24,7 +24,6 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 
 | 问题 | 主文档与读取范围 |
 |---|---|
-| 通用规则、Git 安全、任务必读入口 | [AGENTS](../AGENTS.md)；根入口不维护模块细则、操作步骤或历史结果 |
 | 如何启动、运行命令、确认 Dev 实例 | [DEVELOPMENT](DEVELOPMENT.md) §2；命令实现以 `package.json` 和对应脚本为准 |
 | 错误处理、编码规范 | [DEVELOPMENT](DEVELOPMENT.md) §4 |
 | 文件规模、模块拆分 | [编码规范](engineering/CODING_STANDARDS.md) §11 + [质量门禁](engineering/QUALITY_GATES.md) §7 |
@@ -36,7 +35,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 已知桌面命令名，找调用点、注册与实现 | 在仓库根运行 `node scripts/architecture/ipc-context.mjs global_search`，换成目标命令名。命中范围见 [IPC 架构 §1](architecture/IPC_ARCHITECTURE.md#1-现状事实) |
 | 数据库迁移、备份恢复、桌面/移动端 schema | [DATABASE_ARCHITECTURE](architecture/DATABASE_ARCHITECTURE.md)；版本与备份数量以正文核对基准为准 |
 | 为什么这样设计 | [ADR 索引](adr/README.md)；只读相关决策，Proposed 不等于 Accepted |
-| 选择开发/验收 Skill | [AGENT_SKILL_ROUTING](AGENT_SKILL_ROUTING.md) 对应任务；前端指南查询见 §6 |
+| 可选开发与验收 Skill | [AGENT_SKILL_ROUTING](AGENT_SKILL_ROUTING.md) 按任务索引，前端指南查询示例见 §4 |
 | 文档治理与模板 | [文档治理规范](engineering/DOCUMENTATION_GOVERNANCE.md)、[模板索引](templates/README.md) |
 | 工程门禁 | [QUALITY_GATES](engineering/QUALITY_GATES.md)；文档检查命令 `npm run docs:check` / `docs:check:strict` |
 | 开发工作流（通用习惯 + 本仓落地） | [通用开发工作流](engineering/GENERAL_DEV_WORKFLOW.md) · [TaskDock 项目专属开发工作流](engineering/TASKDOCK_DEV_WORKFLOW.md) |
@@ -78,7 +77,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)、[创作生命周期验收](novel-workspace/acceptance/00-整体验收报告.md)、[UI 治理](novel-workspace/ui-governance/README.md)、[本地文本引擎设计](novel-workspace/text-engine/README.md)、[外部资料接入](novel-workspace/source-ingestion/README.md) |
 | 游戏工作空间 | [工程文档索引](game-workspace/00-总览与文档索引.md)；内容对象、设计版本、试玩、用例/验收、W6 Agent 交接与 W7 准入边界（未实施） |
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
-| Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |
+| Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) |
 | 安全保险箱 | [专题索引](features/secure-vault/README.md) |
 | 桌面壳层（替换 Windows 任务栏） | [需求、架构、边界与原生验收清单](features/desktop-shell/README.md)；ADR-0047；首版覆盖应用启动与搜索，原生真机验收待执行 |
 | 桌面层（壁纸层上的常驻胶囊与桌面舱） | [落地方案、分期与验收清单](features/desktop-layer/README.md)（P0 骨架与 P1 桌面舱已实现，P2 接管图标未开始；验收状态见文内）；ADR-0048 |

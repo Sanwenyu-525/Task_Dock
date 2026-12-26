@@ -41,7 +41,6 @@ const EXTERNAL_PREFIXES = [
 const DIRECTORY_ENTRY_NAMES = ["README.md", "readme.md", "index.md", "INDEX.md"];
 
 const CORE_ENTRY_DOCS = [
-  "AGENTS.md",
   "docs/README.md",
   "docs/ARCHITECTURE.md",
   "docs/DEVELOPMENT.md",

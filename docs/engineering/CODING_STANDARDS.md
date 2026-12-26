@@ -6,7 +6,6 @@
 | 最后更新 | 2026-11-29 |
 | 适用范围 | 全项目 |
 | 上级 | [目标架构](../architecture/TARGET_ARCHITECTURE.md) |
-| 优先级 | 与 `AGENTS.md` 冲突时以 `AGENTS.md` 为准 |
 
 ---
 

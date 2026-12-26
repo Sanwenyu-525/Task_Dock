@@ -8,14 +8,14 @@
 > 最后源码核对：2026-11-27
 > 核对基准：HEAD `0dde320`
 > 适用范围：Shared / Agent
-> 事实依据：根 `AGENTS.md`、`docs/README.md`、`docs/engineering/DOCUMENTATION_GOVERNANCE.md`、本目录 00–18
+> 事实依据：`docs/README.md`、`docs/engineering/DOCUMENTATION_GOVERNANCE.md`、本目录 00–18
 > 替代关系：无
 
 ---
 
 ## 1. 上位规则
 
-本文件是漫剧专题补充，不取代根 `AGENTS.md`、`docs/README.md`、全局文档治理、`docs/ACCEPTANCE_ROUTING.md`、`docs/adr/` 和 `docs/INTEGRATION_BUILD.md`。
+本文件是漫剧专题补充，不取代 `docs/README.md`、全局文档治理、`docs/ACCEPTANCE_ROUTING.md`、`docs/adr/` 和 `docs/INTEGRATION_BUILD.md`。
 
 冲突时遵循全局规范。漫剧专题只能细化领域约束，不能放宽权限、Git 安全和验收要求。
 

@@ -98,10 +98,7 @@ ADR 增加 WireGuard。该扩展必须使用成熟官方实现，不得自研加
                           keystore，R8 关闭                
   -------------------------------------------------------------------------------------------------------------
 
-现有审计依据：`docs/personal-hub/02-current-state-audit.md`。所有 Agent
-必须先阅读根
-`AGENTS.md`、`apps/mobile/AGENTS.md`、`docs/personal-hub/README.md`
-和本文件。
+现有审计依据：`docs/personal-hub/02-current-state-audit.md`。相关文档见[专题索引](README.md)。
 
 ## 1.1 现有能力复用原则
 
@@ -335,8 +332,7 @@ JS 业务层放在 `apps/mobile/src/lib/hub/`：
 
 ## 5.2 Android 前台服务例外
 
-现有 `apps/mobile/AGENTS.md`
-默认禁止常驻前台服务。本功能获得**严格限定的例外**：
+本方案对 Android 前台服务的适用范围有以下限制。
 
 -   只允许在用户主动启动的 VPN/远控会话期间运行所需的前台服务。
 -   必须显示持续通知，明确显示"TaskDock 正在远程控制/屏幕共享"。
@@ -1120,8 +1116,7 @@ UAC/安全桌面。 - 认证后替换控制端或会话 ID。
 11. 不得在 P5 未通过时实现/启用 P6 输入控制。
 12. 技术 PoC 只验证本文件指定方案；PoC 失败时标记 `BLOCKED`
     并提交证据，不得自行替换架构。
-13. 不得更改其他 Agent 未声明拥有的文件；遵守根 `AGENTS.md`
-    的共享工作区、Git、Worktree、构建调度和集成流程。
+13. 不得更改其他 Agent 未声明拥有的文件。
 14. 不得自动 commit/push，不得 `git reset --hard`、`git clean`
     或覆盖他人未提交文件。
 15. 每个阶段提交代码路径、真实命令、退出码、测试结果、未验证项、风险和证据路径。

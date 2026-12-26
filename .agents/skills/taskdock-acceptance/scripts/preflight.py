@@ -23,8 +23,6 @@ def main() -> int:
     args = parser.parse_args()
     repo = args.repo.resolve()
     try:
-        if not (repo / 'AGENTS.md').is_file():
-            raise ValueError('仓库根未找到 AGENTS.md')
         if Path(git(repo, 'rev-parse', '--show-toplevel')).resolve() != repo:
             raise ValueError('请将 --repo 指向 Git 仓库根目录')
         status = git(repo, 'status', '--short', '--untracked-files=normal')
@@ -39,7 +37,7 @@ def main() -> int:
             'head': git(repo, 'rev-parse', '--short', 'HEAD'),
             'dirty': bool(status), 'status_lines': status.splitlines() if status else [],
             'required': {p: (repo / p).is_file() for p in
-                         ['AGENTS.md', 'docs/ACCEPTANCE_ROUTING.md', 'docs/TESTING.md']},
+                         ['docs/ACCEPTANCE_ROUTING.md', 'docs/TESTING.md']},
             'tool_dirs': {p: (repo / p).is_dir() for p in ['scripts/acceptance', 'scripts/perf']},
             'requested_paths': requested,
             'note': '只读工作区信息；不代表任何测试或原生交互通过',

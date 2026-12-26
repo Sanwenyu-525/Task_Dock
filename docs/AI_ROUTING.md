@@ -3,11 +3,9 @@
 > 目标：用最少的读取找到「规则 → 文档 → 代码入口 → 验证命令」，避免全仓扫描。
 > 本页只列稳定入口；细节以源码、测试和代码注释为准。新增模块时同步补一行。
 
-## 1. 开工三步
+## 1. 使用说明
 
-1. 读根 [AGENTS.md](../AGENTS.md) 与其指向的目录级 AGENTS.md（`src-tauri/AGENTS.md`、`apps/mobile/AGENTS.md`、`scripts/AGENTS.md`、`services/personal-hub-control-plane/AGENTS.md`）。
-2. 按任务类型在下表定位代码入口与对应模块文档；只读相关章节，不通读 docs。
-3. 改动后按「验证命令」做定向检查，再扩到全量。
+下表列出各模块的源码和文档入口，验证命令见第 3 节。
 
 历史验收证据、截图与逐篇 ADR 已从仓库收敛（需要时用 `git log -- docs` 查历史）；当前架构决策摘要见 [docs/adr/README.md](adr/README.md)。
 
@@ -28,8 +26,8 @@
 | 桌面壳层与桌面层 | `src/desktop-shell/`、`src/desktop-layer/` | `src-tauri/src/desktop_shell/`、`src-tauri/src/desktop_layer/` | [features/desktop-shell/README.md](features/desktop-shell/README.md)、[features/desktop-layer/README.md](features/desktop-layer/README.md) |
 | 数据库、迁移与备份恢复 | — | `src-tauri/src/db/`、`src-tauri/src/commands/backup/`、`src-tauri/src/commands/restore.rs` | [architecture/DATABASE_ARCHITECTURE.md](architecture/DATABASE_ARCHITECTURE.md) |
 | Agent 接入、MCP 与外部访问 | `src/components/agents/`、`src/components/devwork/` | `src-tauri/src/mcp/`、`src-tauri/src/agent_access/`、`src-tauri/src/agents/` | [AGENT_ADAPTERS.md](AGENT_ADAPTERS.md)、[AGENT_SKILL_ROUTING.md](AGENT_SKILL_ROUTING.md) |
-| 移动端（Android） | `apps/mobile/src/`、`apps/mobile/modules/` | — | [apps/mobile/AGENTS.md](../apps/mobile/AGENTS.md)、[mobile/README.md](mobile/README.md) |
-| Personal Hub 与控制面 | — | `services/personal-hub-control-plane/`、`src-tauri/src/personal_hub/` | [personal-hub/README.md](personal-hub/README.md)、[services/personal-hub-control-plane/AGENTS.md](../services/personal-hub-control-plane/AGENTS.md) |
+| 移动端（Android） | `apps/mobile/src/`、`apps/mobile/modules/` | — | [mobile/README.md](mobile/README.md) |
+| Personal Hub 与控制面 | — | `services/personal-hub-control-plane/`、`src-tauri/src/personal_hub/` | [personal-hub/README.md](personal-hub/README.md) |
 
 已知桌面命令名（IPC）找调用点、注册与实现：
 
@@ -51,7 +49,7 @@ node scripts/architecture/ipc-context.mjs <command_name>
 | 样式守卫 / 文件规模守卫 | `npm run styles:guard`、`npm run size:guard` |
 | 移动端 / 控制面测试 | 分别在 `apps/mobile`、`services/personal-hub-control-plane` 下 `npm test` |
 
-Rust / Tauri 构建与真机验收必须遵守 [src-tauri/AGENTS.md](../src-tauri/AGENTS.md) 与 [DEVELOPMENT.md](DEVELOPMENT.md) 的内存准入规则，不直接手拼重型构建命令。
+Rust / Tauri 构建与真机验收的内存准入规则见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ## 4. 目录约定（2026-12-25 精简后）
 

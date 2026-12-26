@@ -8,7 +8,7 @@
 
 ## 1. 开工调查
 
-1. 读取根 `AGENTS.md`、`docs/README.md`、`docs/engineering/DOCUMENTATION_GOVERNANCE.md`。
+1. 读取 `docs/README.md`、`docs/engineering/DOCUMENTATION_GOVERNANCE.md`。
 2. 运行 `git status --short`。
 3. 检查 `docs/README.md`、`docs/collection/README.md`、`docs/shelf/README.md`、`docs/notes/README.md` 的完整内容与 unstaged diff。
 4. 检查本包每个目标路径是否已经存在；若存在，先对比内容和归属，不得覆盖。

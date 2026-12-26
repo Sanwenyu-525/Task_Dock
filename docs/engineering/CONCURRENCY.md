@@ -47,7 +47,7 @@
 
 - 前台自动同步：单飞 + 退避（1/2/4/8/16/32s，6 次上限）+ `cancelAutoSync()` + 前台切换触发；只在前台运行。
 - 网络请求：AbortController + timeout + abort 监听成对（add/remove）。
-- 无后台服务：保持无 WorkManager/前台服务（符合 AGENTS.md）。
+- [后台仅拉取](../mobile/11-background-sync-design.md)由用户开启后通过 WorkManager 调度。[投屏前台服务](../mobile/20-cast-streaming.md)随投屏会话结束。
 - 本地 Outbox 写入与业务表同事务，失败入 `sync_conflicts`/`life_sync_deferred`。
 
 ## 5. 测试要求

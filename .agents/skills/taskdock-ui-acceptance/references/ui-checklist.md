@@ -1,6 +1,6 @@
 # UI 检查矩阵
 
-仅选择与本轮修改相关的行。规范以仓库 `AGENTS.md` 和 `docs/ACCEPTANCE_ROUTING.md` 为准。
+仅选择与本轮修改相关的行。验收通道见 `docs/ACCEPTANCE_ROUTING.md`。
 
 | 部位 | 状态/边界 | 关键断言 |
 |---|---|---|

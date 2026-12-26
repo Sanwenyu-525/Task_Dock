@@ -10,7 +10,7 @@
 - `taskdock-ux-review`：工作空间 UI/UX 审查与视觉精修流程。
 - `spec-one-round-review`：设计/架构方案的单轮对抗性审查。
 
-路由与边界见 [docs/AGENT_SKILL_ROUTING.md](docs/AGENT_SKILL_ROUTING.md)。
+可选工具与任务示例见 [docs/AGENT_SKILL_ROUTING.md](docs/AGENT_SKILL_ROUTING.md)。
 
 ## 重要原则
 1. `assets/templates/` 仅放**模板**。实际截图、报告、JSON 清单、日志和性能指标都放 `tmp/acceptance/<task-name>/` 或 `tmp/debug/<task-name>/`。

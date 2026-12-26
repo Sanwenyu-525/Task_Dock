@@ -7,8 +7,8 @@ description: "专项验收 task_dock 的视觉、组件交互与原生窗口行�
 
 ## 原则
 - 默认只读；用户截图是**现象证据**，不是 CSS/Win32 根因结论。源代码、当前状态与真实桌面证据互相核查。
-- 先读 `AGENTS.md`、`docs/ACCEPTANCE_ROUTING.md`、`docs/ui-themes/` 相关文档与目标 UI 组件；严格复用语义 Token、现有原语与 overlay stack。
-- 与通用功能验收共享结论分级（P0–P3，四选一），不用把整个 `taskdock-acceptance` 重跑一遍。业务链路与持久化问题优先 `taskdock-acceptance`。
+- 先读 `docs/ACCEPTANCE_ROUTING.md`、`docs/ui-themes/` 相关文档与目标 UI 组件；严格复用语义 Token、现有原语与 overlay stack。
+- 与通用功能验收共享结论分级（P0–P3，四选一），不用把整个 `taskdock-acceptance` 重跑一遍。业务链路与持久化问题可参考 `taskdock-acceptance`。
 
 ## 视觉基准检查流程（验收时按顺序执行）
 1. **识别范围**：确定涉及的组件、模块、主题（light/dark/both）与 UI 状态；写进本轮检查表。

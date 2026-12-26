@@ -129,7 +129,6 @@ ${metadataBlock()}
 }
 
 function addGovernanceFixture(root) {
-  write(root, "AGENTS.md", "# AGENTS\n");
   write(root, "docs/README.md", "# Docs\n");
   write(root, "docs/ARCHITECTURE.md", "# Architecture\n");
   write(root, "docs/DEVELOPMENT.md", "# Development\n");
@@ -625,7 +624,7 @@ test("empty docs directory is clean", () => {
   }
 });
 
-test("governance: valid core entries, metadata, ADR index and database facts pass", () => {
+test("governance: core entries, metadata, ADR index and database facts pass without AGENTS.md", () => {
   const root = fixture();
   try {
     addGovernanceFixture(root);
@@ -633,7 +632,7 @@ test("governance: valid core entries, metadata, ADR index and database facts pas
     assert.equal(result.status, 0);
     assert.equal(data.errors.length, 0);
     assert.equal(data.governance.enabled, true);
-    assert.equal(data.governance.coreEntries.present, 10);
+    assert.equal(data.governance.coreEntries.present, 9);
     assert.equal(data.governance.metadataDocs.length, 4);
     assert.equal(data.governance.prompts.marked, 1);
     assert.equal(data.governance.adr.files, 0);

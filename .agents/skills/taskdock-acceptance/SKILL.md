@@ -1,15 +1,15 @@
 ---
 name: taskdock-acceptance
-description: "验收 task_dock 功能实现与跨模块回归：用户说验收一下功能、复查实现、检查修复是否生效时使用；默认走 Dev 功能验收（npm run tauri dev 真实桌面实例），仅 Release 专属行为才要求正式构建；按需求到证据的完整业务链路核查并区分未实现、部分实现、已实现未验证、自动化已验证、原生已验证、缺陷与环境阻塞，输出 P0–P3 与四态结论，不自动改代码。纯视觉、拖拽光标或原生窗口问题优先 taskdock-ui-acceptance；常驻 CPU/内存增长优先 taskdock-performance-audit；仅索要提示词优先 taskdock-remediation-prompt。"
+description: "验收 task_dock 功能实现与跨模块回归：用户说验收一下功能、复查实现、检查修复是否生效时使用；默认走 Dev 功能验收（npm run tauri dev 真实桌面实例），仅 Release 专属行为才要求正式构建；按需求到证据的完整业务链路核查并区分未实现、部分实现、已实现未验证、自动化已验证、原生已验证、缺陷与环境阻塞，输出 P0–P3 与四态结论，不自动改代码。"
 ---
 
 # task_dock：功能验收
 
 ## 权限与事实边界
 - **默认只读**；验收不等于修复授权。不开启会抢鼠标、改剪贴板、动用户数据库或结束未知进程的操作。
-- 仓库 `AGENTS.md` 优先约束 Git/数据/架构安全；`docs/ACCEPTANCE_ROUTING.md` 是 A–F 通道权威；`docs/TESTING.md` 是测试策略与历史记录。**不要复制这些文件为快照**，现有代码与当次证据优先于历史报告。
+- `docs/ACCEPTANCE_ROUTING.md` 是 A–F 通道权威；`docs/TESTING.md` 是测试策略与历史记录。**不要复制这些文件为快照**，现有代码与当次证据优先于历史报告。
 - 区分四类证据：本轮执行、静态检查、历史记录、用户截图。后两种不当作当前真机通过。
-- **路由**：功能链路或回归为主时用本 Skill；专项视觉/拖拽/原生窗口时用 `taskdock-ui-acceptance`；专项常驻资源增长时用 `taskdock-performance-audit`；仅生成提示词且不做完整验收时用 `taskdock-remediation-prompt`。用户说“验收一下，给我提示词”时先本 Skill 验收，再转交 `taskdock-remediation-prompt`。不要无条件遍历所有 Skill，也不要因提到一个 UI 名词就改跑完整 UI 验收。
+- 视觉或原生窗口验收可参考 `taskdock-ui-acceptance`，常驻资源检查可参考 `taskdock-performance-audit`，生成整改提示词可参考 `taskdock-remediation-prompt`。
 
 ## 先定验收模式：Dev 功能验收（默认） / Release 正式验收
 
@@ -48,7 +48,7 @@ description: "验收 task_dock 功能实现与跨模块回归：用户说验收�
 
 ## 顺序
 Windows 原生验收先按 [验收路由 §5.1](../../../docs/ACCEPTANCE_ROUTING.md#51-隔离实例)将驱动及其应用放到同一个独立桌面；以下「复用」仅指可确认属于本次独立桌面的实例。不要直接唤醒交互开发实例。
-1. 确认仓库根、任务范围、原需求与非目标；先读 `AGENTS.md`/就近子目录规则，查 `git status` 和相关 diff，保留并行会话改动。
+1. 确认仓库根、任务范围、原需求与非目标；查 `git status` 和相关 diff，保留并行会话改动。
 2. 从实际代码、类型、测试、配置、迁移、模块文档确认实现；定位到文件/函数及条件分支。参考 [references/acceptance-matrix.md](references/acceptance-matrix.md) 选择业务链路与检查项。
 3. **先看现有代码与测试**：已有定向测试能覆盖的先跑，避免重复造检查；**再看现有 Dev 环境**：
    `Get-Process task-dock -ErrorAction SilentlyContinue | Select-Object Id, Path` 只读盘点是否已有本仓库的 Dev 实例在跑；有就复用，不要重复起窗口。

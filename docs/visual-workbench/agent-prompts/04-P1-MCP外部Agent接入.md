@@ -4,7 +4,7 @@
 
 ## 一、前置
 
-阅读根 `AGENTS.md`、06/03/05/07、ADR-0028。检查 Agent A/C 接口状态、Git Diff、当前工具 Schema 和测试位置。
+阅读 06/03/05/07、ADR-0028。检查 Agent A/C 接口状态、Git Diff、当前工具 Schema 和测试位置。
 
 ## 二、文件边界
 

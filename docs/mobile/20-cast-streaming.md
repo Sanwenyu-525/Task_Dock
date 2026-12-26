@@ -6,7 +6,7 @@
 
 > 与既有的两条路区分：
 > - [13-android-screen-control.md](13-android-screen-control.md) 是**桌面拉流**（scrcpy + adb，需要 USB/Wi-Fi 调试）；
-> - 本篇是**手机推流**（无需调试，但必须前台服务，见 `apps/mobile/AGENTS.md` §1.1）；
+> - 本篇是**手机推流**（无需调试，但必须前台服务）；
 > - 「内容投放」（把某张图/文件投到电脑）是另一件事，不在本篇。
 
 ## 1. 3A 范围
@@ -85,7 +85,7 @@
   像素完全一致时跳过编码，只发心跳 → 静态页面几乎不耗流量。
 - 前台服务 `CastForegroundService`（`mediaProjection` 类型）承载采集与发送：
   通知文案「正在投屏到 <桌面设备名>」，带「停止」动作；停止/断开/进程被杀都要
-  `stopForeground(STOP_FOREGROUND_REMOVE)` + 释放 projection（`AGENTS.md` §1.1）。
+  `stopForeground(STOP_FOREGROUND_REMOVE)` + 释放 projection。
 
 ## 6. 状态机
 

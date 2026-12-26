@@ -30,11 +30,10 @@
 5. 实施完成后更新同一份专题文档，不为每轮小修复重复创建一套架构文件。
 6. 历史验收报告按日期追加，不能覆盖旧报告。
 7. ADR 继续使用 `docs/adr/README.md` 中的既有模板，不在本目录复制第二份。
-8. 验收报告继续遵循根 `AGENTS.md` 和 `docs/ACCEPTANCE_ROUTING.md`，本目录不再维护一套不同的验收口径。
+8. 验收报告继续遵循 `docs/ACCEPTANCE_ROUTING.md`，本目录不再维护一套不同的验收口径。
 
 ## 3. 与现有文档的关系
 
-- 全局开发红线、权限、Git 安全和交付规则：根 [AGENTS.md](../../AGENTS.md)。
 - 文档目录、按需读取和模块入口：[docs/README.md](../README.md)。
 - 文档生命周期、状态定义与质量要求：[DOCUMENTATION_GOVERNANCE.md](../engineering/DOCUMENTATION_GOVERNANCE.md)。
 - 架构决策：[docs/adr/](../adr/README.md)。

@@ -976,7 +976,7 @@ TaskDock：
 | [docs/developer-efficiency/](developer-efficiency/README.md) | 开发效率中枢详细设计（交接包、验收记录、迭代状态） |
 | [docs/agent-workspace/](agent-workspace/) | Agent 共享工作空间详细设计 |
 | [AGENT_ADAPTERS.md](AGENT_ADAPTERS.md) | Agent 状态接入和适配器规范 |
-| [AGENT_SKILL_ROUTING.md](AGENT_SKILL_ROUTING.md) | Skill 使用规范 |
+| [AGENT_SKILL_ROUTING.md](AGENT_SKILL_ROUTING.md) | 可选 Skill 索引 |
 | [RELAY_INTEGRATION.md](RELAY_INTEGRATION.md) | Relay 集成详细设计 |
 | [docs/ai-capability-center/](ai-capability-center/) | 知识、Skill、MCP、上下文能力中心 |
 | [docs/workflows/](workflows/) | 本地安全工作流规范 |

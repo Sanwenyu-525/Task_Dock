@@ -108,7 +108,7 @@ adb pull <设备路径> tmp/.../pulled.apk && sha256sum tmp/.../pulled.apk   # �
 
 - `android/`、`ios/`、`node_modules/`、`*.apk` 不入库；构建缓存在 Gradle Home 与
   `android/.gradle`、`android/app/build`。
-- 临时构建缓存按根 `AGENTS.md` §5 登记与回收；本任务只产出 APK 与日志，结束后不清理
+- 本任务只产出 APK 与日志，结束后不清理
   其他会话的缓存目录。
 - 交付时记录：APK 相对路径、sha256、构建时间、构建命令与退出码。
 
