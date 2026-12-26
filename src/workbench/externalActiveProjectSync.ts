@@ -19,6 +19,8 @@ export interface ExternalActiveProjectSyncDeps {
   getActiveProjectId: () => string;
   /** 工作台既有项目切换入口（含脏稿守卫、活跃项目写入与布局记录）。 */
   selectProject: (projectId: string) => Promise<boolean>;
+  /** 重读期间是否出现了更新的显式项目意图（例如导航提交）；过期则放弃本轮采纳。 */
+  isStale?: () => boolean;
 }
 
 /** 返回本次实际采纳的活跃项目 ID；无需切换或切换被拒绝时返回 null。 */
@@ -32,6 +34,7 @@ export async function adoptExternalActiveProject(
     return null;
   }
   const active = deps.getActiveProjectId().trim();
+  if (deps.isStale?.()) return null;
   if (!active || active === deps.selectedId) return null;
   if (!projects.some((project) => project.id === active)) return null;
   const applied = await deps.selectProject(active);

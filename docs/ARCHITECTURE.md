@@ -2152,7 +2152,10 @@ CSS `grabbing` 只表达前端会话态，技术边界见本章 1023–1033 节�
    `taskdock-workbench-nav-ping`，事件因重载/监听未注册而丢失时工作台仍会立即拉取。
 4. 工作台执行路由：未保存草稿走既有 `setTab` 门禁（`pending` 时在工作台内显示确认条）；
    确认/取消后回最终结果。项目上下文**只在路由切换成功后提交**：失败/取消不写，
-   提交失败把页面退回原路由。
+   提交失败把页面退回原路由。携带 `projectId` 的导航在提交在途即占住目标项目
+   （`navProjectCommitIntentRef` + 乐观选中），首挂的默认项目水合（`navAppliedProjectRef`）
+   与外部活跃项目同步不得覆盖；`adoptExternalActiveProject` 重读项目/设置后以 `isStale`
+   丢弃已被更新显式意图取代的过期快照，避免 CLI 默认活跃项目回写导航目标。
 5. `workbench_nav_ack` 回传 `succeeded / pending / cancelled / failed` 并清掉队列中同号请求；
    主窗口调用方只认同号回执，12s 无回执按失败如实提示（不把「事件已发」当成功）。
 6. 旧命令 `open_project_workspace_window` 保留为兼容：映射为「打开工作台并导航到项目页」，

@@ -115,6 +115,7 @@ import { registerTabGuard } from "../lib/tabGuard";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useTasksStore } from "../store/useTasksStore";
 import { useActionsStore } from "../store/useActionsStore";
+import { useAgentOperationsStore } from "../store/useAgentOperationsStore";
 import { useCaptureStore } from "../store/useCaptureStore";
 import { useUiStore } from "../store/useUiStore";
 import { useGlobalSearchStore } from "../store/useGlobalSearchStore";
@@ -418,6 +419,68 @@ describe("WorkbenchShell", () => {
     await waitFor(() =>
       expect(screen.getByRole("combobox").textContent).toContain("CLI 新建项目"),
     );
+  });
+
+  it("首挂排队的导航项目不被迟到的外部活跃项目同步覆盖", async () => {
+    bridge.workspaceProjectList.mockResolvedValue({
+      projects: [
+        { id: "A", name: "导航目标项目" },
+        { id: "B", name: "默认活跃项目" },
+      ],
+    });
+    let finishA!: (value: { ok: boolean }) => void;
+    bridge.workspaceSetActiveProject.mockImplementation((id: string) => {
+      if (id === "A") {
+        return new Promise<{ ok: boolean }>((resolve) => {
+          finishA = resolve;
+        });
+      }
+      return Promise.resolve({ ok: true });
+    });
+    bridge.workbenchTakeNav
+      .mockResolvedValueOnce({ requestId: 9301, target: { tab: "workspace", projectId: "A" } })
+      .mockResolvedValue(null);
+    // 启动时设置尚未加载完：默认项目水合尚未选中 B，导航已先发起并等待 A 落库。
+    useSettingsStore.setState({
+      settings: null,
+      load: vi.fn(async () => {
+        useSettingsStore.setState({
+          settings: { ...SETTINGS, workspace_active_project: "B" } as never,
+        });
+      }) as never,
+    });
+    useAgentOperationsStore.setState({ recent: [] });
+    render(<WorkbenchShell />);
+    await waitFor(() => expect(bridge.workspaceSetActiveProject).toHaveBeenCalledWith("A"));
+
+    // CLI 创建默认活跃项目 B 的外部操作在导航提交在途时到达，触发活跃项目同步。
+    act(() => {
+      useAgentOperationsStore.setState({
+        recent: [
+          { id: "op-cli-create-b", projectId: "B", resourceKind: "project", status: "committed" } as never,
+        ],
+      });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    // 导航目标仍归 A：外部同步不得提交 B 抢占，也不得取消导航回执。
+    expect(bridge.workspaceSetActiveProject).not.toHaveBeenCalledWith("B");
+
+    await act(async () => {
+      finishA({ ok: true });
+    });
+    await waitFor(() =>
+      expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+        requestId: 9301,
+        status: "succeeded",
+        error: null,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox").textContent).toContain("导航目标项目"),
+    );
+    useAgentOperationsStore.setState({ recent: [] });
   });
 
   it("本窗口创建（origin=workspace）不重复刷新项目列表", async () => {

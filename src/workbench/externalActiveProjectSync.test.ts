@@ -64,4 +64,17 @@ describe("adoptExternalActiveProject", () => {
     const { value } = deps({ selectProject: vi.fn(async () => false) });
     await expect(adoptExternalActiveProject(value)).resolves.toBeNull();
   });
+
+  it("重读期间出现更新的导航意图：过期快照不再覆盖目标项目", async () => {
+    let stale = false;
+    const { value } = deps({
+      isStale: () => stale,
+      refreshProjects: vi.fn(async () => {
+        stale = true;
+        return [{ id: "A" }, { id: "B" }];
+      }),
+    });
+    await expect(adoptExternalActiveProject(value)).resolves.toBeNull();
+    expect(value.selectProject).not.toHaveBeenCalled();
+  });
 });

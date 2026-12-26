@@ -611,6 +611,8 @@ export default function WorkbenchShell() {
    * 更新的显式选择取代，避免「页面切到 A、持久化却是 B」。
    */
   const projectIntentSeq = useRef(0);
+  /** 携带项目的导航提交在途：外部活跃项目同步不得抢占本次导航目标。 */
+  const navProjectCommitIntentRef = useRef<number | null>(null);
 
   const toastError = useCallback(
     (
@@ -894,6 +896,10 @@ export default function WorkbenchShell() {
   // 仅对「外部 committed 项目操作」触发（useProjectOperationRefresh 已排除本页 UI 保存）；
   // 采纳仍走 selectProject，保留草稿守卫与活跃项目/布局持久化。
   const syncExternalActiveProject = useCallback(() => {
+    // 导航携带的项目正在提交，或外部同步等待期间出现了更新的显式选择：
+    // 外部活跃项目已过期，不得用默认项目覆盖导航目标。
+    if (navProjectCommitIntentRef.current !== null) return;
+    const intentAtStart = projectIntentSeq.current;
     void adoptExternalActiveProject({
       selectedId: selectedIdRef.current,
       refreshProjects,
@@ -901,6 +907,8 @@ export default function WorkbenchShell() {
       getActiveProjectId: () =>
         useSettingsStore.getState().settings?.workspace_active_project ?? "",
       selectProject: (id) => selectProject(id),
+      isStale: () =>
+        navProjectCommitIntentRef.current !== null || projectIntentSeq.current !== intentAtStart,
     });
   }, [refreshProjects, selectProject]);
   useProjectOperationRefresh(null, PROJECT_OPERATION_KINDS, syncExternalActiveProject);
@@ -1634,16 +1642,38 @@ export default function WorkbenchShell() {
       // 导航提交也走唯一串行队列：不能绕过 latest-wins 直接 invoke，否则快速
       // 手动改选后，较慢的导航写入可能最后落库并覆盖新选择。
       projectIntentSeq.current += 1;
-      const result = await activeWriterRef.current!.submit(targetProject);
-      if (result.error) return errorMessage(result.error);
+      const intent = projectIntentSeq.current;
+      // 先占住导航目标：首挂时默认项目水合与外部活跃项目同步可能稍后才到，
+      // 不能让它们覆盖本次导航；乐观选中与手动切换保持一致。
+      navAppliedProjectRef.current = true;
+      navProjectCommitIntentRef.current = intent;
+      setSelectedId(targetProject);
+      let result: Awaited<ReturnType<ActiveProjectWriter["submit"]>>;
+      try {
+        result = await activeWriterRef.current!.submit(targetProject);
+      } finally {
+        if (navProjectCommitIntentRef.current === intent) {
+          navProjectCommitIntentRef.current = null;
+        }
+      }
+      if (result.error) {
+        if (projectIntentSeq.current === intent) {
+          setSelectedId(previousProjectId);
+          navAppliedProjectRef.current = false;
+        }
+        return errorMessage(result.error);
+      }
       if (!result.applied) {
+        if (projectIntentSeq.current === intent) {
+          setSelectedId(previousProjectId);
+          navAppliedProjectRef.current = false;
+        }
         return "项目选择已被更新的选择取代，请重试";
       }
       projectCommitted = true;
-      navAppliedProjectRef.current = true;
       projectHydratedRef.current = true;
       setProjectHydrated(true);
-      setSelectedId(targetProject);
+      if (projectIntentSeq.current === intent) setSelectedId(targetProject);
       void setWorkbenchProject(targetProject).catch(() => {});
       // 目标项目可能刚在其他窗口创建：刷新列表，避免头部显示「未选择项目」。
       void refreshProjects();
