@@ -27,6 +27,19 @@ pub(super) static TXT_HEADING: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// 卷/部/篇是容器级标题，不应当作“正文叙事章节”的证据。
+pub(super) fn is_volume_heading_title(title: &str) -> bool {
+    let trimmed = title.trim();
+    if !trimmed.starts_with('第') {
+        return false;
+    }
+    trimmed
+        .chars()
+        .skip(1)
+        .find(|c| matches!(c, '章' | '回' | '节' | '卷' | '部' | '篇'))
+        .is_some_and(|c| matches!(c, '卷' | '部' | '篇'))
+}
+
 #[derive(Debug, Clone)]
 struct Line {
     line_no: i64,
@@ -189,27 +202,146 @@ fn split_markdown(lines: &[Line], text: &str) -> Option<Vec<RawSection>> {
     if headings.is_empty() {
         return None;
     }
-    let split_level = headings
+    let split_level = markdown_split_level(&headings);
+    let min_level = headings
         .iter()
         .map(|(_, level, _)| *level)
         .min()
         .unwrap_or(1);
+    // 常见结构是 # 书名 / ## 第一卷 / ### 第一章，同时用 ## 放人物设定、故事大纲。
+    // 正文按章节层切，较浅层的资料标题也保留为独立分节，避免设定被并进上一章。
     let boundaries: Vec<&(usize, i64, String)> = headings
         .iter()
-        .filter(|(_, level, _)| *level <= split_level)
+        .filter(|(_, level, title)| {
+            *level == split_level
+                || (*level < split_level && *level > min_level && is_material_heading(title.trim()))
+        })
         .collect();
-    Some(build_heading_sections(
-        lines,
-        text,
-        &boundaries,
-        "markdown_heading",
-        0.92,
-    ))
+    let mut sections = build_heading_sections(lines, text, &boundaries, "markdown_heading", 0.92);
+    drop_ignorable_markdown_preface(&mut sections, text);
+    Some(sections)
+}
+
+/// 顶部只有一个标题时，常见为文档名（# 书名）或单卷容器（# 第一卷）；
+/// 这类标题不应把整本书压成一个分节，应下钻到真正的章节/资料小节层级。
+fn markdown_split_level(headings: &[(usize, i64, String)]) -> i64 {
+    let min_level = headings
+        .iter()
+        .map(|(_, level, _)| *level)
+        .min()
+        .unwrap_or(1);
+    let top: Vec<&(usize, i64, String)> = headings
+        .iter()
+        .filter(|(_, level, _)| *level == min_level)
+        .collect();
+    if top.len() != 1 {
+        return min_level;
+    }
+    let title = top[0].2.trim();
+    let is_chapter = TXT_HEADING.is_match(title);
+    if is_chapter && !is_volume_heading_title(title) {
+        return min_level;
+    }
+    let mut deeper: Vec<i64> = headings
+        .iter()
+        .map(|(_, level, _)| *level)
+        .filter(|level| *level > min_level)
+        .collect();
+    deeper.sort_unstable();
+    deeper.dedup();
+    let Some(first_level) = deeper.first().copied() else {
+        return min_level;
+    };
+    let at_first: Vec<&(usize, i64, String)> = headings
+        .iter()
+        .filter(|(_, level, _)| *level == first_level)
+        .collect();
+    let all_volumes = at_first
+        .iter()
+        .all(|(_, _, title)| is_volume_heading_title(title));
+    if all_volumes {
+        return deeper
+            .iter()
+            .skip(1)
+            .copied()
+            .find(|level| {
+                headings
+                    .iter()
+                    .filter(|(_, l, title)| {
+                        l == level
+                            && TXT_HEADING.is_match(title.trim())
+                            && !is_volume_heading_title(title)
+                    })
+                    .count()
+                    >= 2
+            })
+            .unwrap_or(first_level);
+    }
+    let single_chapter = at_first.len() == 1 && TXT_HEADING.is_match(at_first[0].2.trim());
+    let has_chapter_at_first = at_first
+        .iter()
+        .any(|(_, _, title)| TXT_HEADING.is_match(title.trim()) && !is_volume_heading_title(title));
+    let has_material_at_first = at_first
+        .iter()
+        .any(|(_, _, title)| is_material_heading(title.trim()));
+    // 卷/资料标题与章节混在同一层时，若更深层已有真正的章节标题，优先切章节。
+    let mixed_container = has_material_at_first && !has_chapter_at_first;
+    if single_chapter || (at_first.len() >= 2 && !mixed_container) || deeper.len() == 1 {
+        return first_level;
+    }
+    deeper
+        .iter()
+        .copied()
+        .find(|level| {
+            let chapter_count = headings
+                .iter()
+                .filter(|(_, l, title)| {
+                    l == level
+                        && TXT_HEADING.is_match(title.trim())
+                        && !is_volume_heading_title(title)
+                })
+                .count();
+            chapter_count >= 2
+        })
+        .unwrap_or(first_level)
+}
+
+/// 被跳过的书名/卷容器标题若单独构成前言，不再生成一个空的「前言」分节。
+fn drop_ignorable_markdown_preface(sections: &mut Vec<RawSection>, text: &str) {
+    let Some(first) = sections.first() else {
+        return;
+    };
+    if first.title != "前言" {
+        return;
+    }
+    let prefix: String = text
+        .chars()
+        .skip(first.start)
+        .take(first.end.saturating_sub(first.start))
+        .collect();
+    let ignorable = prefix
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .all(|line| {
+            heading_title_for_path(line)
+                .is_some_and(|title| !TXT_HEADING.is_match(title) || is_volume_heading_title(title))
+        });
+    if ignorable {
+        sections.remove(0);
+    }
+}
+
+fn heading_title_for_path(line: &str) -> Option<&str> {
+    MD_HEADING
+        .captures(line)
+        .and_then(|caps| caps.get(2))
+        .map(|m| m.as_str().trim())
 }
 
 mod txt;
 
-use self::txt::{split_txt_blocks, split_txt_heading};
+use self::txt::{is_material_heading, split_txt_blocks, split_txt_heading};
 
 fn build_heading_sections(
     lines: &[Line],
@@ -301,44 +433,4 @@ fn short_hash(input: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn markdown_splits_at_top_level_headings() {
-        let text = "前言段落\n\n# 第一章\n正文一\n\n## 小节\n更多\n\n# 第二章\n正文二";
-        let parsed = parse_source(text).unwrap();
-        assert_eq!(parsed.sections.len(), 3);
-        assert_eq!(parsed.sections[0].title, "前言");
-        assert_eq!(parsed.sections[1].title, "第一章");
-        assert_eq!(parsed.sections[2].title, "第二章");
-        assert_eq!(parsed.sections[1].level, 1);
-    }
-
-    #[test]
-    fn txt_chapter_headings_are_detected() {
-        let text = "第一章 雪夜\n\n沈砚推门。\n\n第二章 来客\n\n苏晚抬头。";
-        let parsed = parse_source(text).unwrap();
-        assert_eq!(parsed.sections.len(), 2);
-        assert_eq!(parsed.split_method, "txt_heading");
-        assert_eq!(parsed.sections[0].start_scalar, 0);
-        assert_eq!(parsed.sections[1].start_line, 5);
-    }
-
-    #[test]
-    fn txt_blank_blocks_merge_short_paragraphs() {
-        let text = "第一段。\n\n第二段。\n\n第三段。";
-        let parsed = parse_source(text).unwrap();
-        assert_eq!(parsed.sections.len(), 1);
-        assert_eq!(parsed.split_method, "txt_blank");
-    }
-
-    #[test]
-    fn section_offsets_are_scalar_and_utf16_consistent() {
-        let text = "😀😀第一章\n沈砚";
-        let parsed = parse_source(text).unwrap();
-        assert_eq!(parsed.sections[0].start_scalar, 0);
-        assert_eq!(parsed.sections[0].end_scalar, text.chars().count());
-        assert_eq!(parsed.sections[0].content, text);
-    }
-}
+mod tests;

@@ -1,6 +1,103 @@
 use super::{
     build_heading_sections, Line, RawSection, MIN_SECTION_CHARS, TARGET_SECTION_CHARS, TXT_HEADING,
 };
+
+const MATERIAL_SUFFIXES: &[&str] = &[
+    "设定",
+    "设定集",
+    "世界观",
+    "人物关系",
+    "人物档案",
+    "角色档案",
+    "人物表",
+    "角色表",
+    "组织架构",
+    "时间线",
+    "伏笔表",
+    "大纲",
+    "细纲",
+    "粗纲",
+    "梗概",
+    "小传",
+    "修炼体系",
+    "力量体系",
+    "等级体系",
+    "魔法体系",
+];
+
+/// 混合 TXT 里常见的「人物设定」「故事大纲」「=== 故事大纲 ===」等独立小节标题。
+/// 只认整行短标题，带句读/引号的正文句子不会成为切分边界。
+pub(super) fn is_material_heading(line: &str) -> bool {
+    let core = line
+        .trim()
+        .trim_matches(|c: char| {
+            matches!(
+                c,
+                '【' | '】'
+                    | '['
+                    | ']'
+                    | '「'
+                    | '」'
+                    | '『'
+                    | '』'
+                    | '='
+                    | '*'
+                    | '—'
+                    | '-'
+                    | '#'
+                    | '~'
+                    | '（'
+                    | '）'
+                    | '('
+                    | ')'
+                    | ' '
+                    | '\t'
+            )
+        })
+        .trim()
+        .trim_end_matches(['：', ':'])
+        .trim();
+    if core.is_empty() || core.chars().count() > 24 {
+        return false;
+    }
+    if core.chars().any(|c| {
+        matches!(
+            c,
+            '。' | '！'
+                | '？'
+                | '，'
+                | '；'
+                | '：'
+                | ':'
+                | ','
+                | '!'
+                | '?'
+                | ';'
+                | '“'
+                | '”'
+                | '"'
+                | '「'
+                | '」'
+                | '『'
+                | '』'
+        )
+    }) {
+        return false;
+    }
+    if MATERIAL_SUFFIXES
+        .iter()
+        .any(|suffix| core == *suffix || core.ends_with(*suffix))
+    {
+        return true;
+    }
+    let plan_prefix = [
+        "剧情", "故事", "写作", "创作", "章节", "分卷", "主线", "支线", "人物", "大纲", "细纲",
+        "卷",
+    ];
+    core == "规划"
+        || (core.ends_with("规划") && plan_prefix.iter().any(|word| core.contains(*word)))
+}
+
 pub(super) fn split_txt_heading(lines: &[Line], text: &str) -> Option<Vec<RawSection>> {
     let mut headings: Vec<(usize, i64, String)> = Vec::new();
     for (idx, line) in lines.iter().enumerate() {
@@ -8,7 +105,8 @@ pub(super) fn split_txt_heading(lines: &[Line], text: &str) -> Option<Vec<RawSec
         if trimmed.is_empty() {
             continue;
         }
-        if TXT_HEADING.is_match(trimmed) && trimmed.chars().count() <= 80 {
+        let heading = TXT_HEADING.is_match(trimmed) || is_material_heading(trimmed);
+        if heading && trimmed.chars().count() <= 80 {
             headings.push((idx, 1, trimmed.chars().take(80).collect()));
         }
     }

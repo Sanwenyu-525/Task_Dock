@@ -15,27 +15,14 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::splitter::TXT_HEADING;
+use super::splitter::{is_volume_heading_title, TXT_HEADING};
+use words::{OUTLINE_WORDS, SETTING_WORDS};
+
+mod words;
 
 const UNKNOWN: &str = "unknown";
 
 pub const MATERIAL_KIND_UNKNOWN: &str = UNKNOWN;
-
-const SETTING_WORDS: &[&str] = &[
-    "人物", "角色", "性格", "外貌", "年龄", "身份", "背景", "能力", "技能", "关系", "势力",
-    "组织", "门派", "家族", "世界观", "设定", "简介", "等级", "境界", "装备", "道具", "地点",
-    "地图", "规则", "特点", "弱点", "爱好", "生日", "身高", "职业", "阵营", "历史", "种族",
-    "血脉", "功法", "资源", "货币", "禁忌", "风俗", "地理", "气候", "政治", "经济", "宗教",
-    "魔法", "体系", "属性", "词条", "档案", "外貌特征", "人物关系", "组织架构",
-];
-
-const OUTLINE_WORDS: &[&str] = &[
-    "大纲", "细纲", "粗纲", "梗概", "提要", "主线", "支线", "情节", "剧情", "故事线", "伏笔",
-    "悬念", "转折", "高潮", "开端", "结局", "分卷", "第一幕", "第二幕", "第三幕", "章节规划",
-    "细目", "规划", "目标", "冲突", "钩子", "爽点", "节奏", "起承转合", "情节点", "场景",
-    "镜头", "事件", "时间线", "人物弧光", "弧光", "成长", "动机", "主题", "卖点", "受众",
-    "一句话简介", "剧情梗概", "故事大纲",
-];
 
 static MD_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$").unwrap());
@@ -70,13 +57,37 @@ struct Signals {
     arrow_lines: usize,
     table_lines: usize,
     dialogue_lines: usize,
+    leading_dialogue_lines: usize,
     dialogue_chars: usize,
     narrative_punct: usize,
     chapter_headings: usize,
+    narrative_headings: usize,
     md_headings: usize,
     chapter_summary_headings: usize,
     setting_hits: Vec<&'static str>,
     outline_hits: Vec<&'static str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChapterKind {
+    None,
+    Chapter,
+    Volume,
+}
+
+#[derive(Clone, Copy)]
+struct LineScan<'a> {
+    text: &'a str,
+    chars: usize,
+    md_title: Option<&'a str>,
+    chapter: ChapterKind,
+    list: bool,
+    key_value: bool,
+    arrow: bool,
+    table: bool,
+    dialogue: bool,
+    quote_chars: usize,
+    narrative_punct: usize,
 }
 
 fn heading_title(line: &str) -> Option<&str> {
@@ -86,9 +97,15 @@ fn heading_title(line: &str) -> Option<&str> {
         .map(|m| m.as_str().trim())
 }
 
-fn is_chapter_heading(line: &str) -> bool {
+fn chapter_kind(line: &str) -> ChapterKind {
     let title = heading_title(line).unwrap_or(line.trim());
-    TXT_HEADING.is_match(title)
+    if !TXT_HEADING.is_match(title) {
+        ChapterKind::None
+    } else if is_volume_heading_title(title) {
+        ChapterKind::Volume
+    } else {
+        ChapterKind::Chapter
+    }
 }
 
 fn is_list_line(line: &str) -> bool {
@@ -106,6 +123,33 @@ fn is_key_value_line(line: &str) -> bool {
         && !rest.is_empty()
         && key.chars().count() <= 18
         && !key.contains(['。', '！', '？', '，'])
+        // 对话标签「他低声问：“……”」是叙事行，不是字段行。
+        && !rest.starts_with(['“', '”', '「', '」', '『', '』', '"', '\'', '‘', '’'])
+}
+
+fn scan_line(line: &str) -> LineScan<'_> {
+    let chapter = chapter_kind(line);
+    let quote_chars = line
+        .chars()
+        .filter(|c| matches!(c, '“' | '”' | '「' | '」' | '『' | '』'))
+        .count();
+    let straight_quotes = line.chars().filter(|c| *c == '"').count();
+    LineScan {
+        text: line,
+        chars: line.chars().count(),
+        md_title: heading_title(line),
+        chapter,
+        list: is_list_line(line),
+        key_value: chapter == ChapterKind::None && is_key_value_line(line),
+        arrow: line.contains('→') || line.contains("->"),
+        table: line.matches('|').count() >= 2,
+        dialogue: quote_chars >= 2 || straight_quotes >= 2,
+        quote_chars: quote_chars + straight_quotes,
+        narrative_punct: line
+            .chars()
+            .filter(|c| matches!(c, '。' | '！' | '？' | '!' | '?' | '…'))
+            .count(),
+    }
 }
 
 fn scan_signals(text: &str) -> Signals {
@@ -123,62 +167,87 @@ fn scan_signals(text: &str) -> Signals {
             signals.outline_hits.push(word);
         }
     }
-    for raw in text.lines() {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let scans: Vec<LineScan<'_>> = lines.iter().map(|&line| scan_line(line)).collect();
+    let mut summary_body = vec![false; scans.len()];
+    for (idx, scan) in scans.iter().enumerate() {
+        if scan.chapter != ChapterKind::Chapter {
             continue;
         }
-        signals.non_empty_lines += 1;
-        let chars = trimmed.chars().count();
-        let md_title = heading_title(trimmed);
-        let chapter = is_chapter_heading(trimmed);
-        let list = is_list_line(trimmed);
-        let key_value = is_key_value_line(trimmed);
-        let arrow = trimmed.contains('→') || trimmed.contains("->");
-        let table = trimmed.matches('|').count() >= 2;
-        if md_title.is_some() {
-            signals.md_headings += 1;
+        signals.chapter_headings += 1;
+        let mut end = idx + 1;
+        while end < scans.len() && scans[end].chapter == ChapterKind::None {
+            end += 1;
         }
-        if chapter {
-            signals.chapter_headings += 1;
-            let body = md_title.unwrap_or(trimmed);
-            if body.contains(['：', ':']) && body.chars().count() <= 60 {
-                signals.chapter_summary_headings += 1;
+        let body = &scans[idx + 1..end];
+        let body_dialogue = body.iter().any(|line| line.dialogue);
+        let (mut prose_lines, mut prose_chars) = (0usize, 0usize);
+        for line in body {
+            let structured = line.chapter != ChapterKind::None
+                || line.md_title.is_some()
+                || line.list
+                || line.key_value
+                || line.arrow
+                || line.table;
+            if !structured {
+                prose_lines += 1;
+                prose_chars += line.chars;
             }
         }
-        if list {
+        let summary_like = !body_dialogue
+            && (prose_lines == 0
+                || (prose_lines == 1 && prose_chars <= 200)
+                || (prose_lines <= 2 && prose_chars <= 80));
+        if summary_like {
+            signals.chapter_summary_headings += 1;
+            summary_body[idx + 1..end].fill(true);
+        } else {
+            signals.narrative_headings += 1;
+        }
+    }
+    for (idx, line) in scans.iter().enumerate() {
+        signals.non_empty_lines += 1;
+        if line.md_title.is_some() {
+            signals.md_headings += 1;
+        }
+        if line.list {
             signals.list_lines += 1;
         }
-        if key_value {
+        if line.key_value {
             signals.key_value_lines += 1;
         }
-        if arrow {
+        if line.arrow {
             signals.arrow_lines += 1;
         }
-        if table {
+        if line.table {
             signals.table_lines += 1;
         }
-        let structured = chapter || md_title.is_some() || list || key_value || arrow || table;
+        let structured = line.chapter != ChapterKind::None
+            || line.md_title.is_some()
+            || line.list
+            || line.key_value
+            || line.arrow
+            || line.table
+            || summary_body[idx];
         if !structured {
             signals.prose_lines += 1;
-            signals.prose_chars += chars;
-            if chars >= 24 {
+            signals.prose_chars += line.chars;
+            if line.chars >= 24 {
                 signals.long_lines += 1;
             }
         }
-        let quote_count = trimmed
-            .chars()
-            .filter(|c| matches!(c, '“' | '”' | '「' | '」' | '『' | '』'))
-            .count();
-        let straight_quotes = trimmed.chars().filter(|c| *c == '"').count();
-        if quote_count >= 2 || straight_quotes >= 2 {
+        if line.dialogue {
             signals.dialogue_lines += 1;
-            signals.dialogue_chars += quote_count + straight_quotes;
+            signals.dialogue_chars += line.quote_chars;
+            if line.text.starts_with(['“', '「', '『', '"', '\'']) {
+                signals.leading_dialogue_lines += 1;
+            }
         }
-        signals.narrative_punct += trimmed
-            .chars()
-            .filter(|c| matches!(c, '。' | '！' | '？' | '!' | '?' | '…'))
-            .count();
+        signals.narrative_punct += line.narrative_punct;
     }
     signals
 }
@@ -211,11 +280,11 @@ pub fn classify_text(text: &str) -> MaterialCandidate {
         s.list_lines + s.key_value_lines + s.arrow_lines + s.table_lines,
         s.non_empty_lines,
     );
-    let summary_headings = s.chapter_summary_headings.min(s.chapter_headings);
-    let narrative_headings = s.chapter_headings - summary_headings;
+    let summary_headings = s.chapter_summary_headings;
+    let narrative_headings = s.narrative_headings;
 
     // 正文：章节标题 + 叙事段落长度 + 对话/叙事标点。
-    let mut chapter = 0.0;
+    let mut chapter: f64 = 0.0;
     if narrative_headings >= 2 {
         chapter += 2.6;
         if narrative_headings >= 4 {
@@ -256,6 +325,15 @@ pub fn classify_text(text: &str) -> MaterialCandidate {
     if s.setting_hits.len() >= 4 || s.outline_hits.len() >= 3 {
         chapter -= 0.8;
     }
+    // 正文是唯一会被自动预选的类型：没有章节结构或对话叙述锚点时不能仅凭「长段落」判正文。
+    let heading_anchor =
+        narrative_headings >= 2 || (narrative_headings >= 1 && summary_headings == 0);
+    let has_chapter_anchor = heading_anchor
+        || s.leading_dialogue_lines > 0
+        || (s.dialogue_lines >= 2 && dialogue_ratio >= 0.35);
+    if !has_chapter_anchor {
+        chapter = chapter.min(1.0);
+    }
 
     // 设定：属性/世界观关键词 + 字段/条目化 + 低对话。
     let mut setting = (s.setting_hits.len() as f64 * 0.8).min(3.2);
@@ -291,6 +369,9 @@ pub fn classify_text(text: &str) -> MaterialCandidate {
     if summary_headings > 0 {
         outline += 1.2;
     }
+    if summary_headings >= 2 {
+        outline += 0.8;
+    }
     if s.arrow_lines > 0 {
         outline += 0.8;
     }
@@ -314,7 +395,7 @@ pub fn classify_text(text: &str) -> MaterialCandidate {
     if s.table_lines > 0 && ratio(s.table_lines, s.non_empty_lines) >= 0.15 {
         other += 1.5;
     }
-    if (list_ratio + kv_ratio) >= 0.4 && s.setting_hits.is_empty() && s.outline_hits.is_empty() {
+    if list_ratio >= 0.4 && s.setting_hits.is_empty() && s.outline_hits.is_empty() {
         other += 1.8;
     }
     if structured_ratio >= 0.5 && prose_ratio < 0.25 && s.dialogue_lines == 0 {
@@ -340,9 +421,7 @@ pub fn classify_text(text: &str) -> MaterialCandidate {
     let reason = match top_kind {
         "chapter" => {
             if narrative_headings >= 2 {
-                format!(
-                    "识别到 {narrative_headings} 个章节标题，叙事段落与对话特征较明显"
-                )
+                format!("识别到 {narrative_headings} 个章节标题，叙事段落与对话特征较明显")
             } else if s.dialogue_lines > 0 {
                 "叙事长段与对话占比较高，未见明显设定或大纲特征".into()
             } else {
@@ -378,9 +457,16 @@ pub fn classify_text(text: &str) -> MaterialCandidate {
 }
 
 /// 分节分类：标题参与信号计算（例如「人物设定」标题），但不读取文件路径。
+/// 切分出的分节正文首行通常已经包含标题行，此时不再重复拼接，避免把章节块误算成空摘要。
 pub fn classify_section(title: &str, content: &str) -> MaterialCandidate {
+    let title = title.trim();
+    let first_line = content.lines().map(str::trim).find(|line| !line.is_empty());
+    let first_title = first_line.map(|line| heading_title(line).unwrap_or(line));
+    if title.is_empty() || first_title == Some(title) {
+        return classify_text(content);
+    }
     let mut combined = String::with_capacity(title.len() + content.len() + 2);
-    combined.push_str(title.trim());
+    combined.push_str(title);
     combined.push('\n');
     combined.push_str(content);
     classify_text(&combined)
