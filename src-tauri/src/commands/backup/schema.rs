@@ -123,6 +123,9 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // v124：工作空间项目、规划功能和核心 tasks 都已恢复。
     "planning_feature_task_links",
     "workspace_resource_links",
+    // 小说卷/章（v58）：卷 → 章；章正文是用户创作内容，快速备份也全量保存。
+    "novel_volumes",
+    "novel_chapters",
     // 手机小说草稿待接收收件箱（v171）：用户创作草稿快照，快速备份也全量保存；
     // 无硬外键，恢复顺序排在项目与章节之后。
     "novel_draft_inbox",
@@ -135,9 +138,6 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_mobile_progress",
     "novel_daily_goals",
     "novel_daily_writing",
-    // 小说卷/章（v58）：卷 → 章；章正文是用户创作内容，快速备份也全量保存。
-    "novel_volumes",
-    "novel_chapters",
     // 小说 B2（v59）：人物档案、人物关系、世界观设定、实体→章节引用。
     "novel_worldview_entries",
     "novel_characters",
