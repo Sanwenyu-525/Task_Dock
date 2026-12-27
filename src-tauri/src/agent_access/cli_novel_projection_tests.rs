@@ -62,7 +62,8 @@ fn projections_recent_queries_order_and_limit_without_loading_manuscripts_or_old
         read(&db, &p, "chapter", "recent", u32::MAX).unwrap()["limit"],
         100
     );
-    assert_eq!(read(&db, &p, "timeline", "recent", 0).unwrap()["limit"], 1);
+    // CLI 省略 `--limit` 时取默认 50；下界夹紧在投影层验证。
+    assert_eq!(novel::recent_timeline_events(&db, &p, "cli-novel", Some(0)).unwrap()["limit"], 1);
 }
 #[test]
 fn projection_summary_reads_counts_and_brief_without_materializing_full_planning_rows() {

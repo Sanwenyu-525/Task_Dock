@@ -92,10 +92,12 @@ pub(super) fn read_findings_filtered(
     filter: Option<&str>,
 ) -> AppResult<Vec<NovelContinuityFinding>> {
     let mut evidence_by_finding: HashMap<String, Vec<NovelContinuityEvidence>> = HashMap::new();
+    // 同一 Finding 的证据在同一事务写入、时间戳相同，id 是随机 UUID；
+    // 用 rowid 按写入顺序定序，保证证据列表稳定。
     let mut stmt = conn.prepare(
         "SELECT id, project_id, finding_id, ref_type, ref_id, role, label, excerpt, created_at
          FROM novel_continuity_finding_evidence WHERE project_id = ?1 AND (?2 IS NULL OR finding_id=?2)
-         ORDER BY created_at, id",
+         ORDER BY created_at, rowid",
     )?;
     let rows = stmt.query_map(params![project_id, filter], |row| {
         Ok(NovelContinuityEvidence {
