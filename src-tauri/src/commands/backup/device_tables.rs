@@ -125,6 +125,134 @@ mod novel_source_tests {
 const ROLLBACK_FILE: &str = "device-index.sqlite";
 const KNOWLEDGE_DELETE_JOBS: &str = "knowledge_managed_delete_jobs";
 
+// Private rollback-only state. Keep order parent -> child.
+// Older sidecars lack these tables; absence is not an empty snapshot.
+// Portable Full/Quick backup filtering is deliberately unchanged.
+const NOVEL_ROLLBACK_TABLES: &[&str] = &[
+    "novel_source_root_settings",
+    "novel_source_scan_runs",
+    "novel_source_files",
+    "novel_source_file_sections",
+    "novel_source_cli_requests",
+    "novel_manuscript_recovery_drafts",
+];
+const NOVEL_PROVENANCE: &str = "novel_chapter_source_provenance";
+
+fn save_novel_rollback_tables(conn: &Connection, snapshot: &Connection) -> AppResult<()> {
+    for &table in NOVEL_ROLLBACK_TABLES
+        .iter()
+        .chain(std::iter::once(&NOVEL_PROVENANCE))
+    {
+        if has_table(conn, table)? {
+            copy_table(conn, snapshot, table, true)?;
+        }
+    }
+    Ok(())
+}
+
+fn restore_novel_rollback_tables(conn: &Connection, snapshot: &Connection) -> AppResult<()> {
+    let mut present = Vec::new();
+    for &table in NOVEL_ROLLBACK_TABLES {
+        if has_table(conn, table)? && has_table(snapshot, table)? {
+            present.push(table);
+        }
+    }
+    for &table in present.iter().rev() {
+        conn.execute(&format!("DELETE FROM {table}"), [])?;
+    }
+    for &table in &present {
+        copy_table(snapshot, conn, table, false)?;
+    }
+    // A rollback does not resurrect the live scan worker of the previous data epoch.
+    // Terminal history is retained; restored running/queued rows cannot publish stale results.
+    if present.contains(&"novel_source_scan_runs") {
+        conn.execute(
+            "UPDATE novel_source_scan_runs SET status='failed', finished_at=?1,
+                 error_code='scan_abandoned', error_message='恢复回滚后需重新扫描'
+             WHERE status IN ('queued','running')",
+            [crate::agents::now_iso()],
+        )?;
+    }
+    // Provenance labels were recovered before the portable rows were inserted.
+    // Once a merge has frozen a provenance row, even a no-op UPDATE of its label
+    // must be rejected. Do not bypass that guard during local rollback.
+    Ok(())
+}
+
+/// Open the original local snapshot once. Both label rehydration and local-table
+/// restore use the same read transaction; absence permits older local journals.
+pub(crate) fn open_rollback_snapshot(session: &Path) -> AppResult<Option<Connection>> {
+    let file = session.join(ROLLBACK_FILE);
+    if !file.try_exists()? {
+        return Ok(None);
+    }
+    Ok(Some(Connection::open_with_flags(
+        file,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?))
+}
+
+/// For the local rollback only. Restore the label into the validated pre-backup
+/// rows before INSERT, rather than mutating immutable merged provenance afterwards.
+/// The sidecar and pre-backup come from the same original SQLite read snapshot.
+/// Require an exact one-to-one original (id, project, chapter) match; an older
+/// sidecar without the table remains compatible. Ordinary portable import never
+/// calls this function and continues to discard device-specific labels.
+pub(crate) fn rehydrate_novel_rollback_labels(
+    snapshot: Option<&Connection>,
+    rows: &mut [Map<String, Value>],
+) -> AppResult<()> {
+    let Some(snapshot) = snapshot else {
+        return Ok(());
+    };
+    if !has_table(snapshot, NOVEL_PROVENANCE)? {
+        return Ok(());
+    }
+    let mismatch =
+        || AppError::Validation("本机恢复点的小说来源身份不一致，原始恢复副本仍保留".into());
+    let mut labels = std::collections::BTreeMap::new();
+    let mut read = snapshot.prepare(
+        "SELECT id, project_id, chapter_id, source_label FROM novel_chapter_source_provenance",
+    )?;
+    let mut source = read.query([])?;
+    while let Some(row) = source.next()? {
+        let key = (
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+        );
+        if labels.insert(key, row.get::<_, String>(3)?).is_some() {
+            return Err(mismatch());
+        }
+    }
+    // Do not update any parsed row until the complete identity set has matched.
+    let mut original_labels = Vec::with_capacity(rows.len());
+    for row in rows.iter() {
+        let key = (
+            row.get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(mismatch)?
+                .to_owned(),
+            row.get("project_id")
+                .and_then(Value::as_str)
+                .ok_or_else(mismatch)?
+                .to_owned(),
+            row.get("chapter_id")
+                .and_then(Value::as_str)
+                .ok_or_else(mismatch)?
+                .to_owned(),
+        );
+        original_labels.push(labels.remove(&key).ok_or_else(mismatch)?);
+    }
+    if !labels.is_empty() {
+        return Err(mismatch());
+    }
+    for (row, label) in rows.iter_mut().zip(original_labels) {
+        row.insert("source_label".into(), Value::from(label));
+    }
+    Ok(())
+}
+
 fn has_table(conn: &Connection, table: &str) -> AppResult<bool> {
     Ok(conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
@@ -182,6 +310,7 @@ pub(super) fn save_rollback_tables(conn: &Connection, session: &Path) -> AppResu
     for table in rollback_tables() {
         copy_table(conn, &tx, table, true)?;
     }
+    save_novel_rollback_tables(conn, &tx)?;
     // 测试及旧恢复点可能早于 v140；删除队列只在本机恢复点中留底。
     if has_table(conn, KNOWLEDGE_DELETE_JOBS)? {
         copy_table(conn, &tx, KNOWLEDGE_DELETE_JOBS, true)?;
@@ -189,28 +318,38 @@ pub(super) fn save_rollback_tables(conn: &Connection, session: &Path) -> AppResu
     Ok(tx.commit()?)
 }
 
-pub(crate) fn restore_rollback_tables(conn: &Connection, session: &Path) -> AppResult<()> {
-    let file = session.join(ROLLBACK_FILE);
-    if !file.try_exists()? {
+#[cfg(test)]
+fn restore_rollback_tables(conn: &Connection, session: &Path) -> AppResult<()> {
+    let snapshot = open_rollback_snapshot(session)?;
+    let Some(snapshot) = snapshot.as_ref() else {
         return Ok(());
-    } // 较早版本留下的恢复日志。
-    let snapshot = Connection::open_with_flags(file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let legacy_components = upgrade_legacy_component_snapshot(&snapshot)?;
+    };
+    restore_rollback_tables_from_snapshot(conn, snapshot)
+}
+
+/// Caller owns the single destination import transaction and the original
+/// sidecar read snapshot. This function must never begin or commit a write transaction.
+pub(crate) fn restore_rollback_tables_from_snapshot(
+    conn: &Connection,
+    snapshot: &Connection,
+) -> AppResult<()> {
+    let legacy_components = upgrade_legacy_component_snapshot(snapshot)?;
     for table in rollback_tables().rev() {
         conn.execute(&format!("DELETE FROM {table}"), [])?;
     }
     for table in rollback_tables() {
         let source = if COMPONENT_TABLES.contains(&table) {
-            legacy_components.as_ref().unwrap_or(&snapshot)
+            legacy_components.as_ref().unwrap_or(snapshot)
         } else {
-            &snapshot
+            snapshot
         };
         copy_table(source, conn, table, false)?;
     }
+    restore_novel_rollback_tables(conn, snapshot)?;
     if has_table(conn, KNOWLEDGE_DELETE_JOBS)? {
         conn.execute("DELETE FROM knowledge_managed_delete_jobs", [])?;
-        if has_table(&snapshot, KNOWLEDGE_DELETE_JOBS)? {
-            copy_table(&snapshot, conn, KNOWLEDGE_DELETE_JOBS, false)?;
+        if has_table(snapshot, KNOWLEDGE_DELETE_JOBS)? {
+            copy_table(snapshot, conn, KNOWLEDGE_DELETE_JOBS, false)?;
         }
     }
     Ok(())
@@ -311,6 +450,40 @@ mod tests {
         })
         .unwrap();
         std::fs::remove_dir_all(session).unwrap();
+    }
+
+    #[test]
+    fn optional_novel_rollback_tables_legacy_snapshot_is_not_treated_as_empty() {
+        let db = Db::open_in_memory().unwrap();
+        let snapshot = Connection::open_in_memory().unwrap();
+        let project = crate::commands::project_workspace::workspace_project_save_impl(
+            &db,
+            None,
+            "兼容快照".into(),
+            "novel".into(),
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .id;
+        db.with_transaction(|conn| {
+            conn.execute(
+                "INSERT INTO novel_source_root_settings
+                 (id,project_id,folder_path,created_at,updated_at)
+                 VALUES ('root-legacy-test',?1,'C:/TEMP_SYNTHETIC_NOVEL','1','1')",
+                [&project],
+            )?;
+            restore_novel_rollback_tables(conn, &snapshot)?;
+            let retained: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM novel_source_root_settings WHERE id='root-legacy-test'",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!(retained, 1);
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

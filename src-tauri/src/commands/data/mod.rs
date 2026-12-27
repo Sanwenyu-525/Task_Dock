@@ -81,7 +81,7 @@ use self::snapshot::*;
 
 // 对外公开面：拆分后仍需从 `commands::data` 直接可达的名字（保持原有可见性）。
 pub(crate) use self::parse::{validate_bundle, validate_import};
-pub(crate) use self::restore::import_parsed_with;
+pub(crate) use self::restore::{import_parsed_with, import_parsed_with_local_index};
 pub use self::restore::{import_value, import_value_with};
 pub use self::snapshot::auto_backup_if_needed_inner;
 
@@ -396,6 +396,25 @@ pub(crate) struct ParsedImport {
     extended: ExtendedModules,
     /// 收集箱核心表（非扩展 registry）：恢复时须在 capture_shelf_deliveries 之前导入。
     quick_capture_tables: BTreeMap<&'static str, Vec<serde_json::Map<String, serde_json::Value>>>,
+}
+
+impl ParsedImport {
+    /// Only the local restore journal may supply its existing device sidecar.
+    /// Normal portable imports retain the detached device fields.
+    pub(crate) fn rehydrate_novel_rollback_labels(
+        &mut self,
+        snapshot: Option<&rusqlite::Connection>,
+    ) -> AppResult<()> {
+        let table = self
+            .extended
+            .tables
+            .get_mut("novel_chapter_source_provenance");
+        let rows = match table {
+            Some(rows) => rows.as_mut_slice(),
+            None => &mut [],
+        };
+        crate::commands::backup::device_tables::rehydrate_novel_rollback_labels(snapshot, rows)
+    }
 }
 
 #[derive(Debug, Default)]

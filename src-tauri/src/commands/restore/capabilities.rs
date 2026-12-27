@@ -169,20 +169,34 @@ pub(super) fn index_restored_skills(
 
 // 安装索引由删除安装的外键级联清理。恢复失败时，原设备的外部目录可能已离线，
 // 因而在本地恢复点旁留存原索引，回滚时无需重新读取任何外部文件。
-pub(super) fn restore_rollback_index(db: &Db, session: &Path) -> AppResult<()> {
+pub(super) fn restore_rollback_index_in_conn(
+    conn: &rusqlite::Connection,
+    session: &Path,
+    device_snapshot: Option<&rusqlite::Connection>,
+) -> AppResult<()> {
     if !session.join("capability_skill_files.jsonl").try_exists()? {
-        return Ok(()); // 旧版本的本地恢复日志。
+        // The device sidecar has always been created after this index. An older
+        // journal may lack both, but a present device snapshot with a missing
+        // index is incomplete. Do not claim success and delete its private drafts.
+        if device_snapshot.is_some() {
+            return Err(AppError::Validation(
+                "本机恢复点的技能索引缺失，恢复副本仍保留".into(),
+            ));
+        }
+        return Ok(());
     }
-    db.with_transaction(|conn| {
-        backup::device_tables::restore_rollback_tables(conn, session)?;
-        conn.execute("DELETE FROM capability_skill_files", [])?;
-        let mut insert = conn.prepare("INSERT INTO capability_skill_files
-            (installation_id,relative_path,is_dir,size_bytes,modified_at,category,file_hash)
-            SELECT json_extract(?1,'$[0]'), json_extract(?1,'$[1]'), json_extract(?1,'$[2]'),
-                   json_extract(?1,'$[3]'), json_extract(?1,'$[4]'), json_extract(?1,'$[5]'), json_extract(?1,'$[6]')")?;
-        backup::for_each_spilled_row(session, "capability_skill_files", |_, row| {
-            insert.execute([row.to_string()])?;
-            Ok(())
-        })
+    if let Some(snapshot) = device_snapshot {
+        backup::device_tables::restore_rollback_tables_from_snapshot(conn, snapshot)?;
+    }
+    conn.execute("DELETE FROM capability_skill_files", [])?;
+    let mut insert = conn.prepare("INSERT INTO capability_skill_files
+        (installation_id,relative_path,is_dir,size_bytes,modified_at,category,file_hash)
+        SELECT json_extract(?1,'$[0]'), json_extract(?1,'$[1]'), json_extract(?1,'$[2]'),
+               json_extract(?1,'$[3]'), json_extract(?1,'$[4]'), json_extract(?1,'$[5]'), json_extract(?1,'$[6]')")?;
+    // Unlike a portable optional section, the already-present local index
+    // must be readable. File disappearance during restore is an error, not empty.
+    backup::for_each_required_spilled_row(session, "capability_skill_files", |_, row| {
+        insert.execute([row.to_string()])?;
+        Ok(())
     })
 }

@@ -434,3 +434,687 @@ fn mid_transaction_failure_rolls_back_all_tables() {
         .unwrap();
     assert_eq!(keep, 1);
 }
+
+#[test]
+fn failed_restore_after_db_commit_preserves_local_novel_recovery_draft_and_source() {
+    use crate::commands::{
+        novel_manuscript_recovery::{store, RecoveryWrite},
+        project_workspace as workspace,
+    };
+    let (_, source) = make_source_bundle("novel-rollback-source", false);
+    let target_root = temp_dir("novel-rollback-target");
+    let db = make_target_db();
+    let project = workspace::workspace_project_save_impl(
+        &db,
+        None,
+        "小说资料".into(),
+        "novel".into(),
+        None,
+        None,
+        None,
+    )
+    .unwrap()
+    .id;
+    let chapter =
+        workspace::novel_chapter_save_impl(&db, None, project.clone(), None, "章".into(), None)
+            .unwrap()
+            .id;
+    workspace::novel_chapter_save_content_impl(&db, &chapter, "正式正文".into()).unwrap();
+    let input = RecoveryWrite {
+        project_id: project.clone(),
+        chapter_id: chapter.clone(),
+        id: uuid::Uuid::new_v4().to_string(),
+        sequence: 7,
+        base_sha256: workspace::content_sha256("正式正文"),
+        content: "PRIVATE_UNSAVED_CHECKPOINT_TEST_ONLY".into(),
+        selection_start: 1,
+        selection_end: 3,
+        scroll_top: 23.0,
+    };
+    let folder = target_root.join("local-synthetic-novel-source");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.to_string_lossy().into_owned();
+    let absolute = folder.join("draft.md").to_string_lossy().into_owned();
+    let now = now_iso();
+    db.with_transaction(|c| {
+        store::write_in_conn(c, &input)?;
+        c.execute(
+            "INSERT INTO novel_source_root_settings
+             (id,project_id,folder_path,created_at,updated_at)
+             VALUES ('root-local',?1,?2,?3,?3)",
+            rusqlite::params![project,path,now],
+        )?;
+        c.execute(
+            "INSERT INTO novel_source_files
+             (id,project_id,root_id,relative_path,absolute_path,file_name,ext,
+              manual_kind,last_seen_at,first_seen_at,updated_at)
+             VALUES ('file-local',?1,'root-local','draft.md',?2,'draft.md','md','chapter',?3,?3,?3)",
+            rusqlite::params![project,absolute,now],
+        )?;
+        c.execute(
+            "INSERT INTO novel_chapter_source_provenance
+             (id,project_id,chapter_id,source_label,source_file_id,relative_path,source_file_name,
+              section_key,last_imported_source_hash,last_synced_chapter_hash,imported_at,created_at,updated_at)
+             VALUES ('prov-local',?1,?2,?3,'file-local','draft.md','draft.md','section-local',
+               ?4,?4,?5,?5,?5)",
+            rusqlite::params![project,chapter,path,input.base_sha256,now],
+        )?;
+        Ok(())
+    }).unwrap();
+
+    let result = restore_bundle(
+        &target_root,
+        &db,
+        &source.bundle,
+        &restore_opts(RestoreFaults {
+            fail_after_db_commit: true,
+            ..Default::default()
+        }),
+    );
+    // The restore must fail; the rollback itself must have succeeded.
+    assert!(result.is_err());
+    assert_eq!(
+        read_journal_state(&target_root),
+        Some(RestoreState::RolledBack)
+    );
+    assert_eq!(task_title(&db, "orig-task").as_deref(), Some("原任务"));
+    assert!(task_title(&db, "src-task").is_none());
+    assert_eq!(
+        workspace::novel_chapter_get_impl(&db, &chapter)
+            .unwrap()
+            .content,
+        "正式正文",
+    );
+    db.with_read(|c| {
+        let check: (String,i64,i64,i64,f64) = c.query_row(
+            "SELECT content,sequence,selection_start,selection_end,scroll_top
+             FROM novel_manuscript_recovery_drafts WHERE id=?1 AND project_id=?2 AND chapter_id=?3",
+            rusqlite::params![input.id, project, chapter],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )?;
+        assert_eq!(check, (input.content.clone(),7,1,3,23.0));
+        let root: String = c.query_row(
+            "SELECT folder_path FROM novel_source_root_settings WHERE id='root-local' AND project_id=?1",
+            [&project], |r| r.get(0),
+        )?;
+        let provenance: String = c.query_row(
+            "SELECT source_label FROM novel_chapter_source_provenance WHERE id='prov-local' AND project_id=?1",
+            [&project], |r| r.get(0),
+        )?;
+        let manual: String = c.query_row(
+            "SELECT manual_kind FROM novel_source_files WHERE id='file-local' AND project_id=?1",
+            [&project], |r| r.get(0),
+        )?;
+        assert_eq!(root, path);
+        assert_eq!(provenance, path);
+        assert_eq!(manual,"chapter");
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| r.get::<_,i64>(0))?, 0);
+        Ok(())
+    }).unwrap();
+    let journal = read_journal(&target_root).unwrap().unwrap();
+    let before = std::fs::read_to_string(journal.pre_backup.unwrap()).unwrap();
+    assert!(
+        !before.contains(&input.content),
+        "portable rollback bundle must still omit private draft text"
+    );
+    assert!(
+        !before.contains("local-synthetic-novel-source"),
+        "portable rollback bundle must omit local source root"
+    );
+}
+
+struct MergedProvenanceRollbackFixture {
+    db: Db,
+    root: PathBuf,
+    project: String,
+    target: String,
+    source: String,
+}
+
+fn merged_provenance_rollback_fixture() -> MergedProvenanceRollbackFixture {
+    use crate::commands::project_workspace::chapter_merge::{
+        novel_chapter_merge_apply_impl, novel_chapter_merge_preview_impl, NovelChapterMergeInput,
+    };
+    use crate::commands::{
+        novel_manuscript_recovery::{store, RecoveryWrite},
+        project_workspace as workspace,
+    };
+    let root = temp_dir("merged-provenance-rollback");
+    let db = make_target_db();
+    let project = workspace::workspace_project_save_impl(
+        &db,
+        None,
+        "合章回滚测试作品".into(),
+        "novel".into(),
+        None,
+        None,
+        None,
+    )
+    .unwrap()
+    .id;
+    let mut ids = Vec::new();
+    for (index, (tag, body)) in [
+        ("target", "保留章原稿"),
+        ("source", "来源章原稿"),
+        ("ordinary", "独立章原稿"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let chapter = workspace::novel_chapter_save_impl(
+            &db,
+            None,
+            project.clone(),
+            None,
+            format!("测试章-{tag}"),
+            Some(index as i64),
+        )
+        .unwrap()
+        .id;
+        workspace::novel_chapter_save_content_impl(&db, &chapter, body.into()).unwrap();
+        let folder = root.join(format!("FROZEN_ROLLBACK_ROOT_ONLY_{tag}"));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("draft.md");
+        std::fs::write(&file, body).unwrap();
+        let label = folder.to_string_lossy().into_owned();
+        let absolute = file.to_string_lossy().into_owned();
+        let root_id = format!("merged-root-{tag}");
+        let file_id = format!("merged-file-{tag}");
+        let provenance_id = format!("merged-prov-{tag}");
+        let hash = workspace::content_sha256(body);
+        let now = now_iso();
+        db.with_transaction(|conn| {
+            conn.execute(
+                "INSERT INTO novel_source_root_settings
+                 (id,project_id,folder_path,created_at,updated_at)
+                 VALUES (?1,?2,?3,?4,?4)",
+                rusqlite::params![root_id, project, label, now],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_source_files
+                 (id,project_id,root_id,relative_path,absolute_path,file_name,ext,manual_kind,
+                  content_hash,last_seen_at,first_seen_at,updated_at)
+                 VALUES (?1,?2,?3,'draft.md',?4,'draft.md','md','chapter',?5,?6,?6,?6)",
+                rusqlite::params![file_id, project, root_id, absolute, hash, now],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_chapter_source_provenance
+                 (id,project_id,chapter_id,source_label,source_file_id,relative_path,source_file_name,
+                  section_key,last_imported_source_hash,last_synced_chapter_hash,imported_at,created_at,updated_at)
+                 VALUES (?1,?2,?3,?4,?5,'draft.md','draft.md','body',?6,?6,?7,?7,?7)",
+                rusqlite::params![provenance_id, project, chapter, label, file_id, hash, now],
+            )?;
+            Ok(())
+        }).unwrap();
+        ids.push(chapter);
+    }
+    let target = ids[0].clone();
+    let source = ids[1].clone();
+    let input = NovelChapterMergeInput {
+        target_chapter_id: target.clone(),
+        source_chapter_id: source.clone(),
+    };
+    let preview = novel_chapter_merge_preview_impl(&db, &project, input.clone()).unwrap();
+    novel_chapter_merge_apply_impl(&db, &project, input, &preview.preview_hash).unwrap();
+    let combined = workspace::novel_chapter_get_impl(&db, &target)
+        .unwrap()
+        .content;
+    assert_eq!(combined, "保留章原稿\n\n来源章原稿");
+    assert_eq!(
+        workspace::novel_chapter_get_impl(&db, &source)
+            .unwrap()
+            .content,
+        "来源章原稿"
+    );
+    // Real post-merge recovery checkpoint on the surviving (active) chapter.
+    let input = RecoveryWrite {
+        project_id: project.clone(),
+        chapter_id: target.clone(),
+        id: uuid::Uuid::new_v4().to_string(),
+        sequence: 11,
+        base_sha256: workspace::content_sha256(&combined),
+        content: "PRIVATE_MERGED_RECOVERY_CHECKPOINT_ONLY".into(),
+        selection_start: 1,
+        selection_end: 4,
+        scroll_top: 31.0,
+    };
+    db.with_transaction(|conn| {
+        store::write_in_conn(conn, &input)?;
+        Ok(())
+    })
+    .unwrap();
+    MergedProvenanceRollbackFixture {
+        db,
+        root,
+        project,
+        target,
+        source,
+    }
+}
+
+/// The original immutable history identities and real local-only rows, not just counts.
+fn merged_provenance_state(db: &Db, project: &str) -> Value {
+    db.with_read(|conn| {
+        let rows = |sql: &str| -> AppResult<Vec<Value>> {
+            let mut query = conn.prepare(sql)?;
+            let mut out = Vec::new();
+            for value in query.query_map([project], |row| row.get::<_, String>(0))? {
+                out.push(serde_json::from_str(&value?)?);
+            }
+            Ok(out)
+        };
+        Ok(json!({
+            "chapters": rows("SELECT json_object('id',id,'title',title,'content',content,'wordCount',word_count)
+                 FROM novel_chapters WHERE project_id=?1 ORDER BY id")?,
+            "active": rows("SELECT json_object('id',id) FROM novel_active_chapters WHERE project_id=?1 ORDER BY id")?,
+            "revisions": rows("SELECT json_object('id',id,'chapter',chapter_id,'revisionNo',revision_no,'content',content,
+                 'hash',content_sha256,'source',source,'note',note,'createdAt',created_at)
+                 FROM novel_manuscript_revisions WHERE project_id=?1 ORDER BY chapter_id,revision_no")?,
+            "merges": rows("SELECT json_object('id',id,'source',source_chapter_id,'target',target_chapter_id,
+                 'sourceBefore',source_before_revision_id,'targetBefore',target_before_revision_id,
+                 'targetAfter',target_after_revision_id,'separator',separator,'createdAt',created_at)
+                 FROM novel_chapter_merges WHERE project_id=?1 ORDER BY id")?,
+            "provenance": rows("SELECT json_object('id',id,'chapter',chapter_id,'label',source_label,'fileId',source_file_id,
+                 'relativePath',relative_path,'section',section_key,'sourceHash',last_imported_source_hash,
+                 'chapterHash',last_synced_chapter_hash,'enabled',sync_enabled,'blockReason',sync_block_reason)
+                 FROM novel_chapter_source_provenance WHERE project_id=?1 ORDER BY id")?,
+            "roots": rows("SELECT json_object('id',id,'path',folder_path)
+                 FROM novel_source_root_settings WHERE project_id=?1 ORDER BY id")?,
+            "files": rows("SELECT json_object('id',id,'rootId',root_id,'path',absolute_path,'kind',manual_kind,'hash',content_hash)
+                 FROM novel_source_files WHERE project_id=?1 ORDER BY id")?,
+            "drafts": rows("SELECT json_object('id',id,'chapter',chapter_id,'sequence',sequence,'base',base_sha256,
+                 'hash',content_sha256,'content',content,'start',selection_start,'end',selection_end,
+                 'scroll',scroll_top,'cleared',cleared)
+                 FROM novel_manuscript_recovery_drafts WHERE project_id=?1 ORDER BY id")?,
+        }))
+    }).unwrap()
+}
+
+fn assert_merged_source_guards(db: &Db, fixture: &MergedProvenanceRollbackFixture) {
+    for chapter in [&fixture.target, &fixture.source] {
+        // Even a no-op normal update must remain frozen, not merely a changed label.
+        let err = db
+            .with_transaction(|conn| {
+                conn.execute(
+                    "UPDATE novel_chapter_source_provenance SET source_label=source_label
+                 WHERE project_id=?1 AND chapter_id=?2",
+                    rusqlite::params![fixture.project, chapter],
+                )?;
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(err.to_string().contains("合章来源已停用文件同步"), "{err}");
+    }
+    assert_eq!(
+        db.with_read(|conn| {
+            Ok(
+                conn.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| {
+                    r.get::<_, i64>(0)
+                })?,
+            )
+        })
+        .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn failed_restore_after_commit_rolls_back_frozen_merge_provenance_and_private_checkpoint() {
+    let fixture = merged_provenance_rollback_fixture();
+    let before = merged_provenance_state(&fixture.db, &fixture.project);
+    assert_eq!(before["revisions"].as_array().unwrap().len(), 3);
+    assert_eq!(before["merges"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        before["provenance"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["blockReason"] == "chapter_merge")
+            .count(),
+        2
+    );
+    assert_eq!(before["drafts"].as_array().unwrap().len(), 1);
+    assert_merged_source_guards(&fixture.db, &fixture);
+    let (_, source) = make_source_bundle("merged-provenance-rollback-source", false);
+    let outcome = restore_bundle(
+        &fixture.root,
+        &fixture.db,
+        &source.bundle,
+        &restore_opts(RestoreFaults {
+            fail_after_db_commit: true,
+            ..Default::default()
+        }),
+    );
+    assert!(outcome.is_err());
+    assert_eq!(
+        read_journal_state(&fixture.root),
+        Some(RestoreState::RolledBack),
+        "a successful pre-backup import alone is not a completed local rollback: {outcome:?}",
+    );
+    assert_eq!(
+        task_title(&fixture.db, "orig-task").as_deref(),
+        Some("原任务")
+    );
+    assert!(task_title(&fixture.db, "src-task").is_none());
+    assert_eq!(
+        merged_provenance_state(&fixture.db, &fixture.project),
+        before
+    );
+    assert_merged_source_guards(&fixture.db, &fixture);
+    let pre = read_journal(&fixture.root)
+        .unwrap()
+        .unwrap()
+        .pre_backup
+        .unwrap();
+    let portable = std::fs::read_to_string(pre).unwrap();
+    assert!(!portable.contains("PRIVATE_MERGED_RECOVERY_CHECKPOINT_ONLY"));
+    assert!(!portable.contains("FROZEN_ROLLBACK_ROOT_ONLY_"));
+}
+
+#[test]
+fn merged_provenance_portable_full_and_quick_restore_detach_labels_keep_history_and_guards() {
+    let fixture = merged_provenance_rollback_fixture();
+    let before = merged_provenance_state(&fixture.db, &fixture.project);
+    let mut expected = before.clone();
+    for row in expected["provenance"].as_array_mut().unwrap() {
+        row["label"] = json!("");
+    }
+    expected["roots"] = json!([]);
+    expected["files"] = json!([]);
+    expected["drafts"] = json!([]);
+    for kind in [BackupKind::Full, BackupKind::Quick] {
+        let bundle = fixture
+            .root
+            .join(format!("portable-{}.json", kind.as_str()));
+        backup::write_bundle(&fixture.db, BackupSources::default(), &bundle, kind).unwrap();
+        let text = std::fs::read_to_string(&bundle).unwrap();
+        assert!(!text.contains("PRIVATE_MERGED_RECOVERY_CHECKPOINT_ONLY"));
+        assert!(!text.contains("FROZEN_ROLLBACK_ROOT_ONLY_"));
+        let target_root = temp_dir("merged-portable-restore");
+        let target = memdb();
+        let outcome = restore_bundle(
+            &target_root,
+            &target,
+            &bundle,
+            &restore_opts(RestoreFaults::default()),
+        )
+        .unwrap();
+        assert_eq!(outcome.state, RestoreState::Completed);
+        assert_eq!(merged_provenance_state(&target, &fixture.project), expected);
+        assert_merged_source_guards(&target, &fixture);
+    }
+    assert_eq!(
+        merged_provenance_state(&fixture.db, &fixture.project),
+        before
+    );
+}
+
+#[test]
+fn merged_provenance_rollback_sidecar_identity_mismatch_is_rejected_before_db_replacement_and_retryable(
+) {
+    let fixture = merged_provenance_rollback_fixture();
+    let before = merged_provenance_state(&fixture.db, &fixture.project);
+    let (_, source) = make_source_bundle("merged-provenance-retry-source", false);
+    // Actual commit followed by a simulated process interruption before files.
+    let result = restore_bundle(
+        &fixture.root,
+        &fixture.db,
+        &source.bundle,
+        &restore_opts(RestoreFaults {
+            crash_after_db_commit: true,
+            ..Default::default()
+        }),
+    );
+    assert!(result.is_err());
+    assert_eq!(
+        task_title(&fixture.db, "src-task").as_deref(),
+        Some("来源任务")
+    );
+    let mut journal = read_journal(&fixture.root).unwrap().unwrap();
+    let session = checked_session_dir(&fixture.root, &journal.session_id).unwrap();
+    let sidecar = session.join("device-index.sqlite");
+    assert!(sidecar.is_file());
+    // Simulate a corrupted local rollback sidecar only. Same provenance ID,
+    // different project is not permission to restore the original root label.
+    {
+        let snapshot = rusqlite::Connection::open(&sidecar).unwrap();
+        assert_eq!(
+            snapshot
+                .execute(
+                    "UPDATE novel_chapter_source_provenance SET project_id='wrong-project'
+             WHERE id='merged-prov-target'",
+                    [],
+                )
+                .unwrap(),
+            1
+        );
+    }
+    journal.state = RestoreState::RollbackRequired;
+    journal.phase = "rollback_required".into();
+    journal.error = Some("测试故障：请求回滚".into());
+    write_journal(&fixture.root, &mut journal).unwrap();
+    let retry = recover_pending(&fixture.root, &fixture.db);
+    assert!(retry.is_err());
+    assert_eq!(
+        read_journal_state(&fixture.root),
+        Some(RestoreState::FailedUnrecovered)
+    );
+    // A mismatched sidecar must fail before the old portable business rows
+    // replace today's database. The retry evidence stays available.
+    assert_eq!(
+        task_title(&fixture.db, "src-task").as_deref(),
+        Some("来源任务")
+    );
+    assert!(task_title(&fixture.db, "orig-task").is_none());
+    assert!(sidecar.is_file());
+    assert!(Path::new(journal.pre_backup.as_deref().unwrap()).is_file());
+    {
+        let snapshot = rusqlite::Connection::open(&sidecar).unwrap();
+        assert_eq!(
+            snapshot
+                .execute(
+                    "UPDATE novel_chapter_source_provenance SET project_id=?1
+             WHERE id='merged-prov-target'",
+                    [&fixture.project],
+                )
+                .unwrap(),
+            1
+        );
+    }
+    let recovered = recover_pending(&fixture.root, &fixture.db)
+        .unwrap()
+        .unwrap();
+    assert_eq!(recovered.state, RestoreState::RolledBack);
+    assert_eq!(
+        task_title(&fixture.db, "orig-task").as_deref(),
+        Some("原任务")
+    );
+    assert_eq!(
+        merged_provenance_state(&fixture.db, &fixture.project),
+        before
+    );
+    assert_merged_source_guards(&fixture.db, &fixture);
+}
+
+fn start_merged_rollback_after_commit(
+    fixture: &MergedProvenanceRollbackFixture,
+    tag: &str,
+) -> (RestoreJournal, PathBuf) {
+    let (_, source) = make_source_bundle(tag, false);
+    let result = restore_bundle(
+        &fixture.root,
+        &fixture.db,
+        &source.bundle,
+        &restore_opts(RestoreFaults {
+            crash_after_db_commit: true,
+            ..Default::default()
+        }),
+    );
+    assert!(result.is_err());
+    assert_eq!(
+        task_title(&fixture.db, "src-task").as_deref(),
+        Some("来源任务")
+    );
+    assert!(task_title(&fixture.db, "orig-task").is_none());
+    let mut journal = read_journal(&fixture.root).unwrap().unwrap();
+    let session = checked_session_dir(&fixture.root, &journal.session_id).unwrap();
+    assert!(session.join("device-index.sqlite").is_file());
+    assert!(session.join("capability_skill_files.jsonl").is_file());
+    journal.state = RestoreState::RollbackRequired;
+    journal.phase = "rollback_required".into();
+    journal.error = Some("测试故障：请求完整回滚".into());
+    write_journal(&fixture.root, &mut journal).unwrap();
+    (journal, session)
+}
+
+#[test]
+fn malformed_local_draft_sidecar_rolls_back_portable_replacement_and_can_retry() {
+    let fixture = merged_provenance_rollback_fixture();
+    let before = merged_provenance_state(&fixture.db, &fixture.project);
+    let draft_id = before["drafts"][0]["id"].as_str().unwrap().to_owned();
+    let (journal, session) =
+        start_merged_rollback_after_commit(&fixture, "merged-sidecar-fk-failure");
+    let sidecar = session.join("device-index.sqlite");
+    let epoch = fixture
+        .db
+        .get_setting_raw(backup::NOVEL_PREVIEW_EPOCH_KEY)
+        .unwrap();
+    // Provenance identities still match; this failure occurs later when the
+    // real local-only checkpoint table is inserted into the target database.
+    {
+        let snapshot = rusqlite::Connection::open(&sidecar).unwrap();
+        assert_eq!(
+            snapshot
+                .execute(
+                    "UPDATE novel_manuscript_recovery_drafts
+             SET chapter_id='missing-checkpoint-chapter' WHERE id=?1 AND project_id=?2",
+                    rusqlite::params![draft_id, fixture.project],
+                )
+                .unwrap(),
+            1
+        );
+    }
+    let retry = recover_pending(&fixture.root, &fixture.db);
+    assert!(retry.is_err());
+    assert_eq!(
+        read_journal_state(&fixture.root),
+        Some(RestoreState::FailedUnrecovered)
+    );
+    assert_eq!(
+        task_title(&fixture.db, "src-task").as_deref(),
+        Some("来源任务")
+    );
+    assert!(task_title(&fixture.db, "orig-task").is_none());
+    assert_eq!(
+        fixture
+            .db
+            .get_setting_raw(backup::NOVEL_PREVIEW_EPOCH_KEY)
+            .unwrap(),
+        epoch,
+        "failed local index restore must not commit a new restore epoch"
+    );
+    assert!(sidecar.is_file());
+    assert!(Path::new(journal.pre_backup.as_deref().unwrap()).is_file());
+    {
+        let snapshot = rusqlite::Connection::open(&sidecar).unwrap();
+        let retained: String = snapshot
+            .query_row(
+                "SELECT content FROM novel_manuscript_recovery_drafts WHERE id=?1",
+                [&draft_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(retained, "PRIVATE_MERGED_RECOVERY_CHECKPOINT_ONLY");
+        assert_eq!(
+            snapshot
+                .execute(
+                    "UPDATE novel_manuscript_recovery_drafts SET chapter_id=?1
+             WHERE id=?2 AND project_id=?3",
+                    rusqlite::params![fixture.target, draft_id, fixture.project],
+                )
+                .unwrap(),
+            1
+        );
+    }
+    let recovered = recover_pending(&fixture.root, &fixture.db)
+        .unwrap()
+        .unwrap();
+    assert_eq!(recovered.state, RestoreState::RolledBack);
+    assert_eq!(
+        task_title(&fixture.db, "orig-task").as_deref(),
+        Some("原任务")
+    );
+    assert_eq!(
+        merged_provenance_state(&fixture.db, &fixture.project),
+        before
+    );
+    assert_merged_source_guards(&fixture.db, &fixture);
+}
+
+#[test]
+fn missing_skill_index_with_device_snapshot_never_reports_rolled_back_or_deletes_private_draft() {
+    let fixture = merged_provenance_rollback_fixture();
+    let before = merged_provenance_state(&fixture.db, &fixture.project);
+    let draft_id = before["drafts"][0]["id"].as_str().unwrap().to_owned();
+    let (journal, session) =
+        start_merged_rollback_after_commit(&fixture, "merged-sidecar-missing-index");
+    let sidecar = session.join("device-index.sqlite");
+    let skill = session.join("capability_skill_files.jsonl");
+    let held = session.join("test-held-skill-index.jsonl");
+    let epoch = fixture
+        .db
+        .get_setting_raw(backup::NOVEL_PREVIEW_EPOCH_KEY)
+        .unwrap();
+    assert!(skill.is_file() && !held.exists());
+    // Only rename the independently generated synthetic session file; the
+    // device snapshot remains valid and contains the unique unsaved manuscript.
+    std::fs::rename(&skill, &held).unwrap();
+    let retry = recover_pending(&fixture.root, &fixture.db);
+    assert!(
+        retry.is_err(),
+        "a present device sidecar without its skill index is not a completed rollback"
+    );
+    assert_eq!(
+        read_journal_state(&fixture.root),
+        Some(RestoreState::FailedUnrecovered)
+    );
+    assert_eq!(
+        task_title(&fixture.db, "src-task").as_deref(),
+        Some("来源任务")
+    );
+    assert!(task_title(&fixture.db, "orig-task").is_none());
+    assert_eq!(
+        fixture
+            .db
+            .get_setting_raw(backup::NOVEL_PREVIEW_EPOCH_KEY)
+            .unwrap(),
+        epoch
+    );
+    assert!(sidecar.is_file() && held.is_file());
+    assert!(Path::new(journal.pre_backup.as_deref().unwrap()).is_file());
+    {
+        let snapshot = rusqlite::Connection::open(&sidecar).unwrap();
+        let retained: String = snapshot
+            .query_row(
+                "SELECT content FROM novel_manuscript_recovery_drafts WHERE id=?1",
+                [&draft_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(retained, "PRIVATE_MERGED_RECOVERY_CHECKPOINT_ONLY");
+    }
+    std::fs::rename(&held, &skill).unwrap();
+    let recovered = recover_pending(&fixture.root, &fixture.db)
+        .unwrap()
+        .unwrap();
+    assert_eq!(recovered.state, RestoreState::RolledBack);
+    assert_eq!(
+        task_title(&fixture.db, "orig-task").as_deref(),
+        Some("原任务")
+    );
+    assert_eq!(
+        merged_provenance_state(&fixture.db, &fixture.project),
+        before
+    );
+    assert_merged_source_guards(&fixture.db, &fixture);
+}

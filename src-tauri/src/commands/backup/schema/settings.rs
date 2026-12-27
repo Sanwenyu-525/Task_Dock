@@ -1,5 +1,8 @@
 use super::RESTORE_COMMIT_KEY;
 
+/// Local-only generation of the novel review/edit data snapshot; rotates with every successful import.
+pub const NOVEL_PREVIEW_EPOCH_KEY: &str = "novel_preview_restore_epoch";
+
 /// 本机安全项与恢复内部标记：绝不进入任何导出文件。
 /// - `http_token`：本机服务凭据；
 /// - `restore_commit_id`：恢复内部标记；
@@ -9,6 +12,7 @@ use super::RESTORE_COMMIT_KEY;
 pub const EXCLUDED_SETTINGS: &[&str] = &[
     "http_token",
     RESTORE_COMMIT_KEY,
+    NOVEL_PREVIEW_EPOCH_KEY,
     "clipboard_crypto_envelope",
 ];
 

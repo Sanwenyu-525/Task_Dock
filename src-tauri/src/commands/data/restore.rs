@@ -25,6 +25,17 @@ pub(crate) fn import_parsed_with(
     parsed: ParsedImport,
     options: &ImportOptions,
 ) -> AppResult<()> {
+    import_parsed_with_local_index(db, parsed, options, |_| Ok(()))
+}
+
+/// The local rollback restores its private sidecar in this same import transaction.
+/// Portable imports invoke the no-op wrapper above and cannot supply a sidecar.
+pub(crate) fn import_parsed_with_local_index(
+    db: &Db,
+    parsed: ParsedImport,
+    options: &ImportOptions,
+    restore_local_index: impl FnOnce(&rusqlite::Connection) -> AppResult<()>,
+) -> AppResult<()> {
     if parsed.extended.active && !options.allow_extended {
         return Err(AppError::Validation(
             "该文件包含剪贴板/工作现场扩展模块与图片资产，必须通过分块备份恢复流程导入".into(),
@@ -373,6 +384,10 @@ pub(crate) fn import_parsed_with(
             // v12：旧备份没有 origin/category 列时全部按 real 读入，
             // 这里用与迁移相同的保守规则补齐（只标记可证明的测试数据）。
             crate::db::backfill_origin_labels(conn)?;
+            // A local rollback must restore its private drafts/index before this
+            // business replacement becomes durable. A sidecar failure rolls back
+            // the replacement, the preview epoch and all local rows together.
+            restore_local_index(conn)?;
             tracing::info!(
                 phase = "other_inserts_backfill",
                 ms = t_imp.elapsed().as_millis(),

@@ -33,17 +33,29 @@ impl StagedAssetLike for StagedArchive {
     }
 }
 
-pub(crate) fn rollback_db(db: &Db, pre_backup: &Path, rows_dir: &Path) -> AppResult<()> {
+pub(crate) fn rollback_db(db: &Db, pre_backup: &Path, session: &Path) -> AppResult<()> {
     // 只解析/校验，不落盘资产与归档：回滚数据库不需要第二份文件副本。
     // 表行写入会话内的临时目录（随会话清理删除），内存占用与行数解耦。
-    let read = backup::read_bundle_data_only(pre_backup, rows_dir)?;
-    let parsed = data::validate_bundle(db, &read.data, &read.rows_dir)?;
-    data::import_parsed_with(
+    let read = backup::read_bundle_data_only(pre_backup, &session.join("rollback-rows"))?;
+    let mut parsed = data::validate_bundle(db, &read.data, &read.rows_dir)?;
+    let device = backup::device_tables::open_rollback_snapshot(session)?;
+    let device_snapshot = device
+        .as_ref()
+        .map(|db| db.unchecked_transaction())
+        .transpose()?;
+    // The local sidecar belongs to this same pre-backup. Put the original
+    // label into its provenance INSERT, before the merge immutability guard
+    // can reject a later UPDATE of that frozen row. No portable input can do this.
+    parsed.rehydrate_novel_rollback_labels(device_snapshot.as_deref())?;
+    data::import_parsed_with_local_index(
         db,
         parsed,
         &ImportOptions {
             allow_extended: true,
             commit_marker: None,
+        },
+        |conn| {
+            capabilities::restore_rollback_index_in_conn(conn, session, device_snapshot.as_deref())
         },
     )?;
     clear_marker(db)
@@ -73,13 +85,9 @@ pub(crate) fn do_rollback(
     let mut errors: Vec<String> = Vec::new();
     match journal.pre_backup.as_deref() {
         Some(pre) => {
-            let rows_dir = session_dir(data_dir, &journal.session_id).join("rollback-rows");
-            if let Err(e) = rollback_db(db, Path::new(pre), &rows_dir).and_then(|_| {
-                capabilities::restore_rollback_index(
-                    db,
-                    &session_dir(data_dir, &journal.session_id),
-                )
-            }) {
+            if let Err(e) = checked_session_dir(data_dir, &journal.session_id)
+                .and_then(|session| rollback_db(db, Path::new(pre), &session))
+            {
                 errors.push(format!("恢复数据库失败: {}", e));
             }
         }

@@ -313,7 +313,7 @@ pub fn line_str(buf: &[u8], line_no: usize) -> AppResult<&str> {
 pub(crate) fn for_each_spilled_row(
     rows_dir: &Path,
     table: &str,
-    mut f: impl FnMut(usize, serde_json::Value) -> AppResult<()>,
+    f: impl FnMut(usize, serde_json::Value) -> AppResult<()>,
 ) -> AppResult<()> {
     let path = rows_dir.join(format!("{}.jsonl", table));
     let file = match File::open(&path) {
@@ -321,6 +321,25 @@ pub(crate) fn for_each_spilled_row(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e.into()),
     };
+    for_each_spilled_row_from(file, table, f)
+}
+
+/// The caller has established a mandatory local rollback index. A missing file
+/// is different from an empty index; do not silently accept it as zero rows.
+pub(crate) fn for_each_required_spilled_row(
+    rows_dir: &Path,
+    table: &str,
+    f: impl FnMut(usize, serde_json::Value) -> AppResult<()>,
+) -> AppResult<()> {
+    let file = File::open(rows_dir.join(format!("{}.jsonl", table)))?;
+    for_each_spilled_row_from(file, table, f)
+}
+
+fn for_each_spilled_row_from(
+    file: File,
+    table: &str,
+    mut f: impl FnMut(usize, serde_json::Value) -> AppResult<()>,
+) -> AppResult<()> {
     let mut reader = BufReader::with_capacity(256 * 1024, file);
     let mut line_no = 0usize;
     let mut buf: Vec<u8> = Vec::new();
