@@ -17,7 +17,7 @@ use crate::mcp::auth as mcp_auth;
 use crate::mcp::permissions::Capability;
 
 #[path = "cli_write.rs"]
-mod write_classification;
+pub(crate) mod write_classification;
 use write_classification::{classify_cli_write, cli_operation_result, flag_value};
 
 use super::{

@@ -160,7 +160,7 @@ mod tests {
         assert_eq!(cli(&db,&local,&outside,"get").unwrap().0["revision"],0);
         assert_eq!(empty["revision"],0);
         let argv=vec!["novel".into(),"rules".into(),"save".into(),"--project-id".into(),allowed.clone()];
-        assert_eq!(crate::agent_access::cli_write::classify_cli_write(&argv),Some(("novel.rules.save","novel.creative_rules",allowed.clone())));
+        assert_eq!(crate::agent_access::cli::write_classification::classify_cli_write(&argv),Some(("novel.rules.save","novel.creative_rules",allowed.clone())));
         let operation=OPERATIONS.iter().find(|o|o.id=="novel.rules.save").unwrap();
         assert!(operation.revision_required&&operation.request_id_required);
         assert_eq!(operation.permission,crate::mcp::permissions::Capability::ProjectsWrite);

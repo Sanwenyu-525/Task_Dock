@@ -1,7 +1,7 @@
 //! CLI 写操作分类与资源指针提取；不执行数据库写入。
 use super::{operations, Value};
 
-pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, String)> {
+pub(crate) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, String)> {
     let group = args.first()?.as_str();
     let has_subcommand = matches!(
         group,

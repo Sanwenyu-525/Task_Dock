@@ -42,7 +42,7 @@ pub(super) fn validate(c: &Connection, a: &str, s: &PendingScope, v: &Value) -> 
                 return Err(AppError::Conflict("正文已变化，请重新选取范围".into()));
             }
             if let Some(anchor) = &i.anchor {
-                chapter_research::anchor::validate_anchor(&body, anchor.clone())?;
+                novel_chapter_research::anchor::validate_anchor(&body, anchor.clone())?;
             }
             let normalized = source::normalize_source(i.source.clone())?;
             source::read_source_title(c, &s.project_id, &normalized)?;
