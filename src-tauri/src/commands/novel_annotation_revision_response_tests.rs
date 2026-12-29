@@ -15,7 +15,7 @@ const AFTER:&str="私有替换文本杜衡抬手";
 const NOTE:&str="私有改写意见";
 const REASON:&str="私有建议原因";
 struct Fixture {
-    db:Db, project:String, chapter:String, hash:String,
+    db:Db, project:String, chapter:String, hash:String, annotation:String,
     target:Principal, token:String, other:Principal, other_token:String,
 }
 fn create_agent(db:&Db,name:&str,project:&str)->(Principal,String) {
@@ -29,7 +29,8 @@ fn create_agent(db:&Db,name:&str,project:&str)->(Principal,String) {
     (Principal::agent(row,name.into(),Source::Cli),created.token)
 }
 impl Fixture {
-    fn new()->Self {
+    fn new()->Self { Self::new_with_annotation(ANNOTATION) }
+    fn new_with_annotation(annotation:&str)->Self {
         let db=Db::open_in_memory().unwrap();
         let p=workspace_project_save_impl(&db,None,"private-response".into(),"novel".into(),None,None,None).unwrap();
         let vol=novel_volume_save_impl(&db,None,p.id.clone(),"vol".into(),Some(0)).unwrap();
@@ -40,18 +41,18 @@ impl Fixture {
             "excerpt":BEFORE,"note":NOTE,"kind":"annotation","anchorHash":content_hash(BEFORE),"chapterHash":hash,"timestamp":1});
         db.with_transaction(|conn| {
             conn.execute("INSERT INTO novel_annotations(id,project_id,chapter_id,fields_json,revision,deleted,updated_at)
-                VALUES(?1,?2,?3,?4,9,0,1)",params![ANNOTATION,p.id,chapter.id,fields.to_string()])?;
+                VALUES(?1,?2,?3,?4,9,0,1)",params![annotation,p.id,chapter.id,fields.to_string()])?;
             Ok(())
         }).unwrap();
         let (target,token)=create_agent(&db,"private-target",&p.id);
         let (other,other_token)=create_agent(&db,"private-other",&p.id);
-        Self { db,project:p.id,chapter:chapter.id,hash,target,token,other,other_token }
+        Self { db,project:p.id,chapter:chapter.id,hash,annotation:annotation.into(),target,token,other,other_token }
     }
     fn request(&self)->AnnotationRevisionRequestReceipt {
-        let e=self.db.with_read(|conn|annotation_revision_evidence_in_conn(conn,&self.project,&self.chapter,ANNOTATION,9,&self.hash)).unwrap();
+        let e=self.db.with_read(|conn|annotation_revision_evidence_in_conn(conn,&self.project,&self.chapter,&self.annotation,9,&self.hash)).unwrap();
         annotation_revision_request_impl(&self.db,AnnotationRevisionRequestInput {
             operation_id:uuid::Uuid::new_v4().to_string(),project_id:self.project.clone(),chapter_id:self.chapter.clone(),
-            annotation_id:ANNOTATION.into(),expected_annotation_revision:9,editor_chapter_sha256:self.hash.clone(),
+            annotation_id:self.annotation.clone(),expected_annotation_revision:9,editor_chapter_sha256:self.hash.clone(),
             expected_package_id:e.package_id,expected_chapter_revision:e.chapter_revision,expected_chapter_sha256:e.chapter_sha256,
             target_agent_row_id:self.target.agent_row_id.clone().unwrap(),target_agent_id:self.target.agent_id.clone(),
         }).unwrap()
@@ -66,7 +67,7 @@ impl Fixture {
         self.db.with_read(|conn|Ok(conn.query_row("SELECT COUNT(*) FROM novel_annotation_revision_responses",[],|r|r.get(0))?)).unwrap()
     }
     fn preview(&self,id:&str)->AppResult<AnnotationRevisionProposalPreview> {
-        self.db.with_read(|conn|annotation_revision_response_preview_in_conn(conn,&self.project,&self.chapter,ANNOTATION,9,&self.hash,id))
+        self.db.with_read(|conn|annotation_revision_response_preview_in_conn(conn,&self.project,&self.chapter,&self.annotation,9,&self.hash,id))
     }
 }
 fn id()->String {uuid::Uuid::new_v4().to_string()}
@@ -298,7 +299,8 @@ fn private_response_same_machine_failed_restore_retains_original_owner_but_epoch
     let original=f.db.with_read(|conn|Ok(conn.query_row(
         "SELECT proposal_json,proposal_sha256,epoch_sha256 FROM novel_annotation_revision_responses WHERE id=?1",[&op],
         |row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?)))?)).unwrap();
-    let foreign=Fixture::new();let fr=foreign.request();let foreign_id=id();
+    let foreign=Fixture::new_with_annotation("00000000-0000-4000-8000-000000000002");
+    let fr=foreign.request();let foreign_id=id();
     foreign.submit(&fr,&foreign_id,&foreign.payload(&fr)).unwrap();
     let source=scratch.path().join("foreign.jsonl");
     let written=write_bundle(&foreign.db,BackupSources::default(),&source,BackupKind::Full).unwrap();

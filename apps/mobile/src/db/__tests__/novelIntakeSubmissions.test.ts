@@ -77,7 +77,7 @@ describe("migration v16", () => {
     await openDatabase();
     await getDatabase().execAsync(MIGRATION_16);
     expect(await indexes()).toHaveLength(2);
-    expect((await getDatabase().getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version).toBe(18);
+    expect((await getDatabase().getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version).toBe(SCHEMA_VERSION);
   });
 
   it("v15 旧库升级：既有数据保留；legacy 唯一索引只约束非空键", async () => {
@@ -87,7 +87,7 @@ describe("migration v16", () => {
     await legacy.execAsync("PRAGMA user_version = 15");
     await legacy.runAsync(`INSERT INTO tasks (id, title, description, status, created_at, updated_at) VALUES ('t-keep', '保留任务', '', 'pending', 1, 1)`);
     await openDatabase();
-    expect((await getDatabase().getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version).toBe(18);
+    expect((await getDatabase().getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version).toBe(SCHEMA_VERSION);
     expect(await getDatabase().getFirstAsync("SELECT title FROM tasks WHERE id='t-keep'")).toEqual({ title: "保留任务" });
     const insert = (id: string, legacyKey: string | null) => getDatabase().runAsync(
       `INSERT INTO novel_intake_submissions (id, project_id, chapter_id, paragraph_index, payload_json, payload_hash, delivery_state, prepared_at, legacy_source_key)

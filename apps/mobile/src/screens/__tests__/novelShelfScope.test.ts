@@ -204,8 +204,8 @@ it("mounted real chapter rows refresh from the engine data signal without enteri
   const nav={back:vi.fn(),push:vi.fn()};
   function MountedCatalog(){const [version]=useDataVersion();return React.createElement(NovelsScreen,{nav:nav as never,version,initialProjectId:"p1"});}
   act(()=>root.render(React.createElement(MountedCatalog)));await flush();await flush();
-  const first=()=>host.querySelector<HTMLButtonElement>('button[aria-label*="第一章"]');
-  const draft=()=>host.querySelector<HTMLButtonElement>('button[aria-label*="本机草稿"]');
+  const first=()=>host.querySelector<HTMLButtonElement>('button[aria-label^="第 1 章 第一章"]');
+  const draft=()=>host.querySelector<HTMLButtonElement>('button[aria-label^="第 2 章 本机草稿"]');
   expect(first()?.textContent).toContain("0 字");expect(draft()?.textContent).toContain("5 字");
   const oldRow=first();
   fixtures.chapters=[{...fixtures.chapters[0],wordCount:7,updatedAt:30},{...fixtures.chapters[1],wordCount:99,updatedAt:30}];

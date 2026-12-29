@@ -57,6 +57,7 @@ import {
   Users,
   WandSparkles,
   Waypoints,
+  Workflow,
 } from "lucide-react";
 import AgentIcon from "../components/ui/AgentIcon";
 import type { WorkspaceModuleId } from "../workspace/workspaceProfiles";
@@ -115,6 +116,7 @@ export const WORKSPACE_MODULE_ICONS: Record<WorkspaceModuleId, WorkspaceModuleIc
   assets: Images,
   builds: PackageCheck,
   episodes: Clapperboard,
+  comicWorkflow: Workflow,
   shots: Film,
   prompts: WandSparkles,
   milestones: Milestone,

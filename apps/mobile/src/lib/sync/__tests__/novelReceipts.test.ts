@@ -213,7 +213,7 @@ describe("fetchNovelReceipts", () => {
   it("鉴权失败与网络错误沿用同步引擎的类型化错误；不落库", async () => {
     const [id] = await prepared(1);
     await expect(fetchNovelReceipts([id], undefined, { fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }) }))
-      .rejects.toMatchObject({ kind: "network", message: expect.stringContaining("401") });
+      .rejects.toMatchObject({ kind: "validation", code: "unauthorized", message: expect.stringContaining("401") });
     vi.useFakeTimers();
     try {
       const attempts = vi.fn(async () => { throw new Error("ECONNREFUSED"); });

@@ -186,6 +186,8 @@ export function stampLocalVersions<T extends object>(raw:string|null, view:T, de
       if(level>1){visit(text,m.valueStart,child,level-1,[...path,m.key]); continue;}
       const leaf=text.slice(m.valueStart,m.valueEnd);
       try {assertRawFields(leaf,localFields[kind]);} catch(err){if(strict)throw err;continue;}
+      // 未知 / 损坏的批注类型保持只读：归一化已剥离版本令牌，不能再由原始叶子回填。
+      if(kind==="摘录" && (child as {kindUnverified?:boolean}).kindUnverified) continue;
       child.localRecordVersion=exactLocalRecordVersion(kind,[...path,m.key],leaf);
     }
   }

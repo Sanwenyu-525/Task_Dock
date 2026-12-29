@@ -155,6 +155,7 @@ it("手指正在滚动时取消旧重排，松手和惯性停止后按真实位�
   await tick(100);nativeY=0;act(()=>current.notifyNativeScroll(nativeY)); // momentum
   await tick(100);
   expect(writes).not.toHaveBeenCalled();
+  await tick(200); // quiet interval fires; let the effect start its measurement timers
   await tick(500);
   expect(current.plan?.status).toBe("ready");
   expect(current.anchor).toEqual({sourceKey:"A",kind:"chapterStart"});

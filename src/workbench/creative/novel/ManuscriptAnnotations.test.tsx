@@ -122,7 +122,16 @@ describe("本章批注双端入口", () => {
     const body={packageId,before:"second",after:"second amended",reason:"更清楚的表述"};
     const proposal={...body,projectId:"p",chapterId:"c",annotationId,annotationRevision:5,chapterRevision:2,chapterSha256:hash,byteStart:7,byteEnd:13,status:"external_proposal_needs_author_review"};
     const invoke=vi.mocked(creativeInvoke);
-    invoke.mockImplementation(async command => command==="novel_annotation_revision_apply_preview" ? {proposal,previewDigest} as never : proposal as never);
+    const generation="e".repeat(64);
+    invoke.mockImplementation(async (command, args) => {
+      if(command==="novel_annotation_revision_apply_preview")return {proposal,previewDigest} as never;
+      if(command==="novel_pending_list")return {protocol:1,scope:(args as {scope:unknown}).scope,generation,items:[],olderCount:0,supportsRetain:true} as never;
+      if(command==="novel_pending_prepare"){
+        const a=args as {generation:string;action:string;requestId:string;input:unknown};
+        return {action:a.action,requestId:a.requestId,input:a.input,digest:"f".repeat(64),generation:a.generation,currentGeneration:true,retained:false} as never;
+      }
+      return proposal as never;
+    });
     const onApply=vi.fn<AnnotationApplyHandler>().mockResolvedValue({status:"unknown",message:"待确认回执"});
     const onCheckApplyReceipt=vi.fn<AnnotationApplyReceiptHandler>().mockResolvedValue({status:"unknown",message:"尚未观察到回执"});
     const view=render(<ManuscriptAnnotations {...props}/>);

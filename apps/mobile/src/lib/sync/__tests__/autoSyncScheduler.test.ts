@@ -144,6 +144,8 @@ afterEach(async () => {
   cursorAfterRounds = [];
   const { closeDatabase } = await import("../../../db/database");
   await closeDatabase();
+  vi.clearAllTimers();
+  eventWaitCalls.length = 0;
   vi.useRealTimers();
 });
 

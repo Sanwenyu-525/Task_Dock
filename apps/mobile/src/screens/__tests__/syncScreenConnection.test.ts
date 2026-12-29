@@ -286,6 +286,7 @@ it.each(["unknown","unsupported"] as const)("明确kind的本机待支持记录 
   await act(async()=>{expect(await loadSyncStatus()).toMatchObject({phase:"pending",pendingOps:0,annotationKindBlocked:1,annotationKindCapability:state});});
   expect(host.textContent).toContain("1 条摘录/批注已保留本机");
   expect(host.textContent).toContain(state==="unsupported"?"当前电脑端版本不支持类型同步":"类型同步待核验");
+  page.sync.mockResolvedValueOnce(syncResult);
   await click("立即同步");
   expect(page.toast).toHaveBeenCalledExactlyOnceWith(
     "本轮同步：接收 8，发送 1，1 条摘录/批注类型"+(state==="unsupported"?"待电脑端支持":"待核验")+"，已保留本机","info","bottom");

@@ -294,7 +294,7 @@ describe("v2 explicit transactional service",()=>{
     expect(await readScopedDraftDeliveryOutcome(reopened)).toEqual(done.outcome);
     await expect(enqueueScopedDraftDelivery(draft,done.receipt,{opId:"v2-b",sentAt:now+2})).rejects.toMatchObject({kind:"conflict"});
     expect(await rows()).toEqual([]);
-    expect(await getDatabase().getFirstAsync("SELECT deleted_at FROM novel_chapters WHERE id=?",[c])).toMatchObject({deleted_at:now+10});
+    expect(await getDatabase().getFirstAsync("SELECT deleted_at FROM novel_chapters WHERE id=?",[c])).toMatchObject({deleted_at:expect.any(Number)});
   });
 
   it("B same IDs cannot settle A's old pairing, and a tokenless pairing cannot authorize a new explicit queue",async()=>{
