@@ -46,6 +46,7 @@ import { NovelSettingSheet } from "../components/NovelSettingSheet";
 import { ReadAloudBar, ReadAloudEntryGlyph } from "../components/ReadAloudBar";
 import { AppIcon } from "../components/icons/AppIcon";
 import { captureNovelProgressPermit, reportNovelProgress, type NovelProgressPermit } from "../db/novelProgress";
+import { submitNovelIntakeToComputer } from "../lib/novelIntakeFlow";
 import { novelProgressFailureLabel, novelProgressOutcomeLabel } from "../lib/novelProgressFeedback";
 import { loadNovelMirrorDestination } from "../db/sync";
 import { connectionSignal, loadConnection } from "../db/syncConnection";
@@ -2464,10 +2465,11 @@ function NovelReaderSourceView({
         const permit=currentSource.permit;
         if (existing?.id && (!permit || existing.sourceBinding!==annotationPermitBinding(permit))) throw new Error("批注来源已变化");
         const scopedSave = Boolean(permit && (target.createScopedBinding || existing?.id));
+        const savedAt = Math.max(Date.now(),(existing?.savedAt ?? 0)+1);
         let savedId: string | undefined;
         if (permit && scopedSave) {
           savedId = await saveScopedAnnotation(permit,{projectId:target.projectId,chapterId:target.chapterId,
-            paragraphIndex:target.paraIndex,excerpt,note,...(target.kind ? {kind:target.kind} : {}),anchorHash:sha256Hex(decodeUTF8(excerpt)),chapterHash:currentSource.chapter && !currentSource.draft ? sha256Hex(decodeUTF8(currentSource.chapter.content)) : null,timestamp:Math.max(Date.now(),(existing?.savedAt ?? 0)+1)},
+            paragraphIndex:target.paraIndex,excerpt,note,...(target.kind ? {kind:target.kind} : {}),anchorHash:sha256Hex(decodeUTF8(excerpt)),chapterHash:currentSource.chapter && !currentSource.draft ? sha256Hex(decodeUTF8(currentSource.chapter.content)) : null,timestamp:savedAt},
             initial?.id ? {id:initial.id,timestamp:initial.savedAt,versionToken:initial.scopedRecordVersion!} : null);
         } else {
           if (initial && !initial.localRecordVersion) {
@@ -2478,10 +2480,15 @@ function NovelReaderSourceView({
           excerpt,
           note,
           ...(target.kind ? {kind:target.kind} : {}),
-            savedAt: Math.max(Date.now(), (initial?.savedAt ?? 0) + 1),
+            savedAt,
           }, initial ? initial.localRecordVersion! : null, currentSource.signal);
         }
         committed = true;
+        // 同时进入电脑端「手机批注」收件箱；未配对或投递失败不回滚已保存的本机摘录。
+        const intake = await submitNovelIntakeToComputer({
+          projectId: target.projectId, chapterId: target.chapterId, paragraphIndex: target.paraIndex,
+          excerpt, idea: note, savedAt,
+        }, scopedSave ? permit : null);
         // A local-only draft limits writes, not safe reads of the already verified mirror records.
         const readPermit = await captureNovelProgressPermit(currentSource.signal);
         const next=await readReaderAnnotations(await getNovelAnnotations({projectIds:new Set([target.projectId])},true),readPermit,target.projectId);
@@ -2495,8 +2502,13 @@ function NovelReaderSourceView({
         annotationNoteRef.current = "";
         const saved = next[target.projectId]?.[target.chapterId]?.[savedId ? `${key}|${savedId}` : key];
         const label = target.kind === "annotation" ? "批注" : target.kind === "excerpt" ? "摘录" : "历史记录";
-        showToast(saved?.kindDelivery === "waiting-capability" ? `${label}已保存在本机，等待电脑支持类型同步`
-          : scopedSave ? `${label}已保存在本机，等待同步` : `${label}已保存在本机`);
+        const savedMessage = saved?.kindDelivery === "waiting-capability" ? `${label}已保存在本机，等待电脑支持类型同步`
+          : scopedSave ? `${label}已保存在本机，等待同步` : `${label}已保存在本机`;
+        if (intake.status === "failed") {
+          showToast(`${savedMessage}；发送到电脑手机批注收件箱未完成：${intake.message}`, "warn", "top");
+        } else {
+          showToast(intake.status === "queued" ? `${savedMessage}；已加入电脑手机批注收件箱发送队列` : savedMessage);
+        }
       } catch (error) {
         if (paraTargetRef.current === target && sameReaderScope(displaySourceRef.current,currentSource)) {
           if (committed) {
@@ -2563,13 +2575,20 @@ function NovelReaderSourceView({
         await saveNovelAnnotation(projectId,entry.chapterId,entry.paraIndex,{excerpt:entry.excerpt,note,savedAt:Math.max(Date.now(),entry.savedAt+1),...(kind?{kind}:{})},versionToken,source.signal);
       }
       committed = true;
+      const listChanged = entry.note !== note || Boolean(chosenKind && entry.kind !== chosenKind);
+      const listIntake = listChanged ? await submitNovelIntakeToComputer({
+        projectId, chapterId: entry.chapterId, paragraphIndex: entry.paraIndex,
+        excerpt: entry.excerpt, idea: note, savedAt: Math.max(Date.now(), entry.savedAt + 1),
+      }, entry.id ? permit : null) : { status: "skipped" as const };
       const readPermit = await captureNovelProgressPermit(source.signal);
       const next = await readReaderAnnotations(await getNovelAnnotations({projectIds:new Set([source.projectId])},true),readPermit,source.projectId);
       if (isCurrent()) {
         if(readVersionRef.current===version){annotationsSourceRef.current=source.signal;setAnnotations(next);}
         else setAnnotationRetry(value=>value+1);
         const saved = next[projectId]?.[entry.chapterId]?.[entry.id ? `${entry.paraIndex}|${entry.id}` : String(entry.paraIndex)];
-        showToast(saved?.kindDelivery === "waiting-capability" ? "已保存在本机，等待电脑支持类型同步" : entry.id ? "已保存在本机，等待同步" : "已保存在本机");
+        const savedMessage = saved?.kindDelivery === "waiting-capability" ? "已保存在本机，等待电脑支持类型同步" : entry.id ? "已保存在本机，等待同步" : "已保存在本机";
+        if (listIntake.status === "failed") showToast(`${savedMessage}；发送到电脑手机批注收件箱未完成：${listIntake.message}`, "warn", "top");
+        else showToast(listIntake.status === "queued" ? `${savedMessage}；已加入电脑手机批注收件箱发送队列` : savedMessage);
       }
       return true;
     } catch {
