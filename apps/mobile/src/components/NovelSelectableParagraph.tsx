@@ -455,7 +455,9 @@ export function NovelSelectableParagraph({
           pressed ? { opacity: 0.82 } : null,
         ]}
       >
-        <View ref={wrapRef} collapsable={false}>
+        {/* Keep text children out of hit testing: splitting <Text> spans during an active
+            selection must not replace the native touch target and drop pressOut/touchEnd. */}
+        <View ref={wrapRef} collapsable={false} pointerEvents="none">
           <Text
             ref={textRef}
             suppressHighlighting

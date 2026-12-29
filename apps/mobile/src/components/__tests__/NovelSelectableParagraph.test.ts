@@ -20,7 +20,7 @@ vi.mock("react-native",async()=>{
   const View=React.forwardRef((props:Record<string,unknown>,ref)=>{
     React.useImperativeHandle(ref,()=>geometry);
     if(typeof props.accessibilityLabel==="string")fixture.gestures.set(props.accessibilityLabel,props);
-    return React.createElement("div",{"aria-label":props.accessibilityLabel},props.children as React.ReactNode);
+    return React.createElement("div",{"aria-label":props.accessibilityLabel,"data-pointer-events":props.pointerEvents},props.children as React.ReactNode);
   });
   const flatten=(style:any):Record<string,unknown>=>Array.isArray(style)?Object.assign({},...style.map(flatten)):style??{};
   const Text=React.forwardRef((props:Record<string,unknown>,ref)=>{
@@ -94,6 +94,17 @@ it("native exact selection reveals both actual handle responder surfaces and all
   await press("批注选中文字");await press("摘录选中文字");await press("复制选中文字");
   for(const spy of [annotate,extract,copy])expect(spy).toHaveBeenCalledWith(0,4);
   expect(host?.textContent).not.toContain("近似选字");
+});
+
+it("keeps the re-rendering text wrapper out of native hit testing so selection cannot steal the active press target",async()=>{
+  await mount();
+  const paragraph=host!.querySelector('button[aria-label^="第 1 段，点击"]');
+  const wrapper=paragraph?.querySelector('div[data-pointer-events="none"]');
+  expect(wrapper).not.toBeNull();
+  expect(wrapper?.querySelector("span")).not.toBeNull();
+  await longPress();
+  expect(host!.querySelector('button[aria-label^="第 1 段，"] div[data-pointer-events="none"]')).not.toBeNull();
+  expect(button("复制选中文字")).not.toBeNull();
 });
 
 it("available bridge refuses missing or stale native geometry instead of pretending exact selection",async()=>{
