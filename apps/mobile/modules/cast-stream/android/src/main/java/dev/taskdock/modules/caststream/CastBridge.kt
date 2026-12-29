@@ -17,6 +17,9 @@ object CastBridge {
   const val STATE_STREAMING = "streaming"
   const val STATE_ERROR = "error"
 
+  const val MODE_VIEW = "view"
+  const val MODE_CONTROL = "control"
+
   /** 事件回调：由模块在 OnCreate 时挂上（发送 onCastState）。 */
   @Volatile
   var emit: ((Bundle) -> Unit)? = null
@@ -26,6 +29,8 @@ object CastBridge {
   private var state: String = STATE_IDLE
   private var error: String? = null
   private var deviceName: String = ""
+  private var mode: String = MODE_VIEW
+  private var controlSessionId: String? = null
   private var frames: Long = 0
   private var bytes: Long = 0
   private var width: Int = 0
@@ -49,13 +54,23 @@ object CastBridge {
         width = 0
         height = 0
         deviceName = ""
+        mode = MODE_VIEW
+        controlSessionId = null
       }
     }
     publish()
   }
 
-  fun setDevice(name: String) {
-    synchronized(lock) { deviceName = name }
+  fun setDevice(
+    name: String,
+    nextMode: String = MODE_VIEW,
+    nextControlSessionId: String? = null
+  ) {
+    synchronized(lock) {
+      deviceName = name
+      mode = if (nextMode == MODE_CONTROL) MODE_CONTROL else MODE_VIEW
+      controlSessionId = nextControlSessionId
+    }
     publish()
   }
 
@@ -77,6 +92,8 @@ object CastBridge {
       putString("state", state)
       putString("error", error)
       putString("deviceName", deviceName)
+      putString("mode", mode)
+      putString("controlSessionId", controlSessionId)
       putLong("frames", frames)
       putLong("bytes", bytes)
       putInt("width", width)

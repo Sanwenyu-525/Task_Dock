@@ -11,8 +11,47 @@ pub fn save_chapter_research_impl(
     source: ChapterResearchSourceDraft,
     anchor: Option<ChapterResearchAnchor>,
 ) -> AppResult<ChapterResearchRecord> {
+    save_chapter_research_with_request_impl(
+        db, project_id, chapter_id, expected_content_sha256, source, anchor, None,
+    )
+}
+
+pub fn save_chapter_research_with_request_impl(
+    db: &Db,
+    project_id: &str,
+    chapter_id: &str,
+    expected_content_sha256: &str,
+    source: ChapterResearchSourceDraft,
+    anchor: Option<ChapterResearchAnchor>,
+    request_id: Option<&str>,
+) -> AppResult<ChapterResearchRecord> {
+    save_chapter_research_guarded(db,project_id,chapter_id,expected_content_sha256,source,anchor,request_id,None)
+}
+#[allow(clippy::too_many_arguments)]
+pub(super) fn save_chapter_research_guarded(db:&Db,project_id:&str,chapter_id:&str,expected_content_sha256:&str,
+    source:ChapterResearchSourceDraft,anchor:Option<ChapterResearchAnchor>,request_id:Option<&str>,
+    guard:Option<&crate::commands::novel_pending_operations::DispatchGuard>)->AppResult<ChapterResearchRecord> {
     db.with_transaction(|conn| {
-        save_chapter_research_in_conn(
+        let kind = source::ResearchKind::Chapter;
+        if guard.is_none() { if let Some(id)=request_id {crate::commands::novel_pending_operations::reject_missing_guard_for_reserved(conn,"chapter_research",id)?;} }
+        if let Some(g)=guard {
+            crate::commands::novel_pending_operations::check_research_dispatch(conn,project_id,"chapter",chapter_id,"chapter_research",
+                request_id.ok_or_else(||AppError::Validation("缺少原请求ID".into()))?,g,
+                &serde_json::json!({"projectId":project_id,"chapterId":chapter_id,"expectedContentSha256":expected_content_sha256,"source":&source,"anchor":&anchor}))?;
+        }
+        let request = if let Some(id) = request_id {
+            source::validate_id(project_id)?;
+            ensure_novel_project(conn, project_id, false)?;
+            let request = source::ui_request(conn,kind,id,serde_json::json!({
+                "projectId":project_id,"chapterId":chapter_id,
+                "expectedContentSha256":expected_content_sha256,"source":&source,"anchor":&anchor,
+            }))?;
+            if let Some(record_id)=source::previous_ui_record_id(conn,kind,project_id,&request)? {
+                return super::reads::read_chapter_research_receipt(conn,project_id,&record_id);
+            }
+            Some(request)
+        }else{None};
+        save_chapter_research_request_in_conn(
             conn,
             project_id,
             chapter_id,
@@ -20,6 +59,7 @@ pub fn save_chapter_research_impl(
             source,
             anchor,
             &Principal::local(Source::Ui),
+            request.as_ref(),
         )
     })
 }
@@ -35,6 +75,22 @@ pub fn save_chapter_research_in_conn(
     anchor: Option<ChapterResearchAnchor>,
     actor: &Principal,
 ) -> AppResult<ChapterResearchRecord> {
+    save_chapter_research_request_in_conn(
+        conn,project_id,chapter_id,expected_content_sha256,source,anchor,actor,None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn save_chapter_research_request_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    chapter_id: &str,
+    expected_content_sha256: &str,
+    source: ChapterResearchSourceDraft,
+    anchor: Option<ChapterResearchAnchor>,
+    actor: &Principal,
+    request: Option<&source::UiResearchRequest>,
+) -> AppResult<ChapterResearchRecord> {
     source::validate_id(project_id)?;
     source::validate_id(chapter_id)?;
     let expected = expected_content_sha256.trim().to_ascii_lowercase();
@@ -44,6 +100,7 @@ pub fn save_chapter_research_in_conn(
     let source = source::normalize_source(source)?;
     ensure_novel_project(conn, project_id, true)?;
     let chapter = read_chapter_in_project(conn, project_id, chapter_id)?;
+    source::ensure_research_chapter_available(conn,project_id,chapter_id)?;
     // 不信任可空或过期的缓存列；SHA 口径保持现有正文原始 UTF-8 字节。
     let actual_hash = content_sha256(&chapter.content);
     if actual_hash != expected {
@@ -60,13 +117,15 @@ pub fn save_chapter_research_in_conn(
     conn.execute(
         "INSERT INTO novel_chapter_research
          (id,project_id,chapter_id,chapter_title,content_sha256,anchor_start,anchor_end,
-          anchor_text,link_id,note_id,note_title,note_revision,source_excerpts,applied_text,created_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+          anchor_text,link_id,note_id,note_title,note_revision,source_excerpts,applied_text,created_at,
+          request_id,request_fingerprint)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
         params![id, project_id, chapter_id, chapter.summary.title, actual_hash,
             anchor.as_ref().map(|value| value.start), anchor.as_ref().map(|value| value.end),
             anchor.as_ref().map(|value| value.text.as_str()), source.link_id, source.note_id,
             note_title, source.note_revision, serde_json::to_string(&source.source_excerpts)?,
-            source.applied_text, created_at],
+            source.applied_text, created_at, request.map(|r|r.id.as_str()),
+            request.map(|r|r.fingerprint.as_str())],
     )?;
     crate::agent_access::domains::revision::bump_revision_from(
         conn,

@@ -1,11 +1,13 @@
 //! target_resolver 单元测试子模块（自 tests.rs 原样拆出）。
 
+use super::super::targets::save_window_shortcut_for_window;
 use super::*;
+use crate::navigation::NavigationResult;
 
 #[test]
 fn log_roundtrip_and_prune() {
     let db = Db::open_in_memory().unwrap();
-    let r = super::super::NavigationResult {
+    let r = NavigationResult {
         success: false,
         requested_action: "focus_window".into(),
         actual_action: None,

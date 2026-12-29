@@ -17,8 +17,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  max-height: 54px;
-  overflow-y: auto;
 }
 
 .notes-tag-chip {
@@ -27,11 +25,12 @@
   gap: 3px;
   max-width: 100%;
   padding: 2px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: 999px;
   background: var(--surface-raised);
   color: var(--text-secondary);
   font-size: 11px;
+  line-height: 1.5;
   cursor: pointer;
 }
 
@@ -56,29 +55,26 @@
   color: var(--accent);
 }
 
-.notes-taxonomy-row {
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-  padding: 0 var(--space-3) var(--space-2);
-}
-
-.notes-category-field { flex: 0 1 180px; }
-
-.notes-tags-field {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
 .notes-tags-label {
-  display: flex;
+  display: inline-flex;
+  flex: none;
   gap: 4px;
   align-items: center;
-  color: var(--text-secondary);
-  font-size: var(--font-size-12);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-11-5);
+  white-space: nowrap;
+}
+
+.notes-tags-field {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.notes-tags-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .notes-tags-editor {
@@ -87,46 +83,82 @@
   gap: 4px;
   align-items: center;
   min-height: 28px;
-  padding: 3px 5px;
-  border: 1px solid var(--border);
+  padding: 2px 5px;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.notes-tags-editor:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--control-shadow-focus);
+}
+
+/* 输入时作为浮层出现在标签框正下方，不推挤正文与属性行。 */
+.notes-tag-suggestions {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
 }
 
 .notes-tag-editable {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
   padding: 1px 4px 1px 6px;
   border-radius: 999px;
   background: var(--surface-sunken);
   color: var(--text-secondary);
   font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .notes-tag-editable button {
+  flex: none;
   border: 0;
   background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
-  font-size: 11px;
-  line-height: 1;
-  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 0 3px;
 }
 
 .notes-tag-editable button:hover { color: var(--color-error); }
 
+/* 内嵌输入不画自己的边框/焦点环，表面与焦点由 .notes-tags-editor 统一承担。 */
 .notes-tag-input {
-  flex: 1 1 80px;
-  min-width: 80px;
+  flex: 1 1 72px;
+  min-width: 64px;
+  align-self: center;
+  height: 22px;
+  min-height: 0;
+  padding: 0 var(--space-0-5);
   border: 0;
+  border-radius: 0;
   outline: 0;
   background: transparent;
+  box-shadow: none;
   color: var(--text-primary);
-  font-size: var(--font-size-12);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
 }
 
-@container notes-panel (max-width: 560px) {
-  .notes-taxonomy-row { flex-direction: column; }
-  .notes-category-field { flex-basis: auto; width: 100%; }
+.notes-tag-input::placeholder {
+  color: var(--text-tertiary);
+  opacity: 1;
 }

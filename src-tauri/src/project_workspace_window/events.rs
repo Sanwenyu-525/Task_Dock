@@ -6,6 +6,68 @@ use super::*;
 /// 误判成「点击窗口外」而重复收起（见 `attach_events` 的 `Focused(false)` 分支）。
 pub(crate) const COLLAPSE_ON_BLUR_DELAY: Duration = Duration::from_millis(120);
 
+/// 工作台关闭探测事件：`CloseRequested` 后由 Rust 发给工作台前端，载荷 `{ seq }`。
+///
+/// 为什么需要它（2026-12-26，dev server 退出后窗口关不掉）：工作台注册过
+/// `onCloseRequested` 后，Tauri 2 的 Rust 侧看到 JS 监听就对每次 `CloseRequested`
+/// 无条件 `prevent_close()`，把放行交给 JS 调 `destroy()`；而监听注册只在窗口销毁时
+/// 清理，页面重新加载（例如 dev server 退出后刷新到错误页）或 WebView 崩溃/卡死时
+/// 页面里已没有 JS 能放行，窗口就永远关不掉，只能结束进程。前端收到探测立刻回执
+/// `workbench_close_probe_ack`；超时没有回执就由 Rust 直接销毁窗口兜底。
+pub(crate) const EVENT_WORKBENCH_CLOSE_PROBE: &str = "workbench-close-probe";
+
+/// 探测等待上限：前端收到事件后在事件循环里同步回执，正常在毫秒级；
+/// 给足主线程繁忙的余量，又让无响应页面在数秒内可被关闭。
+pub(crate) const CLOSE_PROBE_TIMEOUT: Duration = Duration::from_millis(2500);
+
+static CLOSE_PROBE_SEQ: AtomicU64 = AtomicU64::new(0);
+static CLOSE_PROBE_ACK: AtomicU64 = AtomicU64::new(0);
+
+/// 记录前端对关闭探测的回执（递增序号；迟到的旧回执不会让后续探测误判存活）。
+pub(crate) fn note_close_probe_ack(seq: u64) {
+    CLOSE_PROBE_ACK.fetch_max(seq, Ordering::SeqCst);
+}
+
+/// 发起一次关闭探测并启动兜底计时。
+///
+/// 前端回执到 `seq` ⇒ 页面 JS 仍活着，关闭的放行/拦截继续由关闭协调器负责；
+/// 超时仍未回执 ⇒ 直接销毁同一句柄的窗口（重新创建的窗口句柄不同，不误伤）。
+fn arm_close_probe_fallback(app: &AppHandle, hwnd: Option<isize>, seq: u64) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(CLOSE_PROBE_TIMEOUT);
+        if CLOSE_PROBE_ACK.load(Ordering::SeqCst) >= seq {
+            return;
+        }
+        tracing::warn!(
+            label = WINDOW_LABEL,
+            seq,
+            "WORKBENCH_CLOSE_FRONTEND_UNRESPONSIVE"
+        );
+        crate::diagnostics::event(
+            crate::diagnostics::DiagLevel::Warn,
+            "workbench",
+            "window-close",
+            "frontend-unresponsive",
+        )
+        .window(WINDOW_LABEL)
+        .message("WORKBENCH_CLOSE_FRONTEND_UNRESPONSIVE".to_string())
+        .emit();
+        let app_for_main = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let Some(w) = app_for_main.get_webview_window(WINDOW_LABEL) else {
+                return;
+            };
+            if let (Some(expected), Ok(current)) = (hwnd, w.hwnd()) {
+                if expected != current.0 as isize {
+                    return;
+                }
+            }
+            let _ = w.destroy();
+        });
+    });
+}
+
 pub(crate) fn attach_events(app: &AppHandle, win: &WebviewWindow) {
     let app = app.clone();
     let w = win.clone();
@@ -116,6 +178,19 @@ pub(crate) fn attach_events(app: &AppHandle, win: &WebviewWindow) {
             .window(WINDOW_LABEL)
             .message("CLOSE_REQUESTED".to_string())
             .emit();
+
+            // 前端存活探测与兜底销毁（2026-12-26，见 EVENT_WORKBENCH_CLOSE_PROBE）：
+            // 注册过 onCloseRequested 后 Tauri 会因 JS 监听自动 prevent_close；
+            // 页面已不在（dev server 退出后刷新到错误页 / WebView 崩溃）时前端
+            // 无法回执，超时后直接销毁窗口，避免只能结束进程。
+            let probe_seq = CLOSE_PROBE_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+            let _ = app.emit_to(
+                WINDOW_LABEL,
+                EVENT_WORKBENCH_CLOSE_PROBE,
+                serde_json::json!({ "seq": probe_seq }),
+            );
+            let window_hwnd = w.hwnd().ok().map(|h| h.0 as isize);
+            arm_close_probe_fallback(&app, window_hwnd, probe_seq);
 
             let snapshot_started = Instant::now();
             tracing::info!(label = WINDOW_LABEL, "CLOSE_GEOMETRY_SNAPSHOT_STARTED");

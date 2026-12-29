@@ -6,14 +6,13 @@ import { useCallback, useEffect, useState } from "react";
 import { shelfList } from "../../lib/bridge/shelf";
 import {
   desktopLayerAgenda,
-  desktopLayerDesktopFiles,
   desktopLayerMetrics,
   type CabinMetrics,
   type DesktopFiles,
   type CabinAgenda,
 } from "../../lib/bridge/desktopLayer";
 import type { ShelfPage } from "../../lib/contracts/models";
-import { errorMessage } from "../../lib/errors";
+import { useDesktopFilesSnapshot, type ApplyDesktopFiles } from "../useDesktopFilesSnapshot";
 import { monthKey } from "./cabinModel";
 
 const METRICS_INTERVAL_MS = 2500;
@@ -21,6 +20,7 @@ const METRICS_INTERVAL_MS = 2500;
 export interface CabinData {
   files: DesktopFiles | null;
   filesError: string | null;
+  filesReadSignal?: number | string;
   agenda: CabinAgenda | null;
   shelf: ShelfPage | null;
   metrics: CabinMetrics | null;
@@ -28,47 +28,23 @@ export interface CabinData {
   /** 重新拉取桌面文件（保留 filesError 语义）。 */
   reloadFiles: () => void;
   /** 直接用操作接口返回的 DesktopFiles 替换当前视图。 */
-  applyFiles: (next: DesktopFiles) => void;
+  applyFiles: ApplyDesktopFiles;
   /** 重新拉取暂存托盘最近条目（暂存 / 移出后更新总数与列表）。 */
   reloadShelf: () => void;
 }
 
-export function useCabinData(open: boolean): CabinData {
-  const [files, setFiles] = useState<DesktopFiles | null>(null);
-  const [filesError, setFilesError] = useState<string | null>(null);
+export function useCabinData(open: boolean, intentSignal = ""): CabinData {
   const [agenda, setAgenda] = useState<CabinAgenda | null>(null);
   const [shelf, setShelf] = useState<ShelfPage | null>(null);
   const [metrics, setMetrics] = useState<CabinMetrics | null>(null);
   const [agendaNonce, setAgendaNonce] = useState(0);
   const [shelfNonce, setShelfNonce] = useState(0);
 
-  const loadFiles = useCallback(async () => {
-    setFilesError(null);
-    try {
-      const next = await desktopLayerDesktopFiles();
-      setFiles(next);
-    } catch (cause) {
-      setFilesError(errorMessage(cause));
-    }
-  }, []);
-
-  const applyFiles = useCallback((next: DesktopFiles) => {
-    setFiles(next);
-    setFilesError(null);
-  }, []);
+  const desktop = useDesktopFilesSnapshot(open, intentSignal + ":" + shelfNonce);
 
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    setFilesError(null);
-    void desktopLayerDesktopFiles().then(
-      (next) => {
-        if (alive) setFiles(next);
-      },
-      (cause) => {
-        if (alive) setFilesError(errorMessage(cause));
-      },
-    );
     void shelfList({ sort: "recent", limit: 12 }).then(
       (next) => {
         if (alive) setShelf(next);
@@ -117,5 +93,6 @@ export function useCabinData(open: boolean): CabinData {
   const reloadAgenda = useCallback(() => setAgendaNonce((value) => value + 1), []);
   const reloadShelf = useCallback(() => setShelfNonce((value) => value + 1), []);
 
-  return { files, filesError, agenda, shelf, metrics, reloadAgenda, reloadShelf, reloadFiles: loadFiles, applyFiles };
+  return { files: desktop.files, filesError: desktop.error, filesReadSignal: desktop.readSignal, agenda, shelf, metrics, reloadAgenda, reloadShelf,
+    reloadFiles: desktop.reload, applyFiles: desktop.applyFiles };
 }

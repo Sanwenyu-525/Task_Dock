@@ -153,9 +153,11 @@ pub(super) fn read_findings_filtered(
                 COALESCE(s.title, '') AS scope_scene_title,
                 f.status, f.fingerprint, f.first_seen_at, f.last_seen_at,
                 f.status_reason, f.created_at, f.updated_at,
-                ((f.scope_chapter_id IS NULL OR c.id IS NOT NULL) AND
-                 (f.scope_scene_id IS NULL OR (s.id IS NOT NULL AND
-                  (f.scope_chapter_id IS NULL OR s.chapter_id=f.scope_chapter_id))))
+                ((f.scope_chapter_id IS NULL OR EXISTS(
+                    SELECT 1 FROM novel_active_chapters a WHERE a.project_id=f.project_id AND a.id=f.scope_chapter_id
+                 )) AND (f.scope_scene_id IS NULL OR (s.id IS NOT NULL AND EXISTS(
+                    SELECT 1 FROM novel_active_chapters a WHERE a.project_id=f.project_id AND a.id=s.chapter_id
+                 ) AND (f.scope_chapter_id IS NULL OR s.chapter_id=f.scope_chapter_id))))
          FROM novel_continuity_findings f
          LEFT JOIN novel_chapters c ON c.id = f.scope_chapter_id AND c.project_id=f.project_id
          LEFT JOIN novel_scene_plans s ON s.id = f.scope_scene_id AND s.project_id=f.project_id

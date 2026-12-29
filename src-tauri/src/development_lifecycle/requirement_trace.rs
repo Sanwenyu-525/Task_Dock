@@ -24,7 +24,10 @@ SELECT requirement_id,id,project_id,title,status FROM ranked
 WHERE position<=?3 ORDER BY requirement_id,position
 "#;
 
-const BUGS: &str = r#"
+fn bugs_sql() -> String {
+    let pending = super::sql::pending_bug_predicate();
+    format!(
+        r#"
 WITH ranked AS (
   SELECT f.id AS feature_id,i.id,i.project_id,i.title,i.status,
     ROW_NUMBER() OVER (PARTITION BY f.id ORDER BY i.id) AS position
@@ -33,14 +36,16 @@ WITH ranked AS (
   JOIN planning_projects fp ON fp.id=f.project_id AND fp.workspace_project_id=?1
   JOIN collab_issue_feature_links l ON l.feature_id=f.id
     AND l.workspace_project_id=?1 AND l.relation='affects'
-  JOIN collab_issues i ON i.id=l.issue_id AND i.kind='bug'
+  JOIN collab_issues i ON i.id=l.issue_id
   JOIN planning_projects ip ON ip.id=i.project_id AND ip.workspace_project_id=?1
   WHERE (i.workspace_project_id='' OR i.workspace_project_id=?1)
-    AND i.status IN ('open','triaged','in_progress','resolved')
+    AND ({pending})
 )
 SELECT feature_id,id,project_id,title,status FROM ranked
 WHERE position<=?3 ORDER BY feature_id,position
-"#;
+"#
+    )
+}
 
 pub(super) fn attach(conn: &Connection, root: &str, items: &mut [WorkItem]) -> AppResult<()> {
     let ids = items
@@ -137,7 +142,7 @@ fn load_bugs(
     if ids.is_empty() {
         return Ok(bugs);
     }
-    let mut stmt = conn.prepare(BUGS)?;
+    let mut stmt = conn.prepare(&bugs_sql())?;
     let rows = stmt.query_map(
         params![root, serde_json::to_string(ids)?, (BUG_LIMIT + 1) as i64],
         |row| {

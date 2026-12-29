@@ -113,4 +113,35 @@ it("刷新失败和切换条目不会静默丢弃原因草稿", async () => {
   await screen.findByText("请先处理或放弃当前原因草稿。"); expect((await reason()).value).toBe("正在核对的原因");
   api.novelContinuitySnapshot.mockRejectedValue(new Error("读取失败")); publish("refresh-error");
   await screen.findByText("连续性数据刷新失败，正在显示上次加载的结果"); expect((await reason()).value).toBe("正在核对的原因");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "接受" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "接受" }));
+  expect(api.novelContinuityFindingUpdate).not.toHaveBeenCalled();
+  api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding(), finding({ id: "f2", title: "另一条问题" })], 8));
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "接受" }).disabled).toBe(false));
+  expect((await reason()).value).toBe("正在核对的原因");
+});
+
+it("核心重新读取中与失败后不能运行、预览删除或确认旧删除，恢复后继续显示历史", async () => {
+  let finish!: (error: Error) => void;
+  api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding({ status: "stale" })], 7));
+  api.novelContinuityFindingDeletePreview.mockResolvedValue({ projectId: "p1", target: finding({ status: "stale" }), canDelete: true, previewHash: "checked", impact: { evidenceDeleted: 1, historyEntriesDeleted: 0 } });
+  render(<ContinuityPanel {...props()} />); await reason();
+  fireEvent.click(screen.getByRole("button", { name: "删除这条已处理问题" }));
+  await screen.findByRole("dialog", { name: "删除这条连续性问题？" });
+  api.novelContinuitySnapshot.mockReturnValueOnce(new Promise((_resolve, reject) => { finish = reject; }));
+  publish("ongoing-core-refresh");
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "删除问题" }).disabled).toBe(true));
+  await act(async () => { finish(new Error("CLI 变更后读取失败")); });
+  await screen.findByText("连续性数据刷新失败，正在显示上次加载的结果");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "删除问题" }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "删除问题" }));
+  expect(api.novelContinuityFindingDelete).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "运行检查" }).disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "删除这条已处理问题" }).disabled).toBe(true);
+  expect(api.novelContinuityRun).not.toHaveBeenCalled();
+  api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding({ status: "stale" })], 8));
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "运行检查" }).disabled).toBe(false));
 });

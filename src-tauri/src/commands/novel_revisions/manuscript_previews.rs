@@ -56,6 +56,26 @@ pub(super) fn manuscript_delivery_bindings(
     Ok((exports, feedback))
 }
 
+/// Keep the action preview and direct service writes aligned with the immutable merge ledger.
+/// A retired chapter protects all of its versions, even versions not named by the ledger.
+pub(super) fn merge_revision_state(
+    conn: &Connection,
+    project: &str,
+    chapter: &str,
+    revision: &str,
+) -> AppResult<(bool, bool)> {
+    let (retired, referenced): (bool, bool) = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM novel_chapter_merges
+                       WHERE project_id=?1 AND source_chapter_id=?2),
+                EXISTS(SELECT 1 FROM novel_chapter_merges
+                       WHERE project_id=?1 AND target_chapter_id=?2
+                         AND (target_before_revision_id=?3 OR target_after_revision_id=?3))",
+        params![project, chapter, revision],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    Ok((retired, retired || referenced))
+}
+
 fn review_bindings(
     conn: &Connection,
     project: &str,
@@ -88,6 +108,12 @@ pub fn manuscript_action_preview_in_conn(
     let row:Option<(String,String)>=conn.query_row("SELECT chapter_id,content FROM novel_manuscript_revisions WHERE project_id=?1 AND id=?2",params![project,id],|row|Ok((row.get(0)?,row.get(1)?))).optional()?;
     let (chapter, content) = row.ok_or_else(|| AppError::NotFound("正文快照不可访问".into()))?;
     read_chapter_summary_in_project(conn, project, &chapter)?;
+    let (project_status, project_revision): (String, i64) = conn.query_row(
+        "SELECT status,revision FROM workspace_projects WHERE id=?1",
+        [project],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let project_read_only = project_status != "active";
     let list = revision_list_in_conn(conn, project, &chapter)?;
     let target = read_revision_meta(conn, project, id, &list.chapter.content_sha256)?;
     let actual_hash = content_hash(&content);
@@ -108,9 +134,14 @@ pub fn manuscript_action_preview_in_conn(
         (Vec::new(), Vec::new())
     };
     let pending_feedback = feedback.iter().filter(|row| row["blocksDelete"] == true).count();
+    let apply_protected = action == ManuscriptAction::Delete &&
+        crate::commands::novel_annotation_revision_apply::snapshot_protected(conn, project, id)?;
+    let (retired, merge_protected) = merge_revision_state(conn, project, &chapter, id)?;
     let fingerprint = json!({"projectId":project,"target":target,"chapter":list.chapter,"latest":latest,
         "reviewBindings":bindings,"exportBindings":exports,"betaReadBindings":feedback,
-        "actualContentHash":actual_hash});
+        "actualContentHash":actual_hash,"annotationApplyProtected":apply_protected,
+        "mergeHistoryProtected":merge_protected,"retiredChapter":retired,
+        "projectStatus":project_status,"projectRevision":project_revision});
     let hash = idempotency::fingerprint(action.operation(), &fingerprint);
     let summaries = bindings
         .iter()
@@ -125,8 +156,11 @@ pub fn manuscript_action_preview_in_conn(
         "pendingBetaFeedbackBlocked":pending_feedback,
         "reviewLocationsMayChange":if action==ManuscriptAction::Restore {bindings.len()}else{0},
         "preRestoreSnapshotsCreated":if action==ManuscriptAction::Restore {1}else{0},
-        "canDelete":pending_feedback==0 && list.revisions.first().is_some_and(|row|row.id!=id),
-        "canRestore":integrity_valid && !target.matches_current && list.chapter.revision_count<MAX_REVISIONS_PER_CHAPTER}}),
+        "annotationApplyProtected":apply_protected,
+        "mergeHistoryProtected":merge_protected,"retiredChapter":retired,
+        "projectReadOnly":project_read_only,
+        "canDelete":!project_read_only && !merge_protected && !apply_protected && pending_feedback==0 && list.revisions.first().is_some_and(|row|row.id!=id),
+        "canRestore":!project_read_only && !retired && integrity_valid && !target.matches_current && list.chapter.revision_count<MAX_REVISIONS_PER_CHAPTER}}),
     )
 }
 pub fn require_manuscript_action_preview(
@@ -165,4 +199,69 @@ pub fn revision_read_impl(
         tx.commit()?;
         Ok(value)
     })
+}
+
+#[cfg(test)]
+mod project_lifecycle_tests {
+    use super::*;
+    use crate::commands::project_workspace::{
+        novel_chapter_save_content_impl, novel_chapter_save_impl, workspace_project_save_impl,
+        workspace_project_set_status_impl,
+    };
+
+    #[test]
+    fn archive_blocks_history_actions_and_reopen_requires_new_preview() {
+        let db = Db::open_in_memory().unwrap();
+        let project = workspace_project_save_impl(
+            &db, None, "History lifecycle".into(), "novel".into(), None, None, None,
+        ).unwrap().id;
+        let chapter = novel_chapter_save_impl(
+            &db, None, project.clone(), None, "Chapter".into(), None,
+        ).unwrap().id;
+        novel_chapter_save_content_impl(&db, &chapter, "earlier body".into()).unwrap();
+        let snapshot = || revision_create_impl(&db, &project, &chapter, NovelManuscriptRevisionDraft {
+            source: "manual".into(), note: String::new(),
+        }).unwrap().id;
+        let first = snapshot();
+        novel_chapter_save_content_impl(&db, &chapter, "latest body".into()).unwrap();
+        let second = snapshot();
+        let read = |action| revision_read_impl(&db, &project, &first, Some(action)).unwrap();
+        let initial_restore = read(ManuscriptAction::Restore);
+        let initial_delete = read(ManuscriptAction::Delete);
+        assert_eq!(initial_restore["impact"]["canRestore"], true);
+        assert_eq!(initial_delete["impact"]["canDelete"], true);
+        let restore = |preview: &Value| revision_restore_checked_impl(
+            &db, &project, &first, preview["chapter"]["contentSha256"].as_str().unwrap(),
+            preview["chapter"]["revision"].as_i64(), preview["previewHash"].as_str(),
+        );
+        let delete = |preview: &Value| revision_delete_checked_impl(
+            &db, &project, &first, preview["target"]["revision"].as_i64(),
+            preview["chapter"]["historyRevision"].as_i64(), preview["previewHash"].as_str(),
+        );
+        let before = serde_json::to_value(revision_list_impl(&db, &project, &chapter).unwrap()).unwrap();
+        workspace_project_set_status_impl(&db, &project, "archived".into()).unwrap();
+        let archived_restore = read(ManuscriptAction::Restore);
+        let archived_delete = read(ManuscriptAction::Delete);
+        assert_eq!(archived_restore["impact"]["projectReadOnly"], true);
+        assert_eq!(archived_restore["impact"]["canRestore"], false);
+        assert_eq!(archived_delete["impact"]["canDelete"], false);
+        assert!(restore(&archived_restore).is_err());
+        assert!(delete(&archived_delete).is_err());
+        assert_eq!(revision_get_impl(&db, &project, &first).unwrap().content, "earlier body");
+        assert_eq!(serde_json::to_value(revision_list_impl(&db, &project, &chapter).unwrap()).unwrap(), before);
+
+        workspace_project_set_status_impl(&db, &project, "active".into()).unwrap();
+        assert!(matches!(restore(&initial_restore), Err(AppError::Conflict(_))));
+        assert!(matches!(delete(&initial_delete), Err(AppError::Conflict(_))));
+        assert_eq!(serde_json::to_value(revision_list_impl(&db, &project, &chapter).unwrap()).unwrap(), before);
+        let fresh = read(ManuscriptAction::Restore);
+        assert_eq!(fresh["impact"]["projectReadOnly"], false);
+        assert_eq!(fresh["impact"]["canRestore"], true);
+        restore(&fresh).unwrap();
+        assert_eq!(revision_get_impl(&db, &project, &second).unwrap().content, "latest body");
+        let fresh = read(ManuscriptAction::Delete);
+        assert_eq!(fresh["impact"]["canDelete"], true);
+        delete(&fresh).unwrap();
+        assert!(revision_get_impl(&db, &project, &first).is_err());
+    }
 }

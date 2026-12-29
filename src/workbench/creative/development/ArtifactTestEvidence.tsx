@@ -62,6 +62,7 @@ export function ArtifactTestHistory({ page, savedId, readOnly }: {
           return <InlineDisclosure key={operationId} defaultExpanded={operationId === savedId}
             title={<><strong>{matches ? "与当前文件一致" : "仅历史"}</strong> · {report.sourceName} · 所选测试{verdict[report.verdict]} · {formatDateTime(report.observedAt)}</>}>
             <p>关联于 {formatDateTime(receivedAt)}{!matches && (current ? " · 台账、提交或文件已变化" : " · 当前文件无法核验")}</p>
+            {run.provenance === "local_vitest" && <p>本机 Vitest · 执行 {operationId}{run.retestOf && ` · 复测自 ${run.retestOf}`}</p>}
             <ArtifactTestEvidence snapshot={snapshot} failureAction={name => {
               const changed = updated.has(JSON.stringify([operationId, name]));
               const count = page.failureBugCounts?.find(c => c.runId === operationId && c.assertionName === name)?.count;

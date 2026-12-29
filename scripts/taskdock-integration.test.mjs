@@ -336,10 +336,15 @@ test("相同代码快照与配置复用已有构建，不重复执行", () => {
     const alpha = commitFile(repo, { "src/app.txt": "app v2\n" }, "alpha");
     addReadyTask(repo, "alpha", ["src/app.txt"], alpha);
     assert.equal(run(repo, ["snapshot", "create", "--tasks", "alpha", "--base", base, "--check", "none"]).status, 0);
-    const first = run(repo, ["build", "--snapshot", "snap-01", "--platform", "web", "--command", "node emit.mjs"]);
+    const snap = JSON.parse(readFileSync(join(repo, "tmp", "integration", "snapshots", "snap-01.json"), "utf8"));
+    const locked = ["build", "--snapshot", "snap-01", "--platform", "web", "--command", "node emit.mjs", "--desktop-receipt", "--expected-commit"];
+    assert.notEqual(run(repo, [...locked, "0".repeat(40)]).status, 0);
+    const first = run(repo, [...locked, snap.commit]);
     assert.equal(first.status, 0, first.out);
-    const second = run(repo, ["build", "--snapshot", "snap-01", "--platform", "web", "--command", "node emit.mjs"]);
+    assert.match(first.out, /TASKDOCK_BUILD_ID=b01-web-r1/);
+    const second = run(repo, [...locked, snap.commit]);
     assert.equal(second.status, 0, second.out);
+    assert.match(second.out, /TASKDOCK_BUILD_ID=b01-web-r1/);
     assert.match(second.out, /复用已有构建/);
     const builds = readdirSync(join(repo, "tmp", "integration", "builds"));
     assert.deepEqual(builds, ["b01-web-r1"]);

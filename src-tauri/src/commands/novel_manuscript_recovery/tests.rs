@@ -3,6 +3,7 @@ use crate::commands::project_workspace as workspace;
 
 mod durability;
 mod guards;
+mod clear_saved;
 
 fn seed(db: &Db, name: &str) -> (String, String) {
     let project = workspace::workspace_project_save_impl(

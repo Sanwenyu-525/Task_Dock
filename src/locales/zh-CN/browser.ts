@@ -87,6 +87,8 @@ export const messages = {
   "browser.muteTabNamed": "静音「{title}」",
   "browser.unmuteTabNamed": "取消静音「{title}」",
   "browser.copyFailed": "复制网址失败",
+  "browser.googleSigninExternal": "Google 不允许在应用内浏览器登录账号，已在系统浏览器打开登录页",
+  "browser.googleSigninExternalFailed": "Google 不允许在应用内浏览器登录账号，且无法打开系统浏览器",
   "browser.zoom": "缩放",
   "browser.zoomIn": "放大",
   "browser.zoomOut": "缩小",

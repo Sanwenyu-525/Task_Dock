@@ -86,6 +86,7 @@ export function PlanningFeatureCard({
   onToggle,
   onDelete,
   onEdit,
+  readOnly = false,
 }: {
   feature: PlanningFeature;
   expanded: boolean;
@@ -95,6 +96,7 @@ export function PlanningFeatureCard({
   onDelete: () => void;
   /** 请求编辑名称/描述/验收标准等基础信息 */
   onEdit: () => void;
+  readOnly?: boolean;
 }) {
   const updateFeature = usePlanningStore((s) => s.updateFeature);
   const addStep = usePlanningStore((s) => s.addStep);
@@ -113,6 +115,7 @@ export function PlanningFeatureCard({
   const plan = usePlanningStore((s) => s.plans.find((p) => p.id === feature.project_id));
   const projectContext = useOptionalProjectContext();
   const root = plan?.workspace_project_id && projectContext?.projectId === plan.workspace_project_id ? projectContext.selectedProject : null;
+  const locked = readOnly || Boolean(plan?.archived) || root?.status === "archived";
   const showToast = useUiStore((s) => s.showToast);
   // 只为当前功能订阅 Agent 操作：其他功能变化不会让本卡重渲染。
   const agentOperation = useAgentOperationSurface("feature", feature.id, feature.project_id);
@@ -129,7 +132,12 @@ export function PlanningFeatureCard({
     if (expanded) void loadActivity(feature.id);
   }, [expanded, feature.id, loadActivity]);
 
+  useEffect(() => {
+    if (locked) { setConfirmComplete(false); setPendingStatus(null); }
+  }, [locked]);
+
   const run = async (fn: () => Promise<unknown>, failMsg: string) => {
+    if (locked) return;
     setBusy(true);
     try {
       await fn();
@@ -142,7 +150,7 @@ export function PlanningFeatureCard({
 
   /** 状态切换：带未完成步骤进入 completed 需用户确认（不静默改步骤）。 */
   const onStatusSelect = (next: PlanningFeatureStatus) => {
-    if (next === feature.status) return;
+    if (locked || next === feature.status) return;
     const hasUndone = feature.step_total > 0 && feature.step_done < feature.step_total;
     if (next === "completed" && hasUndone) {
       setPendingStatus(next);
@@ -236,6 +244,7 @@ export function PlanningFeatureCard({
             </span>
             <span>目标日期 {feature.target_date ?? "未设置"}</span>
             <span>更新于 {formatRelative(feature.updated_at)}</span>
+            {locked && <StatusBadge tone="neutral" size="sm">归档只读</StatusBadge>}
           </div>
           <div className="planning-detail-controls">
             <div className="planning-control">
@@ -243,6 +252,7 @@ export function PlanningFeatureCard({
               <Select
                 size="sm"
                 value={feature.status}
+                disabled={locked}
                 options={FEATURE_STATUS_OPTIONS}
                 onChange={onStatusSelect}
                 ariaLabel={`修改 ${feature.title} 的开发状态`}
@@ -253,6 +263,7 @@ export function PlanningFeatureCard({
               <Select
                 size="sm"
                 value={feature.priority}
+                disabled={locked}
                 options={PRIORITY_OPTIONS}
                 onChange={(v) => void run(() => updateFeature(feature.id, { priority: v }), "优先级修改失败")}
                 ariaLabel={`修改 ${feature.title} 的优先级`}
@@ -263,6 +274,7 @@ export function PlanningFeatureCard({
               <Select
                 size="sm"
                 value={feature.milestone_id ?? ""}
+                disabled={locked}
                 options={milestoneOptions}
                 onChange={(v) =>
                   void run(
@@ -281,6 +293,7 @@ export function PlanningFeatureCard({
               <DatePicker
                 size="sm"
                 value={feature.target_date ?? ""}
+                disabled={locked}
                 ariaLabel={`修改 ${feature.title} 的目标日期`}
                 onChange={(v) =>
                   void run(
@@ -326,12 +339,12 @@ export function PlanningFeatureCard({
 
           {root?.kind === "development" && <FeatureDesignLinks workspaceProjectId={root.id} planningProjectId={feature.project_id}
             planningProjectTitle={plan?.name} featureId={feature.id} featureTitle={feature.title} featureRevision={feature.revision}
-            readOnly={root.status === "archived" || Boolean(plan?.archived)} />}
-          <FeatureAgentLinks featureId={feature.id} />
+            readOnly={locked} />}
+          <FeatureAgentLinks featureId={feature.id} readOnly={locked} />
           {root && <FeatureTaskLinks workspaceProjectId={root.id} planId={feature.project_id}
             planningProjectTitle={plan?.name} featureTitle={feature.title}
             featureRevision={root.kind === "development" ? feature.revision : undefined}
-            featureId={feature.id} readOnly={root.status === "archived" || Boolean(plan?.archived)} />}
+            featureId={feature.id} readOnly={locked} />}
 
           <div className="planning-steps">
             <div className="planning-steps-head">
@@ -352,11 +365,12 @@ export function PlanningFeatureCard({
                   <li key={s.id} className={`planning-step ${s.done ? "is-done" : ""}`}>
                     <Checkbox
                       checked={s.done}
+                      disabled={locked}
                       onChange={(v) => void run(() => updateStep(s.id, { done: v }), "步骤更新失败")}
                       ariaLabel={`完成步骤：${s.title}`}
                     />
                     <span className="planning-step-title">{s.title}</span>
-                    <span className="planning-step-ops">
+                    {!locked && <span className="planning-step-ops">
                       <button
                         className="icon-btn sm"
                         data-tip="上移"
@@ -384,12 +398,12 @@ export function PlanningFeatureCard({
                       >
                         <Trash2 size={12} />
                       </button>
-                    </span>
+                    </span>}
                   </li>
                 ))}
               </ul>
             )}
-            <div className="planning-step-add">
+            {!locked && <div className="planning-step-add">
               <input
                 className="input"
                 value={stepTitle}
@@ -413,7 +427,7 @@ export function PlanningFeatureCard({
               >
                 <Plus size={13} />
               </button>
-            </div>
+            </div>}
           </div>
 
           <div className="planning-history">
@@ -422,7 +436,7 @@ export function PlanningFeatureCard({
                 <History size={13} aria-hidden="true" /> 进度历史
               </h4>
               <span className="planning-history-hint">
-                状态变化与步骤完成自动记录；也可主动写开发日志。
+                {locked ? "历史记录仅供查看。" : "状态变化与步骤完成自动记录；也可主动写开发日志。"}
               </span>
             </div>
             {activityError ? (
@@ -453,7 +467,7 @@ export function PlanningFeatureCard({
                 加载更早记录
               </button>
             )}
-            <div className="planning-note-add">
+            {!locked && <div className="planning-note-add">
               <textarea
                 ref={noteInputRef}
                 className="input"
@@ -479,7 +493,7 @@ export function PlanningFeatureCard({
               >
                 <Send size={12} />
               </button>
-            </div>
+            </div>}
           </div>
 
           <div className="planning-detail-foot">
@@ -487,7 +501,7 @@ export function PlanningFeatureCard({
               更新于 {formatRelative(feature.updated_at)}
               {feature.completed_at ? " · 已完成" : ""}
             </span>
-            <span className="planning-detail-foot-actions">
+            {!locked && <span className="planning-detail-foot-actions">
               <button
                 className="btn sm"
                 onClick={onEdit}
@@ -502,13 +516,13 @@ export function PlanningFeatureCard({
               >
                 <Trash2 size={12} aria-hidden="true" /> 删除
               </button>
-            </span>
+            </span>}
           </div>
         </div>
       )}
 
       <ConfirmDialog
-        open={confirmComplete}
+        open={confirmComplete && !locked}
         title="确认标记为已完成"
         detail={`「${feature.title}」还有 ${
           feature.step_total - feature.step_done
@@ -519,7 +533,7 @@ export function PlanningFeatureCard({
         onConfirm={() => {
           const next = pendingStatus;
           setConfirmComplete(false);
-          if (next) {
+          if (next && !locked) {
             void run(() => updateFeature(feature.id, { status: next }), "状态修改失败");
           }
           setPendingStatus(null);

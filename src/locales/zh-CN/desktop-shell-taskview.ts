@@ -3,6 +3,9 @@
 export const messages = {
   "desktopShell.taskViewEmpty": "没有可切换的窗口",
   "desktopShell.taskViewLoading": "正在加载窗口…",
+  "desktopShell.taskViewCloseWindowFailed": "关闭窗口失败，请重试",
+  "desktopShell.taskViewHideFailed": "收起任务视图失败，请重试",
+  "desktopShell.taskViewActivateFailed": "激活窗口失败，请重试",
   "desktopShell.taskViewLoadFailed": "窗口列表加载失败，请重试",
   "desktopShell.taskViewRetry": "重试",
   "desktopShell.taskViewCloseWindow": "关闭窗口",

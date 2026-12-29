@@ -14,6 +14,7 @@ import type {
 } from "../../../lib/bridge";
 import type { WorkspaceActionResult, WorkspaceLoadStatus } from "../../../workspace/useWorkspaceProjectContext";
 import type { CreativeNoticeKind } from "../types";
+import type { WorkspaceItemDeletePreview } from "../../../workspace/workspaceItemDeletion";
 import type { ProjectManagementView } from "../../ProjectManagementPanel";
 
 export interface DevAgentSnapshot {
@@ -30,8 +31,14 @@ export interface DevPageProps {
   archived: boolean;
   items: WorkspaceItem[];
   links: WorkspaceTaskLink[];
+  /** 全部读取通道的汇总状态（兼容既有页面与测试）。 */
   loadStatus: WorkspaceLoadStatus;
   loadError: string | null;
+  /** 概览/事项按实际依赖的数据通道判断加载与失败，不能被无关通道拖住。 */
+  itemsStatus?: WorkspaceLoadStatus;
+  itemsError?: string | null;
+  linksStatus?: WorkspaceLoadStatus;
+  linksError?: string | null;
   reload: () => Promise<void>;
   /** 关联的开发项目（dev_projects 只读摘要）；未关联为 null。 */
   devProject: DevProject | null;
@@ -74,7 +81,7 @@ export interface DevPageProps {
   ) => Promise<WorkspaceActionResult>;
   actionError: string | null;
   cycleItemStatus: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
-  removeItem: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
+  removeItem: (item: WorkspaceItem, preview: WorkspaceItemDeletePreview) => Promise<WorkspaceActionResult>;
 }
 
 /** 事项状态流转顺序（与 workspace_items.status 的 cycle 语义一致）。 */

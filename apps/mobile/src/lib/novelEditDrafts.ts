@@ -20,6 +20,17 @@ export interface NovelEditDraft {
   baseContent?: string;
 }
 
+/** The exact user-visible draft version, including its original baseline.
+ * savedAt alone is insufficient when data has been restored or overwritten. */
+export function sameNovelEditDraftVersion(
+  actual: NovelEditDraft | null | undefined,
+  expected: NovelEditDraft,
+): boolean {
+  return !!actual && actual.title === expected.title && actual.content === expected.content &&
+    actual.savedAt === expected.savedAt && actual.baseUpdatedAt === expected.baseUpdatedAt &&
+    actual.baseContent === expected.baseContent;
+}
+
 export type NovelEditDraftMap = Record<string, Record<string, NovelEditDraft>>;
 
 /** 读取时允许出现的作品 / 章节白名单；不传则只做结构与类型校验，不校验归属。 */

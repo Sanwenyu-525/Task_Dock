@@ -1,7 +1,7 @@
 // 小说空间（只读）：书架 + 内嵌卷章目录。
 // 稿子来自桌面端同步（novel_project / novel_volume / novel_chapter），本页没有任何
 // 新建 / 编辑 / 删除 / 排序入口，只能看。书架卡片上的备注一行截断，空备注不占位。
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type ComponentRef } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { BackButton } from "../components/BackButton";
@@ -11,7 +11,6 @@ import { AppIcon } from "../components/icons/AppIcon";
 import { readAutoSyncState } from "../db/autoSyncState";
 import {
   getNovel,
-  getNovelCompanionSnapshot,
   getNovelEditDrafts,
   getNovelReadingPosition,
   listNovelChapters,
@@ -21,15 +20,16 @@ import {
   type NovelProject,
   type NovelVolumeMeta,
 } from "../db/novels";
-import { getLocalNovelProgress, type LocalNovelProgress } from "../db/novelProgress";
-import { getNovelDailyGoalView, type NovelDailyGoalView } from "../db/novelDailyGoal";
+import type { LocalNovelProgress, NovelMirrorField } from "../db/novelProgress";
+import { connectionSignal } from "../db/syncConnection";
+import { readNovelShelfCompanionForCurrentMirror, type NovelDailyGoalView } from "../db/novelDailyGoal";
+import { getLocalDayKey } from "../lib/novelDailyGoal";
 import {
   isNovelShelfOffline,
   readNovelNetworkState,
   type NovelNetworkState,
 } from "../lib/novelOffline";
 import {
-  parseCompanionHandoff,
   type CompanionHandoff,
   type HandoffChapter,
 } from "../lib/novelHandoff";
@@ -38,6 +38,7 @@ import {
   type PendingHandoffTarget,
 } from "../lib/novelHandoffLaunch";
 import { NovelContinueCard } from "./NovelContinueCard";
+import { NovelLocalDraftRecoverySheet } from "./NovelLocalDraftRecoverySheet";
 import { NovelDailyGoalRow, NovelDailyGoalSheet } from "./NovelDailyGoalSheet";
 import type { NovelEditDraft } from "../lib/novelEditDrafts";
 import { describeError } from "../lib/errors";
@@ -61,6 +62,10 @@ type ShelfFilter = "all" | "active" | "archived";
 export interface NovelsScreenSnapshot {
   selectedId: string | null;
   filter: ShelfFilter;
+  shelfScrollY?: number;
+  tocScrollY?: number;
+  /** Route snapshots are in-memory and must not rebind to another pairing. */
+  sourceSignal?: AbortSignal;
 }
 
 interface TocState {
@@ -77,21 +82,52 @@ interface ShelfProgress {
   percent: number;
 }
 
+type ShelfReadStatus = "ready" | "failed" | "unverified";
+interface ShelfField<T> {
+  status: ShelfReadStatus;
+  value: T;
+  /** A ready null is a confirmed absence; an unconfirmed null is not. */
+  hasConfirmed: boolean;
+}
+interface HandoffSnapshot {
+  handoff: CompanionHandoff;
+  generatedAt: number | null;
+}
 interface ShelfExtra {
-  chapters: HandoffChapter[];
-  handoff: CompanionHandoff | null;
-  snapshotGeneratedAt: number | null;
-  localProgress: LocalNovelProgress | null;
-  goal: NovelDailyGoalView | null;
+  signal: AbortSignal;
+  source: "local" | "mirror" | null;
+  destination: string | null;
+  goalDay: string;
+  chapters: ShelfField<HandoffChapter[]>;
+  handoff: ShelfField<HandoffSnapshot | null>;
+  localProgress: ShelfField<LocalNovelProgress | null>;
+  goal: ShelfField<NovelDailyGoalView | null>;
 }
 
-interface ShelfProjectData {
-  progress: ShelfProgress | null;
-  extra: ShelfExtra;
+function readShelfField<T>(field: NovelMirrorField<T> | undefined, previous: ShelfField<T> | undefined,
+  empty: T, unavailable: "failed" | "unverified" = "failed"): ShelfField<T> {
+  if (field?.status === "ready") return { status: "ready", value: field.value, hasConfirmed: true };
+  return { status: field?.status === "failed" ? "failed" : unavailable,
+    value: previous?.hasConfirmed ? previous.value : empty, hasConfirmed: previous?.hasConfirmed ?? false };
 }
-
-function fulfilledValue<T>(result: PromiseSettledResult<T>): T | null {
-  return result.status === "fulfilled" ? result.value : null;
+function shelfHandoff(extra: ShelfExtra): CompanionHandoff | null {
+  // Chapter existence is always determined by the actual current directory,
+  // never by the auxiliary snapshot's cached chapter list.
+  return extra.handoff.value ? { ...extra.handoff.value.handoff, chapters: extra.chapters.value } : null;
+}
+function handoffReady(extra: ShelfExtra): boolean {
+  return !extra.signal.aborted && extra.signal === connectionSignal() && extra.chapters.status === "ready" &&
+    extra.handoff.status === "ready" && extra.localProgress.status === "ready";
+}
+function shelfReadProblems(extra: ShelfExtra, today: string): string[] {
+  const fields = [
+    ["今日写作统计", extra.goalDay === today ? extra.goal : { status: "unverified", hasConfirmed: false } as const],
+    ["本机接力位置", extra.localProgress],
+    ["电脑接力快照", extra.handoff], ["章节目录", extra.chapters],
+  ] as const;
+  return fields.flatMap(([label, field]) => field.status === "ready" ? [] : [
+    `${label}${field.status === "failed" ? "读取失败" : "尚未核验"}，${field.hasConfirmed ? "显示上次确认的信息" : "暂无已确认数据"}。`,
+  ]);
 }
 
 const FILTERS: { key: ShelfFilter; label: string }[] = [
@@ -130,14 +166,7 @@ function HeaderSearchButton({ label, onPress }: { label: string; onPress: () => 
   );
 }
 
-export function NovelsScreen({
-  version = 0,
-  nav,
-  onBack,
-  initialProjectId,
-  restoredState = null,
-  onPersistState,
-}: {
+interface NovelsScreenProps {
   version?: number;
   nav: Nav;
   onBack?: () => void;
@@ -145,7 +174,34 @@ export function NovelsScreen({
   initialProjectId?: string;
   restoredState?: NovelsScreenSnapshot | null;
   onPersistState?: (snapshot: NovelsScreenSnapshot) => void;
-}) {
+}
+
+export function NovelsScreen(props:NovelsScreenProps) {
+  const [owner,setOwner]=useState(()=>({signal:connectionSignal(),revision:0}));
+  const sourceSignal=owner.signal;
+  // Pairing invalidation clears old data in the source subview immediately.
+  // Only the next catalogue-version refresh (the engine's committed data
+  // signal) may start reading the new mirror.
+  useEffect(()=>{
+    const next=connectionSignal();
+    if(next!==sourceSignal)setOwner(current=>current.signal===sourceSignal
+      ? {signal:next,revision:current.revision+1}:current);
+  },[sourceSignal,props.version]);
+  const candidate=owner.revision===0?props.restoredState:null;
+  const restored=candidate?.sourceSignal===sourceSignal && !sourceSignal.aborted && sourceSignal===connectionSignal()?candidate:null;
+  const fresh=owner.revision!==0 || (!!candidate && !restored) || sourceSignal.aborted || sourceSignal!==connectionSignal();
+  return <NovelsSourceView key={owner.revision} {...props} restoredState={restored}
+    initialProjectId={fresh?undefined:props.initialProjectId} independentCatalog={!!props.initialProjectId} sourceSignal={sourceSignal}/>;
+}
+
+function NovelsSourceView({
+  version = 0,
+  nav,
+  onBack,
+  initialProjectId,
+  restoredState = null,
+  onPersistState, independentCatalog, sourceSignal,
+}: NovelsScreenProps & {independentCatalog:boolean;sourceSignal:AbortSignal}) {
   const { tokens, scheme } = useTheme();
   const insets = useWindowInsets();
   // 书架接力/目标原型使用暖纸底；目录页仍沿用应用既有阅读背景。
@@ -159,7 +215,12 @@ export function NovelsScreen({
   const [projects, setProjects] = useState<NovelProject[]>([]);
   const [progressByProject, setProgressByProject] = useState<Record<string, ShelfProgress>>({});
   const [extraByProject, setExtraByProject] = useState<Record<string, ShelfExtra>>({});
+  const extraRef = useRef<Record<string, ShelfExtra>>({});
+  const shelfReadBusy = useRef(false);
+  const [shelfRefreshing, setShelfRefreshing] = useState(false);
+  const [shelfRetry, setShelfRetry] = useState(0);
   const [goalSheetProjectId, setGoalSheetProjectId] = useState<string | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState(0);
   const [syncFailures, setSyncFailures] = useState(0);
   const [networkState, setNetworkState] = useState<NovelNetworkState>(() =>
@@ -169,6 +230,7 @@ export function NovelsScreen({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<ShelfFilter>(restoredState?.filter ?? "all");
   const [now, setNow] = useState(() => Date.now());
+  const currentShelfDay = getLocalDayKey();
 
   // 目录（内嵌视图）状态：null = 正在书架；非 null = 正在看这本书的目录
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -179,114 +241,196 @@ export function NovelsScreen({
     Boolean(restoredState?.selectedId ?? initialProjectId),
   );
   const [tocMissing, setTocMissing] = useState(false);
-  const snapshotRef = useRef<NovelsScreenSnapshot>({ selectedId, filter });
-  snapshotRef.current = { selectedId, filter };
+  const [tocError,setTocError]=useState<string|null>(null);
+  const [tocRetry,setTocRetry]=useState(0);
+  const scrollRef=useRef<ComponentRef<typeof ScrollView>>(null);
+  const normalizeOffset=(value:number|undefined)=>Number.isFinite(value)?Math.max(0,value!):0;
+  const shelfScrollYRef=useRef(normalizeOffset(restoredState?.shelfScrollY));
+  const tocScrollYRef=useRef(normalizeOffset(restoredState?.tocScrollY));
+  const viewRef=useRef(selectedId);
+  const pendingScrollRef=useRef<{view:string|null;y:number}|null>(
+    restoredState?{view:selectedId,y:selectedId?tocScrollYRef.current:shelfScrollYRef.current}:null);
+  const snapshotRef = useRef<NovelsScreenSnapshot>({ selectedId, filter, sourceSignal });
+  snapshotRef.current = { selectedId, filter, sourceSignal };
+  const scrollCurrent=(view:string|null)=>!sourceSignal.aborted && sourceSignal===connectionSignal() && viewRef.current===view;
+  const scrollProps=(view:string|null)=>({
+    ref:scrollRef,
+    style:{flex:1},
+    scrollEventThrottle:32,
+    onScroll:({nativeEvent}: {nativeEvent:{contentOffset:{y:number}}})=>{
+      if(!scrollCurrent(view) || pendingScrollRef.current?.view===view)return;
+      const y=normalizeOffset(nativeEvent.contentOffset.y);
+      if(view)tocScrollYRef.current=y;else shelfScrollYRef.current=y;
+    },
+    onContentSizeChange:(_width:number,height:number)=>{
+      const pending=pendingScrollRef.current;
+      if(!scrollCurrent(view)||!pending||pending.view!==view||height<=0||!scrollRef.current)return;
+      pendingScrollRef.current=null;
+      scrollRef.current.scrollTo({y:pending.y,animated:false});
+    },
+  });
+  const switchView=useCallback((next:string|null)=>{
+    if(sourceSignal.aborted || sourceSignal!==connectionSignal())return;
+    if(next===viewRef.current)return;
+    viewRef.current=next;
+    if(next)tocScrollYRef.current=0;
+    pendingScrollRef.current={view:next,y:next?0:shelfScrollYRef.current};
+    setTocError(null);
+    setSelectedId(next);
+  },[sourceSignal]);
+  const changeFilter=useCallback((next:ShelfFilter)=>{
+    if(sourceSignal.aborted || sourceSignal!==connectionSignal() || next===filter)return;
+    pendingScrollRef.current=null;
+    shelfScrollYRef.current=0;
+    scrollRef.current?.scrollTo({y:0,animated:false});
+    setFilter(next);
+  },[filter,sourceSignal]);
+
+  useEffect(() => {
+    if (selectedId !== null) setRecoveryOpen(false);
+  }, [selectedId]);
+
+  // Date change is local and does not initiate sync. A single midnight wake
+  // hides yesterday's confirmed counts and requests today's local snapshot.
+  useEffect(() => {
+    if (selectedId !== null) return;
+    const nextDay = new Date(Date.now());
+    nextDay.setHours(24, 0, 0, 0);
+    const timer = setTimeout(() => {
+      setNow(Date.now());
+      setShelfRetry(count => count + 1);
+    }, Math.max(1, nextDay.getTime() - Date.now() + 20));
+    return () => clearTimeout(timer);
+  }, [selectedId, currentShelfDay]);
 
   // 被搜索 / 阅读页盖住时缓存当前视图，返回后恢复书架筛选或目录位置。
   useEffect(
     () => () => {
-      persistRef.current?.(snapshotRef.current);
+      persistRef.current?.({...snapshotRef.current,shelfScrollY:shelfScrollYRef.current,tocScrollY:tocScrollYRef.current});
     },
     [],
   );
 
-  const refreshShelf = useCallback(async () => {
+  const refreshShelf = useCallback(async (signal: AbortSignal, isCurrent: () => boolean) => {
+    shelfReadBusy.current = true;
+    setShelfRefreshing(true);
     setLoadError(null);
-    // 原生网络模块只读当前能力；缺失/异常时 helper 已降级为 unknown，不阻断书架。
     setNetworkState(readNovelNetworkState());
+    const readAt = Date.now();
     try {
       const [list, syncState] = await Promise.all([
-        listNovelProjects(),
+        listNovelProjects(signal),
         readAutoSyncState().catch(() => null),
       ]);
+      if (!isCurrent()) return;
       setProjects(list);
-      // 本机阅读进度：按书读取保存的章节 + 章内比例，校验章节仍存在后映射成「第 N 章」。
-      // 接力位置、每日目标和本地字数即使旧阅读位置缺失也继续加载，避免书架顶部卡片被连带隐藏。
-      const entries = await Promise.all(
-        list.map(async (project): Promise<ShelfProjectData | null> => {
-          const [positionResult, chaptersResult, snapshotResult, localResult, goalResult] =
-            await Promise.allSettled([
-              getNovelReadingPosition(project.id),
-              listNovelChapters(project.id),
-              getNovelCompanionSnapshot(project.id),
-              getLocalNovelProgress(project.id),
-              getNovelDailyGoalView(project.id),
-            ]);
-
-          const position = fulfilledValue(positionResult);
-          const chapterMetas = fulfilledValue(chaptersResult) ?? [];
-          const snapshot = fulfilledValue(snapshotResult);
-          const localProgress = fulfilledValue(localResult);
-          const goal = fulfilledValue(goalResult);
-
-          let progress: ShelfProgress | null = null;
-          if (position) {
-            const chapterIndex = chapterMetas.findIndex(
-              (item) => item.id === position.chapterId,
-            );
-            if (chapterIndex >= 0) {
-              progress = { chapterNo: chapterIndex + 1, percent: position.percent };
-            }
-          }
-
-          const snapshotHandoff = snapshot
-            ? parseCompanionHandoff(snapshot.payload)
-            : { computer: null, phone: null, chapters: [] };
-          // 当前章节表是删除状态的权威来源；快照里残留的已删章节不能让接力卡误判为可跳转。
-          const chapters: HandoffChapter[] = chapterMetas.map((chapter) => ({
-            id: chapter.id,
-            title: chapter.title,
-          }));
-          const handoff: CompanionHandoff = {
-            ...snapshotHandoff,
-            chapters: chapters.length > 0 ? chapters : snapshotHandoff.chapters,
-          };
-
-          return {
-            progress,
-            extra: {
-              chapters,
-              handoff,
-              snapshotGeneratedAt: snapshot?.generatedAt ?? null,
-              localProgress,
-              goal,
-            },
-          };
-        }),
-      );
+      // The companion fields are read together under one verified mirror and
+      // database snapshot. A failed field is never equivalent to a real zero/null.
+      const entries = await Promise.all(list.map(async (project) => {
+        const [positionResult, chaptersResult, companionResult] = await Promise.allSettled([
+          getNovelReadingPosition(project.id,signal),
+          listNovelChapters(project.id,signal),
+          readNovelShelfCompanionForCurrentMirror(project.id, readAt),
+        ]);
+        return { projectId: project.id, positionResult, chaptersResult, companionResult };
+      }));
+      if (!isCurrent()) return;
+      const today = getLocalDayKey();
+      const readDay = getLocalDayKey(readAt);
       const nextProgress: Record<string, ShelfProgress> = {};
       const nextExtras: Record<string, ShelfExtra> = {};
-      entries.forEach((entry, index) => {
-        if (!entry) return;
-        const projectId = list[index]?.id;
-        if (!projectId) return;
-        if (entry.progress) nextProgress[projectId] = entry.progress;
-        nextExtras[projectId] = entry.extra;
+      entries.forEach(({ projectId, positionResult, chaptersResult, companionResult }) => {
+        const read = companionResult.status === "fulfilled" ? companionResult.value : null;
+        const ready = read?.status === "ready" ? read : null;
+        const unavailable = read?.status === "unverified" ? "unverified" : "failed";
+        const prior = extraRef.current[projectId];
+        // No retained values across a different connection signal or confirmed
+        // destination. With a same-signal read error, earlier data is only a cache.
+        const previous = prior?.signal === signal && (!ready ||
+          (prior.source === ready.source && prior.destination === ready.destination)) ? prior : undefined;
+        const chapterMetas = chaptersResult.status === "fulfilled" ? chaptersResult.value : null;
+        const chapterField: NovelMirrorField<HandoffChapter[]> = chapterMetas !== null
+          ? { status: "ready", value: chapterMetas.map(chapter => ({id: chapter.id, title: chapter.title})) }
+          : { status: "failed", message: "章节目录读取失败" };
+        // A previous day's count cannot become a cached confirmation for today.
+        const previousGoal = previous?.goalDay === today ? previous.goal : undefined;
+        const validGoal = readDay === today && ready?.goal.status === "ready" &&
+          (!ready.goal.value || ready.goal.value.date === today);
+        const goalField = readDay !== today || (ready?.goal.status === "ready" && !validGoal)
+          ? { status: "failed" as const, message: "今日日期已变化，请重新读取" }
+          : ready?.goal;
+        const position = positionResult.status === "fulfilled" ? positionResult.value : null;
+        const chapterIndex = position && chapterMetas ? chapterMetas.findIndex(item => item.id === position.chapterId) : -1;
+        if (position && chapterIndex >= 0) nextProgress[projectId] = { chapterNo: chapterIndex + 1, percent: position.percent };
+        nextExtras[projectId] = {
+          signal,
+          source: ready?.source ?? previous?.source ?? null,
+          destination: ready ? ready.destination : previous?.destination ?? null,
+          goalDay: today,
+          chapters: readShelfField(chapterField, previous?.chapters, []),
+          handoff: readShelfField<HandoffSnapshot | null>(ready?.handoff, previous?.handoff, null, unavailable),
+          localProgress: readShelfField(ready?.localProgress, previous?.localProgress, null, unavailable),
+          goal: readShelfField(goalField, previousGoal, null, unavailable),
+        };
       });
-      setProgressByProject(nextProgress);
+      // Update the decision authority synchronously before a stale card or sheet
+      // callback could run. The state is the rendered copy of this same snapshot.
+      extraRef.current = nextExtras;
       setExtraByProject(nextExtras);
-      setGoalSheetProjectId(null);
+      setProgressByProject(nextProgress);
+      setGoalSheetProjectId(previous => previous && nextExtras[previous]?.goal.value ? previous : null);
       setLastSyncAt(syncState?.lastSuccessAt ?? 0);
       setSyncFailures(syncState?.failures ?? 0);
     } catch (error) {
-      setLoadError(describeError(error));
+      if (isCurrent()) {
+        setLoadError(describeError(error));
+        // A failed project-list refresh cannot verify previous handoff targets.
+        const stale: Record<string, ShelfExtra> = {};
+        const today = getLocalDayKey();
+        for (const [id, prior] of Object.entries(extraRef.current)) {
+          if (prior.signal !== signal) continue;
+          stale[id] = { ...prior,
+            chapters: readShelfField(undefined, prior.chapters, []),
+            handoff: readShelfField(undefined, prior.handoff, null),
+            localProgress: readShelfField(undefined, prior.localProgress, null),
+            goal: readShelfField(undefined, prior.goalDay === today ? prior.goal : undefined, null),
+            goalDay: today,
+          };
+        }
+        extraRef.current = stale;
+        setExtraByProject(stale);
+        setGoalSheetProjectId(previous => previous && stale[previous]?.goal.value ? previous : null);
+      }
     } finally {
-      setNow(Date.now());
-      setLoading(false);
+      if (isCurrent()) {
+        shelfReadBusy.current = false;
+        setShelfRefreshing(false);
+        setNow(Date.now());
+        setLoading(false);
+      }
     }
   }, []);
 
-  const refreshToc = useCallback(async (projectId: string, silent: boolean) => {
+  const retryShelf = useCallback(() => {
+    if (shelfReadBusy.current) return;
+    shelfReadBusy.current = true;
+    setShelfRefreshing(true);
+    setShelfRetry(count => count + 1);
+  }, []);
+
+  const refreshToc = useCallback(async (projectId: string, signal:AbortSignal, silent: boolean, isCurrent: () => boolean) => {
     if (!silent) setTocLoading(true);
     try {
       const [project, volumes, chapters, position, drafts] = await Promise.all([
-        getNovel(projectId),
-        listNovelVolumes(projectId),
-        listNovelChapters(projectId),
-        getNovelReadingPosition(projectId),
+        getNovel(projectId,signal),
+        listNovelVolumes(projectId,signal),
+        listNovelChapters(projectId,signal),
+        getNovelReadingPosition(projectId,signal),
         getNovelEditDrafts(),
       ]);
-      if (!project) {
+      if (!isCurrent()) return;
+      setTocError(null);
+      if (!project || project.id !== projectId) {
         setToc(null);
         setTocMissing(true);
         return;
@@ -309,23 +453,69 @@ export function NovelsScreen({
         drafts: drafts[projectId] ?? {},
       });
     } catch (error) {
-      setLoadError(describeError(error));
+      if (isCurrent()) setTocError(describeError(error));
     } finally {
-      setTocLoading(false);
+      if (isCurrent()) setTocLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (selectedId === null) void refreshShelf();
-  }, [refreshShelf, version, selectedId]);
+    if (selectedId !== null) return;
+    let cancelled = false;
+    const signal = sourceSignal;
+    const isCurrent = () => !cancelled && !signal.aborted && signal===connectionSignal();
+    const invalidate = () => {
+      // Once an authorization changes, stale progress/goal/handoff cannot
+      // describe the newly paired computer while the next mirror is loading.
+      setProjects([]);
+      setProgressByProject({});
+      extraRef.current = {};
+      setExtraByProject({});
+      shelfReadBusy.current = false;
+      setShelfRefreshing(false);
+      setGoalSheetProjectId(null);
+      setLastSyncAt(0);
+      setSyncFailures(0);
+      setLoading(false);
+    };
+    signal.addEventListener("abort", invalidate, { once: true });
+    void refreshShelf(signal, isCurrent);
+    return () => {
+      cancelled = true;
+      signal.removeEventListener("abort", invalidate);
+    };
+  }, [refreshShelf, version, selectedId, shelfRetry,sourceSignal]);
 
   useEffect(() => {
     if (selectedId === null) return;
+    let cancelled = false;
+    const signal = sourceSignal;
+    const isCurrent = () => !cancelled && !signal.aborted && signal===connectionSignal();
+    const invalidate = () => {
+      setToc(null);
+      setTocLoading(false);
+      setTocError("阅读来源已变化，等待目录更新");
+      setProjects([]);
+      // The shelf can be revisited before its new query finishes.
+      setProgressByProject({});
+      extraRef.current = {};
+      setExtraByProject({});
+      shelfReadBusy.current = false;
+      setShelfRefreshing(false);
+      setGoalSheetProjectId(null);
+      setLastSyncAt(0);
+      setSyncFailures(0);
+    };
+    signal.addEventListener("abort", invalidate, { once: true });
     setTocMissing(false);
     // version 变化（同步到了新稿子）时静默刷新，不闪加载态、不丢掉正在看的目录。
-    void refreshToc(selectedId, toc !== null && toc.project.id === selectedId);
+    void refreshToc(selectedId, signal, toc !== null && toc.project.id === selectedId, isCurrent);
+    return () => {
+      cancelled = true;
+      signal.removeEventListener("abort", invalidate);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只随选中项目 / 同步版本刷新，避免 toc 自身更新反复触发
-  }, [refreshToc, selectedId, version]);
+  }, [refreshToc, selectedId, version,tocRetry,sourceSignal]);
 
   const activeCount = useMemo(
     () => projects.filter((project) => project.status === "active").length,
@@ -342,21 +532,22 @@ export function NovelsScreen({
 
   const handleBack = useCallback(() => {
     // 从搜索结果点进来的目录是独立一页：返回直接弹回搜索结果，不落到另一个书架视图。
-    if (initialProjectId) {
+    if (independentCatalog) {
       onBack?.();
       return;
     }
     if (selectedId !== null) {
-      setSelectedId(null);
+      switchView(null);
       setToc(null);
       setTocMissing(false);
       return;
     }
     onBack?.();
-  }, [initialProjectId, onBack, selectedId]);
+  }, [independentCatalog, onBack, selectedId,switchView]);
 
   const openSearch = useCallback(
     (scopeProjectId?: string) => {
+      if(sourceSignal.aborted || sourceSignal!==connectionSignal())return;
       nav.push(
         "novel_search",
         undefined,
@@ -365,11 +556,12 @@ export function NovelsScreen({
         scopeProjectId ? { projectId: scopeProjectId } : undefined,
       );
     },
-    [nav],
+    [nav,sourceSignal],
   );
 
   const openChapter = useCallback(
     (projectId: string, chapterId: string) => {
+      if(sourceSignal.aborted || sourceSignal!==connectionSignal())return;
       // 目录页点开章节时先把本地「上次读到」标记前移，返回目录立刻能看到新位置。
       setToc((prev) =>
         prev && prev.project.id === projectId
@@ -378,22 +570,28 @@ export function NovelsScreen({
       );
       nav.push("novel_reader", undefined, undefined, undefined, { projectId, chapterId });
     },
-    [nav],
+    [nav,sourceSignal],
   );
 
   // 「继续阅读」不传 initialChapterId：阅读页按本机保存的章节 + 章内比例恢复位置。
   const openContinue = useCallback(
     (projectId: string) => {
+      if(sourceSignal.aborted || sourceSignal!==connectionSignal())return;
       nav.push("novel_reader", undefined, undefined, undefined, { projectId });
     },
-    [nav],
+    [nav,sourceSignal],
   );
 
   // 书架接力卡：先写一次性 pending target，再按 mode 进阅读/编辑页。
   // 章节 id 仍作为路由参数；paragraphIndex/mode 由 Reader/Editor 消费 pending target。
   const launchHandoff = useCallback(
-    (target: PendingHandoffTarget) => {
-      setPendingHandoffTarget(target);
+    (target: PendingHandoffTarget, decided: ShelfExtra) => {
+      const current = extraRef.current[target.projectId];
+      // The choice is only valid against the actual data the card presented.
+      if (shelfReadBusy.current || current !== decided || !handoffReady(current) || !current.chapters.value.some(chapter => chapter.id === target.chapterId)) return;
+      const location = target.source === "computer" ? current.handoff.value?.handoff.computer : current.localProgress.value;
+      if (!location || location.chapterId !== target.chapterId || location.paragraphIndex !== target.paragraphIndex || location.mode !== target.mode) return;
+      setPendingHandoffTarget(target, current.signal);
       if (target.mode === "edit") {
         nav.push("novel_editor", undefined, undefined, undefined, {
           projectId: target.projectId,
@@ -409,7 +607,7 @@ export function NovelsScreen({
     [nav],
   );
 
-  const renderHeader = (title: string, subtitle: string, right?: ReactNode) => (
+  const renderHeader = (title: string, subtitle: string, right?: ReactNode, shelf = false) => (
     <View style={styles.header}>
       <View style={styles.titleRow}>
         {onBack || selectedId !== null ? <BackButton onPress={handleBack} /> : null}
@@ -429,7 +627,7 @@ export function NovelsScreen({
             {subtitle}
           </Text>
         </View>
-        {right ? <View style={styles.headerRight}>{right}</View> : null}
+        {right ? <View style={[styles.headerRight, shelf ? styles.shelfHeaderRight : null]}>{right}</View> : null}
       </View>
     </View>
   );
@@ -456,18 +654,9 @@ export function NovelsScreen({
     </View>
   );
 
-  const readOnlyTip = (
-    <View style={[styles.tip, { backgroundColor: tokens.accentSoft }]}>
-      <AppIcon name="info" size={15} color={tokens.accentText} />
-      <Text style={[styles.tipText, { color: tokens.accentText }]}>
-        只读看稿 · 电脑端同步过来的稿件，手机上只看不改
-      </Text>
-    </View>
-  );
-
   // ── 目录视图 ────────────────────────────────────────────────────────────
   if (selectedId !== null) {
-    if (tocLoading && !toc) {
+    if (tocLoading && (!toc || toc.project.id !== selectedId)) {
       return (
         <View style={styles.container}>
           {renderHeader("小说", "加载目录…")}
@@ -476,7 +665,7 @@ export function NovelsScreen({
       );
     }
 
-    if (tocMissing || !toc) {
+    if (tocMissing || !toc || toc.project.id !== selectedId) {
       return (
         <View style={styles.container}>
           {renderHeader("小说", "目录", syncPill)}
@@ -484,18 +673,20 @@ export function NovelsScreen({
             <View style={[styles.orb, { backgroundColor: tokens.accentWash }]}>
               <AppIcon name="archive" size={30} color={tokens.accent} />
             </View>
-            <Text style={[styles.emptyTitle, { color: tokens.text }]}>这本小说已不在书架上</Text>
+            <Text style={[styles.emptyTitle, { color: tokens.text }]}>{tocError?"暂时无法读取章节目录":"这本小说已不在书架上"}</Text>
             <Text style={[styles.emptyHint, { color: tokens.muted }]}>
-              可能已在电脑端移出小说空间，或同步后已归档。返回书架看看其它作品。
+              {tocError??"可能已在电脑端移出小说空间，或同步后已归档。返回书架看看其它作品。"}
             </Text>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={tocError?"重新读取章节目录":independentCatalog?"返回上一页":"返回书架"}
               onPress={() => {
-                if (initialProjectId) {
+                if(tocError){setTocRetry(value=>value+1);return;}
+                if (independentCatalog) {
                   onBack?.();
                   return;
                 }
-                setSelectedId(null);
+                switchView(null);
                 setToc(null);
                 setTocMissing(false);
               }}
@@ -505,7 +696,7 @@ export function NovelsScreen({
               ]}
             >
               <Text style={[styles.primaryButtonText, { color: tokens.onAccent }]}>
-                {initialProjectId ? "返回上一页" : "返回书架"}
+                {tocError?"重试":independentCatalog?"返回上一页":"返回书架"}
               </Text>
             </Pressable>
           </View>
@@ -518,7 +709,7 @@ export function NovelsScreen({
       (toc.lastReadId ? chapters.find((chapter) => chapter.id === toc.lastReadId) : null) ?? null;
     const continueChapter = lastReadChapter ?? chapters[0] ?? null;
     const continueDraft = continueChapter ? toc.drafts[continueChapter.id] : undefined;
-    const continueTitle = continueDraft?.title ?? continueChapter.title;
+    const continueTitle = continueDraft?.title ?? continueChapter?.title ?? "";
     const continueNo = continueChapter
       ? chapters.findIndex((chapter) => chapter.id === continueChapter.id) + 1
       : 0;
@@ -541,9 +732,16 @@ export function NovelsScreen({
           </View>,
         )}
         <ScrollView
+          key={project.id}
+          {...scrollProps(project.id)}
+          accessibilityLabel="章节目录"
           contentContainerStyle={[styles.tocContent, { paddingBottom: space.xl + insets.bottom }]}
           showsVerticalScrollIndicator={false}
         >
+          {tocError ? <Pressable accessibilityRole="button" accessibilityLabel="重新读取章节目录"
+            onPress={()=>setTocRetry(value=>value+1)}>
+            <Text style={[styles.errorText,{color:tokens.danger}]}>读取目录失败：{tocError} · 点此重试</Text>
+          </Pressable>:null}
           {continueChapter ? (
             <Pressable
               accessibilityRole="button"
@@ -611,12 +809,25 @@ export function NovelsScreen({
     );
   }
 
+  // 本机草稿与镜像书架数量、筛选、同步状态无关：所有书架状态共用入口。
+  const renderShelfHeader = (subtitle: string, right?: ReactNode) => renderHeader("小说", subtitle, (
+    <View style={styles.shelfHeaderActions}>
+      {right}
+      <Pressable accessibilityRole="button" accessibilityLabel="本机草稿"
+        onPress={() => { setGoalSheetProjectId(null); setRecoveryOpen(true); }}
+        style={({ pressed }) => [styles.recoveryButton, { opacity: pressed ? 0.65 : 1 }]}>
+        <AppIcon name="fileDoc" size={18} color={tokens.accentText} />
+        <Text style={[styles.recoveryButtonText, { color: tokens.accentText }]}>本机草稿</Text>
+      </Pressable>
+    </View>
+  ), true);
+
   // ── 书架视图 ────────────────────────────────────────────────────────────
   const renderShelf = () => {
     if (loading) {
       return (
         <View style={[styles.container, { backgroundColor: shelfBackground }]}>
-          {renderHeader("小说", "只读 · 来自电脑端")}
+          {renderShelfHeader("只读 · 来自电脑端")}
           <ActivityIndicator style={styles.loading} color={tokens.accent} />
         </View>
       );
@@ -625,17 +836,16 @@ export function NovelsScreen({
     if (projects.length === 0) {
       return (
         <View style={[styles.container, { backgroundColor: shelfBackground }]}>
-          {renderHeader("小说", "0 部 · 只读 · 来自电脑端", syncPill)}
+          {renderShelfHeader(loadError ? "作品读取未确认" : "0 部 · 只读 · 来自电脑端", syncPill)}
           <ScrollView contentContainerStyle={styles.shelfContent}>
-            {readOnlyTip}
-            {loadError ? (
+                        {loadError ? (
               <Text style={[styles.errorText, { color: tokens.danger }]}>
                 读取小说失败：{loadError}
               </Text>
             ) : null}
             <View style={styles.emptyWrap}>
               <View style={[styles.orb, { backgroundColor: tokens.accentWash }]}>
-                <AppIcon name="book-open" size={32} color={tokens.accent} />
+                <AppIcon name="book-text" size={32} color={tokens.accent} />
               </View>
               <Text style={[styles.emptyTitle, styles.emptyTitleCentered, { color: tokens.text }]}>
                 还没有收到小说
@@ -668,29 +878,43 @@ export function NovelsScreen({
       active: activeCount,
       archived: archivedCount,
     };
-    const goalExtra = goalSheetProjectId
-      ? extraByProject[goalSheetProjectId] ?? null
-      : null;
+    const currentSignal = connectionSignal();
+    const goalExtra = goalSheetProjectId ? extraByProject[goalSheetProjectId] : null;
+    const visibleGoalExtra = goalExtra && goalExtra.signal === currentSignal && !currentSignal.aborted &&
+      goalExtra.goalDay === currentShelfDay ? goalExtra : null;
+    const renderRetry = () => (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="重新读取写作进度与接力"
+        disabled={shelfRefreshing}
+        onPress={retryShelf}
+        style={({ pressed }) => [styles.ghostButton, { borderColor: tokens.cardBorder, backgroundColor: tokens.card, opacity: shelfRefreshing || pressed ? 0.65 : 1 }]}
+      >
+        <Text style={[styles.ghostButtonText, { color: tokens.accentText }]}>{shelfRefreshing ? "正在重新读取…" : "重新读取写作进度与接力"}</Text>
+      </Pressable>
+    );
 
     return (
       <View style={[styles.container, { backgroundColor: shelfBackground }]}>
-        {renderHeader(
-          "小说",
+        {renderShelfHeader(
           `${projects.length} 部 · 只读 · 来自电脑端`,
-          <View style={styles.headerActions}>
+          <>
             <HeaderSearchButton label="搜索小说" onPress={() => openSearch()} />
             {syncPill}
-          </View>,
+          </>,
         )}
         <ScrollView
+          key="shelf"
+          {...scrollProps(null)}
+          accessibilityLabel="小说书架"
           contentContainerStyle={[styles.shelfContent, { paddingBottom: space.xl + insets.bottom }]}
           showsVerticalScrollIndicator={false}
         >
-          {readOnlyTip}
           {loadError ? (
-            <Text style={[styles.errorText, { color: tokens.danger }]}>
-              读取小说失败：{loadError}
-            </Text>
+            <View>
+              <Text style={[styles.errorText, { color: tokens.danger }]}>读取小说失败：{loadError}</Text>
+              {renderRetry()}
+            </View>
           ) : null}
 
           <View style={styles.chips} accessibilityRole="tablist" accessibilityLabel="小说筛选">
@@ -700,7 +924,7 @@ export function NovelsScreen({
                 label={`${item.label} ${counts[item.key]}`}
                 active={filter === item.key}
                 accessibilityLabel={`筛选 ${item.label}，共 ${counts[item.key]} 部`}
-                onPress={() => setFilter(item.key)}
+                onPress={() => changeFilter(item.key)}
               />
             ))}
           </View>
@@ -721,7 +945,7 @@ export function NovelsScreen({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="切回全部小说"
-                onPress={() => setFilter("all")}
+                onPress={() => changeFilter("all")}
                 style={({ pressed }) => [
                   styles.ghostButton,
                   { borderColor: tokens.cardBorder, backgroundColor: tokens.card, opacity: pressed ? 0.8 : 1 },
@@ -736,24 +960,42 @@ export function NovelsScreen({
                 const tone = coverTone(tokens, project.id);
                 const isActive = project.status === "active";
                 const progress = progressByProject[project.id] ?? null;
-                const extra = extraByProject[project.id] ?? null;
+                const observed = extraByProject[project.id];
+                const extra = observed?.signal === currentSignal && !currentSignal.aborted ? observed : null;
+                const goal = extra?.goalDay === currentShelfDay ? extra.goal.value : null;
+                const problems = extra ? shelfReadProblems(extra, currentShelfDay) : [];
                 return (
                   <View key={project.id} style={styles.shelfProjectBlock}>
-                    {extra?.goal ? (
+                    {problems.length > 0 && extra ? (
+                      <View accessibilityRole="alert">
+                        {problems.map(problem => <Text key={problem} style={[styles.errorText, { color: tokens.warn }]}>{problem}</Text>)}
+                        {renderRetry()}
+                      </View>
+                    ) : null}
+                    {goal && extra ? (
                       <NovelDailyGoalRow
-                        goal={extra.goal}
-                        onPress={() => setGoalSheetProjectId(project.id)}
+                        goal={goal}
+                        stale={extra.goal.status !== "ready"}
+                        onPress={() => {
+                          const current = extraRef.current[project.id];
+                          if (current === extra && !current.signal.aborted && current.signal === connectionSignal() &&
+                              current.goalDay === getLocalDayKey() && current.goal.value) setGoalSheetProjectId(project.id);
+                          else retryShelf();
+                        }}
                       />
                     ) : null}
                     {extra ? (
                       <NovelContinueCard
                         projectId={project.id}
-                        handoff={extra.handoff}
-                        syncedAt={extra.snapshotGeneratedAt}
-                        localProgress={extra.localProgress}
+                        handoff={shelfHandoff(extra)}
+                        syncedAt={extra.handoff.value?.generatedAt}
+                        localProgress={extra.localProgress.value}
+                        chapterDirectoryVerified={extra.chapters.status === "ready"}
+                        handoffBlocked={!handoffReady(extra)}
+                        handoffChecking={shelfRefreshing}
                         offline={shelfOffline}
-                        onContinueComputer={launchHandoff}
-                        onStayLocal={launchHandoff}
+                        onContinueComputer={target => launchHandoff(target, extra)}
+                        onStayLocal={target => launchHandoff(target, extra)}
                       />
                     ) : null}
                     <Pressable
@@ -765,7 +1007,7 @@ export function NovelsScreen({
                     onPress={() => {
                       setToc(null);
                       setTocMissing(false);
-                      setSelectedId(project.id);
+                      switchView(project.id);
                     }}
                     style={({ pressed }) => [
                       styles.bookCard,
@@ -867,15 +1109,21 @@ export function NovelsScreen({
           )}
         </ScrollView>
         <NovelDailyGoalSheet
-          visible={goalSheetProjectId !== null}
+          visible={!recoveryOpen && goalSheetProjectId !== null && !!visibleGoalExtra?.goal.value}
           onClose={() => setGoalSheetProjectId(null)}
-          goal={goalExtra?.goal ?? null}
+          goal={visibleGoalExtra?.goal.value ?? null}
+          stale={visibleGoalExtra?.goal.status !== "ready"}
         />
       </View>
     );
   };
 
-  return renderShelf();
+  return (
+    <>
+      {renderShelf()}
+      <NovelLocalDraftRecoverySheet visible={recoveryOpen} onClose={() => setRecoveryOpen(false)} />
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -889,6 +1137,10 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
   titleBlock: { flex: 1, minWidth: 0, gap: 1 },
   headerRight: { paddingTop: 2 },
+  shelfHeaderRight: { maxWidth: "66%", flexShrink: 0 },
+  shelfHeaderActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: 4 },
+  recoveryButton: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 4 },
+  recoveryButtonText: { fontSize: font.meta, fontWeight: "600" },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 4 },
   headerSearchButton: {
     width: 40,

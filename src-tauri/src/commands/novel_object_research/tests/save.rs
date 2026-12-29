@@ -169,3 +169,65 @@ fn shared_validation_preserves_limits_and_rejects_unknown_fields() {
     .is_err());
     assert!(history(&db, &project, None, None).is_empty());
 }
+
+#[test]
+fn local_ui_object_request_keeps_exact_identity_across_stale_source_and_target(){
+    let (db,project_id,_chapter,note,link)=fixture();
+    let save=|kind:&str,request:&str|save_object_research_with_request_impl(
+        &db,&project_id,kind,TARGET,source(&note,&link),Some(request),
+    );
+    assert!(object_research_list_impl(&db,&project_id,None,None,20,0).unwrap().supports_request_id);
+    let first=save("worldview","object-request-1").unwrap();
+    let original=serde_json::to_value(&first).unwrap();
+    assert_eq!(serde_json::to_value(save("worldview","object-request-1").unwrap()).unwrap(),original);
+    assert_ne!(save("worldview","object-request-2").unwrap().id,first.id);
+    assert!(matches!(save("scene","object-request-1"),Err(AppError::Conflict(reason)) if reason.contains("IDEMPOTENCY_KEY_REUSED")));
+    let mut altered=source(&note,&link);altered.source_excerpts.clear();
+    assert!(matches!(
+        save_object_research_with_request_impl(&db,&project_id,"worldview",TARGET,altered,Some("object-request-1")),
+        Err(AppError::Conflict(reason)) if reason.contains("IDEMPOTENCY_KEY_REUSED")
+    ));
+    let foreign=project(&db);
+    assert!(save_object_research_with_request_impl(&db,&foreign,"worldview",TARGET,source(&note,&link),Some("object-request-1")).is_err());
+    assert!(history(&db,&foreign,None,None).is_empty());
+    db.with_transaction(|conn|{
+        conn.execute("DELETE FROM novel_worldview_entries WHERE project_id=?1 AND id=?2",params![project_id,TARGET])?;
+        conn.execute("DELETE FROM workspace_resource_links WHERE id=?1",[&link])?;
+        conn.execute("UPDATE workspace_projects SET status='archived' WHERE id=?1",[&project_id])?;
+        Ok(())
+    }).unwrap();
+    let replay=save("worldview","object-request-1").unwrap();
+    assert_eq!(replay.id,first.id);
+    assert!(!replay.target_available && !replay.source_available);
+    let mut historical=serde_json::to_value(replay).unwrap();
+    historical["targetAvailable"]=true.into();historical["sourceAvailable"]=true.into();
+    assert_eq!(historical,original);
+    assert!(save("worldview","object-request-new").is_err());
+    assert_eq!(history(&db,&project_id,None,None).len(),2);
+    db.with_read(|conn|{
+        let count:i64=conn.query_row("SELECT COUNT(*) FROM agent_resource_revisions WHERE resource_kind='novel.object_research'",[],|r|r.get(0))?;
+        assert_eq!(count,2);Ok(())
+    }).unwrap();
+}
+
+#[test]
+fn local_ui_object_request_invalid_or_failed_save_never_allocates_history(){
+    let (db,project_id,_chapter,note,link)=fixture();
+    let save=|request:&str|save_object_research_with_request_impl(
+        &db,&project_id,"timeline_event",TARGET,source(&note,&link),Some(request),
+    );
+    assert!(save(" ").is_err());
+    db.with_transaction(|conn|{
+        conn.execute_batch("CREATE TRIGGER fail_object_request BEFORE INSERT ON agent_resource_revisions
+            WHEN NEW.resource_kind='novel.object_research' BEGIN SELECT RAISE(ABORT,'fixture failure'); END;")?;Ok(())
+    }).unwrap();
+    assert!(save("object-failed-request").is_err());
+    assert!(history(&db,&project_id,None,None).is_empty());
+    db.with_transaction(|conn|{conn.execute_batch("DROP TRIGGER fail_object_request;")?;Ok(())}).unwrap();
+    let saved=save("object-failed-request").unwrap();
+    assert_eq!(save("object-failed-request").unwrap().id,saved.id);
+    assert_eq!(history(&db,&project_id,None,None).len(),1);
+    let legacy=record(&db,&project_id,"timeline_event",&note,&link);
+    assert_ne!(legacy.id,saved.id);
+    assert_eq!(history(&db,&project_id,None,None).len(),2);
+}

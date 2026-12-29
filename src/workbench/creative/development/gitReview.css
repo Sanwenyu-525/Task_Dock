@@ -105,3 +105,16 @@
   outline: 2px solid var(--color-border-focus);
   outline-offset: -2px;
 }
+
+.git-review-patch {
+  margin: 0;
+  padding: var(--space-3);
+  max-block-size: 40vh;
+  overflow: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-secondary);
+}

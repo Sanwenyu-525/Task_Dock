@@ -1,3 +1,5 @@
+@import "./desktop-shell-material.css";
+
 /* Dock 窗口扩展交互：固定项溢出菜单、悬停窗口预览、右键跳转列表、固定项拖拽重排。
    仅由 dock-main.tsx 引入，叠加在 desktop-shell.css 的 Dock 基础样式之上。 */
 
@@ -38,26 +40,16 @@
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
-  color: #fff;
-  background: linear-gradient(140deg, #6366f1 0%, #7c3aed 55%, #a855f7 100%);
-  box-shadow: 0 4px 10px -4px rgba(79, 70, 229, .82), inset 0 1px 0 rgba(255, 255, 255, .38);
-  transition: transform .16s cubic-bezier(.2, .8, .3, 1), box-shadow .16s ease;
+  /* 与开始菜单入口一样使用主题着色的裸图标；交互反馈仍由外层按钮负责。 */
+  color: var(--ds-accent);
+  background: transparent;
+  box-shadow: none;
 }
 
 .ds-cabin-ic svg {
-  width: 15px;
-  height: 15px;
+  width: 20px;
+  height: 20px;
   display: block;
-}
-
-.ds-cabin-btn:hover .ds-cabin-ic {
-  transform: translateY(-1px) scale(1.06);
-  box-shadow: 0 6px 13px -4px rgba(79, 70, 229, .9), inset 0 1px 0 rgba(255, 255, 255, .46);
-}
-
-.ds-cabin-btn.is-open .ds-cabin-ic {
-  box-shadow: 0 0 0 2px var(--ds-accent-ring), 0 5px 12px -4px rgba(79, 70, 229, .9), inset 0 1px 0 rgba(255, 255, 255, .42);
 }
 
 .ds-cabin-dot {
@@ -110,6 +102,9 @@
   justify-content: center;
 }
 
+/* 宽度由实际内容决定，不受旧原生 frame 的 flex shrink 反向压窄。 */
+.ds-dock-stage > .ds-dock-pill { flex-shrink: 0; }
+
 .ds-dock-btn {
   touch-action: none;
   user-select: none;
@@ -152,6 +147,18 @@
   box-shadow: var(--ds-panel-shadow);
   border-radius: var(--radius-2xl);
   animation: ds-dock-pop-in 0.16s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+/* 仅实际操作菜单共享语义材质；窗口悬停预览保持其原视觉和行为。 */
+.ds-dock-pop:is(.ds-dock-overflow, .ds-dock-menu) {
+  --ds-ink: var(--ds-material-menu-ink);
+  --ds-ink-2: var(--ds-material-menu-secondary);
+  --ds-ink-3: var(--ds-material-menu-secondary);
+  --ds-line: var(--ds-material-menu-line);
+  --ds-btn-hover-bg: var(--ds-material-menu-hover);
+  --ds-btn-hover-shadow: var(--ds-material-menu-hover-shadow);
+  background-image: var(--ds-material-menu-bg);
+  box-shadow: var(--ds-material-menu-shadow);
 }
 
 @keyframes ds-dock-pop-in {
@@ -421,4 +428,16 @@ html[data-theme="light"] .ds-dock-menu-item.is-danger:hover {
   .ds-dock-btn.is-dragging {
     transform: none;
   }
+}
+/* 固定项来源/保存异常在胶囊内使用同高轻量状态入口，普通排序不增加控件。 */
+.ds-island-btn.ds-dock-order-notice {
+  width: auto;
+  min-width: 42px;
+  padding: 0 var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  font-size: var(--font-size-micro);
+  color: var(--ds-ink-2);
 }

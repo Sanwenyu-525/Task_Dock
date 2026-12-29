@@ -20,6 +20,8 @@ export function ManuscriptDeleteDialog({ preview, busy, onCancel, onConfirm, nav
   const exports = preview.impact.exportReferencesRetained ?? 0;
   if (!preview.impact.canDelete) {
     const count = preview.impact.pendingBetaFeedbackBlocked ?? pending.length;
+    const mergeReason = preview.impact.retiredChapter ? "所属章节已并入其他章节，历史快照保留，不能删除。"
+      : preview.impact.mergeHistoryProtected ? "是章节合并记录引用的快照，需保留用于核对合并前后的正文。" : null;
     return (
       <Dialog
         open
@@ -30,9 +32,15 @@ export function ManuscriptDeleteDialog({ preview, busy, onCancel, onConfirm, nav
         footer={<button type="button" className="btn" onClick={onCancel} data-autofocus>保留快照</button>}
       >
         <div className="ui-confirm-detail novel-review-reference-content">
-          <p>“{revisionLabel(preview.target)}”{count > 0
+          <p>“{revisionLabel(preview.target)}”{mergeReason ?? (preview.impact.annotationApplyProtected
+            ? "是已采纳批注修改建议的原稿保护快照，不能直接删除。"
+            : count > 0
             ? `仍被 ${count} 条待转换的章级试读反馈引用，删除会使这些反馈无法转为审校问题。`
-            : "是本章最新快照，需要保留作为正文对照基线。"}</p>
+            : "是本章最新快照，需要保留作为正文对照基线。")}</p>
+          {mergeReason && preview.impact.annotationApplyProtected && <p>此快照也是已采纳批注修改建议的原稿保护快照。</p>}
+          {preview.impact.annotationApplyProtected && preview.integrityValid === false &&
+            <p role="alert">快照内容校验失败，暂不可恢复；请检查备份，避免进一步丢失原稿。</p>}
+          {(mergeReason || preview.impact.annotationApplyProtected) && count > 0 && <p>此外仍有 {count} 条待转换的章级试读反馈引用。</p>}
           {pending.length > 0 && <ul className="novel-review-reference-list">{pending.slice(0, 5).map((row) => (
             <li key={row.id}>
               {navigateTo ? <button type="button" className="novel-rev-link" onClick={() => {
@@ -41,7 +49,7 @@ export function ManuscriptDeleteDialog({ preview, busy, onCancel, onConfirm, nav
             </li>
           ))}</ul>}
           {pending.length > 5 && <p>另有 {pending.length - 5} 条待转换反馈。</p>}
-          {count > 0 && <p>请先在「出版与交付」的试读反馈中，将这些反馈转为审校问题，再重新预览删除。</p>}
+          {count > 0 && <p>请先在「出版与交付」的试读反馈中，将这些反馈转为审校问题{mergeReason ? "；处理反馈不会解除合章历史保护。" : preview.impact.annotationApplyProtected ? "；原稿保护仍会保留。" : "，再重新预览删除。"}</p>}
           {exports > 0 && <p>关联 {exports} 批交付，交付清单与试读反馈记录保留。</p>}
         </div>
       </Dialog>

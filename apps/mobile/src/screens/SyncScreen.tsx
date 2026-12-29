@@ -1,5 +1,5 @@
 // 同步中心：已配对连接展示真实状态，可测试连通性、立即同步、配置前台自动同步与附件传送。
-// 同步范围：任务、收集箱、笔记（pull + push，加密载荷）；小说只随 pull 下发只读副本；采集附件走独立文件互传通道。
+// 同步范围：普通记录双向；小说正文只读镜像，批注双向、阅读进度与明确提交的草稿上行；附件走独立通道。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -13,30 +13,26 @@ import { SettingRow } from "../components/SettingRow";
 import { SettingSection } from "../components/SettingSection";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import { useToast } from "../feedback/ToastProvider";
-import { countAttachmentsForTransfer } from "../db/attachments";
 import { countDeferredLifeChanges } from "../db/lifeSync";
-import {
-  countPendingSyncOps,
-  countSyncConflicts,
-  loadSyncResult,
-  type SyncLastResult,
-} from "../db/sync";
 import {
   connectionSignal,
   isConnectionCancelled,
   loadConnection,
   readToken,
   type PairedConnection,
+  withLocalConnectionQueue,
+  withSyncConnection,
 } from "../db/syncConnection";
 import { describeError } from "../lib/errors";
 import { useWindowInsets } from "../lib/insets";
 import type { Nav } from "../lib/nav";
 import {
-  loadAutoSyncSettings,
   loadSyncStatus,
+  requestAutoSync,
   saveAutoSyncSettings,
   subscribeSyncStatus,
   type AutoSyncSettings,
+  type SyncStatusSnapshot,
 } from "../lib/sync/autoSync";
 import { transferPendingAttachments } from "../lib/sync/attachmentTransfer";
 import {
@@ -50,12 +46,15 @@ import {
   CONNECTION_LABEL,
   authorizationTone,
   connectionTone,
+  getLinkState,
   hasCredentials,
   hydrateLinkState,
+  reportLinkUnknown,
   useLinkState,
 } from "../lib/sync/linkState";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
+import { ConnectionAddressEditor } from "./ConnectionAddressEditor";
 import { useConnectionTest } from "./useConnectionTest";
 import { useUnpairConnection } from "./useUnpairConnection";
 
@@ -78,88 +77,100 @@ function fingerprintLabel(value: string): string {
 export function SyncScreen({ nav }: { nav: Nav }) {
   const { tokens } = useTheme();
   const insets = useWindowInsets();
-  const [pendingOps, setPendingOps] = useState(0);
-  const [connection, setConnection] = useState<PairedConnection | null>(null);
-  const [hasToken, setHasToken] = useState(false);
+  const [storedConnection, setConnection] = useState<PairedConnection | null>(null);
+  const [storedHasToken, setHasToken] = useState(false);
+  const [metaOn, setMetaOn] = useState<AbortSignal | null>(null);
   /**
    * 配对授权与当前连接是两个独立状态，统一来自 linkState：
    * 这里不再维护「invalid」这样的本地布尔值，避免与文件互传/配对页互相矛盾。
    */
   const link = useLinkState();
-  const signal = connectionSignal();
-  const [loading, setLoading] = useState(true);
+  const [signal, setSignal] = useState(connectionSignal);
+  // Pairing invalidates the old signal before the committed link state
+  // changes. Drop old queue display at that first boundary.
+  useEffect(() => {
+    const invalidate = () => { const next = connectionSignal(); if (next !== signal) setSignal(next); };
+    signal.addEventListener("abort", invalidate, { once: true });
+    invalidate();
+    return () => signal.removeEventListener("abort", invalidate);
+  }, [signal]);
+  const [loadedOn, setLoadedOn] = useState<AbortSignal | null>(null);
+  const loading = loadedOn !== signal || signal.aborted;
+  const metaCurrent = metaOn === signal && !signal.aborted;
+  // Keep the address editor mounted through its own committed migration
+  // callback. Hide the old metadata and disable its controls until the new
+  // source is actually read, rather than interrupting a verified update.
+  const connection = storedConnection;
+  const hasToken = storedHasToken;
   const [syncingOn, setSyncingOn] = useState<AbortSignal | null>(null);
   const syncing = syncingOn === signal;
-  const [lastResult, setLastResult] = useState<SyncLastResult | null>(null);
-  const [conflictCount, setConflictCount] = useState(0);
-  const [deferredCount, setDeferredCount] = useState(0);
-  const [pendingAttachments, setPendingAttachments] = useState(0);
+  const [queueSnapshot,setQueueSnapshot]=useState<{signal:AbortSignal;status:SyncStatusSnapshot}|null>(null);
+  const queueStatus=queueSnapshot?.signal===signal&&!signal.aborted?queueSnapshot.status:null;
+  const pendingOps = queueStatus?.queueCountsVerified ? queueStatus.pendingOps : null;
+  const pendingAttachments = queueStatus?.attachmentCountVerified ? queueStatus.pendingAttachments : null;
+  const conflictCount = queueStatus?.queueCountsVerified ? queueStatus.conflictCount : null;
+  const lastResult = queueStatus?.lastResult ?? null;
+  const autoNote = queueStatus?.lastAutoNote ?? null;
+  const [deferredSnapshot, setDeferredSnapshot] = useState<{signal:AbortSignal;count:number|null}|null>(null);
+  const deferredCount = deferredSnapshot?.signal === signal && !signal.aborted ? deferredSnapshot.count : null;
   const [autoSettings, setAutoSettings] = useState<AutoSyncSettings | null>(null);
-  const [autoNote, setAutoNote] = useState<string | null>(null);
   const [backgroundPullEnabled, setBackgroundPullEnabled] = useState(false);
   const [transferringOn, setTransferringOn] = useState<AbortSignal | null>(null);
   const transferring = transferringOn === signal;
   const mounted = useRef(true);
+  const refreshSequence=useRef(0);
+  const manualRun = useRef<AbortSignal | null>(null);
 
   const { showToast } = useToast();
   const { testing, testConnection } = useConnectionTest(connection, mounted, setHasToken);
   const { unpair, unpairing } = useUnpairConnection(connection, mounted, () => {
     setConnection(null);
     setHasToken(false);
-    setLastResult(null);
-    setConflictCount(0);
+    setQueueSnapshot(null);
+    setDeferredSnapshot(null);
   }, "bottom");
-  const testDisabled = unpairing || testing;
-  const syncDisabled = unpairing || syncing;
+  const testDisabled = unpairing || testing || loading || !metaCurrent;
+  const syncDisabled = unpairing || syncing || loading || !metaCurrent;
 
   const refresh = useCallback(async () => {
     if (signal.aborted) return;
+    const id=++refreshSequence.current;
+    const current=()=>mounted.current&&!signal.aborted&&refreshSequence.current===id;
     try {
-      const [ops, meta, token, last, conflicts, attachmentCount, settings, status, deferred, background] =
-        await Promise.all([
-          countPendingSyncOps(),
-          loadConnection(),
-          readToken(),
-          loadSyncResult(),
-          countSyncConflicts(),
-          countAttachmentsForTransfer(),
-          loadAutoSyncSettings(),
-          loadSyncStatus(),
-          countDeferredLifeChanges(),
-          loadBackgroundPullSettings(),
-        ]);
-      if (!mounted.current || signal.aborted) return;
-      setPendingOps(ops);
+      // The fresh generation may still be waiting for its pairing commit.
+      // Release the FIFO before the independent/possibly slow page reads.
+      await withLocalConnectionQueue(async () => undefined);
+      if (!current()) return;
+      // Cold hydration is idempotent; never start it under a new signal
+      // while the old connection metadata is still awaiting its reset.
+      void hydrateLinkState().catch(() => undefined);
+      const [meta, token, deferred, background] = await Promise.all([
+        loadConnection(), readToken(), countDeferredLifeChanges().catch(() => null), loadBackgroundPullSettings(),
+        // Publish all queue/result fields through the same guarded status
+        // subscription. A second set of independent DB reads could race it.
+        loadSyncStatus(),
+      ]);
+      if (!current()) return;
       setConnection(meta);
       setHasToken(Boolean(token));
-      setLastResult(last);
-      setConflictCount(conflicts);
-      setDeferredCount(deferred);
-      setPendingAttachments(attachmentCount);
-      setAutoSettings(settings);
-      setAutoNote(status.lastAutoNote);
+      setMetaOn(signal);
+      setDeferredSnapshot({signal,count:deferred});
       setBackgroundPullEnabled(background.enabled);
     } catch (error) {
-      if (mounted.current && !signal.aborted) showToast(`读取同步状态失败：${describeError(error)}`, "danger");
+      if (current()) showToast(`读取同步状态失败：${describeError(error)}`, "danger");
     } finally {
-      if (mounted.current && !signal.aborted) setLoading(false);
+      if (current()) setLoadedOn(signal);
     }
   }, [showToast, signal]);
 
   useEffect(() => {
     mounted.current = true;
-    // 冷启动/页面重入都先恢复授权状态（幂等）；读取失败不影响其余统计加载。
-    void hydrateLinkState().catch(() => undefined);
     void refresh();
     // 自动同步/附件传送完成后实时刷新计数，不靠轮询
     const unsubscribe = subscribeSyncStatus((snapshot) => {
       if (!mounted.current || signal.aborted) return;
-      setPendingOps(snapshot.pendingOps);
-      setPendingAttachments(snapshot.pendingAttachments);
-      setConflictCount(snapshot.conflictCount);
       setAutoSettings(snapshot.settings);
-      setAutoNote(snapshot.lastAutoNote);
-      if (snapshot.lastResult) setLastResult(snapshot.lastResult);
+      setQueueSnapshot({signal,status:snapshot});
     });
     return () => {
       mounted.current = false;
@@ -197,20 +208,46 @@ export function SyncScreen({ nav }: { nav: Nav }) {
 
   /** 已配对 = 授权状态为已配对；电脑是否在线由 link.connection 单独表达 */
   const paired = link.authorization === "paired";
-  const transferDisabled = unpairing || transferring || !paired;
+  const transferDisabled = unpairing || transferring || loading || !metaCurrent || !paired;
   const authBlocked =
     link.authorization === "auth_invalid" || link.authorization === "security_error";
   const credentials = hasCredentials(link.authorization);
 
+  const onAddressUpdated = useCallback(async (next: PairedConnection) => {
+    // Migration rotates the old lease after commit. Re-check the returned
+    // identity on the new lease before displaying it or scheduling normal sync.
+    const nextSignal = connectionSignal();
+    await withSyncConnection(nextSignal, next, async current => {
+      if (!mounted.current || nextSignal.aborted) return;
+      setConnection(current);
+      setMetaOn(nextSignal);
+      if (getLinkState().authorization === "paired") {
+        reportLinkUnknown(); // Never clear persistent authorization/security markers.
+        requestAutoSync("manual_after_save"); // respects foreground, network and user settings
+      }
+      showToast("连接地址已更新，配对和待同步数据保留", "success", "bottom");
+    }).catch(() => undefined); // A competing pairing owns the new page now.
+  }, [showToast]);
+
   const runSync = useCallback(async () => {
-    if (syncing || signal.aborted) return;
+    if (manualRun.current === signal || syncDisabled || !paired || signal.aborted || signal !== connectionSignal()) return;
+    manualRun.current = signal;
     setSyncingOn(signal);
     try {
       const outcome = await syncNow();
+      if (signal.aborted || signal !== connectionSignal()) return;
+      // The just-settled database, not only the wire cursor, tells us which
+      // records still require delivery, authoritative readback or a decision.
+      // Publish even if this page left: a newly opened same-source screen
+      // may already have rendered while the round was still in flight.
+      const status=await loadSyncStatus();
       if (!mounted.current || signal.aborted) return;
-      setLastResult(outcome);
       const received = outcome.applied + outcome.deleted;
-      const attention = outcome.conflicts + outcome.rejected;
+      const conflicts=status.conflictCount+status.annotationConflictCount;
+      const endpointComplete=outcome.pullComplete===true;
+      const queueVerified=status.queueCountsVerified&&status.annotationVerified;
+      const complete=endpointComplete&&!outcome.error&&queueVerified&&status.attachmentCountVerified&&status.pendingOps===0&&status.annotationReadbackPending===0&&
+        status.annotationKindBlocked===0&&status.protectedDrafts===0&&conflicts===0&&outcome.conflicts===0&&outcome.rejected===0&&outcome.deferred===0;
       const extras = [
         outcome.deleted > 0 ? `删除 ${outcome.deleted}` : "",
         outcome.stale > 0 ? `旧数据 ${outcome.stale}` : "",
@@ -220,9 +257,16 @@ export function SyncScreen({ nav }: { nav: Nav }) {
         .filter(Boolean)
         .join("，");
       showToast(
-        `同步完成：接收 ${received}${extras ? `（${extras}）` : ""}，发送 ${outcome.pushed}` +
-          (outcome.conflicts > 0 ? `，${outcome.conflicts} 条冲突待处理` : ""),
-        attention > 0 ? "info" : outcome.deferred > 0 ? "info" : "success",
+        `${complete ? "同步完成" : "本轮同步"}：接收 ${received}${extras ? `（${extras}）` : ""}，发送 ${outcome.pushed}` +
+          (conflicts > 0 ? `，${conflicts} 条冲突待处理` : outcome.conflicts > 0 ? "，本轮冲突需核对" : "") +
+          (status.pendingOps > 0 ? `，${status.pendingOps} 条待发送` : "") +
+          (status.annotationReadbackPending > 0 ? `，${status.annotationReadbackPending} 条批注已确认、待回读` : "") +
+          (status.annotationKindBlocked > 0 ? `，${status.annotationKindBlocked} 条摘录/批注类型${status.annotationKindCapability==="unsupported"?"待电脑端支持":"待核验"}，已保留本机` : "") +
+          (status.protectedDrafts > 0 ? `，${status.protectedDrafts} 份受保护草稿未参与发送` : "") +
+          (!queueVerified ? "，队列状态尚未确认" : "") +
+          (!status.attachmentCountVerified ? "，附件状态尚未确认" : "") +
+          (endpointComplete ? "" : "，尚未确认拉取完毕，可继续同步"),
+        complete ? "success" : "info",
         "bottom",
       );
       await refresh();
@@ -233,13 +277,22 @@ export function SyncScreen({ nav }: { nav: Nav }) {
         }
       }
     } catch (error) {
-      if (mounted.current && !signal.aborted && !isConnectionCancelled(error)) {
+      if (!signal.aborted && signal === connectionSignal() && !isConnectionCancelled(error)) {
+        if (!mounted.current) {
+          await loadSyncStatus().catch(() => undefined);
+          return;
+        }
         showToast(`同步失败：${describeError(error)}`, "danger", "bottom");
+        // The engine may have actually committed some pages or ACKs before
+        // a later read failed. Direct/manual sync does not run the scheduler
+        // completion subscription; show those real persisted partial effects.
+        await refresh();
       }
     } finally {
+      if (manualRun.current === signal) manualRun.current = null;
       if (mounted.current && !signal.aborted) setSyncingOn(null);
     }
-  }, [autoSettings?.autoTransferAttachments, refresh, showToast, signal, syncing]);
+  }, [autoSettings?.autoTransferAttachments, refresh, showToast, signal, syncDisabled, paired]);
 
   /** 手动发送待传附件：pending/failed 逐条重试，单条失败不影响其他附件 */
   const sendAttachments = useCallback(async () => {
@@ -325,6 +378,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
           </View>
           {connection && hasToken ? (
             <>
+              {metaCurrent ? <>
               <Text style={[styles.serverName, { color: tokens.text }]}>
                 {connection.serverName}
               </Text>
@@ -351,7 +405,17 @@ export function SyncScreen({ nav }: { nav: Nav }) {
                   上次成功连接 {formatStamp(link.lastSuccessAt ?? connection.lastSeenAt)}
                 </Text>
               )}
-              {link.lastError &&
+              </> : <Text style={[styles.cardHint, { color: tokens.textSoft }]}>连接信息尚未确认</Text>}
+              <View style={!metaCurrent ? { display: "none" } : undefined}>
+              <ConnectionAddressEditor
+                key={`${connection.pairingId ?? connection.pairedAt}:${connection.baseUrl}`}
+                connection={connection}
+                signal={signal}
+                disabled={loading || !metaCurrent || !link.loaded || !paired || unpairing || testing || syncing || transferring}
+                onUpdated={onAddressUpdated}
+              />
+              </View>
+              {metaCurrent && link.lastError &&
               (link.connection === "offline" ||
                 link.connection === "timeout" ||
                 link.connection === "untrusted") ? (
@@ -363,9 +427,11 @@ export function SyncScreen({ nav }: { nav: Nav }) {
             </>
           ) : (
             <Text style={[styles.cardHint, { color: tokens.textSoft }]}>
-              {connection
-                ? "连接信息存在，但本机令牌缺失或已损坏；请重新配对。"
-                : "与桌面端在同一 Wi-Fi 下完成配对后，这里会显示设备与最近连接时间。"}
+              {!metaCurrent && (loading || credentials)
+                ? "连接信息尚未确认"
+                : connection
+                  ? "连接信息存在，但本机令牌缺失或已损坏；请重新配对。"
+                  : "与桌面端在同一 Wi-Fi 下完成配对后，这里会显示设备与最近连接时间。"}
             </Text>
           )}
           <SettingActionRow
@@ -374,20 +440,23 @@ export function SyncScreen({ nav }: { nav: Nav }) {
             chevron
             onPress={() => nav.push("conflict")}
             trailing={
-              conflictCount > 0 ? (
-                <Badge label={`${conflictCount} 待处理`} tone="unimplemented" />
-              ) : undefined
+              conflictCount === null ? <Text style={[styles.busyText, { color: tokens.muted }]}>—</Text>
+                : conflictCount > 0 ? <Badge label={`${conflictCount} 待处理`} tone="unimplemented" /> : undefined
             }
           />
+          {queueStatus?.annotationConflictCount ? (
+            <SettingActionRow label="批注冲突" helper="在小说批注列表中处理" chevron
+              onPress={() => nav.push("novels")}
+              trailing={<Badge label={`${queueStatus.annotationConflictCount} 待处理`} tone="unimplemented" />} />
+          ) : null}
           <SettingActionRow
             label="生活同步待处理"
             helper="依赖未到、本机修改未发送、同名商品、重复票据或数据校验失败的生活变更"
             chevron
             onPress={() => nav.push("sync_deferred")}
             trailing={
-              deferredCount > 0 ? (
-                <Badge label={`${deferredCount} 条`} tone="unimplemented" />
-              ) : undefined
+              deferredCount === null ? <Text style={[styles.busyText, { color: tokens.muted }]}>—</Text>
+                : deferredCount > 0 ? <Badge label={`${deferredCount} 条`} tone="unimplemented" /> : undefined
             }
           />
         </GlassCard>
@@ -395,11 +464,11 @@ export function SyncScreen({ nav }: { nav: Nav }) {
         <View style={styles.tiles}>
           <View style={[styles.tile, { backgroundColor: tokens.card, borderColor: tokens.cardBorder }]}>
             <Text style={[styles.tileLabel, { color: tokens.muted }]}>待发送操作</Text>
-            <Text style={[styles.tileValue, { color: tokens.accentText }]}>{pendingOps}</Text>
+            <Text style={[styles.tileValue, { color: tokens.accentText }]}>{pendingOps ?? "—"}</Text>
           </View>
           <View style={[styles.tile, { backgroundColor: tokens.card, borderColor: tokens.cardBorder }]}>
             <Text style={[styles.tileLabel, { color: tokens.muted }]}>待传附件</Text>
-            <Text style={[styles.tileValue, { color: tokens.textSoft }]}>{pendingAttachments}</Text>
+            <Text style={[styles.tileValue, { color: tokens.textSoft }]}>{pendingAttachments ?? "—"}</Text>
           </View>
           <View style={[styles.tile, { backgroundColor: tokens.card, borderColor: tokens.cardBorder }]}>
             <Text style={[styles.tileLabel, { color: tokens.muted }]}>上次接收</Text>
@@ -409,7 +478,31 @@ export function SyncScreen({ nav }: { nav: Nav }) {
           </View>
         </View>
 
-        {pendingAttachments > 0 ? (
+        {queueStatus && (!queueStatus.queueCountsVerified || !queueStatus.attachmentCountVerified ||
+          (paired && !queueStatus.annotationVerified)) ? (
+          <Text style={[styles.lastResult, { color: tokens.warn }]}>队列状态尚未确认</Text>
+        ) : null}
+        {!!queueStatus?.annotationReadbackPending && (
+          <GlassCard style={styles.attachmentCard}>
+            <Text style={[styles.cardHint, { color: tokens.textSoft }]}>批注：{queueStatus.annotationReadbackPending} 条已确认，待回读</Text>
+            {paired ? (
+              <PressableScale accessibilityLabel="继续同步" disabled={syncDisabled} onPress={() => void runSync()}
+                contentStyle={[styles.secondaryButton, { borderColor: tokens.cardBorder }]}>
+                <Text style={[styles.secondaryText, { color: tokens.accentText }]}>{syncing ? "正在同步…" : "继续同步"}</Text>
+              </PressableScale>
+            ) : null}
+          </GlassCard>
+        )}
+        {!!queueStatus?.annotationKindBlocked && (
+          <Text style={[styles.lastResult, { color: tokens.warn }]}>
+            {queueStatus.annotationKindBlocked} 条摘录/批注已保留本机 · {queueStatus.annotationKindCapability==="unsupported" ? "当前电脑端版本不支持类型同步" : "类型同步待核验"}
+          </Text>
+        )}
+        {!!queueStatus?.protectedDrafts && (
+          <Text style={[styles.lastResult, { color: tokens.warn }]}>受保护草稿：{queueStatus.protectedDrafts} 份仅保留本机，未参与发送</Text>
+        )}
+
+        {pendingAttachments !== null && pendingAttachments > 0 ? (
           <GlassCard style={styles.attachmentCard}>
             <Text style={[styles.cardHint, { color: tokens.textSoft }]}>
               {pendingAttachments} 个采集附件还在本机。照片/录音不会自动上传，除非你手动发送或开启
@@ -443,12 +536,15 @@ export function SyncScreen({ nav }: { nav: Nav }) {
             {lastResult.deferred > 0 ? ` · 延后 ${lastResult.deferred}` : ""}
             {lastResult.rejected > 0 ? ` · 拒绝 ${lastResult.rejected}` : ""}
             {lastResult.conflicts > 0 ? ` · 冲突 ${lastResult.conflicts}` : ""}
+            {lastResult.pullComplete === false ? " · 尚未确认拉取完毕" : ""}
             {lastResult.error ? ` · 失败：${lastResult.error}` : ""}
           </Text>
         ) : null}
 
         <SettingSection icon="desktop" title="已配对设备">
-          {connection && hasToken ? (
+          {!metaCurrent && (loading || credentials) ? (
+            <Text style={[styles.cardHint, { color: tokens.muted }]}>连接信息尚未确认</Text>
+          ) : connection && hasToken ? (
             <SettingActionRow
               label={connection.serverName}
               helper={`${connection.baseUrl} · 上次成功连接 ${formatStamp(
@@ -524,7 +620,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
           />
           <SettingRow label="同步冲突时" value="不自动覆盖，写入冲突页" valueTone="muted" />
           <SettingRow label="同步范围" value="任务 / 收集箱 / 笔记 / 生活" valueTone="muted" />
-          <SettingRow label="小说同步" value="只读 · 仅随 pull 下发" valueTone="muted" />
+          <SettingRow label="小说同步" value="正文只读 · 批注双向 · 草稿及接力上行" valueTone="muted" />
         </SettingSection>
 
         {autoNote ? (
@@ -604,7 +700,7 @@ export function SyncScreen({ nav }: { nav: Nav }) {
           <PressableScale
             onPress={unpair}
             accessibilityLabel="解除本机配对"
-            disabled={unpairing}
+            disabled={unpairing || loading || !metaCurrent}
             contentStyle={styles.dangerLink}
           >
             <Text style={[styles.dangerText, { color: tokens.danger }]}>
@@ -614,10 +710,9 @@ export function SyncScreen({ nav }: { nav: Nav }) {
         ) : null}
 
         <Text style={[styles.footer, { color: tokens.faint }]}>
-          同步任务、收集箱与笔记：pull 应用桌面端变更，push 发送本机修改；小说只随 pull
-          下发只读副本，不在手机端写回；载荷已用配对令牌
-          派生的密钥加密。自动同步只在前台运行，不承诺 Android 后台常驻；采集附件走独立的
-          文件互传通道，失败可在这里重试。
+          小说正文从电脑读取；普通批注和摘录双向同步，阅读接力与明确提交的草稿可发送至电脑，
+          不直接覆盖电脑原稿。本机私有记录不会自动上传。同步载荷已加密，自动同步只在前台运行；
+          附件使用独立传输通道。
         </Text>
       </ScrollView>
     </View>

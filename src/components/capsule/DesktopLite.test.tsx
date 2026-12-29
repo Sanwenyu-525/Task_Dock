@@ -1,11 +1,11 @@
 /**
  * @vitest-environment jsdom
  */
-//! 胶囊 · 桌面面板行为测试：真实状态回读、启用前确认、恢复原生任务栏、Win 键开关、
+//! 胶囊 · 桌面面板行为测试：真实状态回读、任务栏直接启停、桌面层直接启停、恢复原生任务栏、Win 键开关、
 //! 桌面层隐身/显示、降级与错误提示、跨窗设置变更刷新与打开完整设置。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const settingsChangedHandlers: Array<(payload: { keys: string[] }) => void> = [];
@@ -168,30 +168,37 @@ describe("胶囊桌面面板", () => {
     expect(within(layerCard).queryByTestId("capsule-desktop-layer-hidden")).toBeNull();
   });
 
-  it("启用桌面壳层先弹面板内确认：取消不调用，确认后调用并显示运行态", async () => {
+  it("启用任务栏直接调用后端，无二次确认，等待真实结果且不重复提交", async () => {
     shellStatusMock.mockResolvedValue(makeShellStatus());
     layerStatusMock.mockResolvedValue(makeLayerStatus());
-    shellSetEnabledMock.mockResolvedValueOnce(
-      makeShellStatus({
+    let resolveEnable!: (status: DesktopShellStatus) => void;
+    shellSetEnabledMock.mockImplementationOnce(
+      () => new Promise<DesktopShellStatus>((resolve) => { resolveEnable = resolve; }),
+    );
+    const user = userEvent.setup();
+    render(<DesktopLite />);
+    await waitFor(() => expect(screen.getByTestId("capsule-desktop-shell-state").textContent).toBe("未启用"));
+
+    const toggle = screen.getByRole("switch", { name: "启用桌面壳层" }) as HTMLInputElement;
+    await user.click(toggle);
+    expect(shellSetEnabledMock).toHaveBeenCalledWith(true);
+    expect(screen.queryByTestId("capsule-desktop-confirm")).toBeNull();
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(true);
+    expect(screen.getByTestId("capsule-desktop-shell-state").textContent).toBe("未启用");
+    await user.click(toggle);
+    expect(shellSetEnabledMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveEnable(makeShellStatus({
         enabled: true,
         desired: true,
         appbar_registered: true,
         taskbar_hidden: true,
         hook_active: true,
-      }),
-    );
-    const user = userEvent.setup();
-    render(<DesktopLite />);
-
-    await user.click(screen.getByRole("switch", { name: "启用桌面壳层" }));
-    expect(screen.getByTestId("capsule-desktop-confirm").textContent).toContain("启用桌面壳层？");
-    await user.click(screen.getByTestId("capsule-desktop-confirm-cancel"));
-    expect(shellSetEnabledMock).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("capsule-desktop-confirm")).toBeNull();
-
-    await user.click(screen.getByRole("switch", { name: "启用桌面壳层" }));
-    await user.click(screen.getByTestId("capsule-desktop-confirm-ok"));
-    await waitFor(() => expect(shellSetEnabledMock).toHaveBeenCalledWith(true));
+      }));
+    });
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    await waitFor(() => expect(toggle.disabled).toBe(false));
     await waitFor(() => expect(loadMock).toHaveBeenCalled());
     const state = screen.getByTestId("capsule-desktop-shell-state");
     await waitFor(() => expect(state.textContent).toBe("运行中"));
@@ -199,6 +206,27 @@ describe("胶囊桌面面板", () => {
     expect(meta).toContain("80px");
     expect(meta).toContain("Win 键 / Ctrl+Esc 唤起已生效");
     expect(screen.getByTestId("capsule-desktop-shell-restore")).toBeTruthy();
+  });
+
+  it("任务栏直接启用失败时保持真实未启用态并允许重试", async () => {
+    shellStatusMock.mockResolvedValue(makeShellStatus());
+    layerStatusMock.mockResolvedValue(makeLayerStatus());
+    shellSetEnabledMock.mockRejectedValueOnce(new Error("任务栏启用失败测试"));
+    shellSetEnabledMock.mockResolvedValueOnce(makeShellStatus({ enabled: true, desired: true }));
+    const user = userEvent.setup();
+    render(<DesktopLite />);
+    await waitFor(() => expect(screen.getByTestId("capsule-desktop-shell-state").textContent).toBe("未启用"));
+    const toggle = screen.getByRole("switch", { name: "启用桌面壳层" }) as HTMLInputElement;
+    await user.click(toggle);
+    await screen.findByText(/任务栏启用失败测试/);
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByTestId("capsule-desktop-shell-state").textContent).toBe("未启用");
+    expect(screen.queryByTestId("capsule-desktop-confirm")).toBeNull();
+    expect(shellSetEnabledMock).toHaveBeenCalledTimes(1);
+    await user.click(toggle);
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    expect(shellSetEnabledMock).toHaveBeenCalledTimes(2);
   });
 
   it("关闭桌面壳层直接调用禁用（无确认框）", async () => {
@@ -263,11 +291,12 @@ describe("胶囊桌面面板", () => {
     );
   });
 
-  it("桌面层启用确认后支持隐身与恢复显示", async () => {
+  it("桌面层直接启用，无二次确认，等待真实结果且支持隐身与恢复显示", async () => {
     shellStatusMock.mockResolvedValue(makeShellStatus());
     layerStatusMock.mockResolvedValue(makeLayerStatus());
-    layerSetEnabledMock.mockResolvedValueOnce(
-      makeLayerStatus({ enabled: true, desired: true, desktop_foreground: true, watcher_active: true }),
+    let resolveEnable!: (status: DesktopLayerStatus) => void;
+    layerSetEnabledMock.mockImplementationOnce(
+      () => new Promise<DesktopLayerStatus>((resolve) => { resolveEnable = resolve; }),
     );
     layerSetHiddenMock
       .mockResolvedValueOnce(makeLayerStatus({ enabled: true, desired: true, hidden: true }))
@@ -275,10 +304,20 @@ describe("胶囊桌面面板", () => {
     const user = userEvent.setup();
     render(<DesktopLite />);
 
-    await user.click(screen.getByRole("switch", { name: "启用桌面层" }));
-    expect(screen.getByTestId("capsule-desktop-confirm").textContent).toContain("启用桌面层？");
-    await user.click(screen.getByTestId("capsule-desktop-confirm-ok"));
-    await waitFor(() => expect(layerSetEnabledMock).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(screen.getByTestId("capsule-desktop-layer-state").textContent).toBe("未启用"));
+    const toggle = screen.getByRole("switch", { name: "启用桌面层" }) as HTMLInputElement;
+    await user.click(toggle);
+    expect(layerSetEnabledMock).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(true);
+    await user.click(toggle);
+    expect(layerSetEnabledMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveEnable(makeLayerStatus({ enabled: true, desired: true, desktop_foreground: true, watcher_active: true }));
+    });
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    await waitFor(() => expect(toggle.disabled).toBe(false));
     const layerCard = screen.getByTestId("capsule-desktop-layer");
     await waitFor(() =>
       expect(within(layerCard).getByTestId("capsule-desktop-layer-state").textContent).toBe("运行中"),
@@ -295,6 +334,25 @@ describe("胶囊桌面面板", () => {
     await waitFor(() =>
       expect(within(layerCard).getByTestId("capsule-desktop-layer-state").textContent).toBe("运行中"),
     );
+  });
+
+  it("桌面层启用失败回读真实状态并可直接重试", async () => {
+    shellStatusMock.mockResolvedValue(makeShellStatus());
+    layerStatusMock.mockResolvedValue(makeLayerStatus());
+    layerSetEnabledMock.mockRejectedValueOnce(new Error("layer failed"));
+    layerSetEnabledMock.mockResolvedValueOnce(makeLayerStatus({ enabled: true, desired: true }));
+    const user = userEvent.setup();
+    render(<DesktopLite />);
+    await waitFor(() => expect(screen.getByTestId("capsule-desktop-layer-state").textContent).toBe("未启用"));
+    const toggle = screen.getByRole("switch", { name: "启用桌面层" }) as HTMLInputElement;
+    await user.click(toggle);
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle.checked).toBe(false);
+    expect(layerStatusMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await user.click(toggle);
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    expect(layerSetEnabledMock).toHaveBeenCalledTimes(2);
   });
 
   it("失败与降级如实提示：上次错误、异常恢复、未挂载原因与不支持平台", async () => {

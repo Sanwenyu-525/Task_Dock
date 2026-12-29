@@ -1,7 +1,8 @@
 //! 构建与验收（2026-11-28 按效果图重构）。
 //!
 //! 数据全部来自本机集成台账 `tmp/integration`：`dws_build_trace` 返回构建、快照、
-//! 任务检查、产物、关联与人工验收记录。页面只读解析，不触发构建。
+//! 任务检查、产物、关联与人工验收记录。构建仅经独立的本机确认入口执行。
+import { SnapshotBuild } from "./SnapshotBuild";
 //!
 //! ## 可信度约定（沿用 E3）
 //! - 状态与退出码联合判定：`failed + exitCode=0`、`success + exitCode≠0` 一律
@@ -35,6 +36,7 @@ import { BuildFeatureReviews } from "./BuildFeatureReviews";
 import { errorMessage } from "../../../lib/errors";
 import { dwsBuildTrace, dwsDevelopmentSummary, dwsRevealPath, dwsTaskLinkDelete, dwsTaskLinkSave } from "./ipc";
 import type { DwsBuildTrace, DwsLedgerBuild, DwsLedgerTask, DwsTaskRef } from "./types";
+import type { EntityRef } from "../../../lib/developmentLifecycle";
 import Spinner from "../../../components/ui/Spinner";
 import LoadingState from "../../../components/ui/LoadingState";
 import { SearchField, Select } from "../../../components/ui";
@@ -55,8 +57,9 @@ export { describeBuildStatus, type BuildBadgeTone, type BuildStatusView } from "
 
 type BuildFilter = "all" | "success" | "failed" | "running" | "accepted";
 
-/** 构建编号只允许仓库内的安全字符，避免把关联写成可穿越路径。 */
-const BUILD_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
+/** 新建构建关联与后端普通文件名 ID 契约一致：ASCII 1–128 字节、允许版本号中的点，
+ * 不允许终止点（包括 . 和 ..）。不用于过滤既有历史记录。 */
+const BUILD_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
 /** 台账里的相对路径（日志 / 产物）按仓库根目录还原成可打开路径。 */
 export function resolveLedgerPath(repoRoot: string, rawPath: string | null): string | null {
@@ -127,11 +130,14 @@ type BuildTraceProps = CreativeModuleProps & {
    * 「引用此构建的功能验收」跳到研发管理的质量与验收（壳层导航事务）。
    * 未注入时该列表只读展示，不渲染跳转按钮。
    */
-  onOpenQualityFeature?: (featureId: string) => void;
+  onOpenQualityFeature?: (ref: EntityRef) => void;
 };
 
 export default function BuildTracePanel(props: BuildTraceProps) {
-  return <ProjectTrace key={props.projectId} {...props} />;
+  // 台账读取依赖当前项目的开发仓库关联；同 ID 项目换主关联时，旧仓快照和草稿
+  // 必须失效并重新读取。新响应仍可包含合法的其他手工关联仓，不按主仓过滤历史。
+  const scope = JSON.stringify([props.projectId, props.devProjectId ?? null]);
+  return <ProjectTrace key={scope} {...props} />;
 }
 
 function ProjectTrace({
@@ -166,6 +172,7 @@ function ProjectTrace({
   const [linkTasksLoading, setLinkTasksLoading] = useState(true);
   const [linkTasksError, setLinkTasksError] = useState<string | null>(null);
   const seqRef = useRef(0);
+  const linkTasksSeqRef = useRef(0);
   const traceProjectRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const historyTableRef = useRef<HTMLDivElement>(null);
@@ -187,6 +194,7 @@ function ProjectTrace({
     return () => {
       mountedRef.current = false;
       seqRef.current += 1;
+      linkTasksSeqRef.current += 1;
     };
   }, []);
 
@@ -222,15 +230,21 @@ function ProjectTrace({
 
   /** 关联表单的任务候选：只读摘要，失败必须可见（旧实现曾静默吞掉）。 */
   const loadLinkTasks = useCallback(() => {
+    const seq = ++linkTasksSeqRef.current;
     setLinkTasksLoading(true);
     setLinkTasksError(null);
     dwsDevelopmentSummary(projectId)
       .then(({ summary }) => {
+        if (seq !== linkTasksSeqRef.current || !mountedRef.current) return;
         if (summary.projectId !== projectId) throw new Error("任务清单与当前项目不一致");
         setLinkTasks(summary.tasks ?? []);
       })
-      .catch((e) => setLinkTasksError(errorMessage(e)))
-      .finally(() => setLinkTasksLoading(false));
+      .catch((e) => {
+        if (seq === linkTasksSeqRef.current && mountedRef.current) setLinkTasksError(errorMessage(e));
+      })
+      .finally(() => {
+        if (seq === linkTasksSeqRef.current && mountedRef.current) setLinkTasksLoading(false);
+      });
   }, [projectId]);
 
   useEffect(() => {
@@ -260,8 +274,8 @@ function ProjectTrace({
       setFormError("请填写构建编号或选择验收记录。");
       return;
     }
-    if (buildId && !BUILD_ID_PATTERN.test(buildId)) {
-      setFormError("buildId 只能包含字母、数字、点、下划线和短横线，不能带路径分隔符");
+    if (buildId && (!BUILD_ID_PATTERN.test(buildId) || buildId.endsWith("."))) {
+      setFormError("构建编号必须为 1–128 个 ASCII 字符（英文字母、数字、点、下划线和短横线），不能以点结尾或包含路径分隔符。");
       return;
     }
     if ((linkTaskId && !taskNames.has(linkTaskId)) || (acceptanceRecordId &&
@@ -314,7 +328,7 @@ function ProjectTrace({
     } catch (e) {
       if (mountedRef.current) onNotice("error", `保存关联失败：${errorMessage(e)}`);
     } finally {
-      setLinkBusy(false);
+      if (mountedRef.current) setLinkBusy(false);
     }
   };
 
@@ -330,7 +344,7 @@ function ProjectTrace({
       } catch (e) {
         if (mountedRef.current) onNotice("error", `移除关联失败：${errorMessage(e)}`);
       } finally {
-        setRemovingLinkId(null);
+        if (mountedRef.current) setRemovingLinkId(null);
       }
     },
     [archived, load, onNotice, projectId, removingLinkId],
@@ -729,7 +743,7 @@ function ProjectTrace({
         </div>
       ))}</div>
       <span className="d1-card-sub">
-        {trace.ledgerRoot ? `台账根：${trace.ledgerRoot}。` : ""}D1 只读解析，构建与验收登记不在此页触发。
+        {trace.ledgerRoot ? `台账根：${trace.ledgerRoot}。` : ""}刷新只读取台账，执行构建需要本机确认。
       </span>
     </D1Card>
   ) : null;
@@ -739,9 +753,14 @@ function ProjectTrace({
       <DevModuleHead
         title="构建与验收"
         actions={
+          <>
+          {!archived && <SnapshotBuild key={projectId} projectId={projectId} snapshots={trace?.snapshots ?? []}
+            repositoryForBuild={repositoryForBuild} onRefresh={load}
+            disabled={loading || !!error || traceProjectRef.current !== projectId} />}
           <button type="button" className="d1-btn" data-size="sm" onClick={load} disabled={loading}>
             <RefreshCw size={12} /> 刷新台账
           </button>
+          </>
         }
       />
       {trace && loading ? (

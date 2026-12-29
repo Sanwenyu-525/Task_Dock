@@ -44,6 +44,41 @@ pub fn save_root_impl(
     db.with_transaction(|conn| save_root_in_conn(conn, project_id, &draft))
 }
 
+/// 自动扫描激活时把工作空间绑定目录登记为默认来源；已登记时保持原配置不变。
+pub fn ensure_root_for_path_impl(
+    db: &Db,
+    project_id: &str,
+    folder_path: &str,
+) -> AppResult<NovelSourceRoot> {
+    let draft = NovelSourceRootDraft {
+        root_id: None,
+        folder_path: folder_path.to_string(),
+        role: None,
+        enabled: None,
+        recursive: None,
+        max_depth: None,
+        include_hidden: None,
+        include_extensions: None,
+        exclude_patterns: None,
+    };
+    let normalized = super::gate::normalize_root_draft(&draft)?;
+    db.with_transaction(|conn| {
+        ensure_project_writable(conn, project_id)?;
+        let existing: Option<String> = conn
+            .query_row(
+                "SELECT id FROM novel_source_root_settings
+                 WHERE project_id = ?1 AND folder_path = ?2 COLLATE NOCASE",
+                params![project_id, normalized.folder_path],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match existing {
+            Some(id) => read_root_in_conn(conn, project_id, &id),
+            None => save_root_in_conn(conn, project_id, &draft),
+        }
+    })
+}
+
 pub(crate) fn save_root_in_conn(
     conn: &Connection,
     project_id: &str,

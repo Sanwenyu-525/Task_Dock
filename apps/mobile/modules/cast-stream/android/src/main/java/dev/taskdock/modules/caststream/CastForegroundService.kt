@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import dev.taskdock.modules.inputcontrol.InputControlRuntime
+import dev.taskdock.modules.localauth.RemoteSessionGate
 
 /**
  * 投屏会话的前台服务（`foregroundServiceType="mediaProjection"`）。
@@ -24,6 +26,7 @@ import android.os.IBinder
  */
 class CastForegroundService : Service() {
   private var session: CastSession? = null
+  private var activeControlSessionId: String? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -43,10 +46,18 @@ class CastForegroundService : Service() {
           return START_NOT_STICKY
         }
         ensureChannel()
-        CastBridge.setDevice(config.deviceName)
+        activeControlSessionId = config.sessionId
+        CastBridge.setDevice(
+          config.deviceName,
+          if (config.isControl) CastBridge.MODE_CONTROL else CastBridge.MODE_VIEW,
+          config.sessionId
+        )
         // 必须先 startForeground 再 getMediaProjection（Android 14 强制顺序）。
-        startForegroundWithType(buildNotification(config.deviceName))
-        stopSession(notify = false)
+        startForegroundWithType(buildNotification(config))
+        // 只终止可能残留的旧会话，不能调用 stopSession()：后者会 stopForeground + stopSelf，
+        // 把本次刚拉起的前台服务一起停掉，投屏会在握手成功后被立刻打断（桌面端表现为 early eof）。
+        session?.stop()
+        session = null
         val next = CastSession(
           context = applicationContext,
           config = config,
@@ -75,8 +86,11 @@ class CastForegroundService : Service() {
   }
 
   private fun stopSession(notify: Boolean = true) {
+    val controlId = activeControlSessionId
+    activeControlSessionId = null
     session?.stop()
     session = null
+    if (controlId != null) runCatching { InputControlRuntime.stopSession(controlId) }
     if (notify) {
       val state = CastBridge.snapshot().getString("state")
       if (state != CastBridge.STATE_ERROR) CastBridge.setState(CastBridge.STATE_IDLE)
@@ -123,7 +137,7 @@ class CastForegroundService : Service() {
     manager.createNotificationChannel(channel)
   }
 
-  private fun buildNotification(deviceName: String): Notification {
+  private fun buildNotification(config: CastSessionConfig): Notification {
     val stopPending = PendingIntent.getService(
       this,
       1,
@@ -142,9 +156,15 @@ class CastForegroundService : Service() {
       launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
       builder.setContentIntent(PendingIntent.getActivity(this, 0, launch, pendingFlags()))
     }
+    val title = if (config.isControl) "手机正被电脑控制" else "正在投屏到 ${config.deviceName}"
+    val text = if (config.isControl) {
+      "电脑可操作本机触摸与导航键；点「停止」立即断开并释放屏幕采集"
+    } else {
+      "点「停止」结束投屏，结束即释放屏幕采集"
+    }
     return builder
-      .setContentTitle("正在投屏到 $deviceName")
-      .setContentText("点「停止」结束投屏，结束即释放屏幕采集")
+      .setContentTitle(title)
+      .setContentText(text)
       .setSmallIcon(android.R.drawable.ic_menu_view)
       .setOngoing(true)
       .addAction(
@@ -166,6 +186,17 @@ class CastForegroundService : Service() {
     val ticket = intent.getStringExtra(EXTRA_TICKET)?.trim().orEmpty()
     val port = intent.getIntExtra(EXTRA_PORT, 0)
     if (host.isEmpty() || pin.isEmpty() || ticket.isEmpty() || port !in 1..65535) return null
+    val rawSessionId = intent.getStringExtra(EXTRA_SESSION_ID)?.trim()?.lowercase()
+    var controlSessionId: String? = null
+    var scopes: List<String> = emptyList()
+    if (!rawSessionId.isNullOrEmpty()) {
+      if (!HEX32.matches(rawSessionId)) return null
+      val rawScopes = intent.getStringArrayListExtra(EXTRA_SCOPES) ?: return null
+      val normalized = RemoteSessionGate.normalizeScopes(rawScopes) ?: return null
+      if ("SCREEN_VIEW" !in normalized || "INPUT_TOUCH" !in normalized) return null
+      controlSessionId = rawSessionId
+      scopes = normalized
+    }
     return CastSessionConfig(
       host = host,
       port = port,
@@ -173,7 +204,9 @@ class CastForegroundService : Service() {
       ticket = ticket,
       deviceUid = intent.getStringExtra(EXTRA_DEVICE_UID).orEmpty(),
       deviceName = intent.getStringExtra(EXTRA_DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: "电脑",
-      targetFps = intent.getIntExtra(EXTRA_TARGET_FPS, DEFAULT_TARGET_FPS).coerceIn(1, 10)
+      targetFps = intent.getIntExtra(EXTRA_TARGET_FPS, DEFAULT_TARGET_FPS).coerceIn(1, 10),
+      sessionId = controlSessionId,
+      scopes = scopes
     )
   }
 
@@ -196,8 +229,11 @@ class CastForegroundService : Service() {
     private const val EXTRA_DEVICE_UID = "deviceUid"
     private const val EXTRA_DEVICE_NAME = "deviceName"
     private const val EXTRA_TARGET_FPS = "targetFps"
+    private const val EXTRA_SESSION_ID = "controlSessionId"
+    private const val EXTRA_SCOPES = "controlScopes"
     private const val EXTRA_RESULT_CODE = "resultCode"
     private const val EXTRA_PERMISSION_DATA = "permissionData"
+    private val HEX32 = Regex("^[0-9a-f]{32}$")
 
     private const val CHANNEL_ID = "taskdock_cast"
     private const val NOTIFICATION_ID = 4711
@@ -218,6 +254,10 @@ class CastForegroundService : Service() {
       putExtra(EXTRA_DEVICE_UID, config.deviceUid)
       putExtra(EXTRA_DEVICE_NAME, config.deviceName)
       putExtra(EXTRA_TARGET_FPS, config.targetFps)
+      if (config.sessionId != null) {
+        putExtra(EXTRA_SESSION_ID, config.sessionId)
+        putStringArrayListExtra(EXTRA_SCOPES, ArrayList(config.scopes))
+      }
       putExtra(EXTRA_RESULT_CODE, resultCode)
       putExtra(EXTRA_PERMISSION_DATA, permissionData)
     }

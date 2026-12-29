@@ -46,7 +46,8 @@
 /* ── 通栏指标条（原型 .kpi-sheet：四列一卡，左右内部分隔线）───────── */
 .d1-pulse-sheet {
   border: 1px solid var(--d1-border);
-  border-radius: var(--radius-2xl);
+  /* 指标通栏比普通 18px 卡片多一档 4px 圆角，延续原型外框。 */
+  border-radius: calc(var(--d1-radius) + var(--space-1));
   background: var(--d1-surface);
   overflow: hidden;
   min-width: 0;
@@ -58,12 +59,24 @@
 }
 
 .d1-pulse {
-  padding: var(--space-5) var(--space-6) var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 76px;
+  padding: var(--space-4) var(--space-5);
   border-left: 1px solid var(--d1-border);
   min-width: 0;
 }
 
 .d1-pulse:first-child { border-left: none; }
+
+.d1-pulse-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  gap: calc(var(--space-1) + var(--space-0-25));
+}
 
 .d1-pulse-head {
   display: flex;
@@ -74,7 +87,8 @@
 
 .d1-pulse-num {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--font-size-micro);
+  font-size: var(--font-size-10);
+  line-height: 1;
   font-weight: var(--font-weight-semibold);
   letter-spacing: 0.08em;
   color: var(--d1-muted);
@@ -85,7 +99,8 @@
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: var(--font-size-micro);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.1em;
+  line-height: 1;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--d1-secondary);
   overflow: hidden;
@@ -94,17 +109,21 @@
 }
 
 .d1-pulse-ic {
-  margin-inline-start: auto;
   display: grid;
   place-items: center;
   flex: none;
-  color: var(--d1-muted);
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: calc(var(--radius-md) + var(--space-0-25));
+  background: var(--d1-surface-soft);
+  color: var(--d1-secondary);
 }
 
 .d1-pulse[data-tone="info"] .d1-pulse-ic,
 .d1-pulse[data-tone="success"] .d1-pulse-ic,
 .d1-pulse[data-tone="violet"] .d1-pulse-ic {
-  color: var(--d1-tone);
+  background: var(--d1-tone-soft);
+  color: var(--d1-tone-text);
 }
 
 .d1-pulse-val {
@@ -112,7 +131,7 @@
   font-weight: var(--font-weight-bold);
   letter-spacing: -0.05em;
   line-height: 1;
-  margin-block: var(--space-3-5) var(--space-2);
+  flex: none;
   font-variant-numeric: tabular-nums;
   color: var(--d1-strong);
 }
@@ -125,8 +144,10 @@
   text-overflow: ellipsis;
 }
 
-/* ── 研发计划：进度条 + 两列字段 + 当前推进/最近事件 ─────────────── */
-.d1-plan-meter { margin-block-end: var(--space-3-5); min-width: 0; }
+/* ── 研发计划：进度条 + 两列字段 + 当前推进/最近事件 ───────────────
+   D1Card 的 14px flex gap 已经负责相邻区块间距。独立块再添加同值
+   margin 会重复计入垂直节奏；保留块内部间距及真实事件行。 */
+.d1-plan-meter { min-width: 0; }
 
 .d1-plan-meter-top {
   display: flex;
@@ -230,7 +251,6 @@
 }
 
 .d1-plan-next {
-  margin-block-start: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -421,21 +441,72 @@
   background: color-mix(in srgb, var(--status-warning) 38%, transparent);
 }
 
-.d1-overview .d1-field-value,
-.d1-overview-items .d1-cell {
+.d1-overview .d1-field-value {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
 .d1-overview-items {
-  --d1-cols: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  --d1-cols: minmax(0, 1fr) 76px 150px;
+}
+
+/* 概览是摘要表：单行省略，保持三条近期事项的固定行高，与加载占位高度一致。
+   完整标题由 title 提示，进入事项页可看全量内容。 */
+.d1-overview .d1-table.d1-overview-items :is(.d1-cell, .d1-chip) {
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 加载占位按 3 条最近事项的行高预留空间，并让加载环与文案在表体居中，
+   避免从加载态切到真实行时表格高度突然伸缩、加载文案贴在表头左下角。 */
+.d1-overview-items-loading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: calc(3 * (var(--space-8) + var(--space-4)));
+  padding-inline: var(--space-3-5);
+}
+
+.d1-overview-items-loading > .ui-loading {
+  inline-size: 100%;
+  justify-content: center;
+}
+
+.d1-overview-items-loading-hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.d1-overview-items-loading-hit:hover {
+  background: var(--surface-hover);
+}
+
+.d1-overview-items-loading-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .d1-overview-item-update {
   display: grid;
   grid-template-columns: calc(var(--space-7) * 2 + var(--space-0-5)) minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.d1-overview-item-update > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .d1-overview-handoff .d1-card-foot > .d1-note {
@@ -472,8 +543,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  margin-block-start: auto;
-  padding-block-start: var(--space-3);
+  /* 外层 .d1-card-foot 已负责贴底和上方 padding；不要在内容行重复。 */
 }
 
 .d1-plan-links-row {
@@ -554,7 +624,7 @@
   }
 
   .d1-overview-items {
-    --d1-cols: repeat(2, minmax(0, 1fr));
+    --d1-cols: 76px minmax(0, 1fr);
   }
 
   .d1-overview-items :is(.d1-table-head, .d1-table-row) > :first-child {

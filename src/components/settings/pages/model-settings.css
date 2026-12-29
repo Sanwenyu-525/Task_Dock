@@ -1,0 +1,86 @@
+/* Scoped model settings layout, matching the active model-settings prototype. */
+.model-settings-group .setting-label > label {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+.model-setting-control {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 380px;
+  width: 380px;
+  max-width: 100%;
+  min-width: min(200px, 100%);
+  gap: var(--space-1);
+}
+.model-setting-control.is-short {
+  flex-basis: 200px;
+  width: 200px;
+  min-width: min(150px, 100%);
+}
+.model-setting-control > :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height);
+  padding-block: 0;
+  padding-inline: var(--space-2-5);
+}
+.model-setting-key-state {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+}
+.model-setting-key {
+  position: relative;
+}
+.model-setting-key > input {
+  padding-inline-end: var(--space-8);
+}
+.model-setting-key > svg {
+  position: absolute;
+  inset-inline-end: var(--space-2-5);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+.model-setting-test-row, .model-setting-save {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.model-setting-status {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.model-setting-status > svg {
+  flex: none;
+  margin-top: var(--space-1);
+  color: var(--text-tertiary);
+}
+.model-setting-status > div {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.model-setting-status strong { color: var(--text-primary); }
+.model-setting-save {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}

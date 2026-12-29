@@ -29,6 +29,7 @@
 | [19-doc-scan-and-speech.md](19-doc-scan-and-speech.md) | 文档扫描（手动四角 + `setPolyToPoly` 透视校正）与语音转文字（系统 `SpeechRecognizer`）：坐标系、拒绝条件、能力矩阵、错误码 | —（手机端专项） |
 | [20-cast-streaming.md](20-cast-streaming.md) | 手机投屏 3A：手机推流 → 桌面窗口（`MediaProjection` 抓帧、TLS 帧协议、一次性票据、`mediaProjection` 前台服务、性能预算与降级） | —（手机端专项） |
 | [21-remote-actions.md](21-remote-actions.md) | 手机 → 桌面远程动作通道：`POST /v1/actions` 与状态查询、四个白名单动作、幂等、限流、审计、安全边界 | —（手机端专项） |
+| [22-android-remote-control.md](22-android-remote-control.md) | 手机被控 3B（同 Wi-Fi 免 ADB）：本机设备凭据认证、一次性 grant、v2 握手与控制帧、触摸/导航键注入、状态机与时限 | `docs/personal-hub/ARCHITECTURE_BASELINE_v1.0.md` §7.2 / §14 |
 | [design-refs/](design-refs/README.md) | 移动端视觉参照：用户选定的《开发效率中枢 · 蓝青专业版》概念稿（1122×1402） | 设计稿/参考图 |
 | [../MOBILE_STACK.md](../MOBILE_STACK.md) | 选型与共享边界**设计稿**（含未实现能力的规划，不是现状） | 选型报告 |
 

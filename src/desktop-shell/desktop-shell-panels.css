@@ -434,3 +434,76 @@ html[data-theme="light"] .ds-mixer-row input[type="range"]::-webkit-slider-runna
 .ds-mixer-error { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 9px; background: var(--ds-error-bg); color: var(--ds-error-ink); font-size: 11px; }
 .ds-mixer-error span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ds-mixer-error button { flex: none; font: inherit; font-weight: 650; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+
+/* 托盘面板独立紧凑滚动：共享液态玻璃外壳不变，仅此面板的内容区滚动。 */
+.ds-tray-panel {
+  gap: var(--space-2); padding: var(--space-3); overflow: hidden;
+}
+.ds-tray-panel .ds-tray-panel-head {
+  flex: none; color: var(--ds-ink); padding: 0;
+}
+.ds-tray-panel .ds-tray-panel-head span:last-child { color: var(--ds-ink-2); }
+.ds-tray-panel-body {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+  gap: var(--space-2); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--ds-line) transparent;
+}
+.ds-tray-group { flex: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.ds-tray-panel .ds-tray-group-title {
+  margin: 0; font-weight: 650; color: var(--ds-ink-2); letter-spacing: normal;
+}
+.ds-tray-panel .ds-hidden-grid { gap: var(--space-1); }
+.ds-tray-panel .ds-hidden-item {
+  gap: var(--space-1); padding: var(--space-1-5) var(--space-1);
+}
+.ds-tray-panel .ds-hi {
+  width: var(--space-8); height: var(--space-8); border-radius: var(--radius-sm);
+}
+.ds-tray-panel .ds-tray-explorer-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  max-height: none; overflow: visible; padding: 0; margin: 0;
+}
+.ds-tray-panel .ds-tray-app-item {
+  gap: 2px; min-height: var(--space-8); padding: var(--space-1);
+  font-size: 11px; border-radius: var(--radius-control); color: var(--ds-ink);
+}
+.ds-tray-panel .ds-tray-app-item > span:last-child {
+  white-space: normal; overflow-wrap: anywhere; text-align: center;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  line-height: 1.2;
+}
+.ds-tray-panel .ds-tray-app-icon {
+  display: grid; place-items: center; width: var(--space-6); height: var(--space-6);
+  color: var(--ds-ink); background: transparent; box-shadow: none;
+}
+.ds-tray-application-divider {
+  flex: none; width: 100%; margin: 0; border: 0;
+  border-top: 1px solid var(--ds-line);
+}
+.ds-tray-read-status {
+  flex: none; padding: var(--space-2); color: var(--ds-ink-2);
+  font-size: 11px; line-height: 1.4; overflow-wrap: anywhere;
+}
+.ds-tray-read-status.is-error { color: var(--ds-error-ink); background: var(--ds-error-bg); border-radius: var(--radius-sm); }
+.ds-tray-panel-foot {
+  flex: none; display: flex; flex-direction: column; gap: var(--space-1);
+  padding-top: var(--space-2); border-top: 1px solid var(--ds-line);
+}
+.ds-tray-panel .ds-tray-backup-actions {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-1); margin: 0;
+}
+.ds-tray-panel .ds-tray-backup-btn {
+  min-width: 0; min-height: var(--space-8); height: auto;
+  padding: var(--space-1) var(--space-1-5); gap: var(--space-1);
+  border: 0; border-radius: var(--radius-sm); background: var(--ds-field-bg); color: var(--ds-ink-2);
+  box-shadow: inset 0 0 0 1px var(--ds-field-ring); font-size: 11px;
+}
+.ds-tray-panel .ds-tray-backup-btn:hover:not(:disabled) { background: var(--ds-btn-hover-bg); color: var(--ds-ink); }
+.ds-tray-panel .ds-tray-backup-btn.is-danger {
+  background: var(--ds-error-bg); color: var(--ds-error-ink);
+}
+.ds-tray-panel .ds-tray-backup-btn.is-danger:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--ds-error-ink); color: var(--ds-error-ink);
+}
+.ds-tray-foot-note { color: var(--ds-ink-3); font-size: 10.5px; line-height: 1.4; }

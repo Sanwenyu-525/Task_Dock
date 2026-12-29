@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SyncLastResult } from "../../../db/sync";
-import { syncChangedLocalData } from "../refreshSignal";
+import { syncChangedLocalData, notifySyncDataChanged, getSyncDataRevision, subscribeSyncDataChanged } from "../refreshSignal";
 
 function result(overrides: Partial<SyncLastResult> = {}): SyncLastResult {
   return {
@@ -44,4 +44,16 @@ describe("syncChangedLocalData", () => {
   it("只发送（pushed）不改本机数据，不触发列表重查", () => {
     expect(syncChangedLocalData(result({ pushed: 5 }))).toBe(false);
   });
+});
+
+it("实际可见能力状态变化只失效页面，不伪造业务记录计数",()=>{
+  const unchanged=result();const before=getSyncDataRevision();let calls=0;
+  const stop=subscribeSyncDataChanged(()=>calls++);
+  try{
+    notifySyncDataChanged(unchanged);expect(getSyncDataRevision()).toBe(before);
+    notifySyncDataChanged(unchanged,true);expect(getSyncDataRevision()).toBe(before+1);expect(calls).toBe(1);
+    expect(syncChangedLocalData(unchanged)).toBe(false);
+    expect(unchanged).toMatchObject({applied:0,pushed:0,conflicts:0});
+    notifySyncDataChanged(unchanged,false);expect(calls).toBe(1);
+  }finally{stop();}
 });

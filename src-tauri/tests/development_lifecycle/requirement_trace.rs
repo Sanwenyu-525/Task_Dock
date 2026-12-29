@@ -62,6 +62,53 @@ fn trace_is_known_empty_only_for_non_bug_issues_and_detail_has_the_same_projecti
 }
 
 #[test]
+fn duplicate_bug_counts_agree_across_trace_progress_and_acceptance() {
+    use task_dock_lib::development_lifecycle::{issue_work, quality};
+    let db = setup();
+    link(&db, "i1", "fold", "implemented_by", "a");
+    link(&db, "b1", "fold", "affects", "a");
+    let check = |expected: usize| {
+        let detail = get_object(&db, &object("issue", "i1")).unwrap();
+        let listed = requirements(&db)
+            .items
+            .into_iter()
+            .find(|i| i.r#ref.id == "i1")
+            .unwrap();
+        for item in [detail.item, listed] {
+            let trace = item.requirement_trace.unwrap();
+            assert_eq!(trace.features[0].bugs.len(), expected);
+        }
+        let summary = issue_work::read(&db, "a", "current", "i1", None).unwrap();
+        assert_eq!(summary["progress"]["bugs"], expected);
+        assert_eq!(
+            quality::read(&db, "a", "fold").unwrap().pending_bugs,
+            expected as i64
+        );
+    };
+    check(1);
+    db.with_transaction(|c| {
+        c.execute_batch(
+            "INSERT INTO collab_issues(id,project_id,kind,title,status,created_at,updated_at)
+            VALUES ('original','old','feature','原始需求','closed','2026','2026');
+            INSERT INTO collab_issue_links(id,issue_id,target_kind,target_id,relation,created_at)
+            VALUES ('dup','b1','issue','original','duplicate','2026')",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    check(0);
+    db.with_transaction(|c| {
+        c.execute(
+            "UPDATE collab_issues SET status='archived' WHERE id='original'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    check(1);
+}
+
+#[test]
 fn filtered_page_keeps_cross_plan_features_and_bugs_by_actual_status() {
     let db = setup();
     db.with_transaction(|conn| {

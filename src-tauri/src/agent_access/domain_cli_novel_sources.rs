@@ -87,7 +87,7 @@ pub(super) fn execute(
             authorize_write(conn, principal, &project, action, &input)
         },
         |conn, stacked| {
-            let result = mutate(conn, &project, action, &input)?;
+            let result = mutate(conn, principal, &project, action, &input)?;
             let id = result["id"]
                 .as_str()
                 .or_else(|| result["chapterId"].as_str())
@@ -277,7 +277,7 @@ fn authorize_write(
     Ok(())
 }
 
-fn mutate(conn: &Connection, project: &str, action: &str, input: &Value) -> AppResult<Value> {
+fn mutate(conn: &Connection, principal: &Principal, project: &str, action: &str, input: &Value) -> AppResult<Value> {
     match action {
         "root-save" => {
             let draft = payload::<RootDraft>(input)?.draft;
@@ -319,7 +319,7 @@ fn mutate(conn: &Connection, project: &str, action: &str, input: &Value) -> AppR
                 &item.plan_id,
                 &item.plan_hash,
             )?;
-            to_value(prepared.apply_in_conn(conn, project)?)
+            to_value(prepared.apply_authorized_in_conn(conn, project, principal)?)
         }
         "conflict-resolve" => {
             let item: ResolveConflict = payload(input)?;
@@ -329,6 +329,7 @@ fn mutate(conn: &Connection, project: &str, action: &str, input: &Value) -> AppR
                 project,
                 &item.conflict_id,
                 &item.resolution,
+                principal,
             )?)
         }
         _ => Err(usage("未知外部资料写操作")),

@@ -129,6 +129,9 @@ describe("MS-LAYOUT-02：资料布局唯一事实源为 React 的 E ≤ 820.5", 
     expect(drawer).toMatch(/width:\s*min\(320px,\s*92%\)/);
     expect(drawer).toContain("max-height: none");
     expect(drawer).toContain("z-index: var(--z-drawer)");
+    const drawerEditor = declarationBlock(manuscriptCss, selector + " .manuscript-editor {");
+    expect(drawerEditor).toContain("--msx-pad-x: var(--space-3)");
+    expect(drawerEditor).toContain("padding: 0 var(--msx-pad-x) var(--space-2)");
     expect(manuscriptCss).toContain(".manuscript-inspector-scrim {");
     expect(panelTsx).not.toContain("manuscript-inspector-drawer-head");
     expect(manuscriptCss).not.toContain("@container manuscript-workbench (max-width: 560px)");
@@ -234,7 +237,8 @@ describe("MS-LAYOUT-03：顶栏一行承载位置、保存状态、导航、资�
   it("层级 位置与工具 → 章名 → 正文：章名是页面最大字号，纯章号不升为主标题", () => {
     // 章名（唯一 h2）为页面最大字号，primary 文本。
     const title = declarationBlock(editorCss, ".novel-msx-root .manuscript-editor-title {");
-    expect(title).toContain("font-size: var(--font-size-page-title);");
+    // The integrated prototype uses 26px (24px page-title + 2px spacing token).
+    expect(title).toContain("font-size: calc(var(--font-size-page-title) + var(--space-0-5));");
     expect(title).toContain("line-height: 1.32;");
     expect(title).toContain("font-weight: 650;");
     expect(title).toContain("color: var(--text-primary);");
@@ -250,7 +254,9 @@ describe("MS-TOOL：章节工具统一图标钮，宽档展开文字", () => {
   it("SelectionActions 与 CrossModuleActions 的工具按钮挂公共类、带 data-tip、无原生 title", () => {
     const selectionTools = selectionActionsTsx.match(/className="ws-btn novel-msx-tool"/g) ?? [];
     const navigationTools = navigationActionsTsx.match(/className="ws-btn novel-msx-tool"/g) ?? [];
-    expect(selectionTools.length).toBe(2);
+    expect(selectionTools.length).toBe(3);
+    expect(selectionActionsTsx).toContain('aria-controls="manuscript-chapter-context"');
+    expect(selectionActionsTsx).not.toContain("<ManuscriptAnnotations");
     expect(navigationTools.length).toBe(3);
     expect(selectionActionsTsx).not.toMatch(/\btitle=/);
     expect(navigationActionsTsx).not.toMatch(/\btitle=/);

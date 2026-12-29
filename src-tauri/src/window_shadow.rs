@@ -36,10 +36,10 @@ mod imp {
     };
     use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowLongPtrW,
+        CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindow, GetWindowLongPtrW,
         GetWindowRect, IsIconic, IsWindow, IsWindowVisible, IsZoomed, RegisterClassW,
         SetWindowLongPtrW, SetWindowPos, UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW, GWLP_WNDPROC,
-        GWL_EXSTYLE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+        GWL_EXSTYLE, GW_HWNDPREV, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
         SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, ULW_ALPHA, WM_ACTIVATE,
         WM_CAPTURECHANGED, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVE, WM_MOVING,
         WM_NCDESTROY, WM_SHOWWINDOW, WM_SIZE, WM_SIZING, WM_WINDOWPOSCHANGED, WNDCLASSW, WNDPROC,
@@ -767,6 +767,34 @@ mod imp {
         );
     }
 
+    /// 把阴影重新钉回宿主**正下方**（只调整 z 序，不重建位图）。
+    ///
+    /// 阴影是独立的无主顶层窗口：宿主被抬高（`BringWindowToTop` / 激活 / 任务栏
+    /// 还原等）时系统只移动宿主，阴影会留在原来的 z 位，被夹在中间的其他可见窗口
+    /// 整片盖住——表现就是「启动后一直没有阴影，拖动/缩放窗口后才出现」（缩放手势
+    /// 与区域重建会经 `submit_layered` 重新 SetWindowPos，顺手把阴影钉回去）。
+    /// 因此每次同步完成后都核对一次 z 关系：阴影可见却不在宿主正下方时立即钉回。
+    unsafe fn pin_below_owner(state: &mut State, owner_hwnd: HWND) {
+        if state.hidden || state.shadow == 0 {
+            return;
+        }
+        if GetWindow(state.shadow as _, GW_HWNDPREV) == owner_hwnd {
+            return;
+        }
+        if debug_on() {
+            eprintln!("[shadow] re-pin below owner shadow={:#x}", state.shadow);
+        }
+        SetWindowPos(
+            state.shadow as _,
+            owner_hwnd,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING,
+        );
+    }
+
     /// 重建成功后提交位图：ULW 写入内容，并把阴影置于宿主窗口下方。
     unsafe fn submit_layered(state: &mut State, owner_hwnd: HWND, win: &WindowSnapshot) {
         let blend = BLENDFUNCTION {
@@ -1017,6 +1045,9 @@ mod imp {
             }
 
             follow_topmost(state, owner_hwnd);
+            // 宿主被抬高后未设置所有者的阴影不会跟着走：每次都确认它仍在宿主正下方，
+            // 被其他窗口盖住时立即钉回（见 pin_below_owner 注释）。
+            pin_below_owner(state, owner_hwnd);
         }
     }
 

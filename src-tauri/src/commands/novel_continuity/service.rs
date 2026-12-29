@@ -63,21 +63,24 @@ pub(crate) fn ai_candidate_to_candidate(
         } else {
             draft.label.clone()
         };
+        // 用户/AI显式提交的证据遵循储存上限，不使用规则自动生成摘录的160字截短。
+        evidence_drafts.push(NovelContinuityEvidenceDraft {
+            ref_type, ref_id, role: draft.role.clone(), label, excerpt: draft.excerpt.clone(),
+        });
+    }
+    // 明确提交的目标证据可能含真实摘录，不能用自动生成的空目标证据替换。
+    if !evidence_drafts.iter().any(|draft| draft.ref_type==target_type
+        && draft.ref_id==target_id && draft.role.trim()=="target")
+    {
         evidence_drafts.push(evidence(
-            &ref_type,
-            &ref_id,
-            &draft.role,
-            &label,
-            &draft.excerpt,
+            &target_type,
+            &target_id,
+            "target",
+            &data.target_label(&target_type, &target_id),
+            "",
         ));
     }
-    evidence_drafts.push(evidence(
-        &target_type,
-        &target_id,
-        "target",
-        &data.target_label(&target_type, &target_id),
-        "",
-    ));
+    let evidence_drafts=normalize_evidence(&evidence_drafts)?;
     let target_label = data.target_label(&target_type, &target_id);
     Ok(Candidate {
         rule_id: AI_RULE_ID.into(),

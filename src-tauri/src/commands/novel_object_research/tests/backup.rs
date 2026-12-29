@@ -104,3 +104,33 @@ fn legacy_backup_without_v146_section_restores_empty_object_research() {
     assert!(history(&target, &project, None, None).is_empty());
     assert_eq!(notes::get(&target, &note.id).unwrap(), note);
 }
+
+#[test]
+fn object_research_ui_receipt_survives_full_and_quick_backup_without_recreating_target(){
+    let (db,project,_chapter,note,link)=fixture();
+    let save=|db:&Db|save_object_research_with_request_impl(
+        db,&project,"worldview",TARGET,source(&note,&link),Some("backup-object-request"),
+    );
+    let original=save(&db).unwrap();
+    delete(&db,&project,"worldview",None).unwrap();
+    db.with_transaction(|conn|{conn.execute("DELETE FROM workspace_resource_links WHERE id=?1",[&link])?;Ok(())}).unwrap();
+    let root=ScratchDir::new();
+    for kind in [BackupKind::Full,BackupKind::Quick]{
+        let path=root.0.join(format!("{}.jsonl",kind.as_str()));
+        backup::write_bundle(&db,BackupSources::default(),&path,kind).unwrap();
+        let dest=root.0.join(kind.as_str());
+        std::fs::create_dir(&dest).unwrap();
+        let target=Db::open(&dest.join("target.db")).unwrap();
+        let outcome=restore_bundle(&dest,&target,&path,&RestoreOptions{
+            allow_partial:kind==BackupKind::Quick,..Default::default()
+        }).unwrap();
+        assert_eq!(outcome.state,RestoreState::Completed);
+        let replay=save(&target).unwrap();
+        assert_eq!(replay.id,original.id);
+        assert_eq!(replay.target_title,original.target_title);
+        assert_eq!(replay.source_excerpts,original.source_excerpts);
+        assert_eq!(replay.applied_text,original.applied_text);
+        assert!(!replay.target_available&&!replay.source_available);
+        assert_eq!(history(&target,&project,None,None).len(),1);
+    }
+}

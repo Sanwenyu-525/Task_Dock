@@ -67,3 +67,34 @@ fn a_populated_v125_database_applies_all_five_registered_migrations_in_order() {
         0
     );
 }
+
+#[test]
+fn v174_adds_empty_project_schedules_without_changing_existing_task_dates() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+    let migrations = migrations_for_test();
+    let cut = migrations.iter().position(|(v, _)| *v == 174).unwrap();
+    assert_eq!(migrations[cut - 1].0, 173);
+    apply_migrations(&db, 0, &migrations[..cut]).unwrap();
+    db.execute_batch(
+        "INSERT INTO tasks(id,title,status,due_at,created_at,updated_at)
+        VALUES('existing','共享任务','pending','2026-12-27T04:00:00Z','old','old')",
+    )
+    .unwrap();
+    apply_migrations(&db, 173, &migrations[..=cut]).unwrap();
+    apply_migrations(&db, 174, &migrations[..=cut]).unwrap();
+    let state: (String, String, i64, i64) = db
+        .query_row(
+            "SELECT due_at,updated_at,(SELECT count(*) FROM development_schedules),
+         (SELECT count(*) FROM development_dependencies) FROM tasks WHERE id='existing'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .unwrap();
+    assert_eq!(state, ("2026-12-27T04:00:00Z".into(), "old".into(), 0, 0));
+    assert_eq!(
+        db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+            .unwrap(),
+        174
+    );
+}

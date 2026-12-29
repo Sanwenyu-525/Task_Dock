@@ -1,4 +1,4 @@
-//! 蓝牙设备面板：上方电量读取（SetupAPI 真正上报电量的设备），下方真实设备配对
+//! 蓝牙设备面板：上方真实连接及可核实电量，下方设备配对管理
 //! （WinRT 枚举已配对 / 扫描附近设备、配对与取消配对；连接由 Windows 管理）。
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,11 +13,14 @@ import {
 } from "../../lib/bridge";
 import ShellIcon from "../shellIcons";
 import { useShellMetrics } from "../useShellMetrics";
+import { describeBluetoothActive, useBluetoothActiveDevices } from "../useBluetoothActiveDevices";
+import { BluetoothActiveList } from "./QuickSubViews";
 import { bluetoothDeviceIcon } from "../shellDataModel";
 
 export default function BluetoothPanel() {
   const { metrics, error, refresh } = useShellMetrics(5000);
-  const devices = metrics?.bluetooth ?? [];
+  const radioOff = Boolean(metrics?.radios.available && metrics.radios.bluetooth_supported && !metrics.radios.bluetooth);
+  const { view: activeBluetooth, refresh: refreshBluetooth } = useBluetoothActiveDevices(!radioOff);
 
   const [btList, setBtList] = useState<DesktopShellBluetoothListed | null>(null);
   const [btLoading, setBtLoading] = useState(false);
@@ -63,6 +66,7 @@ export default function BluetoothPanel() {
           : await desktopShellBluetoothUnpair(device.id);
       if (!aliveRef.current) return;
       setBtNotice({ ok: result.ok, message: result.message });
+      refreshBluetooth();
       await load(nearbyScanned);
     } catch (cause) {
       if (aliveRef.current) setBtError(String(cause));
@@ -80,6 +84,7 @@ export default function BluetoothPanel() {
       const result = await desktopShellBluetoothSetConnected(device.id, !device.connected);
       if (!aliveRef.current) return;
       setBtNotice({ ok: result.ok, message: result.message });
+      refreshBluetooth();
       await load(nearbyScanned);
     } catch (cause) {
       if (aliveRef.current) setBtError(String(cause));
@@ -96,41 +101,10 @@ export default function BluetoothPanel() {
       <div className="ds-pop-head">
         <span className="ds-pop-title">蓝牙设备</span>
         <span className="ds-pop-sub">
-          {devices.length > 0 ? `${devices.length} 台设备上报电量 · 实时读取` : "读取本机蓝牙设备属性"}
+          {radioOff ? "蓝牙已关闭" : describeBluetoothActive(activeBluetooth)}
         </span>
       </div>
-      {devices.length === 0 ? (
-        <div className="ds-panel-empty ds-bt-empty">
-          <strong>未发现支持电量上报的蓝牙设备</strong>
-          <span>请确认蓝牙设备已连接并在 Windows 设置中显示电量；部分旧设备不支持电量属性。</span>
-        </div>
-      ) : (
-        <div className="ds-dev-list">
-          {devices.map((device) => {
-            const level = device.battery;
-            const tone = level == null ? "" : level <= 20 ? " low" : level <= 50 ? " mid" : "";
-            return (
-              <div key={device.id} className="ds-dev-row">
-                <span className="ds-dev-ic"><ShellIcon name={bluetoothDeviceIcon(device.name)} size={18} /></span>
-                <span className="ds-dev-info">
-                  <b data-tip={device.name}>{device.name}</b>
-                  <small><i aria-hidden="true" />已连接 · 蓝牙</small>
-                </span>
-                <span className="ds-dev-batt">
-                  {level != null ? (
-                    <>
-                      <span className={`ds-mini-batt${tone}`} style={{ "--p": `${level}%` } as React.CSSProperties} />
-                      <b>{level}%</b>
-                    </>
-                  ) : (
-                    <small className="ds-dev-nobatt">不支持电量读取</small>
-                  )}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <BluetoothActiveList view={activeBluetooth} radioOff={radioOff} />
       <section className="ds-bt-section" aria-label="蓝牙设备配对">
         <div className="ds-bt-sec-head">
           <span>
@@ -236,7 +210,7 @@ export default function BluetoothPanel() {
 
       <div className="ds-bt-foot">
         <span>低电量无系统弹窗时仍可在此查看</span>
-        <button type="button" onClick={() => void refresh().catch(() => {})}>刷新</button>
+        <button type="button" onClick={() => { void refresh().catch(() => {}); refreshBluetooth(); }}>刷新</button>
         <button type="button" onClick={() => void desktopShellSystemAction("open_bluetooth_settings").catch(() => {})}>
           <ShellIcon name="gear" size={14} /> 蓝牙设置
         </button>

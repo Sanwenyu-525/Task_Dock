@@ -73,6 +73,9 @@ pub struct Review {
 #[serde(rename_all = "camelCase")]
 pub struct Quality {
     pub feature_id: String,
+    pub completed: bool,
+    pub pending_bugs: i64,
+    pub plan_id: String,
     pub title: String,
     pub revision: i64,
     pub criteria: String,
@@ -185,10 +188,19 @@ pub(super) fn read_in_conn(conn: &Connection, root: &str, feature: &str) -> AppR
         let mut results: Vec<SavedCriterion> = serde_json::from_str(&r.get::<_, String>(5)?)?;
         let artifact = results.first_mut().and_then(|row| row.artifact.take());
         let stale_reason = if history.is_empty() {
+            let carried = feature_revision == base.revision - 1
+                && super::completion::carried(
+                    conn,
+                    root,
+                    feature,
+                    base.revision,
+                    &r.get::<_, String>(0)?,
+                    &base.scope_version,
+                )?;
             review::reason(
-                feature_revision == base.revision,
+                feature_revision == base.revision || carried,
                 criteria_version == base.criteria_version,
-                r.get::<_, String>(3)? == base.scope_version
+                (carried || r.get::<_, String>(3)? == base.scope_version)
                     && r.get::<_, Option<String>>(8)? == base.head,
                 base.requires_artifact,
                 artifact.as_ref(),
@@ -211,7 +223,15 @@ pub(super) fn read_in_conn(conn: &Connection, root: &str, feature: &str) -> AppR
             artifact,
         });
     }
+    let (completed, plan_id) = conn.query_row(
+        "SELECT status='completed',project_id FROM planning_features WHERE id=?1",
+        [feature],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     Ok(Quality {
+        completed,
+        plan_id,
+        pending_bugs: super::completion::pending_bugs(conn, root, feature)?,
         feature_id: feature.into(),
         title: base.title,
         revision: base.revision,
@@ -228,6 +248,35 @@ pub(super) fn read_in_conn(conn: &Connection, root: &str, feature: &str) -> AppR
         artifact_runs: vec![],
         runs_truncated: false,
     })
+}
+
+pub(super) fn check_passing_evidence(conn: &Connection, result: &CriterionResult) -> AppResult<()> {
+    if result.verdict == "pass" && result.evidence_kind == "collab" {
+        let bug: Option<String> = conn.query_row(
+            "SELECT i.id FROM collab_evidence e JOIN collab_issues i ON i.id=e.subject_id
+             AND i.project_id=e.project_id WHERE e.id=?1 AND e.subject_kind IN ('issue','bug') AND i.kind='bug'",
+            [&result.evidence_id], |r| r.get(0),
+        ).optional()?;
+        if let Some(id) = bug {
+            let issue = crate::collab::issue::load_issue(conn, &id)?;
+            if crate::collab::issue::superseded_evidence(conn, &issue)?.contains(&result.evidence_id) {
+                return Err(AppError::Validation("该证据属于 Bug 重开前的验收，请选择本轮复测证据".into()));
+            }
+        }
+    }
+    if result.verdict == "pass" && result.evidence_kind == "acceptance" {
+        let passed: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM dev_acceptance_records WHERE id=?1 AND verdict='pass')",
+            [&result.evidence_id],
+            |r| r.get(0),
+        )?;
+        if !passed {
+            return Err(AppError::Validation(
+                "请为通过项选择结论为通过的验收记录".into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub fn accept(db: &Db, root: &str, feature: &str, input: &AcceptanceInput) -> AppResult<String> {
@@ -261,6 +310,17 @@ pub fn accept(db: &Db, root: &str, feature: &str, input: &AcceptanceInput) -> Ap
     } else {
         sampled = read(db, root, feature)?.evidence;
     }
+    if input.results.iter().any(|r| r.verdict == "pass") {
+        if let Some(id) = db.with_read(|conn| {
+            if baseline(conn, root, feature)?.archived {
+                return Err(AppError::Forbidden("归档功能只能查看验收历史".into()));
+            }
+            links::operation_replay(conn, &actor, root, &op, "accept", &digest)
+        })? {
+            return Ok(id);
+        }
+        super::task_execution::git_review::decision::recheck(db, root, feature)?;
+    }
     db.with_transaction(|conn| {
         accept_transaction(conn, root, feature, input, &actor, &digest, &sampled)
     })
@@ -282,6 +342,15 @@ fn accept_transaction(
     let op = validate_text(&input.operation_id, "操作标识", 180, true)?;
     if let Some(id) = links::operation_replay(conn, &actor, root, &op, "accept", &digest)? {
         return Ok(id);
+    }
+    if input.results.iter().any(|r| r.verdict == "pass") {
+        if input.results.iter().all(|r| r.verdict == "pass")
+            && super::completion::pending_bugs(conn, root, feature)? > 0
+        {
+            return Err(AppError::Validation("影响此功能的 Bug 尚未全部验证，不能登记全部通过".into()));
+        }
+        super::feature_design::review::ensure_approved(conn, root, feature)?;
+        super::task_execution::git_review::decision::approved(conn, root, feature)?;
     }
     if b.revision != input.expected_revision
         || b.criteria_version != input.criteria_version
@@ -348,6 +417,7 @@ fn accept_transaction(
                 "请为该标准选择此功能范围内可读取的证据".into(),
             ));
         }
+        check_passing_evidence(conn, result)?;
         saved.push(SavedCriterion {
             result: result.clone(),
             evidence_title: record.map(|e| e.title.clone()),
@@ -393,3 +463,6 @@ pub async fn development_lifecycle_accept<R: tauri::Runtime>(
     })
     .await
 }
+
+#[cfg(test)]
+mod scope_tests;

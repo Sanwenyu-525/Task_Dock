@@ -258,7 +258,7 @@ fn load_novel_chapter_row(conn: &Connection, id: &str) -> AppResult<Option<Novel
         .query_row(
             "SELECT project_id, volume_id, title, content, word_count, sort_order,
                     created_at, updated_at
-               FROM novel_chapters WHERE id = ?1",
+               FROM novel_active_chapters WHERE id = ?1",
             params![id],
             |row| {
                 Ok(NovelChapterRow {

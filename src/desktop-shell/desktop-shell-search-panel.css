@@ -11,6 +11,30 @@
   gap: 12px;
 }
 
+/* A fixed native viewport owns geometry; its shadow gutter is counted once. */
+.ds-flyout-root.panel-search {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  padding: 12px;
+  box-sizing: border-box;
+}
+.ds-flyout-root.panel-search > .ds-sp-panel {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.ds-flyout-root.panel-search .ds-sp-head,
+.ds-flyout-root.panel-search .ds-sp-scopes,
+.ds-flyout-root.panel-search .ds-sp-foot {
+  flex-shrink: 0;
+}
+
 /* ── 搜索头 ───────────────────────────────────────────────── */
 .ds-sp-head {
   display: flex;
@@ -27,11 +51,15 @@
   color: var(--ds-accent);
   box-shadow: inset 0 0 0 1.5px var(--ds-accent), 0 0 0 3px var(--ds-accent-soft);
 }
-.ds-sp-input {
+.ds-sp-head input.ds-sp-input,
+.ds-sp-head input.ds-sp-input:hover,
+.ds-sp-head input.ds-sp-input:focus,
+.ds-sp-head input.ds-sp-input:focus-visible {
   flex: 1;
   min-width: 0;
   border: 0;
   background: transparent;
+  box-shadow: none;
   outline: none;
   color: var(--ds-ink);
   font: inherit;

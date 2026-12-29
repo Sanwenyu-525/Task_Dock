@@ -20,6 +20,13 @@ pub enum FocusOutcome {
     Unverified,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DockWindowAction { Minimized, Focused }
+
+pub fn dock_should_minimize(may_minimize: bool, actual_foreground: bool, iconic: bool) -> bool {
+    may_minimize && actual_foreground && !iconic
+}
+
 /// 窗口记忆的来源。
 ///
 /// - `User`：用户在窗口选择器里**显式指定**的窗口身份。即便「记住窗口」偏好
@@ -232,6 +239,17 @@ pub fn top_windows_force() -> Vec<WindowInfo> {
     fresh
 }
 
+/// Dock icon operations cannot treat a failed enumeration as an empty app.
+pub fn top_windows_for_dock() -> Result<Vec<WindowInfo>, String> {
+    let fresh = enumerate_checked()?;
+    *cache_cell().lock().unwrap_or_else(|e| e.into_inner()) = (Instant::now(), fresh.clone());
+    Ok(fresh)
+}
+
+pub fn dock_window_click(expected: &WindowInfo, may_minimize: bool) -> Result<DockWindowAction, String> {
+    dock_window_click_impl(expected, may_minimize)
+}
+
 /// 按 exe 完整路径（大小写不敏感）找窗口。
 pub fn windows_for_exe(exe: &str) -> Vec<WindowInfo> {
     let want = exe.trim().to_ascii_lowercase();
@@ -399,16 +417,59 @@ pub fn activate_window_without_flash(hwnd: isize) -> bool {
 pub struct CloseWindowOutcome {
     pub hwnd: isize,
     pub title: String,
-    /// true = 投递后句柄已消失（或投递前就已失效）；false = 仍在
-    /// （典型原因：应用弹出「是否保存」对话框等待用户决定）。
+    /// true only after an accepted close and confirmed same-window disappearance/hide.
     pub closed: bool,
 }
 
 /// 优雅关闭一组窗口：逐个投递 `WM_CLOSE`（等价用户点标题栏 ×），不抢焦点、
 /// 不动光标、不结束进程；随后有界轮询核实句柄是否消失。调用方必须在调用前
-/// 重新枚举窗口（HWND 易变），本函数对投递前已失效的句柄按「已关闭」处理。
-pub fn close_windows(windows: &[WindowInfo]) -> Vec<CloseWindowOutcome> {
+/// The candidate identity must be captured before target selection.
+pub(crate) fn close_windows(windows: &[CloseCandidate]) -> Vec<CloseWindowOutcome> {
     close_windows_impl(windows)
+}
+
+/// Uncached close-only snapshot retaining the original identity.
+pub(crate) fn close_candidates() -> Result<Vec<CloseCandidate>, String> { enumerate_close_candidates() }
+
+/// Fresh qualification for a framed running row; never enrich a previously
+/// displayed row with this identity: use the returned row and token together.
+pub(crate) fn qualify_running_window(hwnd: isize) -> Option<CloseCandidate> {
+    qualify_visible_window(hwnd)
+}
+
+pub(crate) fn qualified_dock_window_click(candidate: &CloseCandidate, may_minimize: bool) -> Result<DockWindowAction, String> {
+    qualified_dock_window_click_impl(candidate, may_minimize)
+}
+
+// Discovery through process trees or launcher names does not authorize closing
+// independently hosted windows. Match the original qualified owner's path only.
+pub(super) fn select_exact_close_candidates(candidates: Vec<CloseCandidate>, exe: &str, title_hint: Option<&str>) -> Result<Vec<CloseCandidate>, String> {
+    let want = exe.trim().replace('/', "\\");
+    let mut matched: Vec<_> = candidates.into_iter().filter(|c| {
+        !want.is_empty() && c.identity.exe_path.eq_ignore_ascii_case(&want)
+    }).collect();
+    if matched.is_empty() {
+        return Err("暂无可核对的窗口；独立宿主或启动器关联窗口请从应用内关闭".into());
+    }
+    let hint = title_hint.unwrap_or("").trim().to_ascii_lowercase();
+    if !hint.is_empty() && matched.len() > 1
+        && matched.iter().any(|c| c.window.title.to_ascii_lowercase().contains(&hint)) {
+        matched.retain(|c| c.window.title.to_ascii_lowercase().contains(&hint));
+    }
+    Ok(matched)
+}
+
+pub(crate) fn close_candidates_for_identity(exe: &str, title_hint: Option<&str>) -> Result<Vec<CloseCandidate>, String> {
+    select_exact_close_candidates(close_candidates()?, exe, title_hint)
+}
+
+pub(crate) fn close_candidates_for_family(family: &str) -> Result<Vec<CloseCandidate>, String> {
+    let family = family.trim().to_ascii_lowercase();
+    if family.is_empty() { return Ok(Vec::new()); }
+    Ok(close_candidates()?.into_iter().filter(|c| {
+        c.window.exe_path.as_deref().is_some_and(|exe| exe_matches_uwp_family(exe, &family))
+            || aumid_family_of_pid(c.window.pid).as_deref() == Some(family.as_str())
+    }).collect())
 }
 
 /// 单个进程的结束结果。

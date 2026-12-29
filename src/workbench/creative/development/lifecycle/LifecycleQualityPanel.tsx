@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, FileSearch, History as HistoryIcon, RefreshCw } from "lucide-react";
 import { InlineDisclosure, StatusBadge, WorkspaceState } from "../../../../components/ui";
 import { queryLifecycleQuality } from "../../../../lib/developmentLifecycleDelivery";
+import { writeLifecycleItem } from "../../../../lib/developmentLifecycle";
 import { errorMessage } from "../../../../lib/errors";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
@@ -18,9 +19,9 @@ const QUALITY_STATES = {
   stale: { label: "范围有变化，待复验", tone: "warning", lead: "读取范围已经变化：已有记录对应旧快照，需要重新核对标准与证据后再登记。" },
 } as const;
 type ReviewState = keyof typeof QUALITY_STATES;
-export default function LifecycleQualityPanel({ workspaceProjectId, featureId, readOnly, onClose, onFeature, onEvidence, onChanged }: {
+export default function LifecycleQualityPanel({ workspaceProjectId, featureId, readOnly, onClose, onFeature, onEvidence, onChanged, onNavigationLockChange }: {
   workspaceProjectId: string; featureId: string; readOnly: boolean; onClose: () => void;
-  onFeature: () => void; onEvidence: () => void; onChanged: () => void;
+  onFeature: () => void; onEvidence: () => void; onChanged: () => void; onNavigationLockChange?: (locked: boolean) => void;
 }) {
   const [{ revision: refresh, requiredProbeRevision }, setRefresh] = useState({ revision: 0, requiredProbeRevision: 0 });
   function refreshScope(afterProbe = false) {
@@ -39,6 +40,11 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
   const [evidence, setEvidence] = useState<LifecycleEvidenceRef | null>(null);
   const [probeNotice, setProbeNotice] = useState<string | null>(null);
   const probe = useLifecycleMutation();
+  const completion = useLifecycleMutation();
+  // 新增侧栏入口只在详情无草稿、无写入/证据操作时可切换；保留原返回按钮行为。
+  useLayoutEffect(() => {
+    onNavigationLockChange?.(editing || probe.busy || completion.busy || Boolean(evidence));
+  }, [editing, probe.busy, completion.busy, evidence, onNavigationLockChange]);
   const quality = useLifecycleResource(JSON.stringify([workspaceProjectId, featureId]), async () => {
     const result = await queryLifecycleQuality(workspaceProjectId, featureId);
     if (result.featureId !== featureId) throw new Error("质量记录与当前功能不一致");
@@ -47,7 +53,7 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
   const data = quality.data?.result;
   // The resource hook retains its old data until the effect for a new revision runs.
   // Keep registration disabled across that gap and if the post-probe refresh fails.
-  const registrationPending = probe.busy || quality.busy || (quality.data?.refresh ?? -1) < requiredProbeRevision;
+  const registrationPending = completion.busy || probe.busy || quality.busy || (quality.data?.refresh ?? -1) < requiredProbeRevision;
   const lastReview = data?.history[0];
   const reviewState: ReviewState = lastReview?.current ? "current" : lastReview ? "stale" : "unrecorded";
   const state = QUALITY_STATES[reviewState];
@@ -55,10 +61,26 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
   const availableEvidence = data ? data.evidence.filter((entry) => entry.available).length : 0;
   const lastReviewAt = data?.history.reduce<string | null>((latest, record) => (!latest || record.at > latest ? record.at : latest), null) ?? null;
   const writable = !readOnly && Boolean(data) && !data?.readOnly;
-  const canAccept = writable && Boolean(data?.criteria.trim()) && !editing;
+  const canAccept = writable && Boolean(data?.criteria.trim()) && !editing && !completion.busy;
+  const passed = lastReview?.current && criteria.length > 0 && lastReview.results.length === criteria.length
+    && lastReview.results.every((row, index) => row.verdict === "pass" && row.criterion === criteria[index]);
+  const canFinish = writable && data?.completed === false && !!data.planId && data.pendingBugs === 0
+    && passed && !editing && !quality.error && !registrationPending && quality.data?.refresh === refresh;
+  function finish() {
+    if (!canFinish || !data?.planId || !lastReview) return;
+    const ref = { workspaceProjectId, kind: "feature" as const, id: featureId, planningProjectId: data.planId };
+    void completion.run([ref, data.revision, lastReview.id], async () => {
+      const latest = await queryLifecycleQuality(workspaceProjectId, featureId);
+      if (latest.featureId !== featureId || latest.planId !== ref.planningProjectId || latest.revision !== data.revision
+        || latest.completed || latest.readOnly || latest.pendingBugs !== 0 || !latest.history[0]?.current
+        || latest.history[0].id !== lastReview.id || latest.scopeVersion !== data.scopeVersion)
+        throw new Error("验收依据已变化，请刷新证据并重新核对。");
+      await writeLifecycleItem(ref, data.revision, { kind: "feature", patch: { status: "completed" } });
+    }, () => { refreshScope(); onChanged(); });
+  }
   return <section className="lifecycle-detail-body lifecycle-delivery-view lq-detail" aria-label="功能质量与验收">
     <div className="lq-detail-nav">
-      <button className="btn ghost small" type="button" onClick={onClose}>
+      <button className="btn ghost small" type="button" disabled={completion.busy} onClick={onClose}>
         <ArrowLeft size={14} aria-hidden="true" />返回验收待办</button>
       <span className="lq-detail-scope">研发管理 · 质量与验收</span>
     </div>
@@ -70,17 +92,21 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
           {data ? <StatusBadge tone={state.tone} size="sm">{state.label}</StatusBadge> : null}
           {readOnly || data?.readOnly ? <StatusBadge tone="neutral" size="sm">只读</StatusBadge> : null}
         </div>
-        {data && <p className="lq-lead">{state.lead}</p>}
+        {data && <p className="lq-lead">{passed
+          ? "最新验收已逐项通过。功能完成状态与验收结论分别记录。"
+          : state.lead}</p>}
         {lastReview?.current && <p className="lq-run-summary">{lastReview.artifact
           ? `仅限 ${lastReview.artifact.artifactName} · 构建 ${lastReview.artifact.buildId}`
           : "仅人工记录，未绑定制品"}</p>}
         {lastReview && !lastReview.current && <p className="lq-banner is-warning">修订 {lastReview.featureRevision} 待复验 · {lastReview.staleReason || "验收范围已变化"}</p>}
       </div>
       <div className="lq-detail-actions">
-        <button className="btn small" type="button" onClick={onFeature}>打开功能与标准</button>
-        <button className="btn small" type="button" disabled={quality.busy || editing} onClick={() => refreshScope()}>
+        <button className="btn small" type="button" disabled={completion.busy} onClick={onFeature}>打开功能与标准</button>
+        {canFinish || completion.busy ? <button type="button" className="btn primary small" disabled={!canFinish}
+          onClick={finish}>{completion.busy ? "正在核对验收…" : "标记功能完成"}</button> : null}
+        <button className="btn small" type="button" disabled={quality.busy || (editing && writable)} onClick={() => refreshScope()}>
           <RefreshCw size={14} aria-hidden="true" />刷新证据</button>
-        {writable && <button className="btn small" type="button" disabled={probe.busy || quality.busy}
+        {writable && <button className="btn small" type="button" disabled={probe.busy || quality.busy || completion.busy}
           onClick={() => void probe.run(workspaceProjectId, () => dwsGitRiskProbe(workspaceProjectId), ({ risk }) => {
             const latest = risk.history[0];
             setProbeNotice(risk.persisted ? `代码快照已更新${latest?.dirtyCount !== null && latest?.dirtyCount !== undefined ? `，工作树变更 ${latest.dirtyCount} 项` : ""}。请按新的读取范围核对；当前表单草稿保留。`
@@ -90,6 +116,9 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
         <button className="btn ghost small" type="button" onClick={onEvidence}>查看项目全部交接</button>
       </div>
     </header>
+    {!!data?.pendingBugs && <p role="alert">还有 {data.pendingBugs} 个影响此功能的 Bug 未验证。请从功能详情打开关联 Bug，完成修复与复测后再登记全部通过。</p>}
+    {data?.completed && !quality.busy && !quality.error && <p role="status">功能状态已完成{!passed ? "，验收依据需要复核" : "，当前验收全部通过"}。</p>}
+    {completion.error && !data?.completed && <p role="alert">{errorMessage(completion.error)}</p>}
     {quality.busy && !data && <WorkspaceState kind="loading" title="正在读取功能、任务与证据的覆盖范围" />}
     {quality.busy && data && <WorkspaceState kind="refreshing" density="inline" title="正在刷新验收范围" hint="数值仍是上次读取结果，草稿不受影响。" />}
     {quality.error && <WorkspaceState kind={data ? "stale-error" : "error"} density={data ? "inline" : "block"}
@@ -104,7 +133,9 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
           ? `${data.artifactRuns?.filter((run) => !run.unavailableReason).length ?? 0} 次${data.runsTruncated ? "（部分）" : ""}`
           : `${availableEvidence} / ${data.evidence.length} 项`}</dd></div>
         <div><dt>最近人工验收</dt><dd className="lq-fact-value">{lastReviewAt ? formatLocalizedDateTime(lastReviewAt) : "尚未登记"}</dd></div>
-        <div className="lq-fact-snapshot"><dt>{data.requiresArtifact ? "项目快照（非制品提交）" : "代码快照"}</dt><dd>{data.codeSnapshot || "未记录"}</dd></div>
+        <div className="lq-fact-snapshot"><dt>{data.requiresArtifact ? "项目快照（非制品提交）"
+          : !data.codeSnapshot && lastReview?.current && lastReview.codeSnapshot ? "人工验收快照" : "代码快照"}</dt>
+          <dd>{data.codeSnapshot || (!data.requiresArtifact && lastReview?.current && lastReview.codeSnapshot) || "未记录"}</dd></div>
       </dl>
       {readOnly || data.readOnly ? <WorkspaceState kind="archived" density="inline" title="当前功能只读"
         hint="可查看验收标准、证据与历史；登记人工验收与更新代码快照已停用。" /> : null}
@@ -135,7 +166,7 @@ export default function LifecycleQualityPanel({ workspaceProjectId, featureId, r
               <FileSearch size={13} aria-hidden="true" />查看证据正文与结果</button></li>)}</ul>}
       </section>
 
-      {editing && writable && <AcceptanceForm quality={data} workspaceProjectId={workspaceProjectId} registrationPending={registrationPending}
+      {editing && <AcceptanceForm quality={data} workspaceProjectId={workspaceProjectId} readOnly={!writable} registrationPending={registrationPending}
         onClose={() => setEditing(false)} onChanged={() => { setEditing(false); refreshScope(); onChanged(); }} />}
       {!editing && <section className="lq-section" aria-label="人工验收操作">
         <header className="lq-section-head"><h4>人工验收</h4>

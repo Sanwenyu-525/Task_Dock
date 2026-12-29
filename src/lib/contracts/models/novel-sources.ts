@@ -10,6 +10,20 @@ export interface NovelSourceLimits {
   maxDepth: number;
 }
 
+export interface NovelSourceAutoScanState {
+  active: boolean;
+  projectId: string | null;
+  rootCount: number;
+}
+
+export interface NovelSourceScanChangedEvent {
+  projectId: string;
+  rootId: string;
+  scanId: string;
+  trigger: "auto" | "manual";
+  phase: "started" | "settled";
+}
+
 export type NovelSourceParseStatus =
   | "pending"
   | "parsed"

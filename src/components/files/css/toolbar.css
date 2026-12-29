@@ -104,6 +104,9 @@
   cursor: default;
 }
 
+/* 横线挂在标签内容外壳上，负外边距把外壳撑到按钮上下内边界。 */
+.fw-source-switch .ui-horizontal-tab-label { margin-block: -3px; }
+
 .fw-source-btn:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
@@ -162,7 +165,7 @@
 }
 
 .fw-scope-btn:last-child,
-.fw-source-btn > svg,
+.fw-source-btn svg,
 .fw-toolbar-project > svg {
   flex-shrink: 0;
 }

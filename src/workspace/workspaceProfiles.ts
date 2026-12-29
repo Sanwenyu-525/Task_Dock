@@ -632,7 +632,7 @@ export interface WorkspaceProfile {
   kind: WorkspaceKind;
   label: string;
   /** 图标 token，由 UI 映射到 lucide 组件（保持本模块为纯数据）。 */
-  icon: "code" | "gamepad" | "clapperboard" | "layers" | "book-open";
+  icon: "code" | "gamepad" | "clapperboard" | "layers" | "book-text";
   /** 导航布局：顺序即渲染顺序；不同类型标题不同。 */
   modules: WorkspaceModule[];
   /**
@@ -813,7 +813,7 @@ export const WORKSPACE_PROFILES: Record<WorkspaceKind, WorkspaceProfile> = {
   novel: {
     kind: "novel",
     label: "小说",
-    icon: "book-open",
+    icon: "book-text",
     modules: NOVEL_MODULES,
     navGroups: NOVEL_NAV_GROUPS,
     defaultModule: "overview",

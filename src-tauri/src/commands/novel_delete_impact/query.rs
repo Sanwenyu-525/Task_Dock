@@ -6,6 +6,53 @@ pub(crate) enum ImpactTarget<'a> {
     Volume(&'a str),
 }
 
+/// Reject destructive chapter/volume operations before the existing FK can
+/// cascade an unhandled local-only manuscript checkpoint. Do not disclose its
+/// content, hash, count, or identity, and never clear it on the author's behalf.
+pub(crate) fn ensure_no_pending_recovery_in_conn(
+    conn: &Connection,
+    project: &str,
+    target: ImpactTarget,
+) -> AppResult<()> {
+    let (column, id) = match target {
+        ImpactTarget::Chapter(id) => ("id", id),
+        ImpactTarget::Volume(id) => ("volume_id", id),
+    };
+    let exists: bool = conn.query_row(
+        &format!("SELECT EXISTS(SELECT 1
+          FROM novel_manuscript_recovery_drafts d
+          JOIN novel_chapters c ON c.id=d.chapter_id AND c.project_id=d.project_id
+          WHERE c.project_id=?1 AND c.{column}=?2 AND d.cleared=0)"),
+        params![project, id],
+        |row| row.get(0),
+    )?;
+    reject_pending_recovery(exists)
+}
+
+/// Root deletion can cascade every checkpoint with this exact project_id,
+/// regardless of volume. Check the root FK directly before any write.
+pub(crate) fn ensure_no_pending_project_recovery_in_conn(
+    conn: &Connection,
+    project: &str,
+) -> AppResult<()> {
+    let exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM novel_manuscript_recovery_drafts
+                       WHERE project_id=?1 AND cleared=0)",
+        [project],
+        |row| row.get(0),
+    )?;
+    reject_pending_recovery(exists)
+}
+
+fn reject_pending_recovery(exists: bool) -> AppResult<()> {
+    if exists {
+        return Err(AppError::Conflict(
+            "存在尚未处理的本机恢复草稿，请先恢复并保存、另存，或确认舍弃后再删除".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn compute_impact(db: &Db, project: &str, target: ImpactTarget) -> AppResult<NovelDeleteImpact> {
     db.with_read(|conn| {
         let tx = conn.unchecked_transaction()?;
@@ -64,6 +111,15 @@ pub(crate) fn compute_impact_in_conn(
             ImpactTarget::Chapter(_) => ensure_chapter_belongs(conn, &project_id, &target_id)?,
             ImpactTarget::Volume(_) => ensure_volume_belongs(conn, &project_id, &target_id)?,
         }
+
+        // Scope was verified above; use the identical checkpoint protection
+        // as the destructive transaction, including old clients' read-only preview.
+        let recovery_target = if is_volume {
+            ImpactTarget::Volume(&target_id)
+        } else {
+            ImpactTarget::Chapter(&target_id)
+        };
+        ensure_no_pending_recovery_in_conn(conn, &project_id, recovery_target)?;
 
         // 章节与卷共用同一条聚合模板：唯一差异是 CTE 的归属谓词。
         // 章 = 该章；卷 = volume_id 匹配的全部章节。

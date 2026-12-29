@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BuildFeatureReviewRef, BuildFeatureReviews as Page } from "../../../lib/developmentLifecycleDelivery";
@@ -45,7 +45,35 @@ describe("构建引用的功能验收", () => {
     const detail = within(region).getByText(/记录版本 r3 · 当前 r3/).textContent ?? "";
     expect(detail).toContain("app.exe");
     await user.click(within(region).getByRole("button", { name: "在质量与验收中核对：预览功能" }));
-    expect(onOpenFeature).toHaveBeenCalledWith("f1");
+    expect(onOpenFeature).toHaveBeenCalledWith(row().ref);
+  });
+
+  it("反查响应中的其他项目、非功能或无计划引用不允许跨域跳转", async () => {
+    const onOpenFeature = vi.fn();
+    api.queryLifecycleBuildReviews.mockResolvedValue(page({ reviews: [
+      row({ ref: { ...row().ref, workspaceProjectId: "other" }, reviewId: "foreign-review", title: "外部项目" }),
+      row({ ref: { ...row().ref, kind: "task" }, reviewId: "wrong-kind", title: "错误对象" }),
+      row({ ref: { ...row().ref, planningProjectId: null }, reviewId: "unknown-plan", title: "无归属计划" }),
+    ] }));
+    render(<BuildFeatureReviews {...base} onOpenFeature={onOpenFeature} />);
+    await waitFor(() => expect(api.queryLifecycleBuildReviews).toHaveBeenCalledWith("p", "main", "b1"));
+    await waitFor(() => expect(screen.queryByText("正在核对引用此构建的功能验收…")).toBeNull());
+    expect(screen.queryAllByRole("button", { name: /在质量与验收中核对：/ })).toHaveLength(0);
+    expect(onOpenFeature).not.toHaveBeenCalled();
+  });
+
+  it("切换构建在途不得把上次反查功能当作新构建的来源", async () => {
+    const onOpenFeature = vi.fn();
+    let finish!: (result: Page) => void;
+    const pending = new Promise<Page>(resolve => { finish = resolve; });
+    api.queryLifecycleBuildReviews.mockResolvedValueOnce(page()).mockReturnValueOnce(pending);
+    const view = render(<BuildFeatureReviews {...base} onOpenFeature={onOpenFeature} />);
+    expect(await screen.findByRole("button", { name: "在质量与验收中核对：预览功能" })).toBeTruthy();
+    view.rerender(<BuildFeatureReviews {...base} buildId="b2" onOpenFeature={onOpenFeature} />);
+    expect(screen.queryByRole("button", { name: "在质量与验收中核对：预览功能" })).toBeNull();
+    await act(async () => { finish(page({ reviews: [row({ title: "另一构建功能", ref: { ...row().ref, id: "f2" } })] })); await pending; });
+    await userEvent.click(await screen.findByRole("button", { name: "在质量与验收中核对：另一构建功能" }));
+    expect(onOpenFeature).toHaveBeenCalledWith({ ...row().ref, id: "f2" });
   });
 
   it("功能改版或标准变化时只标记漂移，不宣称原结论仍有效", async () => {

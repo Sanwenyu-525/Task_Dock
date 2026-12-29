@@ -83,6 +83,8 @@ pub struct Preview {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retest_of: Option<String>,
     pub operation_id: String,
     pub received_at: String,
     pub snapshot: Snapshot,
@@ -90,9 +92,19 @@ pub struct Run {
     pub provenance: String,
 }
 
+impl Run {
+    pub(super) fn valid_source(&self) -> bool {
+        matches!(
+            (self.target_binding.as_str(), self.provenance.as_str()),
+            ("operator_declared", "operator_imported_report") | ("runner_argument", "local_vitest")
+        )
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Page {
+    pub latest_local_id: Option<String>,
     pub target: Target,
     pub read_only: bool,
     pub current: Option<Current>,

@@ -79,8 +79,7 @@ pub(crate) fn insert_initial_plan_tx(
         let milestone_id = feature
             .phase_index
             .and_then(|index| phase_ids.get(index))
-            .cloned()
-            .unwrap_or_default();
+            .map(String::as_str);
         let sort_order = match feature.phase_index {
             Some(index) => {
                 let slot = feature_sort.entry(index).or_insert(0);

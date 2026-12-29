@@ -8,6 +8,7 @@ import { useLifecycleResource } from "../../workbench/creative/development/lifec
 import { Dialog, InlineDisclosure } from "../ui";
 import { KIND_LABEL } from "../visual-workbench/visual-workbench-model";
 import { FeatureDesignDialog } from "./FeatureDesignDialog";
+import { DesignReviewDialog, designReviewLabels } from "./DesignReviewDialog";
 import "./feature-design-links.css";
 
 export interface FeatureDesignProps {
@@ -29,7 +30,8 @@ function ScopedFeatureDesignLinks(props: FeatureDesignProps) {
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [mode, setMode] = useState<"create" | "link" | null>(null);
-  const [preview, setPreview] = useState<FeatureDesignDocument | null>(null);
+  const [review, setReview] = useState(false);
+  const [preview, setPreview] = useState<Pick<FeatureDesignDocument, "id" | "planningProjectId"> & { expectedRevision?: number } | null>(null);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState("");
   const checking = useRef(false);
@@ -38,7 +40,7 @@ function ScopedFeatureDesignLinks(props: FeatureDesignProps) {
   scopeReadOnly.current = readOnly;
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const scope = { workspaceProjectId, planningProjectId, featureId };
-  const linked = useLifecycleResource(JSON.stringify([scope, page]), () =>
+  const linked = useLifecycleResource(JSON.stringify([scope, page, featureRevision]), () =>
     queryFeatureDesigns({ ...scope, mode: "linked", page, pageSize: 10 }), true, refresh);
   const result = linked.data;
   const canWrite = !readOnly && typeof featureRevision === "number";
@@ -62,6 +64,11 @@ function ScopedFeatureDesignLinks(props: FeatureDesignProps) {
   }
   return <section className="planning-detail-block feature-design-links" aria-label="关联设计">
     <div className="feature-design-head"><h4>关联设计</h4>
+      {!linked.busy && !linked.error && result?.reviewState && result.reviewState !== "optional" &&
+        <span className="feature-design-meta">设计评审 · {designReviewLabels[result.reviewState]}</span>}
+      <button type="button" className="btn small" onClick={() => setReview(true)} disabled={opening}>
+        {canWrite ? "设计与技术方案评审" : "查看设计评审"}
+      </button>
       {canWrite ? <div className="feature-design-actions">
         <button type="button" className="btn small" disabled={opening || linked.busy || !!linked.error} onClick={() => setMode("create")}>新建设计</button>
         <button type="button" className="btn ghost small" disabled={opening || linked.busy || !!linked.error} onClick={() => setMode("link")}>关联已有设计</button>
@@ -95,12 +102,15 @@ function ScopedFeatureDesignLinks(props: FeatureDesignProps) {
     </nav>}
     {mode && <FeatureDesignDialog {...props} mode={mode} onClose={() => setMode(null)} onOpen={openDesign}
       onSaved={() => { setPage(1); setRefresh(value => value + 1); }} />}
+    {review && <DesignReviewDialog scope={scope} readOnly={!canWrite}
+      onPreview={doc => setPreview({ id: doc.documentId, planningProjectId: doc.planId, expectedRevision: doc.revision })}
+      onClose={() => { setReview(false); setRefresh(v => v + 1); }} />}
     {preview && <FeatureDesignPreview workspaceProjectId={workspaceProjectId} document={preview} onClose={() => setPreview(null)} />}
   </section>;
 }
 
 function FeatureDesignPreview({ workspaceProjectId, document, onClose }: {
-  workspaceProjectId: string; document: FeatureDesignDocument; onClose: () => void;
+  workspaceProjectId: string; document: Pick<FeatureDesignDocument, "id" | "planningProjectId"> & { expectedRevision?: number }; onClose: () => void;
 }) {
   const [refresh, setRefresh] = useState(0);
   const result = useLifecycleResource(JSON.stringify([workspaceProjectId, document.id]), async () => {
@@ -109,6 +119,9 @@ function FeatureDesignPreview({ workspaceProjectId, document, onClose }: {
     ]);
     if (doc.id !== document.id || doc.projectId !== document.planningProjectId
       || doc.workspaceProjectId && doc.workspaceProjectId !== workspaceProjectId) throw new Error("无法确认设计归属。");
+    if (document.expectedRevision !== undefined && doc.revision !== document.expectedRevision) {
+      throw new Error("设计已更新，请返回评审窗口刷新后再核对。");
+    }
     return { doc, Viewer };
   }, true, refresh);
   return <Dialog open title="设计只读预览" size="lg" onClose={onClose}>

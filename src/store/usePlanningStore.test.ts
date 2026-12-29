@@ -30,6 +30,7 @@ const bridge = vi.hoisted(() => {
   planningUpdateProjectAndPlan: vi.fn(),
   planningArchiveProject: vi.fn(),
   planningDeleteProject: vi.fn(),
+  planningDeletePlanChecked: vi.fn(),
   planningReorderProjects: vi.fn(),
   planningListFeatures: vi.fn(),
   planningCreateFeature: vi.fn(),
@@ -217,6 +218,69 @@ describe("计划切换与乱序防护", () => {
     expect(usePlanningStore.getState().activePlanId).toBeNull();
     expect(usePlanningStore.getState().loadedForPlan).toBeNull();
     expect(bridge.planningListFeatures).not.toHaveBeenCalled();
+  });
+
+  it("checked delete clears only its exact active scope, invalidates old reads and refreshes authoritative list", async () => {
+    const old = { ...proj("A", "甲"), workspace_project_id: "root-a" };
+    const successor = { ...proj("C", "继任"), workspace_project_id: "root-a" };
+    const other = { ...proj("B", "乙"), workspace_project_id: "root-b" };
+    const lateList = deferred<PlanningProject[]>();
+    const lateFeatures = deferred<PlanningFeature[]>();
+    const confirmation = { projectId: "root-a", planId: "A", expectedRootRevision: 2,
+      expectedPlanRevision: 3, previewHash: "a".repeat(64), confirm: true } as const;
+    bridge.planningListProjects.mockReturnValueOnce(lateList.promise).mockResolvedValueOnce([successor, other]);
+    bridge.planningListFeatures.mockReturnValueOnce(lateFeatures.promise);
+    bridge.planningListMilestones.mockResolvedValueOnce([]);
+    usePlanningStore.setState({ plans: [old, other], activePlanId: "A", loadedForPlan: "A" });
+    const read = usePlanningStore.getState().loadPlans();
+    usePlanningStore.setState({ loadedForPlan: null });
+    const detail = usePlanningStore.getState().selectPlan("A");
+    bridge.planningDeletePlanChecked.mockResolvedValueOnce({ projectId: "root-a", planId: "A",
+      deleted: true, impact: [], successorId: "C" });
+    await usePlanningStore.getState().deletePlanChecked(confirmation);
+    lateList.resolve([old, other]);
+    lateFeatures.resolve([feat("dead", "A", "已删除功能")]);
+    await Promise.all([read, detail]);
+    const state = usePlanningStore.getState();
+    expect(state.plans.map((p) => p.id)).toEqual(["C", "B"]);
+    expect(state.activePlanId).toBeNull();
+    expect(state.loadedForPlan).toBeNull();
+    expect(state.features).toEqual([]);
+    expect(state.activityScope).toBeNull();
+    expect(bridge.planningDeletePlanChecked).toHaveBeenCalledExactlyOnceWith(confirmation);
+    expect(bridge.planningDeleteProject).not.toHaveBeenCalled();
+  });
+
+  it("late checked deletion leaves a different project's active details untouched", async () => {
+    const old = { ...proj("A", "甲"), workspace_project_id: "root-a" };
+    const other = { ...proj("B", "乙"), workspace_project_id: "root-b" };
+    const confirmation = { projectId: "root-a", planId: "A", expectedRootRevision: 2,
+      expectedPlanRevision: 3, previewHash: "a".repeat(64), confirm: true } as const;
+    const result = deferred<{ projectId: string; planId: string; deleted: boolean; impact: []; successorId: null }>();
+    bridge.planningDeletePlanChecked.mockReturnValueOnce(result.promise);
+    bridge.planningListProjects.mockResolvedValueOnce([other]);
+    usePlanningStore.setState({ plans: [old, other], activePlanId: "A" });
+    const pending = usePlanningStore.getState().deletePlanChecked(confirmation);
+    const feature = feat("keep", "B", "乙功能");
+    usePlanningStore.setState({ activePlanId: "B", loadedForPlan: "B", features: [feature] });
+    result.resolve({ projectId: "root-a", planId: "A", deleted: true, impact: [], successorId: null });
+    await pending;
+    expect(usePlanningStore.getState().activePlanId).toBe("B");
+    expect(usePlanningStore.getState().loadedForPlan).toBe("B");
+    expect(usePlanningStore.getState().features).toEqual([feature]);
+  });
+
+  it("mismatched checked receipt never removes or refreshes local data", async () => {
+    const old = { ...proj("A", "甲"), workspace_project_id: "root-a" };
+    const confirmation = { projectId: "root-a", planId: "A", expectedRootRevision: 2,
+      expectedPlanRevision: 3, previewHash: "a".repeat(64), confirm: true } as const;
+    bridge.planningDeletePlanChecked.mockResolvedValueOnce({ projectId: "root-b", planId: "A",
+      deleted: true, impact: [], successorId: null });
+    usePlanningStore.setState({ plans: [old], activePlanId: "A", loadedForPlan: "A" });
+    await expect(usePlanningStore.getState().deletePlanChecked(confirmation)).rejects.toThrow("无法核对删除结果");
+    expect(usePlanningStore.getState().plans).toEqual([old]);
+    expect(bridge.planningListProjects).not.toHaveBeenCalled();
+    expect(bridge.planningDeleteProject).not.toHaveBeenCalled();
   });
 
   it("加载失败置 error 保留旧列表（不拿空列表冒充现状）", async () => {

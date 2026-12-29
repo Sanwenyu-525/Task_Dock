@@ -448,11 +448,13 @@ pub(crate) fn build_candidates(data: &ContinuityData, selected: &[&RuleDef]) -> 
     if selected_ids.contains("event.relative_anchor_missing") {
         let rule = rule_def("event.relative_anchor_missing").unwrap();
         for (event_id, event) in &data.events {
-            if event.time_kind == "relative" && event.relative_anchor_event_id.is_none() {
+            if event.time_kind == "relative" && event.relative_anchor_event_id.as_ref().is_none_or(|anchor|
+                anchor==event_id || !data.events.contains_key(anchor)
+            ) {
                 out.push(candidate(
                     rule,
-                    format!("事件「{}」的相对时间没有锚点", event.title),
-                    "事件声明为相对时间，但锚点事件为空。相对偏移无法定位；请补充锚点或改为未知/绝对时间。".into(),
+                    format!("事件「{}」的相对时间缺少有效锚点", event.title),
+                    "事件声明为相对时间，但锚点为空、指向自身或不属于当前作品。该相对偏移无法定位；请核对并补充有效锚点或调整时间类型。".into(),
                     "timeline_event",
                     event_id,
                     event.title.clone(),

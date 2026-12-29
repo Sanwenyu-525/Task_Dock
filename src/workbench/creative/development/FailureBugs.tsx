@@ -137,13 +137,13 @@ function FailureSession({ run, assertionName, readOnly, onClose, onLinked }: Pro
     linked(request.bugId);
   }
 
-  return <>
-    <Dialog open title="失败用例关联的 Bug" size="lg" panelClassName="failure-bugs-panel" dismissOnScrim={false}
-      onClose={onClose} footer={<>
+  const back = () => selecting ? setSelecting(false) : onClose();
+  return <Dialog open pageNavigation title="失败用例关联的 Bug" size="lg" panelClassName="failure-bugs-panel" dismissOnScrim={false}
+      onClose={back} footer={<>
         {!locked && !selecting && <button type="button" className="btn primary" disabled={!canWrite}
           onClick={() => { setSelecting(true); setSaved(""); setWriteError(""); }}>关联已有 Bug</button>}
         {!locked && <button type="button" className="btn" disabled={!canWrite} onClick={() => setCreating(true)}>新建 Bug</button>}
-        <button type="button" className="btn" onClick={() => selecting ? setSelecting(false) : onClose()}>
+        <button type="button" className="btn" onClick={back}>
           {selecting ? "返回已关联" : "返回测试记录"}</button>
       </>}>
       <div className="failure-bugs">
@@ -213,7 +213,6 @@ function FailureSession({ run, assertionName, readOnly, onClose, onLinked }: Pro
             onClick={list.loadMore}>加载更多</button>}
         </>}
       </div>
-    </Dialog>
     {choice && <ConfirmDialog open confirmFirst title="确认关联 Bug" confirmLabel={writeError ? "重试关联" : "确认关联"}
       busy={busy} onCancel={() => { if (!pending.current) { setChoice(null); setWriteError(""); if (writeError) refresh(); } }}
       onConfirm={() => void confirm()} detail={<div className="failure-bugs">
@@ -227,5 +226,5 @@ function FailureSession({ run, assertionName, readOnly, onClose, onLinked }: Pro
       onCreated={(ref) => linked(ref.id)} onClose={() => setCreating(false)} onOpenExisting={setDetail} />}
     {detail && <FailureBugDetail target={detail} plans={plans} readOnly={!canWrite || !writable.some((plan) => plan.id === detail.planningProjectId)}
       onClose={() => { setDetail(null); if (!creating) refresh(); }} />}
-  </>;
+  </Dialog>;
 }

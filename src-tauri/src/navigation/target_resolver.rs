@@ -30,6 +30,7 @@ mod task_queries;
 pub use rows::{NavTargetRow, TargetInput, TaskNavLinkRow, NavLogRow};
 use rows::{TARGET_COLS, row_to_target, validate_browser_target_conn, validate_input};
 pub use targets::{save_target, save_window_shortcut, get_target, list_targets, running_states_by_id, close_windows_for_target, kill_target_processes, quit_target_processes};
+pub(crate) use targets::list_targets_conn;
 use targets::{get_target_conn, effective_running_state};
 pub use targets_update::{TargetPatch, update_target, update_url, delete_target, bump_use};
 pub use task_links::{link_task, unlink_task, update_task_link, task_window_config, set_task_window, link_task_window, set_task_window_fallback};

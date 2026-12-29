@@ -98,13 +98,13 @@ vi.mock("../lib/bridge", async (importOriginal) => {
       bluetooth_supported: true,
       message: null,
     })),
-    desktopShellTrayItems: vi.fn(async () => [
+    desktopShellTrayItems: vi.fn(async () => ({ visible: "read", overflow: "read", items: [
       { id: "task_view", group: "system", label: "任务视图", icon: "taskview", confirm: false },
       { id: "lock", group: "system", label: "锁定", icon: "lock", confirm: false },
-      { id: "explorer_tray:o:0", group: "explorer", label: "Clash Verge", icon: "tray", confirm: false },
+      { id: "explorer_tray:o:12:42,6:436c617368", group: "explorer", label: "Clash Verge", icon: "tray", confirm: false },
       { id: "taskdock_workspace", group: "taskdock", label: "Task Dock 工作台", icon: "spark", confirm: false },
       { id: "taskdock_quit", group: "taskdock", label: "退出 Task Dock", icon: "power", confirm: true },
-    ]),
+    ] })),
     desktopShellTrayAction: vi.fn(async () => undefined),
     desktopShellSetNativePreview: vi.fn(async () => ({})),
     desktopShellRestoreNative: vi.fn(async () => ({})),
@@ -157,6 +157,14 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellSystemAction: vi.fn(async () => undefined),
     desktopShellTogglePanel: vi.fn(async () => ({})),
     desktopShellSetFlyoutMetrics: vi.fn(async () => true),
+    desktopShellBluetoothActive: vi.fn(async () => ({
+      coverage: "complete",
+      devices: [
+        { id: "active-keychron", name: "Keychron K3", connected: true, transport: "classic", battery: 92 },
+        { id: "active-airpods", name: "AirPods Pro", connected: true, transport: "classic", battery: 68 },
+      ],
+      message: null,
+    })),
     desktopShellBluetoothListed: vi.fn(async (nearby = false) => ({
       available: true,
       devices: nearby
@@ -238,6 +246,7 @@ import SysmonPanel from "./panels/SysmonPanel";
 import WeatherPanel from "./panels/WeatherPanel";
 import ImePanel from "./panels/ImePanel";
 import {
+  desktopShellBluetoothActive,
   desktopShellBluetoothListed,
   desktopShellBluetoothPair,
   desktopShellBluetoothSetConnected,
@@ -257,6 +266,7 @@ import {
   desktopShellTakeNotificationFocus,
   desktopShellTogglePanel,
   desktopShellTrayAction,
+  desktopShellTrayItems,
   onDesktopShellNotificationFocus,
   onDesktopShellNotificationsChanged,
 } from "../lib/bridge";
@@ -274,10 +284,12 @@ const clearMock = vi.mocked(desktopShellClearNotifications);
 const radioMock = vi.mocked(desktopShellSetRadio);
 const toggleMock = vi.mocked(desktopShellTogglePanel);
 const trayActionMock = vi.mocked(desktopShellTrayAction);
+const trayItemsMock = vi.mocked(desktopShellTrayItems);
 const previewMock = vi.mocked(desktopShellSetNativePreview);
 const imeStateMock = vi.mocked(desktopShellImeState);
 const imeSetMock = vi.mocked(desktopShellSetImeLayout);
 const imeConversionMock = vi.mocked(desktopShellSetImeConversion);
+const btActiveMock = vi.mocked(desktopShellBluetoothActive);
 const btListedMock = vi.mocked(desktopShellBluetoothListed);
 const btPairMock = vi.mocked(desktopShellBluetoothPair);
 const btSetConnectedMock = vi.mocked(desktopShellBluetoothSetConnected);
@@ -785,18 +797,77 @@ describe("BluetoothPanel / SysmonPanel / WeatherPanel", () => {
     expect(screen.getByText(/优/)).toBeTruthy();
   });
 
+  it("托盘覆盖未知时保留固定项，不宣称 Windows 无图标", async () => {
+    trayItemsMock.mockResolvedValueOnce({ visible: "unavailable", overflow: "unavailable", items: [
+      { id: "lock", group: "system", label: "锁定", icon: "lock", confirm: false },
+    ] });
+    render(<TrayPanelList />);
+    expect(await screen.findByText(/Windows 托盘暂不可读取/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "锁定" })).toBeTruthy();
+    expect(screen.queryByText("未发现 Windows 托盘图标")).toBeNull();
+  });
+
+  it("托盘部分读取展示真实项，旧后端数组不执行不安全的序号动作", async () => {
+    const fixed = { id: "lock", group: "system" as const, label: "锁定", icon: "lock", confirm: false };
+    const observed = { id: "explorer_tray:v:12:42,6:436c617368", group: "explorer" as const, label: "Clash", icon: "tray", confirm: false };
+    trayItemsMock.mockResolvedValueOnce({ visible: "read", overflow: "unavailable", items: [fixed, observed] });
+    const first = render(<TrayPanelList />);
+    expect(await screen.findByText(/仅显示已读取的 Windows 托盘项/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Clash" })).toBeTruthy();
+    first.unmount();
+    trayItemsMock.mockResolvedValueOnce([fixed, { ...observed, id: "explorer_tray:v:0" }]);
+    render(<TrayPanelList />);
+    expect(await screen.findByText(/Windows 托盘暂不可读取/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Clash" })).toBeNull();
+  });
+
   it("托盘面板提供快捷入口、Windows 托盘镜像、真实系统项与原生任务栏预览", async () => {
     const user = userEvent.setup();
     render(<TrayPanelList />);
     expect(await screen.findByText("Clash Verge")).toBeTruthy();
     expect(screen.getByText(/Windows 托盘 · 1/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Clash Verge" }));
-    await waitFor(() => expect(trayActionMock).toHaveBeenCalledWith("explorer_tray:o:0"));
+    await waitFor(() => expect(trayActionMock).toHaveBeenCalledWith("explorer_tray:o:12:42,6:436c617368"));
     await user.click(screen.getByRole("button", { name: "系统资源" }));
     await waitFor(() => expect(toggleMock).toHaveBeenCalledWith("sysmon"));
     await user.click(await screen.findByRole("button", { name: "锁定" }));
     await waitFor(() => expect(trayActionMock).toHaveBeenCalledWith("lock"));
     await user.click(screen.getByRole("button", { name: /临时显示原生任务栏与托盘/ }));
     await waitFor(() => expect(previewMock).toHaveBeenCalledWith(true));
+  });
+});
+
+describe("真实蓝牙连接快照（不以配对或电量节点冒充连接）", () => {
+  it("快速设置忽略旧电量设备，显示无电量 BLE，断开刷新后不再显示", async () => {
+    const user = userEvent.setup();
+    btActiveMock.mockResolvedValueOnce({ coverage: "complete", devices: [
+      { id: "real-ble", name: "当前连接手环", connected: true, transport: "ble", battery: null },
+    ], message: null });
+    render(<QuickPanel />);
+    await user.click(screen.getByRole("button", { name: "查看蓝牙设备列表" }));
+    expect(await screen.findByText("当前连接手环")).toBeTruthy();
+    expect(screen.getByText("暂无可核实电量")).toBeTruthy();
+    expect(screen.queryByText("Keychron K3")).toBeNull();
+    expect(screen.queryByText("AirPods Pro")).toBeNull();
+    expect(btListedMock).not.toHaveBeenCalled();
+    btActiveMock.mockResolvedValueOnce({ coverage: "complete", devices: [], message: null });
+    await user.click(screen.getByRole("button", { name: "刷新" }));
+    expect(await screen.findByText("无已连接蓝牙设备")).toBeTruthy();
+    expect(screen.queryByText("当前连接手环")).toBeNull();
+  });
+
+  it("独立蓝牙面板不把已配对未连接设备列为实际连接，部分读取保留明确提示", async () => {
+    btActiveMock.mockResolvedValueOnce({ coverage: "partial", message: "部分蓝牙连接状态无法核实", devices: [
+      { id: "real-connected", name: "实际连接鼠标", connected: true, transport: "classic", battery: 0 },
+    ] });
+    render(<BluetoothPanel />);
+    expect(await screen.findByText("实际连接鼠标")).toBeTruthy();
+    expect(screen.getByText("0%")).toBeTruthy();
+    expect(screen.getByText("部分蓝牙连接状态无法核实")).toBeTruthy();
+    const list = screen.getByLabelText("已确认连接的蓝牙设备");
+    expect(list.textContent).not.toContain("WH-1000XM5");
+    expect(list.textContent).not.toContain("Keychron K3");
+    expect(await screen.findByText("WH-1000XM5")).toBeTruthy(); // original pairing management, separate region
+    expect(btListedMock).toHaveBeenCalledWith(false);
   });
 });

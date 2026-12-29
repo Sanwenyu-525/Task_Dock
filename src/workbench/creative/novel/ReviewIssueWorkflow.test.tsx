@@ -248,3 +248,39 @@ it("重新打开后开始修订复用后端已分配的周期，界面不重复�
   expect(dialog.getByText("第 2 轮 · 开始这条问题的修订")).toBeTruthy();
   expect(api.novelReviewWorkflowStart).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["pending", "本地审校记录已保留，待手机快照发布。"],
+  ["paused", "手机快照暂停更新，本地审校记录已保留。"],
+  ["unavailable", "手机快照状态暂无法核实，本地审校记录已保留。"],
+  ["published", null],
+  ["not_published", null],
+  [undefined, null],
+] as const)("手机快照状态 %s 不冒充设备已收到，保持人工复核的真实状态", async (snapshotPublication, hint) => {
+  current = workflowSnapshot({ issueStatus: "fixed", verificationState: "passed", currentCycleNo: 1,
+    currentEvidence: { ...workflowAfter, willCreateSnapshot: false },
+    entries: [workflowEntry("manual_review_passed")], snapshotPublication });
+  render(<ReviewIssueWorkflow {...props()} issue={issue({ status: "fixed" })} />);
+  await screen.findByText("人工复核通过");
+  if (hint) expect(screen.getByRole("status").textContent).toBe(hint);
+  else expect(screen.queryByText(/手机快照/)).toBeNull();
+  expect(screen.queryByText(/手机已收到|双端已同步|同步完成/)).toBeNull();
+  expect(api.novelReviewWorkflowReview).not.toHaveBeenCalled();
+  expect(api.novelReviewWorkflowReopen).not.toHaveBeenCalled();
+});
+
+it("读取失败时不把上次的手机发布状态当作当前事实，重读只显示实际新结果", async () => {
+  current = workflowSnapshot({ snapshotPublication: "pending" });
+  render(<ReviewIssueWorkflow {...props()} />);
+  await screen.findByText("本地审校记录已保留，待手机快照发布。");
+  api.novelReviewWorkflowSnapshot.mockRejectedValueOnce(new Error("暂时无法核实"));
+  fireEvent.click(screen.getByRole("button", { name: "重新读取修订记录" }));
+  await screen.findByText(/修订与复核记录读取失败：暂时无法核实（以下为上次记录）/);
+  expect(screen.queryByText(/待手机快照发布/)).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "开始修订" }).disabled).toBe(true);
+  current = { ...current, snapshotPublication: "paused" };
+  fireEvent.click(screen.getByRole("button", { name: "重新读取修订记录" }));
+  await screen.findByText("手机快照暂停更新，本地审校记录已保留。");
+  expect(screen.queryByText(/待手机快照发布/)).toBeNull();
+  expect(api.novelReviewWorkflowStart).not.toHaveBeenCalled();
+});

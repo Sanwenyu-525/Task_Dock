@@ -65,7 +65,7 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
     const current = () => token === refreshSequence.current && epoch === generation.current &&
       scope.current.projectId === projectId && scope.current.chapterId === id && !scope.current.archived;
     try {
-      const result = await novelChapterGet(id);
+      const result = await novelChapterGet(id, projectId);
       if (!current() || result.chapter.id !== id || result.chapter.projectId !== projectId ||
           (result.chapter.goalRevision ?? 0) < (latestChapter.current.goalRevision ?? 0)) return;
       if (!editing) setError(null);
@@ -118,7 +118,7 @@ export function ChapterWordGoal({ chapter, wordCount, archived, disabled = false
     lock.current = true; setPending(true); setError(null); setMessage("");
     try {
       const result = action === "reload"
-        ? await novelChapterGet(id)
+        ? await novelChapterGet(id, projectId)
         : await novelChapterGoalSave(projectId, id, nextTarget, baseline.current);
       if (!current()) return;
       if (result.chapter.id !== id || result.chapter.projectId !== projectId) {

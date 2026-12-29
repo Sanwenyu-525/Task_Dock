@@ -30,7 +30,7 @@ import { AppIcon } from "../components/icons/AppIcon";
 import type { AppNav } from "../lib/nav";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, space } from "../theme/tokens";
-import { WORKSPACE_MINE_ENTRIES } from "./workspaceMineEntries";
+import { WORKSPACE_MINE_ENTRIES, minePlaceholderEntries, mineRealEntries } from "./workspaceMineEntries";
 
 type WorkspaceTab = "projects" | "mine";
 
@@ -52,12 +52,14 @@ export function WorkspaceScreen({
   // 320dp 三列卡片每格仅约 90dp，文件名会挤成竖排；窄屏或大字号改为纵向整行卡片。
   const stackFiles = shouldStackFileCards(width, fontScale);
   const [tab, setTab] = useState<WorkspaceTab>("projects");
+  const remoteEntries = mineRealEntries().filter((entry) => entry.route === "remote_actions");
+  const unavailableEntries = minePlaceholderEntries();
 
   return (
     <View style={styles.root}>
       <ScreenHeader title="工作区" />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={styles.segmentArea}>
         <SegmentedControl
           options={TABS}
           value={tab}
@@ -66,7 +68,9 @@ export function WorkspaceScreen({
           emphasis="accent"
           size="compact"
         />
+      </View>
 
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {tab === "projects" ? (
           <>
             <View style={styles.group}>
@@ -102,13 +106,13 @@ export function WorkspaceScreen({
               {/* 没有卡片外壳，避免一条很宽的空卡；占位只说明状态 */}
               <View
                 accessible
-                accessibilityLabel="项目活动尚未同步到手机"
+                accessibilityLabel="项目协作动态暂未接入"
                 accessibilityState={{ disabled: true }}
                 style={styles.activityPlaceholder}
               >
                 <AppIcon name="users" color={tokens.faint} size={18} />
                 <Text style={[styles.activityText, { color: tokens.muted }]}>
-                  项目活动尚未同步到手机
+                  项目协作动态暂未接入
                 </Text>
               </View>
             </View>
@@ -148,7 +152,8 @@ export function WorkspaceScreen({
                   if (!route) {
                     return (
                       <View key={entry.id} style={styles.entryCell}>
-                        <FeatureIconPlaceholder icon={entry.icon} label={entry.label} variant="grid" />
+                        <FeatureIconPlaceholder icon={entry.icon} label={entry.label}
+                          hint={`移动端暂未接入。 ${entry.unavailableReason ?? ""}`} variant="grid" />
                       </View>
                     );
                   }
@@ -165,9 +170,14 @@ export function WorkspaceScreen({
                   );
                 })}
               </View>
-              <Text style={[styles.footnote, { color: tokens.muted }]}>
-                场景工作区、工作流已接入「远程动作」，需先配对电脑；开发工作台、工作现场仍需桌面端工作区数据，手机端暂未接入。
-              </Text>
+              <View style={styles.availability}>
+                {remoteEntries.length > 0 && <Text style={[styles.footnote, { color: tokens.muted }]}>
+                  已接入远程动作：{remoteEntries.map((entry) => entry.label).join("、")}（需配对电脑）
+                </Text>}
+                {unavailableEntries.length > 0 && <Text style={[styles.footnote, { color: tokens.muted }]}>
+                  仅桌面端：{unavailableEntries.map((entry) => entry.label).join("、")}
+                </Text>}
+              </View>
             </View>
           </>
         )}
@@ -178,6 +188,12 @@ export function WorkspaceScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  scroll: { flex: 1 },
+  segmentArea: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    paddingBottom: space.md,
+  },
   content: {
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
@@ -213,4 +229,5 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     paddingHorizontal: space.xxs,
   },
+  availability: { gap: space.xxs },
 });

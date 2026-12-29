@@ -143,7 +143,7 @@ export function CaptureHomeScreen({ nav }: { nav: Nav }) {
                     有 {summary.staged} 个素材尚未处理
                   </Text>
                   <Text style={[styles.bannerHint, { color: tokens.accentText }]}>
-                    继续保存到本机、相册或发送电脑
+                    点此继续保存
                   </Text>
                 </View>
                 <AppIcon name="chevronRight" color={tokens.accentText} size={18} />
@@ -174,7 +174,7 @@ export function CaptureHomeScreen({ nav }: { nav: Nav }) {
               <EntryRow
                 icon="gallery"
                 label="导入素材"
-                helper="相册照片或任意文件，先复制进本机素材库再处理"
+                helper="从相册或文件导入"
                 onPress={() => nav.push("capture_import")}
               />
             </View>
@@ -184,7 +184,7 @@ export function CaptureHomeScreen({ nav }: { nav: Nav }) {
               <EntryRow
                 icon="mic"
                 label="语音速记"
-                helper="录制后可直接试听，再决定保存到哪里"
+                helper="录完可试听再保存"
                 onPress={() => nav.push("capture", undefined, "voice")}
               />
               <EntryRow
@@ -240,7 +240,7 @@ export function CaptureHomeScreen({ nav }: { nav: Nav }) {
                 </View>
               ) : (
                 <Text style={[styles.libraryEmpty, { color: tokens.muted }]}>
-                  还没有保存到本机的素材。拍一张照片后选「保存到 TaskDock」即可在这里看到。
+                  还没有本机素材。
                 </Text>
               )}
 
@@ -261,7 +261,7 @@ export function CaptureHomeScreen({ nav }: { nav: Nav }) {
             </PressableScale>
 
             <Text style={[styles.footnote, { color: tokens.faint }]}>
-              本机素材保存在应用私有目录；保存到系统相册或发送到电脑是独立副本，删除本机素材不会删除它们。
+              本机素材仅存应用内；删除不影响相册或电脑副本。
             </Text>
           </>
         )}

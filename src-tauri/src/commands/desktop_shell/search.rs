@@ -16,5 +16,5 @@ pub async fn desktop_shell_desktop_files(
     db: State<'_, Arc<Db>>,
 ) -> AppResult<crate::desktop_layer::desktop_files::DesktopFiles> {
     assert_allowed(&window, SEARCH_HISTORY_WINDOWS)?;
-    Ok(crate::desktop_layer::desktop_files::collect_desktop_files(db.inner()).await)
+    crate::desktop_layer::desktop_files::collect_desktop_files(db.inner()).await
 }

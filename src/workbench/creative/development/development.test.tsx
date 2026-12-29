@@ -1619,9 +1619,12 @@ describe("BuildTracePanel", () => {
     expect(api.dwsTaskLinkSave).not.toHaveBeenCalled();
 
     const buildInput = screen.getByLabelText("构建 buildId");
-    fireEvent.change(buildInput, { target: { value: "非法 id/../x" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存关联" }));
-    expect(screen.getByRole("alert").textContent).toContain("buildId 只能包含字母、数字");
+    for (const value of ["非法 id/../x", "build.", "b".repeat(129)]) {
+      fireEvent.change(buildInput, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "保存关联" }));
+      expect(screen.getByRole("alert").textContent).toContain("构建编号必须为 1–128 个 ASCII 字符");
+      expect(api.dwsTaskLinkSave).not.toHaveBeenCalled();
+    }
 
     fireEvent.change(buildInput, { target: { value: "b02-web-r1" } });
     fireEvent.click(screen.getByRole("button", { name: "保存关联" }));

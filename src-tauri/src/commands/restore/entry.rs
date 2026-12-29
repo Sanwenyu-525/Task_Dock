@@ -9,6 +9,8 @@ pub fn restore_bundle(
     source: &Path,
     options: &RestoreOptions,
 ) -> AppResult<RestoreOutcome> {
+    let checked = checked_data_dir(data_dir)?;
+    let data_dir = checked.as_path();
     let _asset_gate = crate::audio::voice_packs::asset_gate_write();
     if let Some(previous) = recover_pending_inner(data_dir, db)? {
         if previous.state == RestoreState::FailedUnrecovered {
@@ -19,7 +21,8 @@ pub fn restore_bundle(
     }
 
     let session_id = uuid::Uuid::new_v4().to_string();
-    let session = session_dir(data_dir, &session_id);
+    let session = checked_session_dir(data_dir, &session_id)?;
+    trusted_session_plan(data_dir, &session_id)?;
     let staging = session.join("staging");
     let vault_root = session.join("vault");
     std::fs::create_dir_all(&staging)?;
@@ -129,19 +132,25 @@ pub fn restore_bundle(
     let shelf_dir = data_dir.join("shelf");
     let voice_pack_dir = data_dir.join("audio").join("voice-packs");
     let archive_dir = crate::agents::retention::archive_dir(data_dir);
-    let plan = match build_plan(
-        &read,
-        data_dir,
-        &clipboard_dir,
-        &shelf_dir,
-        &voice_pack_dir,
-        &archive_dir,
-        &vault_root,
-    ) {
+    let plan = match trusted_plan(data_dir, &journal).and_then(|trusted| {
+        build_plan(
+            &trusted,
+            &read,
+            data_dir,
+            &clipboard_dir,
+            &shelf_dir,
+            &voice_pack_dir,
+            &archive_dir,
+            &vault_root,
+        )
+    }) {
         Ok(plan) => plan,
         Err(e) => return abort(data_dir, journal, e),
     };
     journal.plan = plan;
+    if let Err(error) = validate_journal_paths(data_dir, &journal) {
+        return abort(data_dir, journal, error);
+    }
     journal.phase = "ready".into();
     journal.state = RestoreState::ReadyToCommit;
     if let Err(e) = write_journal(data_dir, &mut journal) {
@@ -315,6 +324,8 @@ pub fn restore_legacy_json(
     source: &Path,
     data: &serde_json::Value,
 ) -> AppResult<RestoreOutcome> {
+    let checked = checked_data_dir(data_dir)?;
+    let data_dir = checked.as_path();
     let _asset_gate = crate::audio::voice_packs::asset_gate_write();
     if let Some(previous) = recover_pending_inner(data_dir, db)? {
         if previous.state == RestoreState::FailedUnrecovered {
@@ -324,7 +335,8 @@ pub fn restore_legacy_json(
         }
     }
     let session_id = uuid::Uuid::new_v4().to_string();
-    std::fs::create_dir_all(session_dir(data_dir, &session_id))?;
+    trusted_session_plan(data_dir, &session_id)?;
+    std::fs::create_dir_all(checked_session_dir(data_dir, &session_id)?)?;
     let mut journal = RestoreJournal {
         version: JOURNAL_VERSION,
         session_id: session_id.clone(),
@@ -357,6 +369,9 @@ pub fn restore_legacy_json(
         Err(e) => return abort(data_dir, journal, e),
     };
     journal.pre_backup = Some(pre.to_string_lossy().to_string());
+    if let Err(error) = validate_journal_paths(data_dir, &journal) {
+        return abort(data_dir, journal, error);
+    }
     journal.state = RestoreState::ReadyToCommit;
     journal.phase = "ready".into();
     if let Err(e) = write_journal(data_dir, &mut journal) {
@@ -424,6 +439,8 @@ pub(crate) fn recover_pending_inner(
     data_dir: &Path,
     db: &Db,
 ) -> AppResult<Option<RecoveryOutcome>> {
+    let checked = checked_data_dir(data_dir)?;
+    let data_dir = checked.as_path();
     let Some(mut journal) = read_journal(data_dir)? else {
         if let Some(marker) = read_marker(db)? {
             clear_marker(db)?;

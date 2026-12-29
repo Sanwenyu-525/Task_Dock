@@ -46,19 +46,45 @@ pub fn list() -> Vec<TrayItem> {
     ]
 }
 
-/// 托盘面板完整清单：固定系统项 + Task Dock + 当前 Windows 托盘图标镜像。
-/// Windows 托盘枚举失败或非 Windows 时只返回固定项，不影响面板其余功能。
-pub fn list_with_explorer() -> Vec<TrayItem> {
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayCoverage {
+    Read,
+    Partial,
+    #[default]
+    Unavailable,
+}
+
+#[derive(Default)]
+struct ExplorerSnapshot {
+    items: Vec<TrayItem>,
+    visible: TrayCoverage,
+    overflow: TrayCoverage,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TrayItemsSnapshot {
+    pub items: Vec<TrayItem>,
+    pub visible: TrayCoverage,
+    pub overflow: TrayCoverage,
+}
+
+fn combine_explorer(snapshot: ExplorerSnapshot) -> TrayItemsSnapshot {
     let mut items = list();
-    items.extend(explorer::list_items());
-    items
+    items.extend(snapshot.items);
+    TrayItemsSnapshot { items, visible: snapshot.visible, overflow: snapshot.overflow }
+}
+
+/// 固定项始终可见；Windows 镜像仅含被动读取成功的来源，覆盖范围单独返回。
+pub fn list_with_explorer() -> TrayItemsSnapshot {
+    combine_explorer(explorer::list_items())
 }
 
 pub fn is_explorer_tray_id(id: &str) -> bool {
     explorer::is_id(id)
 }
 
-/// 点击镜像的 Windows 托盘图标（按 UIA 重新枚举后调用对应按钮）。
+/// 点击镜像的 Windows 托盘图标（重新读取并核对 UIA 身份后调用）。
 pub fn invoke_explorer_tray(id: &str) -> Result<(), String> {
     explorer::invoke(id)
 }
@@ -66,6 +92,22 @@ pub fn invoke_explorer_tray(id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unavailable_explorer_sources_keep_fixed_items_without_claiming_empty_mirror() {
+        let snapshot = combine_explorer(ExplorerSnapshot::default());
+        assert_eq!(snapshot.items, list());
+        assert_eq!(snapshot.visible, TrayCoverage::Unavailable);
+        assert_eq!(snapshot.overflow, TrayCoverage::Unavailable);
+        let partial = combine_explorer(ExplorerSnapshot {
+            items: vec![item("test", "explorer", "Observed", "tray", false)],
+            visible: TrayCoverage::Read,
+            overflow: TrayCoverage::Partial,
+        });
+        assert_eq!(partial.visible, TrayCoverage::Read);
+        assert_eq!(partial.overflow, TrayCoverage::Partial);
+        assert_eq!(partial.items.last().unwrap().label, "Observed");
+    }
 
     #[test]
     fn tray_items_are_grouped_and_safe() {

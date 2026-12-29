@@ -8,7 +8,10 @@
 //! - 完整页内部剪贴板优先，除非系统序列号已变且当前为文件载荷（FW-FILE-005）。
 
 import { clipboardReadFilesForPaste } from "../bridge";
-import { getFwClipboard } from "./interactions";
+import { getFwClipboard, setFwClipboard } from "./interactions";
+import { remainingSourcesAfterTransfer } from "./transfer";
+import { normalizePath } from "./pathUtils";
+import type { TransferJobReceipt } from "./transferFlow";
 
 export interface SystemClipboardFiles {
   sequence: number;
@@ -87,4 +90,100 @@ export async function resolveClipboardPasteSource(): Promise<ClipboardPasteSourc
     };
   }
   return null;
+}
+/** 仅内部剪切批次占用：同一 paths 引用的所有粘贴入口共享。普通 copy、系统剪贴板不受限。
+ * 未确认/部分落盘的批次保留载荷并禁止直接重复移动；用户核对文件后可明确重新剪切。 */
+export interface CutPasteLease {
+  canProceed: () => boolean;
+  begin: () => boolean;
+  abandon: () => void;
+  settle: (receipt: TransferJobReceipt) => void;
+}
+type CutClip = Extract<ClipboardPasteSource, { kind: "internal" }>;
+type CutState =
+  | { kind: "pending"; lease: CutPasteLease }
+  | { kind: "submitted"; lease: CutPasteLease }
+  | { kind: "unknown" };
+const cutPastes = new WeakMap<string[], CutState>();
+
+export function claimCutPaste(
+  clip: CutClip,
+  validateContext: () => boolean,
+): { kind: "claimed"; lease: CutPasteLease } | { kind: "busy" | "unknown" | "stale" } {
+  const sameClip = () => getFwClipboard()?.mode === "cut" && getFwClipboard()?.paths === clip.paths;
+  if (clip.mode !== "cut" || !sameClip() || !validateContext()) return { kind: "stale" };
+  const current = cutPastes.get(clip.paths);
+  // 切换上下文前的只读预检/对话框已失效，可放弃；已提交/未知任务绝不因此释放。
+  if (current?.kind === "pending" && !current.lease.canProceed()) current.lease.abandon();
+  const existing = cutPastes.get(clip.paths);
+  if (existing) return { kind: existing.kind === "unknown" ? "unknown" : "busy" };
+  const owns = (kind: "pending" | "submitted") => {
+    const state = cutPastes.get(clip.paths);
+    return state?.kind === kind && state.lease === lease;
+  };
+  const lease: CutPasteLease = {
+    canProceed: () => owns("pending") && sameClip() && validateContext(),
+    begin: () => {
+      if (!lease.canProceed()) { lease.abandon(); return false; }
+      cutPastes.set(clip.paths, { kind: "submitted", lease });
+      return true;
+    },
+    abandon: () => {
+      if (owns("pending")) cutPastes.delete(clip.paths);
+    },
+    settle: (receipt) => {
+      if (!owns("submitted")) return;
+      // 旧回执永远不能覆盖用户后来复制/剪切的载荷。
+      if (!sameClip() || receipt.kind === "not-started") {
+        cutPastes.delete(clip.paths);
+        return;
+      }
+      if (receipt.kind !== "terminal" || !receipt.report || receipt.job.kind !== "move" ||
+          !["completed", "partial", "failed", "cancelled"].includes(receipt.job.status)) {
+        cutPastes.set(clip.paths, { kind: "unknown" });
+        return;
+      }
+      const { job, report } = receipt;
+      const requested = new Set(clip.paths.map(path => normalizePath(path).toLowerCase()));
+      const seen = new Set<string>();
+      const statusCounts = { ok: 0, failed: 0, skipped: 0, partial: 0 };
+      const validEntries = report.entries.every(entry => {
+        const key = normalizePath(entry.source).toLowerCase();
+        if (!requested.has(key) || seen.has(key) || !(entry.status in statusCounts)) return false;
+        seen.add(key);
+        statusCounts[entry.status] += 1;
+        return true;
+      });
+      // 缺逐项依据或不一致的回执不能用于清理或重放剪切板。
+      if (!validEntries || statusCounts.ok !== report.ok || statusCounts.failed !== report.failed ||
+          statusCounts.skipped !== report.skipped || statusCounts.partial !== report.partial ||
+          job.ok !== report.ok || job.failed !== report.failed || job.partial !== report.partial ||
+          job.skipped !== report.skipped || job.done !== report.attempted ||
+          report.entries.length !== report.attempted) {
+        cutPastes.set(clip.paths, { kind: "unknown" });
+        return;
+      }
+      const pending = remainingSourcesAfterTransfer(report, clip.paths);
+      const ambiguous = report.partial > 0 || (job.status !== "cancelled" && job.done < job.total) ||
+        report.entries.some((entry) =>
+        entry.status === "partial" || entry.code === "FS_OP_UNVERIFIED");
+      // 仅明确成功的条目从同一载荷移除。部分落盘的剩余项必须核对，不能直接粘贴重放。
+      cutPastes.delete(clip.paths);
+      if (pending.length === clip.paths.length) {
+        if (ambiguous) cutPastes.set(clip.paths, { kind: "unknown" });
+        return;
+      }
+      setFwClipboard(pending.length
+        ? { mode: "cut", paths: pending, sourcePaneId: clip.sourcePaneId,
+            sysSeqAtSet: getFwClipboard()?.sysSeqAtSet ?? clip.sysSeqAtSet }
+        : null);
+      const remainder = getFwClipboard();
+      if (ambiguous && remainder?.mode === "cut" && remainder.paths.length === pending.length &&
+          remainder.paths.every((path, index) => path === pending[index])) {
+        cutPastes.set(remainder.paths, { kind: "unknown" });
+      }
+    },
+  };
+  cutPastes.set(clip.paths, { kind: "pending", lease });
+  return { kind: "claimed", lease };
 }

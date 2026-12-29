@@ -422,7 +422,8 @@ type WorkspaceCapabilityState = "available" | "limited" | "planned" | "unavailab
 
 **明确限制**：工作台关闭门禁仍只在前端 `onCloseRequested` 层实现，Rust
 `project_workspace_window.rs` 的 `CloseRequested` 不 `prevent_close`；监听未安装或 WebView
-无响应时无法保证保存。系统强杀/断电不执行退出握手。应用退出失败只取消退出并提示，未提供
+无响应时无法保证保存（2026-12-26 起，WebView 无响应时关闭与退出有 Rust 探测兜底，窗口仍可
+关闭、进程仍可退出，见 §11.7）。系统强杀/断电不执行退出握手。应用退出失败只取消退出并提示，未提供
 “强制退出（明确丢弃正文）”按钮；用户需先处理保存错误后重新退出。
 
 ### 11.6 关闭失效专项（2026-11-19，P0）
@@ -468,6 +469,40 @@ type WorkspaceCapabilityState = "available" | "limited" | "planned" | "unavailab
   串起前后端事件，输出关闭成功率、flush/几何耗时分位值，并直接判定「只有
   `CLOSE_REQUESTED`、无任何后续解释」的旧故障签名（有问题时退出码非 0）。
   场景表见 `docs/WORKSPACE_CLOSE_ACCEPTANCE.md`。
+
+### 11.7 dev server 退出后工作台窗口无法关闭（2026-12-26，P0）
+
+现场证据（诊断 jsonl）：`npm run tauri dev` 的 Vite 进程退出后，工作台加载
+`ProjectWorkspacePanel.tsx` 报 `FEATURE_LOAD_FAILED`（Failed to fetch dynamically imported
+module），随后 `CLOSE_REQUESTED → CLOSE_GEOMETRY_PERSIST_COMPLETED` 之后再无
+`WINDOW_DESTROYED`，反复关闭/Alt+F4 均无反应，只能任务管理器结束进程；退出握手也反复
+`APP_EXIT_HANDSHAKE_TIMEOUT`（5 秒后取消退出）同样退不出。
+
+根因两层：
+
+1. Tauri 2 的 Rust 侧（tauri 2.12.5 `manager/window.rs`）在窗口存在
+   `tauri://close-requested` 的 JS 监听时，对每次 `CloseRequested` 无条件
+   `api.prevent_close()`，放行依赖 JS API 在 handler 返回后调 `destroy()`；而监听注册表
+   只在窗口/WebView 销毁时才清理。dev server 退出后错误卡片上的「重新加载页面」把
+   WebView 重载到网络错误页（没有任何 JS），旧监听仍留在 Rust 表里 → prevent_close
+   永远等不到 destroy，窗口永久无法关闭。
+2. `flush_workbench_before_exit` 在 5 秒等不到前端回执时一律取消退出；页面已经不在时
+   回执永远不会来，托盘/`quit_app` 退出也永远被取消。
+
+修复（不改正文保存门禁，前端还活着时行为不变）：
+
+- **关闭探测看门狗**：`CloseRequested`（close_window 策略）后 Rust 向工作台发
+  `workbench-close-probe {seq}` 并起 2.5s 兜底计时；前端 `workbenchCloseProbe.ts` 收到
+  即回执 `workbench_close_probe_ack`（只回序号，原始 invoke，失败静默）。超时没回执 ⇒
+  页面 JS 已不在 ⇒ 主线程 `destroy()` 同一句柄的窗口，日志
+  `WORKBENCH_CLOSE_FRONTEND_UNRESPONSIVE` + 诊断事件 `frontend-unresponsive`。探测应答
+  先于 `installWorkbenchCloseGuard` 安装，避免竞态误伤活着的页面。
+- **退出握手存活探测**：`APP_EXIT_HANDSHAKE_TIMEOUT` 后向工作台 WebView `eval` 一段
+  一次性脚本（页面回调 `app_exit_probe_ack(seq)`，800ms 上限）。仍能回执 ⇒ 维持原语义
+  （保存卡住，取消退出）；无回执 ⇒ 记 `APP_EXIT_HANDSHAKE_SKIPPED
+  reason=frontend_unresponsive` 并放行退出——页面已不在时没有可保存的内存正文。
+- **测试**：`src/workbench/workbenchCloseProbe.test.ts` 3 项（回执 seq / 非法载荷忽略 /
+  IPC 失败不抛）。
 
 ## 12. 创作工作台五线（B2 / G1 / C1 / U1 / D1，2026-11-16）
 

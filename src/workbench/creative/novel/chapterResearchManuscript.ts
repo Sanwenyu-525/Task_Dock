@@ -1,4 +1,6 @@
+import { researchCapabilities, saveDurableResearch } from "./researchPendingJournal";
 import { novelChapterResearchSave, type ChapterResearchAnchor, type ChapterResearchRecord, type ChapterResearchSource } from "./chapterResearchIpc";
+import { matchesResearchSourceReceipt, verifiedResearchSave } from "./researchSaveReceipt";
 export type { ChapterResearchAnchor } from "./chapterResearchIpc";
 
 type Ref<T> = { current: T };
@@ -10,7 +12,7 @@ export interface ChapterResearchTarget {
 
 export interface ChapterResearchWriter {
   capture: () => ChapterResearchTarget;
-  save: (target: ChapterResearchTarget, source: ChapterResearchSource, anchor: ChapterResearchAnchor | null) => Promise<void>;
+  save: (target: ChapterResearchTarget, source: ChapterResearchSource, anchor: ChapterResearchAnchor | null, sessionCurrent?: () => boolean) => Promise<void>;
   locate: (record: ChapterResearchRecord) => boolean;
 }
 
@@ -42,15 +44,34 @@ export function chapterResearchWriter(scope: ManuscriptScope): ChapterResearchWr
       const text = input.value.slice(start, end);
       return { manuscript, anchor: text.trim() ? { start, end, text } : null };
     },
-    async save(target, source, anchor) {
-      const checkTarget = () => isCurrent() && !scope.archived.current && target.manuscript === scope.current.current;
+    async save(target, source, anchor, sessionCurrent = () => true) {
+      const checkTarget = () => sessionCurrent() && isCurrent() && !scope.archived.current && target.manuscript === scope.current.current;
       if (!checkTarget()) throw new Error("本章正文已变化，请关闭窗口后重新选择要关联的正文。");
+      const frozenSource = { ...source, sourceExcerpts: [...source.sourceExcerpts] };
+      const frozenAnchor = anchor ? { ...anchor } : null;
       if (!await scope.flush.current()) throw new Error("正文尚未保存。请先处理正文保存失败或冲突，再记录调研来源。");
       const sha = scope.sha.current;
       if (!checkTarget() || !sha || target.manuscript !== scope.persisted.current) {
         throw new Error("本章正文版本已变化，请关闭窗口后重新选择要关联的正文。");
       }
-      await novelChapterResearchSave(scope.projectId, scope.chapterId, sha, source, anchor);
+      const exactScope = {projectId:scope.projectId,targetKind:"chapter" as const,targetId:scope.chapterId,parentId:""};
+      const capabilities = await researchCapabilities(exactScope);
+      const supportsRequestId = capabilities.requestId;
+      if (!checkTarget() || scope.sha.current !== sha || target.manuscript !== scope.persisted.current) {
+        throw new Error("本章正文版本已变化，请关闭窗口后重新选择要关联的正文。");
+      }
+      const canRetry = () => sessionCurrent() && isCurrent() && !scope.archived.current;
+      if (capabilities.durable) return saveDurableResearch({projectId:scope.projectId,chapterId:scope.chapterId,
+        expectedContentSha256:sha,source:frozenSource,anchor:frozenAnchor},
+        () => checkTarget() && scope.sha.current===sha && scope.persisted.current===target.manuscript,canRetry);
+      const requestId = supportsRequestId ? crypto.randomUUID() : undefined;
+      // Explicit retry invokes this frozen command, never another flush or
+      // a re-capture of whichever manuscript is currently displayed.
+      await verifiedResearchSave(() => novelChapterResearchSave(scope.projectId, scope.chapterId, sha, frozenSource, frozenAnchor, requestId),
+        result => matchesResearchSourceReceipt(result, frozenSource) && result.chapterId === scope.chapterId
+          && typeof result.chapterAvailable === "boolean" && typeof result.locationCurrent === "boolean" && result.contentSha256 === sha
+          && (frozenAnchor === null ? result.anchor === null : !!result.anchor && result.anchor.start === frozenAnchor.start
+            && result.anchor.end === frozenAnchor.end && result.anchor.text === frozenAnchor.text.replace(/\r\n?/g, "\n")), supportsRequestId,async()=>canRetry() && (await researchCapabilities(exactScope)).requestId && canRetry());
     },
     locate(record) {
       const anchor = record.anchor;

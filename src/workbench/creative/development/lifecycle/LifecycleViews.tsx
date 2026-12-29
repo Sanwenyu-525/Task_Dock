@@ -157,7 +157,7 @@ export function LifecycleToolbar({
     <div className={`dwl-toolbar${scopeOnly ? " is-locked" : ""}`} role="group" aria-label="工作项筛选">
       <div className="dwl-search">
         <SearchField value={filters.query} onChange={(query) => update({ query })}
-          ariaLabel="搜索工作项" placeholder="搜索工作项标题或编号" disabled={disabled} />
+          ariaLabel="搜索工作项" placeholder="标题、描述、编号或负责人" disabled={disabled} />
       </div>
       {/* 质量模式只有「范围」一个有效筛选，直接平铺在工具栏里，不再折叠成第二行。 */}
       {scopeOnly && scopeField}

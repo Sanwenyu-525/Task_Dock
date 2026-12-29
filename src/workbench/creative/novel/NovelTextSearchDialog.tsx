@@ -24,6 +24,7 @@ interface SearchReturn {
   manuscriptFilter?: NovelTextSearchManuscriptFilter;
   page: NovelTextSearchPage;
   hitIndex: number;
+  cursorInvalid?: boolean;
 }
 
 export interface NovelTextSearchDialogProps {
@@ -60,6 +61,7 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
       || !!externalRootId && !externalRoots.roots.some(root => root.id === externalRootId));
   const [page, setPage] = useState<NovelTextSearchPage | null>(resume?.page ?? null);
   const [lastHit, setLastHit] = useState(resume?.hitIndex);
+  const [cursorInvalid, setCursorInvalid] = useState(resume?.cursorInvalid === true);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
@@ -90,13 +92,14 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
     setOpening(false);
     setPage(null);
     setLastHit(undefined);
+    setCursorInvalid(false);
     setPreview(null);
     setError("");
   }
 
   async function search(more = false) {
     const text = query.trim();
-    if (!text || filterInvalid || opening || searchLock.current || (more && !page?.nextCursor)) return;
+    if (!text || filterInvalid || opening || searchLock.current || (more && (cursorInvalid || !page?.nextCursor))) return;
     const generation = ++request.current;
     searchLock.current = true;
     setBusy(true);
@@ -113,9 +116,28 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
       if (result.projectId !== projectId || result.query !== text || result.scope !== scope) {
         throw new Error("搜索结果与当前小说或条件不一致，请重新搜索。");
       }
-      setPage(more ? { ...result, hits: [...page!.hits, ...result.hits] } : result);
+      if (more) {
+        if (result.hasMore && (!result.nextCursor || result.nextCursor === page!.nextCursor)) {
+          setCursorInvalid(true);
+          throw new Error("分页标记未推进，请重新搜索。");
+        }
+        // A later page may not encounter the earlier truncated document.
+        // Keep warnings across all accumulated matches.
+        const warnings = [...new Set([page!.warning, result.warning].filter(Boolean))];
+        setPage({ ...result, hits: [...page!.hits, ...result.hits],
+          truncated: result.truncated || page!.truncated, warning: warnings.join("；") || null });
+      } else {
+        setCursorInvalid(false);
+        setPage(result);
+      }
     } catch (cause) {
-      if (generation === request.current) setError(errorText(cause));
+      if (generation === request.current) {
+        const message = errorText(cause);
+        if (more && /全文搜索分页标记(?:非法|失效)|搜索正文或资料已经变化|全文索引与当前原文不一致|外部原件或来源授权已变化|外部原件分页标记已失效/.test(message)) {
+          setCursorInvalid(true);
+        }
+        setError(message);
+      }
     } finally {
       if (generation === request.current) { searchLock.current = false; setBusy(false); }
     }
@@ -138,7 +160,7 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
           throw new Error("未能定位正文。请检查保存状态；正文有变化时，请重新搜索。");
         }
         if (generation !== sourceRequest.current) return;
-        if (onLocated) onLocated({ query, manuscriptFilter, page, hitIndex });
+        if (onLocated) onLocated({ query, manuscriptFilter, page, hitIndex, ...(cursorInvalid && {cursorInvalid:true}) });
         else onClose();
       } else {
         const source = await novelTextSearchSource(projectId, hit);
@@ -185,7 +207,7 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
             }} />
         </div>
         <button type="submit" className="ws-btn ws-btn-primary" disabled={!query.trim() || busy || opening || filterInvalid}>
-          <Search size={14} aria-hidden="true" />{busy ? "正在搜索…" : lastHit !== undefined ? "重新搜索" : "搜索"}
+          <Search size={14} aria-hidden="true" />{busy ? "正在搜索…" : lastHit !== undefined || cursorInvalid ? "重新搜索" : "搜索"}
         </button>
         {scope === "manuscript" && (manuscriptDirectory || manuscriptFilter) && <ManuscriptFilter
           projectId={projectId} directory={manuscriptDirectory} value={manuscriptFilter} disabled={opening}
@@ -201,7 +223,7 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
         {!page && !busy && !error && <EmptyState icon={<Search size={22} aria-hidden="true" />}
           title="从内容中找回线索" hint="输入人物提及、情节原句或资料关键词，再点击搜索。" />}
         {page && <>
-          <p className="novel-meta" role="status">找到 {page.hits.length} 处命中{page.hasMore ? "，还有更多结果" : ""} · 已检查 {page.indexedDocuments} 份文本</p>
+          <p className="novel-meta" role="status">找到 {page.hits.length} 处命中{cursorInvalid ? "，旧分页已失效，请重新搜索" : page.hasMore ? "，还有更多结果" : ""} · 已检查 {page.indexedDocuments} 份文本</p>
           {page.warning && <p className="novel-meta">{page.warning}</p>}
           {page.truncated && !page.warning && <p className="novel-meta">本次结果已达搜索上限，可增加关键词缩小范围。</p>}
           {page.hits.length === 0 && <EmptyState icon={<Search size={22} aria-hidden="true" />}
@@ -227,7 +249,7 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
               </button>
             </li>)}
           </ol>
-          {page.hasMore && page.nextCursor && <button type="button" className="ws-btn" disabled={busy || opening}
+          {page.hasMore && page.nextCursor && <button type="button" className="ws-btn" disabled={busy || opening || cursorInvalid}
             onClick={() => void search(true)}>{busy ? "正在加载…" : "加载更多结果"}</button>}
         </>}
       </div>

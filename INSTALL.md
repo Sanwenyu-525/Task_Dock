@@ -15,12 +15,13 @@
 ## 重要原则
 1. `assets/templates/` 仅放**模板**。实际截图、报告、JSON 清单、日志和性能指标都放 `tmp/acceptance/<task-name>/` 或 `tmp/debug/<task-name>/`。
 2. `taskdock-ui-acceptance/assets/design-refs/` 才放**经过人工批准**的长期目标设计效果图，存入 `manifest.json` 并校验哈希；本包不包含任何未经审核的仓库图片。
-3. 首次使用时必须先阅读根 `AGENTS.md`、`docs/ACCEPTANCE_ROUTING.md`；优先使用仓库现有 `scripts/acceptance/` 与 `scripts/perf/`。
+3. Skill 均可选，按需查阅 `docs/ACCEPTANCE_ROUTING.md`；优先使用仓库现有 `scripts/acceptance/` 与 `scripts/perf/`。
 4. 脚本以 Python 3.10+ 标准库为主，除设计图导入的 `--apply --approved` 外均只读；**导入只更改 Skill 资产目录，不碰用户数据**。
 
 ## 本地快速校验（从仓库根运行）
 
 ```bash
+python -B -X utf8 .agents/tests/test_skills.py
 python .agents/skills/taskdock-acceptance/scripts/preflight.py --repo .
 python .agents/skills/taskdock-ui-acceptance/scripts/verify_design_refs.py --repo .
 ```

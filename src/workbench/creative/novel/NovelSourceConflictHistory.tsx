@@ -20,7 +20,7 @@ export function NovelSourceConflictHistory({ projectId, conflicts }: {
   useEffect(() => {
     let active = true;
     setError("");
-    void novelImportConflictList(projectId, "resolved", 20).then(
+    void novelImportConflictList(projectId, "closed", 20).then(
       (rows) => { if (active) setHistory(rows); },
       (cause) => { if (active) setError(errorMessage(cause)); },
     );
@@ -29,15 +29,18 @@ export function NovelSourceConflictHistory({ projectId, conflicts }: {
 
   if (error) return <p role="alert">{error}</p>;
   if (!history || history.total === 0) {
-    return <p className="novel-sources-placeholder">{history ? "还没有已解决的冲突。" : "正在读取记录…"}</p>;
+    return <p className="novel-sources-placeholder">{history ? "还没有已处理的冲突记录。" : "正在读取记录…"}</p>;
   }
   return (
-    <section aria-label="已解决的导入冲突">
+    <section aria-label="已处理的导入冲突">
       {history.items.map((row) => (
         <div className="novel-sources-conflict" key={row.id}>
           <div className="novel-sources-conflict-copy">
             <strong>{row.chapterTitle ?? "章节已移除"}</strong>
-            <span>{row.resolution ? RESOLUTION_LABEL[row.resolution] : "已解决"}</span>
+            <span>{row.status === "dismissed"
+              ? row.resolution === "unlink" ? "已退出原关联 · 正文保留" : row.resolution === null
+                ? "已关闭过期提醒 · 未修改正文或基线" : "已关闭提醒"
+              : row.resolution ? RESOLUTION_LABEL[row.resolution] : "已解决"}</span>
             {row.relativePath && <span className="ws-meta">{row.relativePath}</span>}
           </div>
         </div>

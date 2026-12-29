@@ -1,0 +1,26 @@
+// 本地 Expo 模块：P5-Android 本机认证门禁（设备凭据验证 + 会话状态机 + 一次性 grant）。
+// 与 cast-stream 同一套模板：expo-module-gradle-plugin，无第三方网络依赖；
+// 设备凭据验证用系统 KeyguardManager（普通 Activity + onActivityResult），不引入 AndroidX Biometric。
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.taskdock.modules.localauth'
+version = '0.1.0'
+
+android {
+  namespace "dev.taskdock.modules.localauth"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    testInstrumentationRunner "dev.taskdock.modules.localauth.probe.AuthProbeInstrumentation"
+  }
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+}
+
+dependencies {
+  testImplementation "junit:junit:4.13.2"
+}

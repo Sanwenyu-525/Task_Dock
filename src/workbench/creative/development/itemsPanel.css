@@ -66,6 +66,7 @@
 
 .wb-project-dev .d1-items-page .d1-items-viewbar .d1-viewswitch > .d1-items-viewtab {
   appearance: none;
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -93,11 +94,25 @@
   color: var(--color-text-primary);
 }
 
+/* 选中与悬停横线共用标签内容外壳上的同一几何：两端对齐图标 + 文字，贴住底部基线。 */
+.wb-project-dev .d1-items-page .d1-items-viewbar .d1-viewswitch > .d1-items-viewtab .ui-horizontal-tab-label {
+  margin-block: calc(-1 * var(--space-2));
+  --ui-horizontal-tab-label-bottom: calc(-1 * var(--items-indicator-w));
+}
+
+.wb-project-dev .d1-items-page .d1-items-viewbar .d1-viewswitch > .d1-items-viewtab:hover:not(:disabled):not([aria-pressed="true"]) .ui-horizontal-tab-label::after {
+  background: var(--border-strong);
+}
+
 .wb-project-dev .d1-items-page .d1-items-viewbar .d1-viewswitch > .d1-items-viewtab[aria-pressed="true"] {
   background: transparent;
   color: var(--color-text-primary);
   font-weight: var(--font-weight-bold);
-  border-bottom-color: var(--color-brand);
+  border-bottom-color: transparent;
+}
+
+.wb-project-dev .d1-items-page .d1-items-viewbar .d1-viewswitch > .d1-items-viewtab[aria-pressed="true"] .ui-horizontal-tab-label::after {
+  background: var(--color-brand);
 }
 
 .wb-project-dev .d1-items-page .d1-items-viewbar .d1-toolbar-note {
@@ -155,7 +170,7 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(11rem, 1fr));
   gap: var(--space-3);
-  align-items: start;
+  align-items: stretch;
   overflow: visible;
   min-inline-size: 0;
 }
@@ -165,6 +180,7 @@
   flex-direction: column;
   gap: var(--space-2);
   min-inline-size: 0;
+  min-block-size: 0;
   padding: var(--space-2-5);
   background: var(--color-brand-subtle);
   border: 1px solid color-mix(in srgb, var(--color-brand) 26%, transparent);
@@ -215,9 +231,17 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-block-size: none;
+  /* 数据量增长只扩展泳道内部；头部与新建入口始终留在外部。 */
+  max-block-size: clamp(16rem, calc(100dvh - 22rem), 34rem);
   min-block-size: var(--space-6);
-  overflow: visible;
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: var(--space-1);
+}
+
+.wb-project-dev .d1-items-page .d1-items-split .d1-board-cards > * {
+  flex: 0 0 auto;
 }
 
 .wb-project-dev .d1-items-page .d1-task-card {
@@ -390,7 +414,9 @@
   --items-col-time: 11.75rem;
   --items-table-min-w: 36rem;
   --d1-cols: minmax(0, 1fr) var(--items-col-stage) var(--items-col-status) var(--items-col-sub) var(--items-col-time);
-  overflow-x: auto;
+  max-block-size: clamp(16rem, calc(100dvh - 20rem), 36rem);
+  overflow: auto;
+  overscroll-behavior-y: contain;
   min-inline-size: 0;
 }
 
@@ -406,7 +432,12 @@
 }
 
 .wb-project-dev .d1-items-page .d1-items-list-table .d1-table-head {
-  background: transparent;
+  position: sticky;
+  top: 0;
+  /* 本表自身的内容层，维持原表头高于普通行的 1 层关系。 */
+  z-index: var(--z-content);
+  flex: 0 0 auto;
+  background: var(--d1-surface);
   border-bottom: 1px solid var(--color-border-subtle);
   border-radius: 0;
   padding-inline: var(--space-2);
@@ -423,6 +454,7 @@
 }
 
 .wb-project-dev .d1-items-page .d1-item-rows {
+  flex: 0 0 auto;
   max-block-size: none;
   overflow: visible;
 }

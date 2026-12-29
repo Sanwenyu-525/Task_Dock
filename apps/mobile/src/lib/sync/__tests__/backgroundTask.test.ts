@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   loadAutoSyncSettings: vi.fn(),
   isSyncing: vi.fn(),
   pullOnlyNow: vi.fn(),
+  hasSyncAuthInvalid: vi.fn(),
   probeNetworkMetering: vi.fn(),
   loadBackgroundPullSettings: vi.fn(),
   registerScheduler: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("../../../db/syncConnection", () => ({
 }));
 vi.mock("../autoSync", () => ({ loadAutoSyncSettings: mocks.loadAutoSyncSettings }));
 vi.mock("../engine", () => ({ isSyncing: mocks.isSyncing, pullOnlyNow: mocks.pullOnlyNow }));
+vi.mock("../linkState", () => ({hasSyncAuthInvalid:mocks.hasSyncAuthInvalid}));
 vi.mock("../../net/network", () => ({ probeNetworkMetering: mocks.probeNetworkMetering }));
 vi.mock("../backgroundPull", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../backgroundPull")>();
@@ -77,6 +79,7 @@ beforeEach(() => {
     autoTransferAttachments: false,
   });
   mocks.isSyncing.mockReturnValue(false);
+  mocks.hasSyncAuthInvalid.mockResolvedValue(false);
   mocks.probeNetworkMetering.mockReturnValue("unmetered");
   mocks.loadBackgroundPullSettings.mockResolvedValue({ enabled: true });
   mocks.isTaskRegistered.mockResolvedValue(false);
@@ -113,6 +116,16 @@ describe("runBackgroundPull", () => {
     mocks.loadConnection.mockResolvedValue(null);
     expect(await runBackgroundPull()).toMatchObject({ ran: false, reason: "unpaired" });
     expect(mocks.pullOnlyNow).not.toHaveBeenCalled();
+  });
+
+  it("known revoked pair skips network; first 401 is handled without OS retry failure",async()=>{
+    mocks.hasSyncAuthInvalid.mockResolvedValue(true);
+    expect(await runBackgroundPull()).toEqual({ran:false,reason:"auth_invalid",pulled:0,applied:0});
+    expect(mocks.pullOnlyNow).not.toHaveBeenCalled();
+    mocks.hasSyncAuthInvalid.mockResolvedValue(false);
+    const {AppError}=await import("../../errors");
+    mocks.pullOnlyNow.mockRejectedValue(new AppError("validation","HTTP401",undefined,"unauthorized"));
+    expect(await runBackgroundPull()).toEqual({ran:true,reason:"auth_invalid",pulled:0,applied:0});
   });
 
   it("仅拉取抛错时向上抛出，由任务回调记为 Failed", async () => {

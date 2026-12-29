@@ -646,7 +646,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
           <EmptyState
             icon="transfer"
             title="尚未配对"
-            hint="文件互传需要先与桌面端在同一 Wi-Fi 下配对，传输只走局域网。"
+            hint="先在局域网内配对电脑。"
             actionLabel="去配对"
             onAction={() => nav.push("pairing")}
           />
@@ -656,12 +656,12 @@ export function FilesScreen({ nav }: { nav: Nav }) {
             <Text style={[styles.errorText, { color: tokens.text }]}>{listError.message}</Text>
             {listError.kind === "offline" ? (
               <Text style={[styles.errorHint, { color: tokens.muted }]}>
-                配对仍有效，无需重新配对；请确认电脑端已启动并开启「手机互传」。
+                配对仍有效，请确认电脑已启动并开启文件互传。
               </Text>
             ) : null}
             {listError.kind === "tls" ? (
               <Text style={[styles.errorHint, { color: tokens.muted }]}>
-                为避免中间人攻击，本机不会在指纹不一致时传输任何数据。
+                指纹不一致时不会传输任何数据。
               </Text>
             ) : null}
             <PressableScale
@@ -730,7 +730,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
             {incoming.length === 0 ? (
               <EmptyPanel
                 title={rejectedFiles > 0 && files.length === 0 ? "没有通过校验的可下载文件" : "还没有可下载的文件"}
-                hint="在电脑端左侧导航「手机互传」点「发送文件」，文件会出现在这里。"
+                hint="在电脑端「手机互传」发送文件。"
               />
             ) : (
               incoming.map((file) => {
@@ -784,7 +784,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
             {outgoing.length === 0 ? (
               <EmptyPanel
                 title={rejectedFiles > 0 && files.length === 0 ? "没有通过校验的上传记录" : "还没有上传记录"}
-                hint="点下方「发送文件到电脑」，从手机选择文件上传；上传完成后保存在电脑的应用数据目录。"
+                hint="点下方「发送文件到电脑」上传。"
               />
             ) : (
               outgoing.map((file) => (
@@ -799,7 +799,7 @@ export function FilesScreen({ nav }: { nav: Nav }) {
             )}
 
             <Text style={[styles.footer, { color: tokens.faint }]}>
-              文件只在局域网内传输，不经过云端；下载文件保存在你选择的接收位置。
+              仅局域网传输，不经过云端。
             </Text>
           </>
         )}

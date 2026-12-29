@@ -6,11 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   desktopLayerClipboardPasteImage,
   desktopLayerClipboardWrite,
-  desktopLayerDesktopFiles,
-  desktopLayerItemOrderReplace,
   desktopLayerPromptOpen,
   desktopLayerViewPrefsSet,
-  desktopLayerZoneOverridesReplace,
   onDesktopLayerPromptResult,
   type DesktopClipboardWriteResult,
   type DesktopFileItem,
@@ -32,7 +29,7 @@ import {
 } from "../lib/bridge/files";
 import { shelfAddPaths } from "../lib/bridge/shelf";
 import { exportPathsToSystemClipboard } from "../lib/filesWorkspace/systemFileClipboard";
-import { finishFileJob, registerFileJob } from "../lib/filesWorkspace/fileJobs";
+import { settleDesktopFileJob, desktopFileJobAttention } from "./desktopFileJobOutcome";
 import { errorMessage } from "../lib/errors";
 import { reportError } from "../lib/errorReport";
 import { useLocale } from "../hooks/useLocale";
@@ -43,18 +40,20 @@ import {
   canMoveIntoFolder,
   desktopDirectory,
   fileNameOf,
-  overrideKey,
   parentKey,
   pathKey,
   reorderItemOrder,
   resolveViewPrefs,
-  zoneLabelKey,
   type DeleteConfirmState,
   type DragPlacement,
   type LocalToastState,
   type TidyPreviewState,
 } from "./iconSurfaceModel";
+import { partitionLabelFor } from "./partitionCatalog";
 import type { CabinZone } from "./cabin/cabinModel";
+import { replaceLayoutZones, replaceLayoutOrder, requireLayoutZone, layoutTicket, layoutUndoTicket, layoutReorderTicket, layoutWriteError, requireLayoutPaths,
+  type DesktopLayoutTicket } from "./desktopLayoutContract";
+import type { ApplyDesktopFiles } from "./useDesktopFilesSnapshot";
 
 const TOAST_WITH_ACTION_MS = 10_000;
 const TOAST_MS = 4500;
@@ -68,15 +67,21 @@ interface UndoEntry {
 interface Options {
   files: DesktopFiles | null;
   onRefresh: () => void;
-  onFiles?: (files: DesktopFiles) => void;
+  onFiles?: ApplyDesktopFiles;
 }
 
 export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
   const { t } = useLocale();
+  const latestFiles = useRef(files);
+  latestFiles.current = files;
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<LocalToastState | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState | null>(null);
-  const [tidyPreview, setTidyPreview] = useState<TidyPreviewState | null>(null);
+  const [pendingTidy, setPendingTidy] = useState<{ preview: TidyPreviewState; origin: DesktopFiles } | null>(null);
+  const tidyPreview = pendingTidy?.preview ?? null;
+  const setTidyPreview = useCallback((preview: TidyPreviewState | null) => {
+    setPendingTidy(preview && files ? { preview, origin: files } : null);
+  }, [files]);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastSeq = useRef(0);
   const undoStackRef = useRef<UndoEntry[]>([]);
@@ -126,9 +131,10 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
   useEffect(() => () => clearToastTimer(), [clearToastTimer]);
 
   const applyFilesOrRefresh = useCallback(
-    (next?: DesktopFiles) => {
-      if (next && onFiles) onFiles(next);
-      else onRefresh();
+    (next?: DesktopFiles, origin?: DesktopFiles) => {
+      if (!next || !onFiles) onRefresh();
+      else if (next.layout_revisions !== undefined || origin?.layout_revisions !== undefined) onFiles(next, origin);
+      else onFiles(next);
     },
     [onFiles, onRefresh],
   );
@@ -156,19 +162,20 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
   }, [applyFilesOrRefresh, showToast, t]);
 
   const runFileAction = useCallback(
-    async (action: () => Promise<unknown>, operation: string) => {
+    async (action: () => Promise<unknown>, operation: string, layoutWrite = false) => {
       if (busy) return;
       setBusy(true);
       try {
         await action();
       } catch (cause) {
-        showToast(errorMessage(cause), { kind: "error" });
+        if (layoutWrite) onRefresh();
+        showToast(layoutWrite ? layoutWriteError(cause, t) : errorMessage(cause), { kind: "error" });
         reportError(cause, { operation });
       } finally {
         setBusy(false);
       }
     },
-    [busy, showToast, t],
+    [busy, showToast, t, onRefresh],
   );
 
   const dropUndo = useCallback((id: number) => {
@@ -191,19 +198,21 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
 
   const executeUndoEntry = useCallback(
     async (entry: UndoEntry) => {
+      // 已消费 / 忙碌的撤销不能重复发送；冲突后仅刷新，绝不换用新 token 自动重放。
+      if (busy || !undoStackRef.current.some((candidate) => candidate.id === entry.id)) return;
       dropUndo(entry.id);
-      if (busy) return;
       setBusy(true);
       try {
         await entry.run();
       } catch (cause) {
-        showToast(errorMessage(cause), { kind: "error" });
+        onRefresh();
+        showToast(layoutWriteError(cause, t), { kind: "error" });
         reportError(cause, { operation: t("settings.desktopLayer.iconsUndo") });
       } finally {
         setBusy(false);
       }
     },
-    [busy, dropUndo, showToast, t],
+    [busy, dropUndo, showToast, t, onRefresh],
   );
 
   const undoLast = useCallback(() => {
@@ -249,16 +258,10 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
 
   async function undoDelete(jobId: string) {
     try {
-      const started = await fsUndoDeleteJobStart(jobId);
-      registerFileJob(started);
-      const { job } = await finishFileJob(started.id);
-      if (!job) throw new Error(t("settings.desktopLayer.iconsJobLost"));
-      applyFilesOrRefresh();
-      if (job.ok > 0) {
-        showToast(t("settings.desktopLayer.iconsUndone", { count: job.ok }), { kind: "success" });
-      } else {
-        showToast(t("settings.desktopLayer.iconsUndoFailed"), { kind: "error" });
-      }
+      const job = await settleDesktopFileJob(() => fsUndoDeleteJobStart(jobId), onRefresh, t);
+      const attention = desktopFileJobAttention(job, t);
+      if (attention) showToast(attention.text, { kind: attention.kind });
+      else showToast(t("settings.desktopLayer.iconsUndone", { count: job.ok }), { kind: "success" });
     } catch (cause) {
       showToast(errorMessage(cause), { kind: "error" });
       reportError(cause, { operation: t("settings.desktopLayer.iconsUndoFailed") });
@@ -271,23 +274,17 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     setDeleteConfirm(null);
     setBusy(true);
     try {
-      const started = await fsDeleteJobStart(pending.paths, false);
-      registerFileJob(started);
-      const { job } = await finishFileJob(started.id);
-      if (!job) throw new Error(t("settings.desktopLayer.iconsJobLost"));
-      applyFilesOrRefresh();
+      const job = await settleDesktopFileJob(() => fsDeleteJobStart(pending.paths, false), onRefresh, t);
+      const attention = desktopFileJobAttention(job, t);
+      const text = attention?.text ?? t("settings.desktopLayer.iconsDeleted", { count: job.ok });
       if (job.ok > 0 && job.canUndoDelete) {
         const undoEntry = pushUndo(() => undoDelete(job.id));
-        showToast(t("settings.desktopLayer.iconsDeleted", { count: job.ok }), {
-          kind: "info",
+        showToast(text, {
+          kind: attention?.kind ?? "info",
           actionLabel: t("settings.desktopLayer.iconsUndo"),
           onAction: () => void executeUndoEntry(undoEntry),
         });
-      } else if (job.failed > 0) {
-        showToast(t("settings.desktopLayer.iconsOpPartial", { ok: job.ok, failed: job.failed }), {
-          kind: "warning",
-        });
-      }
+      } else showToast(text, { kind: attention?.kind ?? "success" });
     } catch (cause) {
       showToast(errorMessage(cause), { kind: "error" });
       reportError(cause, { operation: t("settings.desktopLayer.iconsDelete") });
@@ -304,21 +301,12 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
       showToast(t("settings.desktopLayer.iconsPastedSameDir"), { kind: "info" });
       return;
     }
-    const started =
-      effect === "cut"
-        ? await fsMoveJobStart(clipboard.files, targetDir, "rename")
-        : await fsCopyJobStart(clipboard.files, targetDir, "rename");
-    registerFileJob(started);
-    const { job } = await finishFileJob(started.id);
-    if (!job) throw new Error(t("settings.desktopLayer.iconsJobLost"));
-    applyFilesOrRefresh();
-    if (job.failed > 0) {
-      showToast(t("settings.desktopLayer.iconsOpPartial", { ok: job.ok, failed: job.failed }), {
-        kind: "warning",
-      });
-    } else if (job.ok > 0) {
-      showToast(t("settings.desktopLayer.iconsPasted", { count: job.ok }), { kind: "success" });
-    }
+    const job = await settleDesktopFileJob(() => effect === "cut"
+      ? fsMoveJobStart(clipboard.files, targetDir, "rename")
+      : fsCopyJobStart(clipboard.files, targetDir, "rename"), onRefresh, t);
+    const attention = desktopFileJobAttention(job, t);
+    if (attention) showToast(attention.text, { kind: attention.kind });
+    else showToast(t("settings.desktopLayer.iconsPasted", { count: job.ok }), { kind: "success" });
   }
 
   async function pasteImageFromClipboard() {
@@ -360,21 +348,14 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
   }
 
   async function createFromNewMenu(session: string, id: number) {
-    const before = new Set((files?.items ?? []).map((item) => overrideKey(item.path)));
-    await fsWindowsNewMenuCreate(session, id);
-    onRefresh();
-    // 新建后如检测到新增项，立即进入重命名（等价原型行内重命名；桌面层窗口不承载文本输入）。
     try {
-      const next = await desktopLayerDesktopFiles();
-      const created = next.items.find((item) => !before.has(overrideKey(item.path)));
-      if (created) {
-        onFiles?.(next);
-        void desktopLayerPromptOpen(created.path).catch((cause) => {
-          reportError(cause, { operation: t("settings.desktopLayer.iconsRename") });
-        });
-      }
-    } catch (cause) {
-      reportError(cause, { operation: t("settings.desktopLayer.iconsRefresh") });
+      // Windows Shell New 菜单的现有契约只返回 void，不返回被创建对象的身份。
+      // 即使二次枚举仅出现一个新增路径，也可能来自另一个进程；不要猜测重命名目标。
+      // 确切返回新路径的 Ctrl+Shift+N 创建目录流程保持原行为。
+      await fsWindowsNewMenuCreate(session, id);
+    } finally {
+      // 原生调用失败也可能已有副作用，只刷新，不自动重试或操作未知对象。
+      onRefresh();
     }
   }
 
@@ -388,24 +369,40 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
   }
 
   async function movePathsToZone(paths: string[], zone: CabinZone) {
-    const previous = { ...(files?.zone_overrides ?? {}) };
-    const next = applyZoneMoves(files, previous, paths, zone);
+    if (busy) return;
+    setBusy(true);
     try {
-      const updated = await desktopLayerZoneOverridesReplace(next);
-      applyFilesOrRefresh(updated);
+      const ticket = layoutTicket(files, "zone_overrides");
+      requireLayoutPaths(files, paths);
+      requireLayoutZone(files, zone);
+      const original = files!;
+      const previous = { ...(original.zone_overrides ?? {}) };
+      const next = applyZoneMoves(original, previous, paths, zone);
+      const updated = await replaceLayoutZones(next, ticket);
+      applyFilesOrRefresh(updated, original);
+      const undo = layoutUndoTicket(ticket, updated, "zone_overrides");
+      const message = t("settings.desktopLayer.iconsMovedZone", { zone: partitionLabelFor(files, zone, t) });
+      if (!undo) {
+        showToast(message + " · " + t("desktopLayer.layout.undoUnavailable"), { kind: "warning" });
+        return;
+      }
       const undoEntry = pushUndo(async () => {
-        const restored = await desktopLayerZoneOverridesReplace(previous);
-        applyFilesOrRefresh(restored);
+        layoutTicket(latestFiles.current, "zone_overrides");
+        const restored = await replaceLayoutZones(previous, undo);
+        applyFilesOrRefresh(restored, updated);
         showToast(t("settings.desktopLayer.iconsUndoDone"), { kind: "success" });
       });
-      showToast(t("settings.desktopLayer.iconsMovedZone", { zone: t(zoneLabelKey(zone)) }), {
+      showToast(message, {
         kind: "success",
         actionLabel: t("settings.desktopLayer.iconsUndo"),
         onAction: () => void executeUndoEntry(undoEntry),
       });
     } catch (cause) {
-      showToast(errorMessage(cause), { kind: "error" });
+      onRefresh();
+      showToast(layoutWriteError(cause, t), { kind: "error" });
       reportError(cause, { operation: t("settings.desktopLayer.iconsZoneOpError") });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -415,17 +412,23 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     placement: DragPlacement,
   ) {
     if (resolveViewPrefs(files).auto_arrange) return;
-    const previousOrder = [...(files?.item_order ?? [])];
     await runFileAction(async () => {
-      const next = reorderItemOrder(files, paths, target, placement);
-      const updated = await desktopLayerItemOrderReplace(next);
-      applyFilesOrRefresh(updated);
+      const ticket = layoutReorderTicket(files);
+      requireLayoutPaths(files, [...paths, target.path]);
+      const original = files!;
+      const previousOrder = [...(original.item_order ?? [])];
+      const next = reorderItemOrder(original, paths, target, placement);
+      const updated = await replaceLayoutOrder(next, ticket, "reorder");
+      applyFilesOrRefresh(updated, original);
+      const undo = layoutUndoTicket(ticket, updated, "item_order");
+      if (!undo) { showToast(t("desktopLayer.layout.undoUnavailable"), { kind: "warning" }); return; }
       pushUndo(async () => {
-        const restored = await desktopLayerItemOrderReplace(previousOrder);
-        applyFilesOrRefresh(restored);
+        layoutTicket(latestFiles.current, "item_order");
+        const restored = await replaceLayoutOrder(previousOrder, undo, "restore");
+        applyFilesOrRefresh(restored, updated);
         showToast(t("settings.desktopLayer.iconsUndoDone"), { kind: "success" });
       });
-    }, t("settings.desktopLayer.iconsOrderOpError"));
+    }, t("settings.desktopLayer.iconsOrderOpError"), true);
   }
 
   async function setViewPrefs(patch: Partial<DesktopViewPrefs>) {
@@ -439,14 +442,18 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
       delete next.sort_desc;
     }
     await runFileAction(async () => {
-      const updated = await desktopLayerViewPrefsSet(next);
-      applyFilesOrRefresh(updated);
+      const ticket = layoutTicket(files, "view_prefs");
+      const updated = await desktopLayerViewPrefsSet(next, ticket.expectedRevision);
+      applyFilesOrRefresh(updated, files!);
+      const undo = layoutUndoTicket(ticket, updated, "view_prefs");
+      if (!undo) { showToast(t("desktopLayer.layout.undoUnavailable"), { kind: "warning" }); return; }
       pushUndo(async () => {
-        const restored = await desktopLayerViewPrefsSet(previous);
-        applyFilesOrRefresh(restored);
+        layoutTicket(latestFiles.current, "view_prefs");
+        const restored = await desktopLayerViewPrefsSet(previous, undo.expectedRevision);
+        applyFilesOrRefresh(restored, updated);
         showToast(t("settings.desktopLayer.iconsUndoDone"), { kind: "success" });
       });
-    }, t("settings.desktopLayer.iconsViewOpError"));
+    }, t("settings.desktopLayer.iconsViewOpError"), true);
   }
 
   /** Ctrl+Shift+N：按 Windows 习惯在桌面新建文件夹，自动避让重名，创建后进入重命名。 */
@@ -488,21 +495,10 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
       return;
     }
     await runFileAction(async () => {
-      const started = await fsMoveJobStart(paths, folder.path, "rename");
-      registerFileJob(started);
-      const { job } = await finishFileJob(started.id);
-      if (!job) throw new Error(t("settings.desktopLayer.iconsJobLost"));
-      applyFilesOrRefresh();
-      if (job.failed > 0) {
-        showToast(t("settings.desktopLayer.iconsOpPartial", { ok: job.ok, failed: job.failed }), {
-          kind: "warning",
-        });
-      } else if (job.ok > 0) {
-        showToast(
-          t("settings.desktopLayer.iconsMovedToFolder", { count: job.ok, name: folder.name }),
-          { kind: "success" },
-        );
-      }
+      const job = await settleDesktopFileJob(() => fsMoveJobStart(paths, folder.path, "rename"), onRefresh, t);
+      const attention = desktopFileJobAttention(job, t);
+      if (attention) showToast(attention.text, { kind: attention.kind });
+      else showToast(t("settings.desktopLayer.iconsMovedToFolder", { count: job.ok, name: folder.name }), { kind: "success" });
     }, t("settings.desktopLayer.iconsFileOpError"));
   }
 
@@ -544,36 +540,39 @@ export function useIconFileActions({ files, onRefresh, onFiles }: Options) {
     setTidyPreview(preview);
   }
 
-  async function undoZoneOverrides(previous: Record<string, string>, count: number) {
-    try {
-      const updated = await desktopLayerZoneOverridesReplace(previous);
-      applyFilesOrRefresh(updated);
-      showToast(t("settings.desktopLayer.iconsTidyUndone", { count }), { kind: "success" });
-    } catch (cause) {
-      showToast(errorMessage(cause), { kind: "error" });
-      reportError(cause, { operation: t("settings.desktopLayer.iconsZoneOpError") });
-    }
+  async function undoZoneOverrides(previous: Record<string, string>, count: number, receipt: DesktopFiles, undo: DesktopLayoutTicket) {
+    layoutTicket(latestFiles.current, "zone_overrides");
+    const updated = await replaceLayoutZones(previous, undo);
+    applyFilesOrRefresh(updated, receipt);
+    showToast(t("settings.desktopLayer.iconsTidyUndone", { count }), { kind: "success" });
   }
 
   async function confirmTidy() {
-    const preview = tidyPreview;
-    if (!preview || busy) return;
+    if (!pendingTidy || busy) return;
+    const { preview, origin } = pendingTidy;
     setTidyPreview(null);
     setBusy(true);
-    const previous: Record<string, string> = { ...(files?.zone_overrides ?? {}) };
+    const previous: Record<string, string> = { ...(origin.zone_overrides ?? {}) };
     const next = applyTidyPreview(previous, preview);
     const count = preview.entries.length;
     try {
-      const updated = await desktopLayerZoneOverridesReplace(next);
-      applyFilesOrRefresh(updated);
-      const undoEntry = pushUndo(() => undoZoneOverrides(previous, count));
-      showToast(t("settings.desktopLayer.iconsTidied", { count }), {
+      layoutTicket(latestFiles.current, "zone_overrides");
+      const ticket = layoutTicket(origin, "zone_overrides");
+      requireLayoutPaths(files, preview.entries.map(({ item }) => item.path));
+      const updated = await replaceLayoutZones(next, ticket);
+      applyFilesOrRefresh(updated, origin);
+      const undo = layoutUndoTicket(ticket, updated, "zone_overrides");
+      const message = t("settings.desktopLayer.iconsTidied", { count });
+      if (!undo) { showToast(message + " · " + t("desktopLayer.layout.undoUnavailable"), { kind: "warning" }); return; }
+      const undoEntry = pushUndo(() => undoZoneOverrides(previous, count, updated, undo));
+      showToast(message, {
         kind: "success",
         actionLabel: t("settings.desktopLayer.iconsUndo"),
         onAction: () => void executeUndoEntry(undoEntry),
       });
     } catch (cause) {
-      showToast(errorMessage(cause), { kind: "error" });
+      onRefresh();
+      showToast(layoutWriteError(cause, t), { kind: "error" });
       reportError(cause, { operation: t("settings.desktopLayer.iconsZoneOpError") });
     } finally {
       setBusy(false);

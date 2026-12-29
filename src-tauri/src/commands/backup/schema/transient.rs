@@ -12,6 +12,8 @@ pub fn is_local_transient_table(table: &str) -> bool {
         table,
         "game_cli_local_requests"
             | "novel_manuscript_recovery_drafts"
+            | "novel_pending_origin"
+            | "novel_pending_operations"
             | "novel_writing_activity_cli_requests"
             | "knowledge_managed_delete_jobs"
             | "shelf_file_ops"
@@ -19,6 +21,10 @@ pub fn is_local_transient_table(table: &str) -> bool {
             | "mobile_devices"
             | "sync_changes"
             | "sync_ops"
+            // 手机小说批注提交的所有权映射：绑定本机设备授权，恢复后不自动认领旧提交。
+            | "novel_mobile_submission_owners"
+            | "novel_annotation_receipts"
+            | "novel_annotation_revision_responses"
             | "mobile_files"
             // 回收站索引是本机缓存：真实数据在系统回收站，绝不需要跨机迁移。
             | "component_usage_edges"

@@ -97,13 +97,13 @@ vi.mock("../lib/bridge", async (importOriginal) => {
       bluetooth_supported: true,
       message: null,
     })),
-    desktopShellTrayItems: vi.fn(async () => [
+    desktopShellTrayItems: vi.fn(async () => ({ visible: "read", overflow: "read", items: [
       { id: "task_view", group: "system", label: "任务视图", icon: "taskview", confirm: false },
       { id: "lock", group: "system", label: "锁定", icon: "lock", confirm: false },
-      { id: "explorer_tray:o:0", group: "explorer", label: "Clash Verge", icon: "tray", confirm: false },
+      { id: "explorer_tray:o:12:42,6:436c617368", group: "explorer", label: "Clash Verge", icon: "tray", confirm: false },
       { id: "taskdock_workspace", group: "taskdock", label: "Task Dock 工作台", icon: "spark", confirm: false },
       { id: "taskdock_quit", group: "taskdock", label: "退出 Task Dock", icon: "power", confirm: true },
-    ]),
+    ] })),
     desktopShellTrayAction: vi.fn(async () => undefined),
     desktopShellSetNativePreview: vi.fn(async () => ({})),
     desktopShellRestoreNative: vi.fn(async () => ({})),
@@ -156,6 +156,14 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellSystemAction: vi.fn(async () => undefined),
     desktopShellTogglePanel: vi.fn(async () => ({})),
     desktopShellSetFlyoutMetrics: vi.fn(async () => true),
+    desktopShellBluetoothActive: vi.fn(async () => ({
+      coverage: "complete",
+      devices: [
+        { id: "active-keychron", name: "Keychron K3", connected: true, transport: "classic", battery: 92 },
+        { id: "active-airpods", name: "AirPods Pro", connected: true, transport: "classic", battery: 68 },
+      ],
+      message: null,
+    })),
     desktopShellBluetoothListed: vi.fn(async (nearby = false) => ({
       available: true,
       devices: nearby

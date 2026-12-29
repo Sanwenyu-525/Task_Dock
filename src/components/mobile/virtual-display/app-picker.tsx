@@ -2,6 +2,9 @@
 //!
 //! 名称/图标来自 Rust 侧的 Android PackageManager；搜索支持中文名、英文名、
 //! 完整包名与包名片段。列表仍与设备 UID 绑定，父组件负责丢弃过期响应。
+//!
+//! 全部应用按页挂载（每页 `APP_PAGE_SIZE` 个），不在一次渲染里铺满设备上
+//! 的全部应用；搜索/设备/范围变化时回到第一页。
 
 import { useEffect, useMemo, useState } from "react";
 import { AppWindow, Check, ChevronDown, ChevronUp, RefreshCw, Star } from "lucide-react";
@@ -10,6 +13,9 @@ import Spinner from "../../ui/Spinner";
 import type { VdApp } from "../../../lib/bridge";
 import { SearchField } from "../../ui";
 import { filterApps, type Translate } from "./format";
+
+/** 每页挂载的应用数：两列布局约 12 行，先渲染一屏多一点，其余由「加载更多」按页追加。 */
+const APP_PAGE_SIZE = 24;
 
 export interface AppPickerProps {
   apps: VdApp[];
@@ -163,6 +169,7 @@ export default function AppPicker({
 }: AppPickerProps) {
   const [query, setQuery] = useState("");
   const [browseAll, setBrowseAll] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(APP_PAGE_SIZE);
 
   // 设备切换后清空旧搜索词；当前选中由父组件按包名保留/校验。
   useEffect(() => {
@@ -171,7 +178,16 @@ export default function AppPicker({
   }, [deviceUid]);
 
   const keyword = query.trim().toLowerCase();
+  // 设备、搜索词、是否包含无入口应用、展开/收起变化时回到第一页，避免残留旧页码。
+  useEffect(() => {
+    setVisibleCount(APP_PAGE_SIZE);
+  }, [deviceUid, keyword, includeAll, browseAll]);
   const filtered = useMemo(() => filterApps(apps, query), [apps, query]);
+  const visibleApps = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount],
+  );
+  const remainingCount = Math.max(0, filtered.length - visibleApps.length);
 
   const byPackage = useMemo(
     () => new Map(apps.map((app) => [app.package, app])),
@@ -285,9 +301,20 @@ export default function AppPicker({
                 className={`vd-app-list vd-app-grid${browseAll ? " is-browse" : ""}`}
                 aria-label={t("virtualDisplay.app.allApps")}
               >
-                {filtered.map((app) => (
+                {visibleApps.map((app) => (
                   <AppRow key={app.package} {...rowProps(app)} />
                 ))}
+                {remainingCount > 0 ? (
+                  <button
+                    type="button"
+                    className="vd-app-browse vd-app-more"
+                    onClick={() => setVisibleCount((count) => count + APP_PAGE_SIZE)}
+                    disabled={disabled}
+                  >
+                    <ChevronDown size={13} aria-hidden="true" />
+                    {t("virtualDisplay.app.loadMore", { count: remainingCount })}
+                  </button>
+                ) : null}
               </div>
             )
           ) : (

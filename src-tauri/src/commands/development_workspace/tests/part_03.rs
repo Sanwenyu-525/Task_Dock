@@ -393,6 +393,51 @@ fn probe_snapshots_are_readable_bounded_and_marked_transient() {
 }
 
 #[test]
+fn probe_snapshot_limit_includes_current_write_and_failed_writes_preserve_history() {
+    let db = Db::open_in_memory().unwrap();
+    let project = "bounded";
+    insert_project(&db, project, "bounded", "active", &now_iso());
+    for _ in 0..PROBE_SNAPSHOT_KEEP + 3 {
+        assert!(
+            dws_git_risk_probe_impl(&db, project, None)
+                .unwrap()
+                .persisted
+        );
+    }
+    let ids = || {
+        db.with_read(|conn| {
+            let mut stmt = conn
+                .prepare("SELECT id FROM dws_workspace_probes WHERE project_id=?1 ORDER BY id")?;
+            let mapped = stmt.query_map([project], |r| r.get::<_, String>(0))?;
+            Ok(mapped.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .unwrap()
+    };
+    let before = ids();
+    assert_eq!(before.len(), PROBE_SNAPSHOT_KEEP as usize);
+    for timing in ["INSERT", "DELETE"] {
+        db.with_conn(|conn| {
+            conn.execute_batch(&format!(
+                "CREATE TRIGGER fault BEFORE {timing} ON dws_workspace_probes BEGIN SELECT RAISE(ABORT,'fixture'); END;"
+            ))?;
+            Ok(())
+        }).unwrap();
+        let result = dws_git_risk_probe_impl(&db, project, None).unwrap();
+        assert!(!result.persisted, "write failure must not report success");
+        assert_eq!(
+            ids(),
+            before,
+            "{timing} failure must preserve all existing snapshots"
+        );
+        db.with_conn(|conn| {
+            conn.execute_batch("DROP TRIGGER fault")?;
+            Ok(())
+        })
+        .unwrap();
+    }
+}
+
+#[test]
 fn git_risk_overlap_only_uses_own_repo_ledger() {
     if !require_git() {
         return;
@@ -463,4 +508,484 @@ fn git_risk_overlap_only_uses_own_repo_ledger() {
 
     let _ = std::fs::remove_dir_all(&root_a);
     let _ = std::fs::remove_dir_all(&root_b);
+}
+
+#[test]
+fn build_trace_keeps_the_newest_tasks_and_snapshots_across_repositories() {
+    let db = Db::open_in_memory().unwrap();
+    let now = now_iso();
+    insert_project(&db, "aggregate", "Aggregate", "active", &now);
+    let roots = [temp_dir("aggregate-a"), temp_dir("aggregate-b")];
+    for (idx, root) in roots.iter().enumerate() {
+        let repo_id = format!("repo-{idx}");
+        insert_dev_project(&db, &repo_id, &repo_id, &root.to_string_lossy(), &now);
+        dws_task_link_save_impl(
+            &db,
+            "aggregate",
+            None,
+            Some(repo_id),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        for (category, time_key, cap) in [
+            ("tasks", "updatedAt", MAX_LEDGER_TASKS),
+            ("snapshots", "createdAt", MAX_LEDGER_SNAPSHOTS),
+        ] {
+            let dir = root.join("tmp").join("integration").join(category);
+            std::fs::create_dir_all(&dir).unwrap();
+            // Interleave time stamps across both repositories so that neither
+            // enumeration order can accidentally pass the global-order check.
+            for n in (idx..=cap).step_by(2) {
+                let id = format!("{n:04}");
+                let time = format!(
+                    "2026-12-25T{:02}:{:02}:{:02}Z",
+                    n / 3600,
+                    (n / 60) % 60,
+                    n % 60
+                );
+                let mut record = serde_json::json!({"id": id});
+                record[time_key] = serde_json::Value::String(time);
+                std::fs::write(
+                    dir.join(format!("{id}.json")),
+                    serde_json::to_vec(&record).unwrap(),
+                )
+                .unwrap();
+            }
+        }
+    }
+    let trace = dws_build_trace_impl(&db, "aggregate", None).unwrap();
+    for root in &roots {
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    assert_eq!(trace.sources.len(), 2);
+    assert!(trace.sources.iter().all(|s| s.available && !s.truncated));
+    assert!(trace
+        .ledger_reason
+        .as_deref()
+        .is_some_and(|s| s.contains("超过上限")));
+    for (actual, cap) in [
+        (
+            trace.tasks.iter().map(|r| &r.id).collect::<Vec<_>>(),
+            MAX_LEDGER_TASKS,
+        ),
+        (
+            trace.snapshots.iter().map(|r| &r.id).collect::<Vec<_>>(),
+            MAX_LEDGER_SNAPSHOTS,
+        ),
+    ] {
+        let expected: Vec<_> = (1..=cap).rev().map(|n| format!("{n:04}")).collect();
+        assert_eq!(actual, expected.iter().collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn ledger_directory_read_failures_are_not_reported_as_complete_empty_data() {
+    let db = Db::open_in_memory().unwrap();
+    insert_project(&db, "ledger-errors", "Ledger", "active", &now_iso());
+    let root = temp_dir("ledger-dir-error");
+    std::fs::create_dir_all(root.join("snapshots")).unwrap();
+    std::fs::write(root.join("snapshots").join("ok.json"), b"{\"id\":\"ok\"}").unwrap();
+    let read = || {
+        dws_build_trace_impl(
+            &db,
+            "ledger-errors",
+            Some(root.to_string_lossy().to_string()),
+        )
+        .unwrap()
+    };
+    let absent = read();
+    assert!(absent.ledger_available);
+    assert_eq!(absent.snapshots.len(), 1);
+    assert!(
+        absent.sources[0].reason.is_none(),
+        "missing optional categories are legitimate"
+    );
+    // A path with the expected category name exists, but it cannot be read as a directory.
+    std::fs::write(root.join("tasks"), "not a directory").unwrap();
+    let malformed = read();
+    assert_eq!(malformed.snapshots.len(), 1, "preserve readable categories");
+    assert!(malformed.tasks.is_empty());
+    let reason = malformed.sources[0].reason.as_deref().unwrap();
+    assert!(
+        reason.contains("目录枚举失败") && reason.contains("tasks"),
+        "{reason}"
+    );
+    assert!(
+        !malformed.sources[0].truncated,
+        "read failure differs from entry limit"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn ledger_scan_budget_counts_every_directory_entry_before_extension_filtering() {
+    let db = Db::open_in_memory().unwrap();
+    insert_project(&db, "ledger-limit", "Ledger", "active", &now_iso());
+    let root = temp_dir("ledger-unrelated");
+    let tasks = root.join("tasks");
+    let builds = root.join("builds");
+    for category in [&tasks, &builds] {
+        std::fs::create_dir_all(category).unwrap();
+        for i in 0..MAX_LEDGER_DIR_ENTRIES {
+            std::fs::write(category.join(format!("unrelated-{i:04}.txt")), b"").unwrap();
+        }
+    }
+    let read = || {
+        dws_build_trace_impl(
+            &db,
+            "ledger-limit",
+            Some(root.to_string_lossy().to_string()),
+        )
+        .unwrap()
+    };
+    let within = read();
+    assert!(!within.sources[0].truncated);
+    assert!(within.sources[0].reason.is_none());
+    std::fs::write(tasks.join("extra.txt"), b"").unwrap();
+    let task_cut = read();
+    assert!(
+        task_cut.sources[0].truncated
+            && task_cut.sources[0]
+                .reason
+                .as_deref()
+                .unwrap()
+                .contains("截断")
+    );
+    std::fs::remove_file(tasks.join("extra.txt")).unwrap();
+    std::fs::write(builds.join("extra.txt"), b"").unwrap();
+    let build_cut = read();
+    assert!(
+        build_cut.sources[0].truncated
+            && build_cut.sources[0]
+                .reason
+                .as_deref()
+                .unwrap()
+                .contains("截断")
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn linked_dotted_build_record_roundtrips_through_trace_and_details() {
+    let db = Db::open_in_memory().unwrap();
+    let now = now_iso();
+    let root = temp_dir("dotted-build");
+    let repo = root.to_string_lossy().to_string();
+    insert_project(&db, "dotted-project", "Dotted build", "active", &now);
+    insert_dev_project(&db, "dotted-repo", "Repo", &repo, &now);
+    insert_task(&db, "dotted-task", "Task", &now);
+    for build_id in ["build-01_test", "v1.2.3"] {
+        write_ledger(&root, "dotted-task", build_id, &["src/x"]);
+        let link = dws_task_link_save_impl(
+            &db,
+            "dotted-project",
+            Some("dotted-task".into()),
+            Some("dotted-repo".into()),
+            None,
+            Some(build_id.into()),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(link.build_id, build_id);
+        let trace = dws_build_trace_impl(&db, "dotted-project", None).unwrap();
+        let build = trace.builds.iter().find(|b| b.id == build_id).unwrap();
+        let digest = build.ledger_digest.as_deref().unwrap();
+        let detail = serde_json::to_value(
+            dws_build_commit_impl(&db, "dotted-project", "dotted-repo", build_id, digest).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(detail["buildId"], build_id);
+        let mut budget = MAX_LEDGER_JSON_BYTES;
+        let record =
+            serde_json::to_value(read_linked_build_record(&repo, build_id, &mut budget).unwrap())
+                .unwrap();
+        assert_eq!(record["status"], "succeeded");
+        assert_eq!(record["exitCode"], 0);
+    }
+}
+
+#[test]
+fn new_build_associations_require_readable_id_without_losing_weak_history() {
+    let db = Db::open_in_memory().unwrap();
+    let now = now_iso();
+    let (project, _, _, dev) = seed_projects(&db, &now);
+    let save = |build_id: Option<String>, note: Option<String>| {
+        dws_task_link_save_impl(
+            &db,
+            &project,
+            Some("task-1".into()),
+            Some(dev.clone()),
+            None,
+            build_id,
+            None,
+            note,
+        )
+    };
+    for bad in [".", "..", "build.", "build with spaces", "目录"] {
+        let err = save(Some(bad.into()), None).unwrap_err();
+        assert_eq!(err.code(), "VALIDATION_ERROR", "{bad}");
+    }
+    assert_eq!(
+        save(Some("x".repeat(129)), None).unwrap_err().code(),
+        "VALIDATION_ERROR"
+    );
+    let boundary = "a".repeat(128);
+    assert!(valid_linked_build_id(&boundary));
+    assert_eq!(
+        save(Some(boundary.clone()), None).unwrap().build_id,
+        boundary
+    );
+    // A legitimate missing build remains a weak reference; leaving it blank is also
+    // supported for ordinary task-only associations.
+    assert_eq!(
+        save(Some("not-yet-in-ledger.1".into()), None)
+            .unwrap()
+            .build_id,
+        "not-yet-in-ledger.1"
+    );
+    assert!(save(None, None).unwrap().build_id.is_empty());
+    // Pre-migration history is not rewritten or removed by a new input rule.
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO dws_task_links
+             (id, project_id, dev_project_id, task_id, build_id, created_at, updated_at)
+             VALUES ('legacy-build', ?1, ?2, 'task-1', 'legacy.', ?3, ?3)",
+            params![project, dev, now],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let updated = save(Some("legacy.".into()), Some("keep old evidence".into())).unwrap();
+    assert_eq!(updated.id, "legacy-build");
+    let persisted = dws_task_link_list_impl(&db, &project, None).unwrap();
+    assert_eq!(persisted.len(), 4);
+    assert!(persisted.iter().any(|row| row.id == "legacy-build"
+        && row.build_id == "legacy."
+        && row.note == "keep old evidence"));
+}
+
+#[test]
+fn git_risk_explicit_ledger_is_bound_to_one_repository_in_multi_repo_project() {
+    if !require_git() {
+        return;
+    }
+    let db = Db::open_in_memory().unwrap();
+    let now = now_iso();
+    let a = temp_dir("explicit-a");
+    let b = temp_dir("explicit-b");
+    insert_project(&db, "multi-explicit", "Multi", "active", &now);
+    for (root, repo_id, task, declared) in [
+        (&a, "repo-a", "default-a", "shared.ts"),
+        (&b, "repo-b", "default-b", "own.ts"),
+    ] {
+        insert_dev_project(&db, repo_id, repo_id, &root.to_string_lossy(), &now);
+        dws_task_link_save_impl(
+            &db,
+            "multi-explicit",
+            None,
+            Some(repo_id.into()),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        git_in(root, &["init", "-q"]);
+        std::fs::write(root.join("shared.ts"), "A changed").unwrap();
+        std::fs::write(root.join("own.ts"), "B changed").unwrap();
+        write_ledger(root, task, &format!("build-{repo_id}"), &[declared]);
+    }
+    let explicit = a.join("manual-ledger");
+    std::fs::create_dir_all(explicit.join("tasks")).unwrap();
+    std::fs::write(
+        explicit.join("tasks").join("override-a.json"),
+        r#"{"id":"override-a","paths":["shared.ts"],"updatedAt":"2026-12-26T00:00:00Z"}"#,
+    )
+    .unwrap();
+    let result = dws_git_risk_probe_impl(
+        &db,
+        "multi-explicit",
+        Some(explicit.to_string_lossy().into_owned()),
+    )
+    .unwrap();
+    let a_risk = result
+        .repos
+        .iter()
+        .find(|r| r.dev_project_id.as_deref() == Some("repo-a"))
+        .unwrap();
+    let b_risk = result
+        .repos
+        .iter()
+        .find(|r| r.dev_project_id.as_deref() == Some("repo-b"))
+        .unwrap();
+    let overlap = |r: &DwsRepoRisk| {
+        assert!(r.changed_files_known);
+        r.risks
+            .iter()
+            .find(|f| f.code == "task_path_overlap")
+            .unwrap()
+            .message
+            .clone()
+    };
+    let first = overlap(a_risk);
+    let second = overlap(b_risk);
+    assert!(first.contains("override-a") && !first.contains("default-a"));
+    assert!(second.contains("default-b") && !second.contains("override-a"));
+    assert!(!result
+        .risks
+        .iter()
+        .any(|f| f.code == "ledger_scope_unverified"));
+}
+
+#[test]
+fn git_risk_invalid_or_ambiguous_explicit_ledger_is_visible_without_false_overlap() {
+    if !require_git() {
+        return;
+    }
+    let db = Db::open_in_memory().unwrap();
+    let now = now_iso();
+    let a = temp_dir("invalid-explicit-a");
+    let b = temp_dir("invalid-explicit-b");
+    let external = temp_dir("ambiguous-ledger");
+    // An existing explicit ledger outside project repositories remains supported only
+    // for an unambiguous single registered repository.
+    std::fs::create_dir_all(external.join("tasks")).unwrap();
+    std::fs::write(
+        external.join("tasks").join("manual.json"),
+        r#"{"id":"manual","paths":["shared.ts"],"updatedAt":"2026-12-26T00:00:00Z"}"#,
+    )
+    .unwrap();
+    insert_project(&db, "ledger-scope", "Multi", "active", &now);
+    for (root, repo_id) in [(&a, "scope-a"), (&b, "scope-b")] {
+        insert_dev_project(&db, repo_id, repo_id, &root.to_string_lossy(), &now);
+        git_in(root, &["init", "-q"]);
+        std::fs::write(root.join("shared.ts"), "changed").unwrap();
+        write_ledger(
+            root,
+            &format!("task-{repo_id}"),
+            &format!("build-{repo_id}"),
+            &["shared.ts"],
+        );
+    }
+    let link = |repo_id: &str| {
+        dws_task_link_save_impl(
+            &db,
+            "ledger-scope",
+            None,
+            Some(repo_id.into()),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+    };
+    link("scope-a");
+    let single = dws_git_risk_probe_impl(
+        &db,
+        "ledger-scope",
+        Some(external.to_string_lossy().into_owned()),
+    )
+    .unwrap();
+    assert!(single.repos[0]
+        .risks
+        .iter()
+        .any(|f| f.code == "task_path_overlap" && f.message.contains("manual")));
+    let invalid = dws_git_risk_probe_impl(
+        &db,
+        "ledger-scope",
+        Some(a.join("missing").to_string_lossy().into_owned()),
+    )
+    .unwrap();
+    // Failure must not fall back to A's default ledger and misreport it as selected.
+    let incomplete = |result: &DwsGitRisk| {
+        assert!(!result.risks.iter().any(|f| f.code == "task_path_overlap"));
+        for repo in &result.repos {
+            assert!(repo.changed_files_known);
+            let warning = repo
+                .risks
+                .iter()
+                .find(|f| f.code == "ledger_scope_unverified")
+                .unwrap();
+            assert_eq!(warning.severity, "unknown");
+            assert!(warning.message.contains("不能据此判断没有重叠"));
+        }
+    };
+    incomplete(&invalid);
+    link("scope-b");
+    let ambiguous = dws_git_risk_probe_impl(
+        &db,
+        "ledger-scope",
+        Some(external.to_string_lossy().into_owned()),
+    )
+    .unwrap();
+    assert_eq!(ambiguous.repos.len(), 2);
+    incomplete(&ambiguous);
+    // Former default API behavior is still independent and provides actual overlaps.
+    let normal = dws_git_risk_probe_impl(&db, "ledger-scope", None).unwrap();
+    assert!(normal
+        .repos
+        .iter()
+        .all(|r| r.risks.iter().any(|f| f.code == "task_path_overlap")));
+}
+
+#[test]
+fn git_risk_rename_from_public_path_includes_source_without_duplicate_changed_rows() {
+    if !require_git() {
+        return;
+    }
+    let db = Db::open_in_memory().unwrap();
+    let now = now_iso();
+    let root = temp_dir("risk-rename-source");
+    let old_path = "src/lib/bridge.ts";
+    let new_path = "docs/old-bridge.ts";
+    insert_project(&db, "rename-project", "Rename", "active", &now);
+    insert_dev_project(&db, "rename-repo", "Repo", &root.to_string_lossy(), &now);
+    dws_task_link_save_impl(
+        &db,
+        "rename-project",
+        None,
+        Some("rename-repo".into()),
+        None,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    git_in(&root, &["init", "-q"]);
+    git_in(&root, &["config", "status.renames", "true"]);
+    std::fs::create_dir_all(root.join("src/lib")).unwrap();
+    std::fs::create_dir_all(root.join("docs")).unwrap();
+    std::fs::write(root.join(old_path), "tracked bridge\n").unwrap();
+    std::fs::write(root.join(".gitignore"), "tmp/\n").unwrap();
+    git_in(&root, &["add", "."]);
+    git_in(&root, &["commit", "-q", "-m", "fixture baseline"]);
+    git_in(&root, &["mv", old_path, new_path]);
+    write_ledger(&root, "owner-old", "build-old", &[old_path]);
+    write_ledger(&root, "owner-new", "build-new", &[new_path]);
+    let result = dws_git_risk_probe_impl(&db, "rename-project", None).unwrap();
+    let repo = &result.repos[0];
+    assert!(repo.changed_files_known && !repo.truncated);
+    assert_eq!(repo.git.dirty_count, Some(1));
+    assert_eq!(repo.changed_files.len(), 1);
+    assert_eq!(repo.changed_files[0].path, new_path);
+    assert_eq!(repo.changed_files[0].status, "R ");
+    let public = repo
+        .risks
+        .iter()
+        .find(|f| f.code == "public_file_touch")
+        .unwrap();
+    assert_eq!(public.files, vec![old_path]);
+    let overlap = repo
+        .risks
+        .iter()
+        .find(|f| f.code == "task_path_overlap")
+        .unwrap();
+    assert_eq!(overlap.files, vec![new_path, old_path]);
+    assert!(overlap.message.contains("owner-old") && overlap.message.contains("owner-new"));
+    let _ = std::fs::remove_dir_all(&root);
 }

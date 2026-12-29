@@ -1,5 +1,6 @@
 //! An operator can attest to the scope of a task or a specific report. This
 //! receipt does not attribute authorship to a run or change acceptance state.
+pub mod decision;
 mod source;
 mod storage;
 mod types;
@@ -24,12 +25,20 @@ fn stale() -> AppError {
 }
 
 pub fn read(db: &Db, request: &GitReviewQuery) -> AppResult<GitReviewPage> {
+    read_before(db, request, None)
+}
+
+pub fn read_before(
+    db: &Db,
+    request: &GitReviewQuery,
+    before_id: Option<&str>,
+) -> AppResult<GitReviewPage> {
     let target = &request.target;
     let (read_only, repositories, mut history) = db.with_read(|conn| {
         let tx = conn.unchecked_transaction()?;
         let context = storage::context(&tx, target)?;
         let repos = storage::repositories(&tx, target)?;
-        let history = storage::history(&tx, target)?;
+        let history = storage::history(&tx, target, before_id)?;
         tx.commit()?;
         Ok((context.task.read_only, repos, history))
     })?;
@@ -57,7 +66,7 @@ pub fn read(db: &Db, request: &GitReviewQuery) -> AppResult<GitReviewPage> {
         history,
         history_truncated,
     };
-    if let Some(repo) = selected.filter(|_| !read_only) {
+    if let Some(repo) = selected.filter(|_| !read_only && before_id.is_none()) {
         match source::candidates(repo) {
             Ok((rows, truncated, skipped)) => {
                 page.candidates = rows;
@@ -193,15 +202,13 @@ pub fn confirm(db: &Db, request: &ConfirmGitReview) -> AppResult<GitReviewReceip
 }
 
 async fn desktop<R: tauri::Runtime, T: Send + 'static>(
-    window: tauri::Window<R>,
+    webview: tauri::Webview<R>,
     db: State<'_, Arc<Db>>,
     action: impl FnOnce(&Db) -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
-    if !matches!(window.label(), "main" | "workspace") {
-        return Err(AppError::Forbidden(
-            "仅允许从本机开发工作空间核对代码".into(),
-        ));
-    }
+    // An embedded browser shares the workspace OS window but is not the
+    // trusted workbench WebView. Check before any repository or database read.
+    crate::development_lifecycle::links::require_receipt_webview(&webview, "代码核对")?;
     let db = Arc::clone(db.inner());
     tauri::async_runtime::spawn_blocking(move || action(&db))
         .await
@@ -210,27 +217,31 @@ async fn desktop<R: tauri::Runtime, T: Send + 'static>(
 
 #[tauri::command]
 pub async fn development_lifecycle_git_reviews<R: tauri::Runtime>(
-    window: tauri::Window<R>,
+    webview: tauri::Webview<R>,
     db: State<'_, Arc<Db>>,
     request: GitReviewQuery,
+    before_id: Option<String>,
 ) -> AppResult<GitReviewPage> {
-    desktop(window, db, move |db| read(db, &request)).await
+    desktop(webview, db, move |db| {
+        read_before(db, &request, before_id.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn development_lifecycle_preview_git_review<R: tauri::Runtime>(
-    window: tauri::Window<R>,
+    webview: tauri::Webview<R>,
     db: State<'_, Arc<Db>>,
     selection: GitReviewSelection,
 ) -> AppResult<GitReviewPreview> {
-    desktop(window, db, move |db| preview(db, &selection)).await
+    desktop(webview, db, move |db| preview(db, &selection)).await
 }
 
 #[tauri::command]
 pub async fn development_lifecycle_confirm_git_review<R: tauri::Runtime>(
-    window: tauri::Window<R>,
+    webview: tauri::Webview<R>,
     db: State<'_, Arc<Db>>,
     request: ConfirmGitReview,
 ) -> AppResult<GitReviewReceipt> {
-    desktop(window, db, move |db| confirm(db, &request)).await
+    desktop(webview, db, move |db| confirm(db, &request)).await
 }

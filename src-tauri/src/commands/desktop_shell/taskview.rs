@@ -31,8 +31,7 @@ pub async fn desktop_shell_open_taskview(app: AppHandle, window: tauri::Window) 
 #[tauri::command]
 pub async fn desktop_shell_close_taskview(app: AppHandle, window: tauri::Window) -> AppResult<()> {
     assert_allowed(&window, TASKVIEW_CLOSE_WINDOWS)?;
-    taskview_core::close(&app);
-    Ok(())
+    taskview_core::close(&app).map_err(AppError::Unavailable)
 }
 
 /// 读取任务视图窗口列表（含缩略图；抓取失败的窗口缩略图为 null）。
@@ -57,8 +56,7 @@ pub async fn desktop_shell_taskview_activate(
     assert_allowed(&window, TASKVIEW_WINDOWS)?;
     taskview_core::ensure_open()?;
     taskview_core::activate_window(hwnd).map_err(AppError::Unavailable)?;
-    taskview_core::close(&app);
-    Ok(())
+    taskview_core::close(&app).map_err(AppError::Unavailable)
 }
 
 /// 虚拟桌面动作（上一/下一/新建/关闭当前）：收起任务视图后转发 Windows 系统快捷键。
@@ -73,9 +71,27 @@ pub async fn desktop_shell_taskview_desktop_action(
         return Err(AppError::Validation(format!("不支持的虚拟桌面动作：{action}")));
     }
     taskview_core::ensure_open()?;
-    taskview_core::close(&app);
-    crate::desktop_shell::controls::virtual_desktop_action(&action)
-        .map_err(AppError::Unavailable)
+    desktop_action_with_recovery(
+        || taskview_core::close(&app),
+        || crate::desktop_shell::controls::virtual_desktop_action(&action),
+        || taskview_core::reopen_after_failed_action(&app),
+    )
+    .map_err(AppError::Unavailable)
+}
+
+fn desktop_action_with_recovery(
+    close: impl FnOnce() -> Result<(), String>,
+    send: impl FnOnce() -> Result<(), String>,
+    reopen: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    close()?;
+    match send() {
+        Ok(()) => Ok(()),
+        Err(error) => match reopen() {
+            Ok(()) => Err(error),
+            Err(reopen_error) => Err(format!("{error}；恢复任务视图失败：{reopen_error}")),
+        },
+    }
 }
 
 /// 把任务视图中的指定窗口移动到下一个虚拟桌面（不收起任务视图，由前端刷新列表）。
@@ -107,6 +123,40 @@ pub async fn desktop_shell_taskview_close_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn close_must_succeed_before_dispatch_and_failed_dispatch_reopens() {
+        use std::cell::RefCell;
+        let calls = RefCell::new(Vec::new());
+        let failure = desktop_action_with_recovery(
+            || {
+                calls.borrow_mut().push("close");
+                Ok(())
+            },
+            || {
+                calls.borrow_mut().push("send");
+                Err("send failed".into())
+            },
+            || {
+                calls.borrow_mut().push("reopen");
+                Ok(())
+            },
+        );
+        assert_eq!(calls.into_inner(), vec!["close", "send", "reopen"]);
+        assert_eq!(failure.unwrap_err(), "send failed");
+        let failure = desktop_action_with_recovery(
+            || Err("close failed".into()),
+            || panic!("close failed, must not send inputs"),
+            || panic!("close failed, must not reopen"),
+        );
+        assert_eq!(failure.unwrap_err(), "close failed");
+        let result = desktop_action_with_recovery(
+            || Ok(()),
+            || Ok(()),
+            || panic!("successful dispatch must not reopen"),
+        );
+        assert!(result.is_ok());
+    }
 
     #[test]
     fn taskview_whitelists_are_least_privilege() {

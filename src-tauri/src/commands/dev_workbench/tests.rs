@@ -165,6 +165,126 @@ fn project_update_keeps_created_at_and_conflicts_on_taken_path() {
 }
 
 #[test]
+fn project_save_rejects_physical_directory_aliases_without_rewriting_history() {
+    let db = Db::open_in_memory().unwrap();
+    let a = temp_dir("alias-a");
+    let b = temp_dir("alias-b");
+    let root_a = a.to_string_lossy().to_string();
+    let root_b = b.to_string_lossy().to_string();
+    let alias_a = format!("{root_a}{}.", std::path::MAIN_SEPARATOR);
+    let trailing_a = format!("{root_a}{}", std::path::MAIN_SEPARATOR);
+    assert_ne!(root_a, alias_a);
+    assert_eq!(
+        std::fs::canonicalize(&root_a).unwrap(),
+        std::fs::canonicalize(&alias_a).unwrap()
+    );
+    let first = dev_project_save_impl(&db, None, "A".into(), root_a.clone(), None).unwrap();
+    let err = dev_project_save_impl(&db, None, "Alias".into(), alias_a.clone(), None).unwrap_err();
+    assert_eq!(err.code(), "CONFLICT");
+    let second = dev_project_save_impl(&db, None, "B".into(), root_b.clone(), None).unwrap();
+    let err = dev_project_save_impl(
+        &db,
+        Some(second.id.clone()),
+        "B".into(),
+        trailing_a.clone(),
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(err.code(), "CONFLICT");
+    assert_eq!(
+        dev_project_get_impl(&db, &second.id).unwrap().root_path,
+        root_b
+    );
+    // Changing only this registration's own path spelling is legitimate.
+    let alias = dev_project_save_impl(
+        &db,
+        Some(first.id.clone()),
+        "A".into(),
+        alias_a.clone(),
+        Some("own alias".into()),
+    )
+    .unwrap();
+    assert_eq!(alias.id, first.id);
+    assert_eq!(alias.root_path, alias_a);
+    // Existing aliases and unavailable registrations are never cleaned up in a
+    // save call. A note-only update of a legacy duplicate still works.
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO dev_projects (id,name,root_path,note,created_at,updated_at)
+             VALUES ('legacy-alias','Legacy',?1,'','t','t')",
+            params![root_a],
+        )?;
+        conn.execute(
+            "INSERT INTO dev_projects (id,name,root_path,note,created_at,updated_at)
+             VALUES ('missing','Missing',?1,'','t','t')",
+            params![b.join("disabled-or-missing").to_string_lossy()],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let note = dev_project_save_impl(
+        &db,
+        Some("legacy-alias".into()),
+        "Legacy".into(),
+        root_a.clone(),
+        Some("historical note".into()),
+    )
+    .unwrap();
+    assert_eq!(note.root_path, root_a);
+    assert_eq!(note.note, "historical note");
+    assert!(!dev_project_get_impl(&db, "missing").unwrap().exists);
+    let third = b.join("distinct-child");
+    std::fs::create_dir_all(&third).unwrap();
+    assert!(
+        dev_project_save_impl(
+            &db,
+            None,
+            "C".into(),
+            third.to_string_lossy().to_string(),
+            None,
+        )
+        .unwrap()
+        .exists
+    );
+    let rows = dev_project_list_impl(&db).unwrap();
+    assert_eq!(rows.len(), 5);
+    assert_eq!(
+        dev_project_get_impl(&db, &first.id).unwrap().root_path,
+        alias_a
+    );
+    let _ = std::fs::remove_dir_all(&a);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+#[test]
+fn concurrent_physical_alias_registrations_cannot_both_commit() {
+    let db = std::sync::Arc::new(Db::open_in_memory().unwrap());
+    let root = temp_dir("alias-race");
+    let plain = root.to_string_lossy().to_string();
+    let alias = format!("{plain}{}.", std::path::MAIN_SEPARATOR);
+    let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let launch = |path: String| {
+        let db = std::sync::Arc::clone(&db);
+        let start = std::sync::Arc::clone(&start);
+        std::thread::spawn(move || {
+            start.wait();
+            dev_project_save_impl(&db, None, "Repo".into(), path, None)
+        })
+    };
+    let one = launch(plain);
+    let two = launch(alias);
+    let results = [one.join().unwrap(), two.join().unwrap()];
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    let conflict = results
+        .iter()
+        .find_map(|result| result.as_ref().err())
+        .unwrap();
+    assert_eq!(conflict.code(), "CONFLICT");
+    assert_eq!(dev_project_list_impl(&db).unwrap().len(), 1);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn project_delete_reports_not_found_for_missing() {
     let db = Db::open_in_memory().unwrap();
     let dir = temp_dir("del");

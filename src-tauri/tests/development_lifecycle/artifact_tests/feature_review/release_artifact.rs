@@ -154,6 +154,40 @@ fn only_latest_all_pass_review_can_replace_a_draft_binding() {
     assert_eq!(release(&f)["items"][0]["review"]["reviewId"], new);
     assert!(write(&f.db, "a", approved(&f, &id, 1)).is_err());
     write(&f.db, "a", approved(&f, &id, 2)).unwrap();
+
+    // 在同一项目继续走发布后回流，验证返工后的版本能直接进入下一轮分诊。
+    use task_dock_lib::commands::development_lifecycle_actions::write_issue_for_lifecycle;
+    use task_dock_lib::development_lifecycle::LifecycleOrigin;
+    let mut feedback = crate::delivery::feedback(&id, 3);
+    feedback["issueKind"] = json!("bug");
+    let bug = write(&f.db, "a", feedback.clone()).unwrap();
+    assert_eq!(write(&f.db, "a", feedback).unwrap(), bug);
+    let target = crate::object("issue", &bug);
+    let opened = crate::get_object(&f.db, &target).unwrap();
+    assert_eq!(opened.item.native_status.value, "open");
+    let triaged = write_issue_for_lifecycle(
+        &f.db,
+        &serde_json::from_value(json!({
+            "workspaceProjectId":"a","planningProjectId":"current","kind":"issue","id":bug
+        }))
+        .unwrap(),
+        opened.item.native_revision.unwrap().as_i64().unwrap(),
+        serde_json::from_value(json!({
+            "kind":"recordTriage","priority":"P1","impact":"预览可读性","reason":"下一版修复"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(triaged.status, "triaged");
+    let detail = crate::get_object(&f.db, &target).unwrap();
+    assert!(matches!(
+        detail.origin,
+        Some(LifecycleOrigin::Release { release_id, .. }) if release_id == id
+    ));
+    let published = releases::read(&f.db, "a").unwrap();
+    let retros = &published.releases[0].retros;
+    assert_eq!(retros.len(), 1);
+    assert_eq!(retros[0].issue_id.as_deref(), Some(bug.as_str()));
 }
 
 #[test]
@@ -184,6 +218,34 @@ fn matching_build_number_or_an_unbound_feature_does_not_authorize_publication() 
         let result = write(&f.db, "a", approved(&f, &id, revision + 1));
         assert_eq!(result.is_ok(), revision == 3, "{result:?}");
     }
+}
+
+#[test]
+fn completion_rechecks_artifact_and_keeps_the_original_review_publishable() {
+    use task_dock_lib::commands::planning::update_feature_impl;
+    let f = fixture();
+    f.sql("UPDATE tasks SET status='completed' WHERE id='t1'");
+    let run = save(&f);
+    let review = accept(&f.db, input(&f, &run)).unwrap();
+    let complete = || {
+        update_feature_impl(
+            &f.db,
+            "f1".into(),
+            serde_json::from_value(json!({"status":"completed"})).unwrap(),
+        )
+    };
+    let path = f.dir().join("artifacts/app.exe");
+    fs::write(&path, b"broken").unwrap();
+    assert!(complete().is_err());
+    fs::write(&path, b"binary").unwrap();
+    let completed = complete().unwrap();
+    assert_eq!(completed.status, "completed");
+    let q = view(&f);
+    assert_eq!(q["history"][0]["id"], review);
+    assert_eq!(q["history"][0]["current"], true);
+    let id = write(&f.db, "a", bound(&review)).unwrap();
+    write(&f.db, "a", approved(&f, &id, 1)).unwrap();
+    assert_eq!(release(&f)["status"], "published");
 }
 
 #[test]
@@ -268,4 +330,172 @@ fn binding_and_publish_recheck_report_and_last_byte_beyond_digest_buffer() {
     *data.last_mut().unwrap() = 0;
     fs::write(&path, &data).unwrap();
     write(&f.db, "a", approved(&f, &id, 1)).unwrap();
+}
+
+#[test]
+fn local_channel_publishes_verified_bytes_rolls_back_and_recovers_from_failures() {
+    use releases::local::{channel, execute};
+    use task_dock_lib::commands::planning::update_feature_impl;
+    let f = fixture();
+    let base = f.repo.ledger().join("delivery-test");
+    let local = |value: Value| execute(&f.db, "a", &base, serde_json::from_value(value).unwrap());
+    let state = || channel(&f.db, "a", &base).unwrap();
+    f.sql("UPDATE tasks SET status='completed' WHERE id='t1'");
+    let review = accept(&f.db, input(&f, &save(&f))).unwrap();
+    update_feature_impl(
+        &f.db,
+        "f1".into(),
+        serde_json::from_value(json!({"status":"completed"})).unwrap(),
+    )
+    .unwrap();
+    let make = |version: &str| {
+        let mut v = bound(&review);
+        v["version"] = json!(version);
+        v["operationId"] = json!(format!("draft-{version}"));
+        write(&f.db, "a", v).unwrap()
+    };
+    let publish_local = |id: &str, n: i64| json!({"operationId":format!("publish-{n}"),"releaseId":id,"expectedRevision":1,"expectedSequence":n,"confirmed":true,"rollback":false,"approval":{"confirmed":true,"files":[f.manifest["artifact"]]}});
+    let rollback = |id: &str, n: i64| json!({"operationId":format!("rollback-{n}"),"releaseId":id,"expectedRevision":2,"expectedSequence":n,"confirmed":true,"rollback":true});
+    let first = make("local-1");
+    let p1 = publish_local(&first, 0);
+    let mut bad = p1.clone();
+    bad["confirmed"] = json!(false);
+    assert!(local(bad).is_err());
+    f.sql("CREATE TRIGGER fail_publish BEFORE INSERT ON development_lifecycle_operations WHEN NEW.action='local_publish' BEGIN SELECT RAISE(ABORT,'fail'); END");
+    assert!(local(p1.clone()).is_err());
+    assert!(state().active.is_none());
+    assert_eq!(release(&f)["status"], "draft");
+    f.sql("DROP TRIGGER fail_publish");
+    let saved = local(p1.clone()).unwrap();
+    assert_eq!(local(p1).unwrap().slot, saved.slot);
+    let first_file = std::path::PathBuf::from(state().directory.unwrap()).join("app.exe");
+    assert_eq!(fs::read(&first_file).unwrap(), b"binary");
+    let restored = channel(&f.db, "a", &base.join("unrestored-device")).unwrap();
+    assert!(restored.directory.is_none());
+    assert!(restored.unavailable_reason.is_some());
+    assert!(channel(&f.db, "b", &base).unwrap().active.is_none());
+    let second = make("local-2");
+    let mut stale = publish_local(&second, 0);
+    stale["operationId"] = json!("different");
+    assert!(local(stale).is_err());
+    local(publish_local(&second, 1)).unwrap();
+    assert_eq!(state().active.unwrap().release_id, second);
+    assert_eq!(state().previous.unwrap().release_id, first);
+    assert!(local(rollback(&first, 2)).is_err());
+    let mut manual = publish(&second, 2);
+    manual["kind"] = json!("withdraw");
+    assert!(write(&f.db, "a", manual).is_err());
+    fs::remove_file(f.dir().join("artifacts/app.exe")).unwrap();
+    fs::write(&first_file, b"broken").unwrap();
+    assert!(local(rollback(&second, 2)).is_err());
+    assert_eq!(state().active.unwrap().release_id, second);
+    fs::write(&first_file, b"binary").unwrap();
+    local(rollback(&second, 2)).unwrap();
+    local(rollback(&second, 2)).unwrap();
+    assert_eq!(state().active.unwrap().release_id, first);
+    assert_eq!(state().sequence, 3);
+    local(rollback(&first, 3)).unwrap();
+    assert!(state().active.is_none());
+    assert!(first_file.is_file());
+}
+
+#[test]
+fn remote_channel_switch_recovery_and_verified_rollback() {
+    use releases::local::{
+        execute,
+        remote::{deploy, snapshot, Deployment},
+    };
+    use task_dock_lib::commands::planning::update_feature_impl;
+    let f = fixture();
+    let base = f.repo.ledger().join("remote-source");
+    let target = f.repo.ledger().join("remote-share");
+    fs::create_dir_all(&target).unwrap();
+    f.sql("UPDATE tasks SET status='completed' WHERE id='t1'");
+    let review = accept(&f.db, input(&f, &save(&f))).unwrap();
+    update_feature_impl(
+        &f.db,
+        "f1".into(),
+        serde_json::from_value(json!({"status":"completed"})).unwrap(),
+    )
+    .unwrap();
+    let publish = |n: i64| {
+        let mut draft = bound(&review);
+        draft["version"] = json!(format!("remote-{n}"));
+        draft["operationId"] = json!(format!("remote-draft-{n}"));
+        let id = write(&f.db, "a", draft).unwrap();
+        execute(&f.db,"a",&base,serde_json::from_value(json!({"operationId":format!("local-{n}"),
+            "releaseId":id,"expectedRevision":1,"expectedSequence":n,"confirmed":true,"rollback":false,
+            "approval":{"confirmed":true,"files":[f.manifest["artifact"]]}})).unwrap()).unwrap()
+    };
+    let read = || snapshot(&f.db, "a", &base, &target).unwrap();
+    let run = |op: &str, id: &str, token: &str, rollback: bool, confirmed: bool| {
+        deploy(
+            &f.db,
+            "a",
+            &base,
+            &target,
+            Deployment {
+                operation_id: op.into(),
+                expected_token: token.into(),
+                release_id: id.into(),
+                rollback,
+                confirmed,
+            },
+        )
+    };
+    let first = publish(0);
+    let start = read();
+    let pointer = start.directory.join("current.json");
+    let send = || run("send", &first.release_id, &start.token, false, true);
+    assert!(run("no", &first.release_id, &start.token, false, false).is_err());
+    assert!(run("foreign", "wrong", &start.token, false, true).is_err());
+    assert!(!pointer.exists());
+    f.sql("CREATE TRIGGER fail_ack BEFORE INSERT ON development_lifecycle_operations WHEN NEW.action='remote_switched' BEGIN SELECT RAISE(ABORT,'fail'); END");
+    assert!(send().is_err());
+    assert!(pointer.exists());
+    f.sql("DROP TRIGGER fail_ack");
+    assert_eq!(read().current.unwrap().sequence, 1);
+    assert_eq!(send().unwrap().sequence, 1);
+    let file = start.directory.join(&first.slot).join("app.exe");
+    assert_eq!(fs::read(&file).unwrap(), b"binary");
+    assert!(snapshot(&f.db, "b", &base, &target)
+        .unwrap()
+        .current
+        .is_none());
+    let second = publish(1);
+    assert!(run("stale", &second.release_id, &start.token, false, true).is_err());
+    let token = read().token;
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .open(start.directory.join("deployment.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    assert!(run("locked", &second.release_id, &token, false, true).is_err());
+    drop(lock);
+    assert_eq!(
+        run("next", &second.release_id, &token, false, true)
+            .unwrap()
+            .sequence,
+        2
+    );
+    let previous = fs::read(&pointer).unwrap();
+    let token = read().token;
+    let rollback = || run("back", &second.release_id, &token, true, true);
+    fs::write(&file, b"broken").unwrap();
+    assert!(rollback().is_err());
+    assert_eq!(fs::read(&pointer).unwrap(), previous);
+    fs::write(&file, b"binary").unwrap();
+    assert_eq!(
+        rollback().unwrap().active.unwrap().release_id,
+        first.release_id
+    );
+    assert_eq!(rollback().unwrap().sequence, 3);
+    assert!(run("clear", &first.release_id, &read().token, true, true)
+        .unwrap()
+        .active
+        .is_none());
+    fs::write(&pointer, previous).unwrap();
+    assert!(snapshot(&f.db, "a", &base, &target).is_err());
+    f.sql("UPDATE workspace_projects SET status='archived' WHERE id='a'");
+    assert!(send().is_err());
 }

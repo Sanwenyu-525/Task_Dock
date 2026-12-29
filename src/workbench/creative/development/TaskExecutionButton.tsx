@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ConfirmDialog, Dialog } from "../../../components/ui";
-import { queryTaskExecution, writeTaskExecution, type TaskExecutionAction,
-  type TaskExecutionPage, type TaskExecutionWrite } from "../../../lib/developmentTaskExecution";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { ConfirmDialog, Dialog, InlineDisclosure, StatusBadge } from "../../../components/ui";
+import { queryTaskExecution, readTaskExecutionReceipt, writeTaskExecution, type TaskExecutionAction,
+  type HistoricalTaskExecutionReceipt, type TaskExecutionPage, type TaskExecutionWrite } from "../../../lib/developmentTaskExecution";
 import { errorMessage, normalizeError } from "../../../lib/errors";
 import { createRequestId } from "../../../lib/projectHub/requestId";
 import { AssignmentForm, ReportForm } from "./TaskExecutionForms";
 import { ExecutionHistory, type HistoryQuery } from "./TaskExecutionHistory";
 import { GitReviewButton } from "./GitReviewButton";
 import type { GitReviewReceipt } from "../../../lib/developmentGitReview";
+import { clearExecutionPending, readExecutionPending, saveExecutionPending } from "./taskExecutionPending";
 import "./taskExecution.css";
 
 interface Props {
@@ -49,6 +51,7 @@ function TaskExecutionDialog({ workspaceProjectId, taskId, title, readOnly, onCl
   const [busy, setBusy] = useState<"read" | "write" | null>("read");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [historicalNotice, setHistoricalNotice] = useState<HistoricalTaskExecutionReceipt | null>(null);
   const [pending, setPending] = useState<TaskExecutionWrite | null>(null);
   const [confirm, setConfirm] = useState<keyof typeof confirmText | null>(null);
   const [reportingId, setReportingId] = useState<string | null>(null);
@@ -73,6 +76,8 @@ function TaskExecutionDialog({ workspaceProjectId, taskId, title, readOnly, onCl
     setBusy("read");
     setError("");
     try {
+      const recovered = readExecutionPending(scope);
+      setPending(recovered);
       const value = await queryTaskExecution({ ...scope, ...query });
       if (!mounted.current) return;
       if (value.workspaceProjectId !== workspaceProjectId || value.taskId !== taskId
@@ -88,6 +93,7 @@ function TaskExecutionDialog({ workspaceProjectId, taskId, title, readOnly, onCl
         setReportingId(null);
       }
       setPage(value);
+      if (recovered) setError("上次提交结果尚未核对");
     } catch (reason) {
       if (mounted.current) setError(`读取失败：${errorMessage(reason)}`);
     } finally {
@@ -102,22 +108,28 @@ function TaskExecutionDialog({ workspaceProjectId, taskId, title, readOnly, onCl
     return () => { active = false; };
   }, []);
 
-  async function write(request: TaskExecutionWrite) {
+  async function write(request: TaskExecutionWrite, retry = false) {
     if (working.current || readonly || !mounted.current) return;
     working.current = true;
     setBusy("write");
     setError("");
     setNotice("");
+    setHistoricalNotice(null);
     setConfirm(null);
+    let submitted = false;
     try {
+      // Persist the exact request before IPC, even if the window closes before a response.
+      saveExecutionPending(request);
+      submitted = true;
       const receipt = await writeTaskExecution(request);
-      if (!mounted.current) return;
       if (receipt.workspaceProjectId !== workspaceProjectId || receipt.taskId !== taskId
         || !receipt.handoffId?.trim() || typeof receipt.replayed !== "boolean"
         || (request.action.kind !== "assign" && receipt.handoffId !== request.action.handoffId)
         || (request.action.kind === "report" && !receipt.reportId?.trim())) {
         throw new Error("未收到匹配的交接回执");
       }
+      clearExecutionPending(request);
+      if (!mounted.current) return;
       setPending(null);
       setReportingId(null);
       setPage(null);
@@ -125,19 +137,63 @@ function TaskExecutionDialog({ workspaceProjectId, taskId, title, readOnly, onCl
     } catch (reason) {
       if (!mounted.current) return;
       const problem = normalizeError(reason);
-      if (["CONFLICT", "VALIDATION_ERROR", "NOT_FOUND", "PERMISSION_DENIED", "PERMISSION_REQUIRED"].includes(problem.code)) {
+      if (!submitted) {
+        setError(`未提交：${problem.message}。请刷新并核对原请求。`);
+      } else if (!retry && !problem.legacy && ["CONFLICT", "VALIDATION_ERROR", "NOT_FOUND", "PERMISSION_DENIED", "PERMISSION_REQUIRED"].includes(problem.code)) {
+        try { clearExecutionPending(request); } catch {
+          setPending(request);
+          setError("无法清理本地原请求，请保留记录并核对交接历史。");
+          setBusy(null);
+          return;
+        }
         setPending(null);
         const warning = request.action.kind === "assign" || request.action.kind === "report"
           ? "若交接状态或权限发生变化，当前草稿将关闭，请先复制需要保留的内容。" : "";
         setError(`${problem.message}。请刷新交接并核对最新状态。${warning}`);
       } else {
         setPending(request);
-        setError(`${problem.message}。提交结果未知，请重试原请求，避免重复提交。`);
+        setError(problem.message);
       }
       setBusy(null);
       return;
     } finally {
       working.current = false;
+    }
+    await load();
+  }
+
+  async function checkReceipt(request: TaskExecutionWrite) {
+    if (working.current || !mounted.current) return;
+    working.current = true;
+    setBusy("read");
+    setNotice("");
+    try {
+      const observation = await readTaskExecutionReceipt(request);
+      if (observation.state === "notObserved") {
+        if (mounted.current) setError("尚未观察到原回执");
+        return;
+      }
+      if (observation.state !== "committed") throw new Error("无法识别历史回执状态");
+      const receipt = observation.historicalReceipt;
+      if (receipt.workspaceProjectId !== request.workspaceProjectId || receipt.taskId !== request.taskId
+        || receipt.operationId !== request.operationId || !receipt.handoffId?.trim()
+        || (request.action.kind !== "assign" && receipt.handoffId !== request.action.handoffId)
+        || (request.action.kind === "report" ? !receipt.reportId?.trim() : receipt.reportId !== null)) {
+        throw new Error("历史交接回执与原请求不一致");
+      }
+      clearExecutionPending(request);
+      if (!mounted.current) return;
+      setPending(null);
+      setError("");
+      setReportingId(null);
+      setHistoricalNotice(receipt);
+      setNotice("仅证明原请求已提交，不代表记录当前仍可用。");
+    } catch (reason) {
+      if (mounted.current) setError(`无法核对原回执：${errorMessage(reason)}。保留原请求。`);
+      return;
+    } finally {
+      working.current = false;
+      if (mounted.current) setBusy(null);
     }
     await load();
   }
@@ -154,7 +210,7 @@ function TaskExecutionDialog({ workspaceProjectId, taskId, title, readOnly, onCl
 
   const active = selected?.status === "pending" || selected?.status === "accepted";
   const canAssign = page?.canAssign && !page.activeCount && !page.claimedHandoffId;
-  return <Dialog open title="研发任务执行交接" size="lg" panelClassName="task-execution-dialog"
+  return <Dialog open pageNavigation title="研发任务执行交接" size="lg" panelClassName="task-execution-dialog"
     dismissOnScrim={false} onClose={() => { if (busy !== "write") onClose(); }}>
     <div className="task-execution-grid">
       <div className="task-execution-actions">
@@ -167,11 +223,45 @@ function TaskExecutionDialog({ workspaceProjectId, taskId, title, readOnly, onCl
       </div>
       <small>任务编号 · {taskId} · 登记交接或核对提交不会启动 Agent，也不会自动完成任务或验收。</small>
       {busy && <p role="status">{busy === "write" ? "正在提交…" : "正在读取交接…"}</p>}
-      {error && <p role="alert" tabIndex={-1} ref={feedback}>{error}{" "}
-        {pending ? <button type="button" className="btn sm" disabled={!!busy} onClick={() => void write(pending)}>重试原请求</button>
-          : <button type="button" className="btn sm" disabled={!!busy} onClick={() => void load()}>{page ? "刷新交接" : "重试"}</button>}
+      {error && !pending && <p role="alert" tabIndex={-1} ref={feedback}>{error}{" "}
+        <button type="button" className="btn sm" disabled={!!busy} onClick={() => void load()}>{page ? "刷新交接" : "重试"}</button>
       </p>}
-      {notice && <p role="status" tabIndex={-1} ref={error ? undefined : feedback}>{notice}</p>}
+      {pending && <div className="task-execution-receipt">
+        <div className="task-execution-receipt-row">
+          <p className="task-execution-receipt-status" role="status" tabIndex={-1} ref={feedback}>
+            <StatusBadge tone="warning" icon={<AlertCircle size={13} aria-hidden="true" />}>待核对</StatusBadge>
+            {error && <span>{error}</span>}
+          </p>
+          <div className="task-execution-actions task-execution-receipt-actions">
+            <button type="button" className="btn primary sm" disabled={!!busy} onClick={() => void checkReceipt(pending)}>核对原回执</button>
+            <button type="button" className="btn sm" disabled={!!busy || !!readonly || !page} onClick={() => void write(pending, true)}>重试原请求</button>
+          </div>
+        </div>
+        <p className="task-execution-receipt-warning">未知结果不代表未提交。{readonly ? "当前只读，只可核对。" : "更换数据库后需先核对。"}</p>
+        <InlineDisclosure title="原请求详情">
+          <dl className="task-execution-receipt-facts">
+            <dt>待核对操作</dt><dd>{success[pending.action.kind].replace(/^已/, "")}</dd>
+            <dt>操作 ID</dt><dd><code>{pending.operationId}</code></dd>
+            {page && <><dt>{"summary" in pending.action ? "摘要" : "交接 ID"}</dt><dd>{"summary" in pending.action ? pending.action.summary : pending.action.handoffId}</dd></>}
+            <dt>原任务版本</dt><dd><code>{pending.expectedTaskRevision}</code></dd>
+            <dt>当前任务版本</dt><dd><code>{page?.taskRevision ?? "未读取"}</code></dd>
+          </dl>
+          <small>原请求保存在本机 WebView 配置中，无法识别已更换或复制的数据库。核对当前项目和任务后再重试；不会自动提交。</small>
+        </InlineDisclosure>
+      </div>}
+      {notice && (historicalNotice ? <div className="task-execution-receipt">
+        <p className="task-execution-receipt-status" role="status" tabIndex={-1} ref={error || pending ? undefined : feedback}>
+          <StatusBadge tone="info" icon={<CheckCircle2 size={13} aria-hidden="true" />}>已核对历史回执</StatusBadge>
+          <span>{notice}</span>
+        </p>
+        <InlineDisclosure title="历史回执详情">
+          <dl className="task-execution-receipt-facts">
+            <dt>操作 ID</dt><dd><code>{historicalNotice.operationId}</code></dd>
+            <dt>交接 ID</dt><dd><code>{historicalNotice.handoffId}</code></dd>
+            {historicalNotice.reportId && <><dt>报告 ID</dt><dd><code>{historicalNotice.reportId}</code></dd></>}
+          </dl>
+        </InlineDisclosure>
+      </div> : <p role="status" tabIndex={-1} ref={error ? undefined : feedback}>{notice}</p>)}
       {page && <>
         {readonly ? <p>当前为只读，可查看交接和报告。</p> : !page.canAssign && <p>当前任务不可新建交接或代为领取。</p>}
         {!page.total && <p>尚无执行交接。</p>}

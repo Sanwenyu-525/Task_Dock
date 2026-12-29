@@ -104,6 +104,8 @@ export default function BrowserPanel() {
       onContextMenuAction: (payload) => {
         void useBrowserStore.getState().handleContextMenuAction(payload);
       },
+      // 被 Google 官方拦截的账号登录导航：后端已交给系统浏览器打开，这里提示用户。
+      onExternalOpen: (payload) => useBrowserStore.getState().applyExternalOpen(payload),
     })
       .then((fn) => {
         if (disposed) fn();
@@ -216,6 +218,19 @@ export default function BrowserPanel() {
     // bounds 只读取最新值；尺寸变化由下方独立 effect 同步
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialized, visible, overlayCount, activeId, activeHasWebview, resyncToken, boundsReady]);
+
+  // 恢复会话后的后台预热：把活动标签之外的已恢复站点标签按「由近到远」预建隐藏子 WebView，
+  // 首次切过去只需激活/恢复，不再等 WebView2 冷创建（实测 0.7–1.3s/个）。
+  // 离开模块、被弹层遮挡或尺寸未就绪时停止，避免后台继续创建或留下无人使用的隐藏视图。
+  useEffect(() => {
+    if (!initialized || !visible || overlayCount > 0 || !boundsReady) return;
+    const current = boundsRef.current;
+    if (!current) return;
+    void useBrowserStore.getState().prewarmRestoredTabs(current);
+    return () => {
+      useBrowserStore.getState().stopPrewarm();
+    };
+  }, [initialized, visible, overlayCount, boundsReady]);
 
   // 内容区尺寸/位置变化：仅同步活动标签的子 WebView 边界。
   useEffect(() => {

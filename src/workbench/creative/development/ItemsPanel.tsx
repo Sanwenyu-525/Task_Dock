@@ -54,6 +54,8 @@ import {
   statusTone,
 } from "./ui";
 import type { DevPageProps } from "./pageProps";
+import { useWorkspaceItemDeletion } from "../../useWorkspaceItemDeletion";
+import { developmentItemDeletionDetail, type WorkspaceItemDeletePreview } from "../../../workspace/workspaceItemDeletion";
 import ItemIssueLinks from "./ItemIssueLinks";
 import ItemDetailDrawer from "./ItemDetailDrawer";
 import { DevModuleHead } from "./DevModuleHead";
@@ -138,6 +140,8 @@ export default function ItemsPanel({
   items,
   loadStatus,
   loadError,
+  itemsStatus,
+  itemsError,
   reload,
   onNotice,
   addItem,
@@ -163,8 +167,6 @@ export default function ItemsPanel({
     parent: WorkspaceItem | null;
     status: WorkspaceItem["status"];
   } | null>(null);
-  /** 待确认的级联删除：只有带子事项的删除才需要用户显式确认范围。 */
-  const [pendingDelete, setPendingDelete] = useState<{ item: WorkspaceItem; descendants: number } | null>(null);
   const consumedRequest = useRef<number | undefined>(undefined);
   const [createFailed, setCreateFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -173,7 +175,58 @@ export default function ItemsPanel({
   const [editStage, setEditStage] = useState("");
   const [editStatus, setEditStatus] = useState<WorkspaceItem["status"]>("todo");
   const [editError, setEditError] = useState<string | null>(null);
+  const projectVisitRef = useRef({ projectId });
+  if (projectVisitRef.current.projectId !== projectId) projectVisitRef.current = { projectId };
+  const mountedRef = useRef(true);
+  const detailIdRef = useRef<string | null>(null);
+  const editSessionRef = useRef(0);
+  const editDraftVersionRef = useRef(0);
+  const busyOwnerRef = useRef<{ visit: { projectId: string } } | null>(null);
+  const lastResetVisitRef = useRef(projectVisitRef.current);
   const filtered = Boolean(query.trim()) || stageFilter !== "all" || statusFilter !== "all";
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const cancelEdit = useCallback(() => {
+    editSessionRef.current += 1;
+    setEditing(false);
+    setEditError(null);
+  }, []);
+
+  const startBusy = useCallback(() => {
+    const visit = projectVisitRef.current;
+    if (busyOwnerRef.current?.visit === visit) return null;
+    const owner = { visit };
+    busyOwnerRef.current = owner;
+    setBusy(true);
+    return owner;
+  }, []);
+
+  const ownsBusy = useCallback((owner: NonNullable<typeof busyOwnerRef.current>) =>
+    mountedRef.current && projectVisitRef.current === owner.visit && busyOwnerRef.current === owner, []);
+
+  const finishBusy = useCallback((owner: NonNullable<typeof busyOwnerRef.current>) => {
+    if (!ownsBusy(owner)) return;
+    busyOwnerRef.current = null;
+    setBusy(false);
+  }, [ownsBusy]);
+
+  useEffect(() => {
+    // 正常壳层按 projectId 重挂本面板；同实例换项目时也不得继承旧写入或草稿。
+    if (lastResetVisitRef.current === projectVisitRef.current) return;
+    lastResetVisitRef.current = projectVisitRef.current;
+    busyOwnerRef.current = null;
+    setBusy(false);
+    setComposer(null);
+    setCreateFailed(false);
+    detailIdRef.current = null;
+    setSelectedId(null);
+    setDrawerClosed(true);
+    cancelEdit();
+  }, [projectId, cancelEdit]);
 
   const stageOptions = useMemo(() => {
     const set = new Set<string>();
@@ -251,6 +304,7 @@ export default function ItemsPanel({
   const selected = !drawerClosed && selectedId
     ? visible.find((item) => item.id === selectedId) ?? null
     : null;
+  detailIdRef.current = selected?.id ?? null;
 
   // 选中项被筛选/搜索排除出可见集时彻底关闭抽屉，避免清空筛选后又自动弹回。
   useEffect(() => {
@@ -263,12 +317,11 @@ export default function ItemsPanel({
   const selectedChildren = selected ? childrenByParent.get(selected.id) ?? [] : [];
 
   // 切换事项时丢弃上一条的编辑草稿，避免把 A 的输入写到 B（后端仍会按 revision 校验）。
-  useEffect(() => {
-    setEditing(false);
-    setEditError(null);
-  }, [selected?.id]);
+  useEffect(cancelEdit, [selected?.id, cancelEdit]);
 
   const beginEdit = useCallback((item: WorkspaceItem) => {
+    editSessionRef.current += 1;
+    editDraftVersionRef.current = 0;
     setEditTitle(item.title);
     setEditStage(item.stage);
     setEditStatus(item.status);
@@ -284,7 +337,12 @@ export default function ItemsPanel({
       setEditError("事项标题不能为空");
       return;
     }
-    setBusy(true);
+    const owner = startBusy();
+    if (!owner) return;
+    const session = editSessionRef.current;
+    const draftVersion = editDraftVersionRef.current;
+    const stillOwnsDraft = () => detailIdRef.current === selected.id &&
+      editSessionRef.current === session && editDraftVersionRef.current === draftVersion;
     setEditError(null);
     try {
       const result = await updateItem(selected, {
@@ -292,17 +350,19 @@ export default function ItemsPanel({
         stage: editStage.trim(),
         status: editStatus,
       });
+      if (!ownsBusy(owner)) return;
       if (result === "ok") {
-        setEditing(false);
+        if (stillOwnsDraft()) cancelEdit();
         onNotice("ok", `已保存事项「${title}」`);
       } else if (result === "failed") {
         // 草稿不落地；具体错误（含 revision 冲突）由 actionError 展示，用户可重新加载或保留草稿。
-        setEditError("保存失败，草稿仍保留");
+        if (stillOwnsDraft()) setEditError("保存失败，草稿仍保留");
+        else onNotice("error", `保存事项「${title}」失败`);
       }
     } finally {
-      setBusy(false);
+      finishBusy(owner);
     }
-  }, [busy, editStage, editStatus, editTitle, onNotice, selected, updateItem]);
+  }, [busy, cancelEdit, editStage, editStatus, editTitle, finishBusy, onNotice, ownsBusy, selected, startBusy, updateItem]);
 
   const revisionConflict =
     editing &&
@@ -315,13 +375,17 @@ export default function ItemsPanel({
   }, []);
 
   const openDetail = useCallback((id: string) => {
+    detailIdRef.current = id;
+    cancelEdit();
     setSelectedId(id);
     setDrawerClosed(false);
-  }, []);
+  }, [cancelEdit]);
 
   const closeDrawer = useCallback(() => {
+    detailIdRef.current = null;
+    cancelEdit();
     setDrawerClosed(true);
-  }, []);
+  }, [cancelEdit]);
 
   const clearFilters = useCallback(() => {
     setQuery("");
@@ -340,7 +404,8 @@ export default function ItemsPanel({
     if (!composer || archived) return;
     const title = composer.title.trim();
     if (!title || busy) return;
-    setBusy(true);
+    const owner = startBusy();
+    if (!owner) return;
     setCreateFailed(false);
     try {
       // `addItem` 后端固定落 todo；只有泳道「添加事项」指定了非待办状态时走支持 status 的 `saveItem`。
@@ -356,6 +421,7 @@ export default function ItemsPanel({
             stage: composer.stage.trim(),
             parentId: composer.parent?.id ?? null,
           });
+      if (!ownsBusy(owner)) return;
       if (result === "ok") {
         setComposer(null);
         onNotice("ok", composer.parent
@@ -365,9 +431,9 @@ export default function ItemsPanel({
         setCreateFailed(true);
       }
     } finally {
-      setBusy(false);
+      finishBusy(owner);
     }
-  }, [addItem, archived, busy, composer, onNotice, saveItem]);
+  }, [addItem, archived, busy, composer, finishBusy, onNotice, ownsBusy, saveItem, startBusy]);
 
   const toggleStatus = useCallback(
     async (item: WorkspaceItem) => {
@@ -378,96 +444,49 @@ export default function ItemsPanel({
     [archived, cycleItemStatus, onNotice],
   );
 
-  const remove = useCallback(
-    // confirmed：确认框回调传入 true，跳过二次确认（级联范围已经说明过）。
-    async (item: WorkspaceItem, confirmed = false) => {
-      if (archived) return;
-      // 删除父项前显式说明级联范围；不能静默连带删除子事项。
-      const descendants: WorkspaceItem[] = [];
+  const removeChecked = useCallback(
+    async (item: WorkspaceItem, preview: WorkspaceItemDeletePreview) => {
+      if (archived) return "stale" as const;
+      // Local descendants only close affected details after success.
+      // The actual deletion scope comes from the confirmed IPC preview.
+      const affected = new Set([item.id]);
       const queue = [item.id];
-      while (queue.length > 0) {
-        const parent = queue.shift()!;
-        for (const child of childrenByParent.get(parent) ?? []) {
-          descendants.push(child);
+      for (let index = 0; index < queue.length; index++) {
+        for (const child of childrenByParent.get(queue[index]) ?? []) {
+          if (affected.has(child.id)) continue;
+          affected.add(child.id);
           queue.push(child.id);
         }
       }
-      if (descendants.length > 0 && !confirmed) {
-        // 级联删除走应用内确认框：原生 confirm 会阻塞 WebView 渲染线程，
-        // 也不吃主题与焦点管理，与其余删除确认的交互不一致。
-        setPendingDelete({ item, descendants: descendants.length });
-        return;
-      }
-      const result = await removeItem(item);
+      const visit = projectVisitRef.current;
+      const result = await removeItem(item, preview);
+      if (!mountedRef.current || projectVisitRef.current !== visit) return result;
       if (result === "ok") {
-        if (selectedId === item.id) setSelectedId(null);
-        // 删除成功后不自动弹出下一条事项详情。
-        setDrawerClosed(true);
+        const currentDetailId = detailIdRef.current;
+        if (currentDetailId && affected.has(currentDetailId)) {
+          setSelectedId(null);
+          closeDrawer();
+        }
         onNotice("ok", `已删除事项「${item.title}」`);
       } else if (result === "failed") {
         onNotice("error", `删除「${item.title}」失败`);
       }
+      return result;
     },
-    [archived, childrenByParent, onNotice, removeItem, selectedId],
+    [archived, childrenByParent, closeDrawer, onNotice, removeItem],
   );
+  const deletion = useWorkspaceItemDeletion(projectId, archived, removeChecked);
+  const deleteChildCount = deletion.target?.impact.descendantsDeleted ?? 0;
+  const deleteDetail = deletion.target ? developmentItemDeletionDetail(deletion.target.impact) : "";
 
-  const stagePercent = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const item of visible) {
-      const stages = new Set(itemTags(item));
-      if (item.stage.trim()) stages.add(item.stage.trim());
-      for (const stage of stages) totals.set(stage, (totals.get(stage) ?? 0) + 1);
-    }
-    return stageOptions.filter((stage) => totals.has(stage)).map((stage) => {
-      const count = totals.get(stage)!;
-      return { stage, count, percent: Math.round((count / visible.length) * 100) };
-    }).sort((a, b) => b.count - a.count);
-  }, [visible, stageOptions]);
-  const statusSegments: DonutSegment[] = lanes.map(({ status, label, tone, total }) => ({
-    key: status,
-    label,
-    count: total,
-    percent: visible.length ? Math.round((total / visible.length) * 100) : 0,
-    tone,
-  }));
-  const stageSegments: DonutSegment[] = stagePercent.map(({ stage, count, percent }, index) => ({
-    key: stage,
-    label: stage,
-    count,
-    percent,
-    tone: STAGE_DONUT_TONES[index % STAGE_DONUT_TONES.length],
-  }));
+  // 预览或删除 A 时用户可能已经转到 B，不能用 A 的确认页覆盖 B 的草稿。
+  const unrelatedDelete = !!selected && !!deletion.target && selected.id !== deletion.target.target.id;
+  useEffect(() => {
+    if (unrelatedDelete && !deletion.busyId) deletion.cancel();
+  }, [unrelatedDelete, deletion.busyId, deletion.cancel]);
 
-  return (
-    <div className="d1-page d1-metrics-page d1-items-page" aria-label="开发事项">
-      <DevModuleHead
-        title="开发事项"
-        actions={
-          <button
-            type="button"
-            className="d1-btn"
-            data-variant="primary"
-            data-size="sm"
-            onClick={() => openComposer()}
-            disabled={archived || busy}
-            data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
-          >
-            <Plus size={13} /> 新建事项
-          </button>
-        }
-      />
-      {view === "list" ? (
-        <D1Card
-          className="d1-items-status-summary"
-          icon={Layers}
-          title="按状态分布"
-          ariaLabel="按状态分布"
-          actions={<D1Chip tone="neutral" size="sm">{visible.length} 项</D1Chip>}
-        >
-          <DistributionDonut label="按状态分布" segments={statusSegments} className="d1-donut-compact" />
-        </D1Card>
-      ) : null}
-
+  const itemActions = (
+    <>
       <Dialog
         open={!!composer}
         title={composer?.parent ? "添加子事项" : "新建事项"}
@@ -504,18 +523,89 @@ export default function ItemsPanel({
         )}
       </Dialog>
 
-      {/* 级联删除确认：说明会连带删掉多少子事项，取消默认聚焦、不可撤销。 */}
+      {/* Same confirmation container, now driven by the authoritative preview. */}
       <ConfirmDialog
-        open={!!pendingDelete}
+        open={deletion.target !== null && !unrelatedDelete}
         danger
-        title={pendingDelete ? `删除「${pendingDelete.item.title}」及其 ${pendingDelete.descendants} 个子事项？` : "删除事项"}
-        detail="子事项会随父事项一并删除，且无法撤销。"
+        title={deletion.target ? `删除「${deletion.target.target.title}」${deleteChildCount ? `及其 ${deleteChildCount} 个子事项` : ""}？` : "删除事项"}
+        detail={deletion.target && (
+          "此操作无法撤销。" +
+          (deleteChildCount ? "子事项会随父事项一并删除。" : "") +
+          (deletion.target.impact.gameLinksDeleted ? `将解除 ${deletion.target.impact.gameLinksDeleted} 条游戏对象关联（对象保留）。` : "") +
+          deleteDetail
+        )}
         confirmLabel="删除"
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={() => { const target = pendingDelete?.item ?? null; setPendingDelete(null); if (target) void remove(target, true); }}
+        busy={deletion.busyId !== null}
+        onCancel={deletion.cancel}
+        onConfirm={() => void deletion.confirm()}
       />
+    </>
+  );
 
-      {loadError ? (
+  const stagePercent = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const item of visible) {
+      const stages = new Set(itemTags(item));
+      if (item.stage.trim()) stages.add(item.stage.trim());
+      for (const stage of stages) totals.set(stage, (totals.get(stage) ?? 0) + 1);
+    }
+    return stageOptions.filter((stage) => totals.has(stage)).map((stage) => {
+      const count = totals.get(stage)!;
+      return { stage, count, percent: Math.round((count / visible.length) * 100) };
+    }).sort((a, b) => b.count - a.count);
+  }, [visible, stageOptions]);
+  const statusSegments: DonutSegment[] = lanes.map(({ status, label, tone, total }) => ({
+    key: status,
+    label,
+    count: total,
+    percent: visible.length ? Math.round((total / visible.length) * 100) : 0,
+    tone,
+  }));
+  const stageSegments: DonutSegment[] = stagePercent.map(({ stage, count, percent }, index) => ({
+    key: stage,
+    label: stage,
+    count,
+    percent,
+    tone: STAGE_DONUT_TONES[index % STAGE_DONUT_TONES.length],
+  }));
+
+  const itemsState = itemsStatus ?? loadStatus;
+  const itemsErrorText = itemsError ?? loadError;
+
+  return (
+    <div className="d1-page d1-metrics-page d1-items-page" aria-label="开发事项">
+      <DevModuleHead
+        title="开发事项"
+        actions={
+          <button
+            type="button"
+            className="d1-btn"
+            data-variant="primary"
+            data-size="sm"
+            onClick={() => openComposer()}
+            disabled={archived || busy}
+            data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
+          >
+            <Plus size={13} /> 新建事项
+          </button>
+        }
+      />
+      {view === "list" ? (
+        <D1Card
+          className="d1-items-status-summary"
+          icon={Layers}
+          title="按状态分布"
+          ariaLabel="按状态分布"
+          actions={<D1Chip tone="neutral" size="sm">{visible.length} 项</D1Chip>}
+        >
+          <DistributionDonut label="按状态分布" segments={statusSegments} className="d1-donut-compact" />
+        </D1Card>
+      ) : null}
+
+      {!selected && itemActions}
+      {!selected && deletion.error ? <D1Note tone="danger" icon={AlertCircle}>{deletion.error}</D1Note> : null}
+
+      {itemsErrorText ? (
         <D1Note
           tone="danger"
           icon={AlertCircle}
@@ -525,7 +615,7 @@ export default function ItemsPanel({
             </button>
           }
         >
-          事项读取失败：{loadError}
+          事项读取失败：{itemsErrorText}
         </D1Note>
       ) : null}
 
@@ -538,17 +628,23 @@ export default function ItemsPanel({
       <div className="d1-toolbar d1-items-viewbar">
         <div className="d1-viewswitch" role="group" aria-label="事项视图">
           <button type="button" className="d1-items-viewtab" aria-pressed={view === "board"} onClick={() => setView("board")}>
-            <LayoutGrid size={14} aria-hidden="true" /> 看板
+            <span className="ui-horizontal-tab-label">
+              <LayoutGrid size={14} aria-hidden="true" /> 看板
+            </span>
           </button>
           <button type="button" className="d1-items-viewtab" aria-pressed={view === "list"} onClick={() => setView("list")}>
-            <List size={14} aria-hidden="true" /> 列表
+            <span className="ui-horizontal-tab-label">
+              <List size={14} aria-hidden="true" /> 列表
+            </span>
           </button>
           <button type="button" className="d1-items-viewtab" aria-pressed={view === "stats"} onClick={() => setView("stats")}>
-            <Gauge size={14} aria-hidden="true" /> 统计
+            <span className="ui-horizontal-tab-label">
+              <Gauge size={14} aria-hidden="true" /> 统计
+            </span>
           </button>
         </div>
         <span className="d1-toolbar-note">
-          当前筛选 {loadStatus === "ready" ? `${visible.length} / ${items.length}` : "—"} 项
+          当前筛选 {itemsState === "ready" ? `${visible.length} / ${items.length}` : "—"} 项
         </span>
       </div>
 
@@ -606,8 +702,8 @@ export default function ItemsPanel({
         </button>}
       </div>
 
-      {loadStatus !== "ready" ? (
-        !loadError && <D1Empty>正在读取事项…</D1Empty>
+      {itemsState !== "ready" ? (
+        !itemsErrorText && <D1Empty>正在读取事项…</D1Empty>
       ) : view === "list" ? (
         <D1Card className="d1-items-list-card" ariaLabel="事项清单" pad="tight">
           <div className="d1-table d1-items-list-table" role="table" aria-label="开发事项列表">
@@ -660,8 +756,8 @@ export default function ItemsPanel({
                         type="button"
                         className="d1-icon-btn d1-items-row-delete"
                         aria-label={`删除事项「${item.title}」`}
-                        onClick={() => void remove(item)}
-                        disabled={archived || (editing && selected?.id === item.id)}
+                        onClick={() => void deletion.preview(item)}
+                        disabled={archived || deletion.busyId !== null || deletion.target !== null || (editing && selected?.id === item.id)}
                         data-tip="删除这条事项"
                       >
                         <Trash2 size={13} aria-hidden="true" />
@@ -813,8 +909,8 @@ export default function ItemsPanel({
                 type="button"
                 className="d1-btn"
                 data-variant="danger"
-                onClick={() => void remove(selected)}
-                disabled={archived || editing}
+                onClick={() => void deletion.preview(selected)}
+                disabled={archived || editing || deletion.busyId !== null || deletion.target !== null}
                 data-tip={archived ? "项目已归档，恢复后可删除事项" : "删除这条事项"}
               >
                 <Trash2 size={13} aria-hidden="true" /> 删除事项
@@ -833,10 +929,7 @@ export default function ItemsPanel({
                   <button
                     type="button"
                     className="d1-btn"
-                    onClick={() => {
-                      setEditing(false);
-                      setEditError(null);
-                    }}
+                    onClick={cancelEdit}
                   >
                     取消
                   </button>
@@ -859,7 +952,7 @@ export default function ItemsPanel({
                   <input
                     className="ws-input"
                     value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
+                    onChange={(e) => { editDraftVersionRef.current += 1; setEditTitle(e.target.value); }}
                     aria-label="事项标题"
                     placeholder="事项标题"
                   />
@@ -869,7 +962,7 @@ export default function ItemsPanel({
                   <input
                     className="ws-input"
                     value={editStage}
-                    onChange={(e) => setEditStage(e.target.value)}
+                    onChange={(e) => { editDraftVersionRef.current += 1; setEditStage(e.target.value); }}
                     aria-label="事项阶段"
                     placeholder="阶段标签（可留空，多个用 / 分隔）"
                   />
@@ -878,7 +971,7 @@ export default function ItemsPanel({
                   <span className="d1-items-edit-label">事项状态</span>
                   <Select
                     value={editStatus}
-                    onChange={(value) => setEditStatus(value as WorkspaceItem["status"])}
+                    onChange={(value) => { editDraftVersionRef.current += 1; setEditStatus(value as WorkspaceItem["status"]); }}
                     options={ITEM_BOARD_LANES.map((status) => ({
                       value: status,
                       label: ITEM_STATUS_META[status].label,
@@ -898,8 +991,7 @@ export default function ItemsPanel({
                           data-size="sm"
                           onClick={() => {
                             void reload();
-                            setEditing(false);
-                            setEditError(null);
+                            cancelEdit();
                           }}
                         >
                           重新加载并放弃草稿
@@ -1052,6 +1144,8 @@ export default function ItemsPanel({
                 onNotice={onNotice}
               />
           </div>
+          {deletion.error && <p role="alert">{deletion.error}</p>}
+          {itemActions}
         </ItemDetailDrawer>
       ) : null}
     </div>

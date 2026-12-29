@@ -24,23 +24,29 @@ export function GameAssetRow({ asset, linkedItem, itemsLoaded, readonly, busy, o
       <div className="game-asset-info">
         <div className="game-asset-heading">
           <strong>{asset.name}</strong>
-          <span className="ws-meta">{assetKindLabel(asset.kind)}</span>
-          <span data-testid={status === "missing" ? "asset-lost" : undefined} className={`ws-badge ${status === "available" ? "ws-badge-available" : "ws-badge-unavailable"}`}>
-            {status !== "available" && <AlertTriangle size={12} aria-hidden="true" />}
-            {ASSET_PATH_LABELS[status]}
-          </span>
-          {asset.location === "outside" && status !== "outside_project" && <span className="ws-badge ws-badge-soft">项目目录外</span>}
         </div>
-        <div className="game-asset-path">
+        <div className="game-asset-path" title={asset.relativePath || asset.path}>
           {asset.relativePath || asset.path}
         </div>
         {asset.pathStatusMessage && status !== "missing" && <div className="ws-meta">{asset.pathStatusMessage}</div>}
-        <div className="game-asset-details ws-meta">
-          <span>{formatSize(asset.sizeBytes)}{asset.modifiedAt ? ` · ${formatLocalizedDateTime(asset.modifiedAt)}` : ""}</span>
-          {asset.itemId && (!asset.itemExists || (itemsLoaded && !linkedItem)) && <span className="ws-badge ws-badge-unavailable">事项（已删除）</span>}
-          {linkedItem && <span className="ws-badge ws-badge-soft">{linkedItem.title}</span>}
-          {asset.note && <span>{asset.note}</span>}
-        </div>
+        {asset.note && <div className="ws-meta">{asset.note}</div>}
+      </div>
+      <div className="game-asset-kind">{assetKindLabel(asset.kind)}</div>
+      <div className="game-asset-link">
+        {asset.itemId && (!asset.itemExists || (itemsLoaded && !linkedItem)) && <span className="ws-badge ws-badge-unavailable">事项（已删除）</span>}
+        {linkedItem && <span title={linkedItem.title}>{linkedItem.title}</span>}
+        {!asset.itemId && <span className="ws-meta">—</span>}
+      </div>
+      <div className="game-asset-state">
+        <span data-testid={status === "missing" ? "asset-lost" : undefined} className={`ws-badge ${status === "available" ? "ws-badge-available" : "ws-badge-unavailable"}`}>
+          {status !== "available" && <AlertTriangle size={12} aria-hidden="true" />}
+          {ASSET_PATH_LABELS[status]}
+        </span>
+        {asset.location === "outside" && status !== "outside_project" && <span className="ws-badge ws-badge-soft">项目目录外</span>}
+      </div>
+      <div className="game-asset-time ws-meta">
+        <span>{formatSize(asset.sizeBytes)}</span>
+        {asset.modifiedAt && <time>{formatLocalizedDateTime(asset.modifiedAt)}</time>}
       </div>
       <div className="game-asset-row-actions">
         <div className="game-asset-actions" role="group" aria-label={`${asset.name} 文件操作`}>

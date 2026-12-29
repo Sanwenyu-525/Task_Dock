@@ -287,3 +287,30 @@ fn outline_chapter_create_bound_foreign_target_is_not_returned() {
         1
     );
 }
+
+#[test]
+fn bound_outline_retry_uses_merge_survivor_and_refuses_legacy_retired_target() {
+    use manuscript::chapter_merge::{novel_chapter_merge_preview_impl, novel_chapter_merge_apply_impl, NovelChapterMergeInput};
+    let (db, project, node, revision) = fixture();
+    let source = outline_chapter_create_impl(&db, &project, &node, revision, None).unwrap().chapter.id;
+    let target = chapter(&db, &project, None, 5);
+    manuscript::novel_chapter_save_content_impl(&db, &target, "first body".into()).unwrap();
+    manuscript::novel_chapter_save_content_impl(&db, &source, "second body".into()).unwrap();
+    let request = NovelChapterMergeInput { target_chapter_id: target.clone(), source_chapter_id: source.clone() };
+    let preview = novel_chapter_merge_preview_impl(&db, &project, request.clone()).unwrap();
+    novel_chapter_merge_apply_impl(&db, &project, request, &preview.preview_hash).unwrap();
+    let replay = outline_chapter_create_impl(&db, &project, &node, revision, None).unwrap();
+    assert!(!replay.created);
+    assert_eq!(replay.chapter.id, target);
+    // Older source data could retain this stale binding. Explicit retry must
+    // neither report the retired manuscript as current nor create a duplicate.
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE novel_outline_nodes SET target_chapter_id=?1 WHERE id=?2", params![source,node])?;
+        Ok(())
+    }).unwrap();
+    let before = db.with_read(|conn| outline_node_detail_in_conn(conn, &project, &node)).unwrap();
+    assert!(outline_chapter_create_impl(&db, &project, &node, revision, None).is_err());
+    assert_eq!(db.with_read(|conn| outline_node_detail_in_conn(conn, &project, &node)).unwrap(), before);
+    assert_eq!(manuscript::novel_chapter_list_impl(&db, &project).unwrap().len(), 1);
+    assert_eq!(manuscript::novel_chapter_get_impl(&db, &source).unwrap().content, "second body");
+}

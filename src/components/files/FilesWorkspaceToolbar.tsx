@@ -95,8 +95,10 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
           className={`fw-source-btn${source === "files" ? " is-active" : ""}`}
           onClick={() => onSource("files")}
         >
-          <FolderOpen size={12} aria-hidden="true" />
-          {t("fw.recycle.sourceFiles")}
+          <span className="ui-horizontal-tab-label">
+            <FolderOpen size={12} aria-hidden="true" />
+            {t("fw.recycle.sourceFiles")}
+          </span>
         </button>
         <button
           type="button"
@@ -106,8 +108,10 @@ export default function FilesWorkspaceToolbar({ source, project, projectScoped, 
           className={`fw-source-btn${source === "recycle" ? " is-active" : ""}`}
           onClick={() => onSource("recycle")}
         >
-          <Trash2 size={12} aria-hidden="true" />
-          {t("fw.recycle.sourceRecycle")}
+          <span className="ui-horizontal-tab-label">
+            <Trash2 size={12} aria-hidden="true" />
+            {t("fw.recycle.sourceRecycle")}
+          </span>
         </button>
       </div>
       {children}

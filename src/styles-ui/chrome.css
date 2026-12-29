@@ -13,12 +13,43 @@
 /* 页面导航用 .ui-horizontal-tabs 接入外观。ARIA 角色继续由控件语义决定。 */
 .ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"]) {
   --horizontal-tab-indicator-color: var(--color-brand);
-  --horizontal-tab-indicator: 2px solid var(--horizontal-tab-indicator-color);
+  --horizontal-tab-indicator-width: 2px;
+  --horizontal-tab-hover-line-radius: 2px;
+  /* 指示线几何（全局统一）：标签文字/图标底边到指示线顶边的净距。 */
+  --horizontal-tab-indicator-gap: var(--space-1-5);
   position: relative;
   background: transparent;
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+/* 横线只覆盖标签内容（图标 + 文字 + 紧邻计数），随内容居中；
+   选中与悬停共用同一几何，只换颜色，两端不再按按钮全宽或固定缩进。
+   底部内边距统一由全局 gap + 线宽给出：文字与指示线之间的距离只由该 Token 决定。 */
+.ui-horizontal-tab-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  min-width: 0;
+  align-self: flex-end;
+  padding-block-end: calc(var(--horizontal-tab-indicator-gap, var(--space-1-5)) + var(--horizontal-tab-indicator-width, 2px));
+}
+
+.ui-horizontal-tab-label::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: var(--ui-horizontal-tab-label-bottom, 0px);
+  block-size: var(--horizontal-tab-indicator-width, 2px);
+  border-start-start-radius: var(--horizontal-tab-hover-line-radius, 2px);
+  border-start-end-radius: var(--horizontal-tab-hover-line-radius, 2px);
+  background: transparent;
+  pointer-events: none;
+  transition: background-color 0.12s ease;
+  forced-color-adjust: none;
 }
 
 .ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"])
@@ -30,14 +61,13 @@
   color: var(--text-secondary);
 }
 
+/* 未选中项悬停：不铺底色，只在文字下方显示短横线（见下方 ::after）。 */
 .ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"])
   > :is([role="tab"], [aria-pressed], [data-nav-item], [data-active]):hover:not(:where(
     :disabled, [aria-disabled="true"], [data-active-group="true"],
     [aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], [data-active="true"]
   )) {
-  border-end-start-radius: var(--horizontal-tab-hover-end-radius, 0px);
-  border-end-end-radius: var(--horizontal-tab-hover-end-radius, 0px);
-  background: color-mix(in srgb, var(--color-text-primary) 10%, var(--surface-hover));
+  background: transparent;
   color: var(--color-text-primary);
 }
 
@@ -74,20 +104,37 @@
 }
 
 
-/* 已完成测量的轨道由 useTabStrip 绘制滑动线，其余页签直接绘制。 */
+/* 已完成测量的轨道由 useTabStrip 绘制滑动线，其余页签直接在标签内容下方绘制。
+   两种方式共用同一组几何变量：2px 高、仅上方圆角、贴住轨道底线。 */
 .ui-horizontal-tabs:not(
   [aria-orientation="vertical"],
   [data-tab-appearance="segmented"],
   :where([data-tab-pill="ready"]:has(> .ui-tab-pill[data-variant="underline"]))
 )
-  > :is([role="tab"][aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], [data-active="true"])::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  border-block-end: var(--horizontal-tab-indicator);
-  pointer-events: none;
-  forced-color-adjust: none;
+  > :is([role="tab"][aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], [data-active="true"])
+  .ui-horizontal-tab-label::after {
+  background: var(--horizontal-tab-indicator-color);
+}
+
+/* 未选中项悬停：走与选中线相同的标签内容宽度和基线，只把颜色换成强边框色。 */
+.ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"])
+  > :is([role="tab"], [aria-pressed], [data-nav-item], [data-active]):hover:not(:where(
+    :disabled, [aria-disabled="true"], [data-active-group="true"],
+    [aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], [data-active="true"]
+  ))
+  .ui-horizontal-tab-label::after {
+  background: var(--border-strong);
+}
+
+@media (forced-colors: active) {
+  .ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"])
+    > :is([role="tab"], [aria-pressed], [data-nav-item], [data-active]):hover:not(:where(
+      :disabled, [aria-disabled="true"], [data-active-group="true"],
+      [aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], [data-active="true"]
+    ))
+    .ui-horizontal-tab-label::after {
+    background: ButtonText;
+  }
 }
 
 @media (forced-colors: active) {

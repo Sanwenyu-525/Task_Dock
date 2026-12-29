@@ -4,6 +4,9 @@
 import { describe, expect, it } from "vitest";
 
 import { palette, type Palette } from "../tokens";
+import { novelCompanionPalette } from "../novelCompanionPalette";
+import { novelMarkerTone } from "../novelMarkerTone";
+import { classifyNovelMarker } from "../../lib/novelMarkerClassification";
 
 type RGB = { r: number; g: number; b: number };
 
@@ -124,6 +127,32 @@ describe.each(["light", "dark"] as const)("%s 主题对比度", (scheme) => {
         MIN_TEXT,
       );
     }
+  });
+
+  it("小说选区、摘录、批注、审校问题的语义色互异且可读", () => {
+    const kinds = ["selection", "excerpt", "annotation", "review", "resolvedReview"] as const;
+    for (const theme of [tokens, novelCompanionPalette(scheme, tokens)]) {
+      const tones = kinds.map((kind) => novelMarkerTone(theme, kind));
+      expect(new Set(tones.map((tone) => tone.ink)).size).toBe(kinds.length);
+      expect(new Set(tones.map((tone) => tone.fill)).size).toBe(kinds.length);
+      for (const tone of [...tones,novelMarkerTone(theme,"unknown")]) {
+        for (const bg of [theme.bg, theme.card, theme.sheet]) {
+          const filled = over(tone.fill, bg);
+          expect(contrast(theme.text, filled), `${tone.label} text`).toBeGreaterThanOrEqual(MIN_TEXT);
+          expect(contrast(tone.ink, filled), `${tone.label} label`).toBeGreaterThanOrEqual(MIN_TEXT);
+        }
+      }
+    }
+  });
+
+  it("显式类型独立于非空附记，历史只推测、未知不冒充审校问题", () => {
+    expect(classifyNovelMarker({note:""})).toMatchObject({kind:"excerpt",provenance:"legacy"});
+    expect(classifyNovelMarker({note:"  \n"})).toMatchObject({kind:"excerpt",provenance:"legacy"});
+    expect(classifyNovelMarker({note:"实际批注"})).toMatchObject({kind:"annotation",provenance:"legacy"});
+    expect(classifyNovelMarker({kind:"excerpt",note:"摘录想法"})).toMatchObject({kind:"excerpt",provenance:"explicit"});
+    expect(classifyNovelMarker({kind:"future",note:"未知对象"})).toMatchObject({kind:"unknown",provenance:"unknown"});
+    expect(novelMarkerTone(tokens, "excerpt").label).toBe("摘录");
+    expect(novelMarkerTone(tokens, "annotation").label).toBe("批注");
   });
 
   it("弱文本只用于装饰，对卡片至少 3:1", () => {

@@ -13,16 +13,37 @@ import "./novelTextExport.css";
 
 const PAGE_SIZE = 10;
 
-/** 父组件按 projectId 挂载，迟到的历史查询不能替换新选择或新导出。 */
-export function NovelTextExportPanel({ projectId, archived, hasChapters, readGeneration, onExported,
-  navigationRequest, onNavigationConsumed, navigateTo, confirmModuleLeave }: {
+type ExportPanelProps = {
   projectId: string; archived: boolean; hasChapters: boolean; readGeneration: number; onExported: () => void;
   confirmModuleLeave?: () => Promise<boolean>;
-} & Partial<Pick<CreativeModuleProps, "navigationRequest" | "onNavigationConsumed" | "navigateTo">>) {
+} & Partial<Pick<CreativeModuleProps, "navigationRequest" | "onNavigationConsumed" | "navigateTo">>;
+
+function confirmedDetail(value: NovelExportDetail, projectId: string, exportId?: string, selectedIds?: readonly string[]) {
+  const record = value?.record;
+  if (!record?.id || record.projectId !== projectId || (exportId && record.id !== exportId) ||
+      (record.scopeKind !== undefined && record.scopeKind !== "book" && record.scopeKind !== "selection") ||
+      record.format !== "txt" || record.encoding !== "utf-8" || !Array.isArray(value.chapters) ||
+      record.chapterCount !== value.chapters.length || !value.chapters.length) return false;
+  const actual = new Set(value.chapters.map(row=>row.chapterId));
+  if (actual.size !== value.chapters.length || value.chapters.some((row,index)=>
+    typeof row.chapterId!=="string" || !row.chapterId.trim() || row.position!==index)) return false;
+  if (selectedIds) return record.scopeKind === "selection" && actual.size === selectedIds.length &&
+    selectedIds.every(id=>actual.has(id));
+  return true;
+}
+
+/** 历史、目录与在途动作必须按作品代次隔离，即使上级复用面板实例。 */
+export function NovelTextExportPanel(props: ExportPanelProps) {
+  return <NovelTextExportPanelContent key={props.projectId} {...props} />;
+}
+
+function NovelTextExportPanelContent({ projectId, archived, hasChapters, readGeneration, onExported,
+  navigationRequest, onNavigationConsumed, navigateTo, confirmModuleLeave }: ExportPanelProps) {
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [history, setHistory] = useState<Awaited<ReturnType<typeof novelExportList>> | null>(null);
   const [listError, setListError] = useState("");
+  const [listLoading, setListLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [detail, setDetail] = useState<NovelExportDetail | null>(null);
   const [readingId, setReadingId] = useState("");
@@ -33,10 +54,13 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   const [betaReadEntry, setBetaReadEntry] = useState<{ exportId: string; feedbackId?: string; readingChapterId?: string } | null>(null);
   const lock = useRef(false);
   const selection = useRef(0);
+  const navigationIntent = useRef(0);
   const openFileSequence = useRef(0);
   const consumedNavigation = useRef<string | null>(null);
   const alive = useRef(true);
-  const chapterSelectionAvailable = history?.supportsChapterSelection === true;
+  const chapterSelectionAvailable = history?.supportsChapterSelection === true && !listError;
+  const permission = useRef({archived,hasChapters,chapterSelectionAvailable});
+  permission.current={archived,hasChapters,chapterSelectionAvailable};
   const reload = () => setRefresh(n => n + 1);
   const canChangeExport = useCallback(async () => {
     return betaReadEntry && confirmModuleLeave ? confirmModuleLeave() : true;
@@ -44,42 +68,72 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
 
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; ++selection.current; };
+    return () => { alive.current = false; ++selection.current; ++navigationIntent.current; };
   }, []);
 
   useEffect(() => {
     let active = true;
-    setListError("");
+    setListError(""); setListLoading(true);
     void novelExportList(projectId, PAGE_SIZE, offset).then(
-      rows => { if (active) setHistory(rows); },
+      rows => {
+        if (!active) return;
+        if (!Number.isSafeInteger(rows.total) || rows.total < rows.items.length ||
+            rows.items.some(item=>item.projectId!==projectId)) {
+          setListError("返回的导出记录与当前作品不一致，请重新读取。"); return;
+        }
+        // A shorter history (restore/cleanup) must not leave the author on a
+        // page that no longer exists.
+        const lastOffset = Math.max(0, Math.floor((rows.total-1)/PAGE_SIZE)*PAGE_SIZE);
+        if (offset > lastOffset) { setHistory(null); setOffset(lastOffset); return; }
+        setHistory(rows);
+      },
       cause => { if (active) setListError(errorText(cause)); },
-    );
+    ).finally(()=>{if(active)setListLoading(false);});
     return () => { active = false; };
   }, [projectId, offset, refresh, readGeneration]);
 
   const create = async (chapterIds?: string[]) => {
-    if (archived || (chapterIds && (!chapterSelectionAvailable || !chapterIds.length)) || !(await canChangeExport())) return false;
-    if (lock.current) return false;
-    lock.current = true;
-    ++selection.current;
+    const permitted=()=>!permission.current.archived && permission.current.hasChapters &&
+      (!chapterIds || (permission.current.chapterSelectionAvailable && chapterIds.length>0));
+    if (!alive.current || !permitted() || lock.current) return false;
+    // Claim the explicit click before awaiting a possible dirty-note prompt.
+    // After this batch settles a new explicit click is a new delivery batch.
+    lock.current=true;
+    ++navigationIntent.current;
     setBusy(true);
-    setReadingId("");
-    setBetaReadEntry(null);
     setError("");
     setMessage("");
+    let receiptConfirmed=false;
     try {
+      if (!(await canChangeExport()) || !alive.current || !permitted()) return false;
+      ++selection.current;
+      setReadingId("");
+      setBetaReadEntry(null);
       const result = await novelExportCreate(projectId, chapterIds);
       if (!alive.current) return false;
+      if (!confirmedDetail(result,projectId,undefined,chapterIds) ||
+          (!chapterIds && result.record.scopeKind === "selection")) {
+        // The command may have committed; never announce a wrong-scope or
+        // mismatched manifest as this author's successful delivery.
+        setExpanded(true); reload();
+        setError("未确认本次导出的实际章节或作品，请先核对导出记录；重新点击将生成新批次。");
+        return false;
+      }
+      receiptConfirmed=true;
       setDetail(result);
       setOffset(0);
       setExpanded(true);
       setSelectionDraft(null);
       reload();
+      setMessage(result.record.fileExists ? `已导出 ${result.record.chapterCount} 章`
+        : `已记录 ${result.record.chapterCount} 章交付版本；原位置未找到导出文件`);
       onExported();
-      setMessage(`已导出 ${result.record.chapterCount} 章`);
       return true;
     } catch (cause) {
-      if (alive.current) setError(errorText(cause));
+      if (alive.current) {
+        setError(receiptConfirmed ? `交付已经确认，刷新失败：${errorText(cause)}` : `${errorText(cause)}。请先核对导出记录，重新导出会生成新的批次。`);
+        reload();
+      }
       return false;
     } finally {
       lock.current = false;
@@ -88,7 +142,8 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   };
 
   const read = useCallback(async (id: string, feedbackId?: string, readingChapterId?: string) => {
-    if (!(await canChangeExport()) || lock.current) return;
+    const intent=++navigationIntent.current;
+    if (!(await canChangeExport()) || !alive.current || lock.current || intent!==navigationIntent.current) return;
     const request = ++selection.current;
     setReadingId(id);
     setDetail(null);
@@ -98,7 +153,8 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
     setMessage("");
     try {
       const result = await novelExportGet(projectId, id);
-      if (request === selection.current) {
+      if (alive.current && request === selection.current) {
+        if (!confirmedDetail(result,projectId,id)) throw new Error("导出详情与所选作品、批次或章节清单不一致，请重新读取。");
         setDetail(result);
         if (feedbackId) setBetaReadEntry({ exportId: id, feedbackId, readingChapterId });
       }
@@ -119,7 +175,8 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
   }, [navigationRequest, onNavigationConsumed, read]);
 
   async function page(nextOffset: number) {
-    if (!(await canChangeExport())) return;
+    const intent=++navigationIntent.current;
+    if (!(await canChangeExport()) || !alive.current || lock.current || intent!==navigationIntent.current) return;
     ++selection.current;
     setDetail(null);
     setBetaReadEntry(null);
@@ -147,7 +204,7 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
 
   const record = detail?.record;
   const recordIndex = history?.items.findIndex(item => item.id === record?.id) ?? -1;
-  const ordinal = history && recordIndex >= 0 ? history.total - offset - recordIndex : undefined;
+  const ordinal = history && !listLoading && !listError && recordIndex >= 0 ? history.total - offset - recordIndex : undefined;
   const betaReadOpen = Boolean(record && betaReadEntry?.exportId === record.id);
   return (
     <WorkspacePanel title="文本导出" subtitle="按卷章目录导出全书或所选章节的已保存正文，并记录每章版本。"
@@ -159,26 +216,31 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
           onClick={() => { setError(""); setSelectionDraft({}); }}>选择章节导出</button>
       </div>}>
       <NovelExportSelectionDialog projectId={projectId} open={!!selectionDraft} busy={busy} error={error}
-        repeatFrom={selectionDraft?.repeatFrom}
-        onClose={() => { setSelectionDraft(null); setError(""); }} onExport={create} />
-      {history && !chapterSelectionAvailable && <p className="novel-meta">当前桌面后端还不支持选章导出。</p>}
+        repeatFrom={selectionDraft?.repeatFrom} readGeneration={readGeneration}
+        blockedReason={archived ? "项目已归档，当前不能导出。" : !hasChapters ? "当前还没有可导出的章节。"
+          : listError ? "导出能力暂未核实，请返回重新读取导出记录。" : !chapterSelectionAvailable ? "当前后端未提供选章导出能力。" : undefined}
+        onClose={() => { setSelectionDraft(null); }} onExport={create} />
+      {history && !listError && !listLoading && history.supportsChapterSelection !== true &&
+        <p className="novel-meta">当前桌面后端还不支持选章导出。</p>}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
       <button type="button" className="novel-pub-link" aria-expanded={expanded}
         onClick={async () => {
-          if (expanded && !(await canChangeExport())) return;
+          const intent=++navigationIntent.current;
+          if ((expanded && !(await canChangeExport())) || !alive.current || lock.current || intent!==navigationIntent.current) return;
           setExpanded(!expanded);
           if (expanded) {
-            ++openFileSequence.current;
-            setBetaReadEntry(null);
+            ++selection.current; ++openFileSequence.current;
+            setReadingId(""); setBetaReadEntry(null);
           } else reload();
         }}>
-        导出记录{history ? `（${history.total}）` : ""}
+        导出记录{history ? `（${listError ? "上次 " : ""}${history.total}）` : ""}
       </button>
       {expanded && <div className="novel-text-export-history">
         {listError && <p role="alert">{listError} <button type="button" className="novel-pub-link" onClick={reload}>重试读取记录</button></p>}
-        {!listError && !history && <p role="status">正在读取导出记录…</p>}
-        {history?.total === 0 && <p>还没有导出记录</p>}
+        {listLoading && <p role="status">{history ? "正在刷新导出记录…" : "正在读取导出记录…"}</p>}
+        {listError && history && <p className="novel-meta">以下为上次读取结果，当前总数未确认。</p>}
+        {!listLoading && !listError && history?.total === 0 && <p>还没有导出记录</p>}
         {!!history?.items.length && <ul className="novel-text-export-list" aria-label="已导出的文件">
           {history.items.map((item, index) => <li key={item.id}>
             <button type="button" className="novel-text-export-item" aria-pressed={record?.id === item.id}
@@ -189,8 +251,8 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
           </li>)}
         </ul>}
         {(offset > 0 || (history && history.total > PAGE_SIZE)) && <div className="novel-text-export-tools">
-          <button type="button" className="novel-btn-ghost" disabled={busy || !offset} onClick={() => void page(offset - PAGE_SIZE)}>上一页</button>
-          <button type="button" className="novel-btn-ghost" disabled={busy || !history || offset + PAGE_SIZE >= history.total}
+          <button type="button" className="novel-btn-ghost" disabled={busy || listLoading || !offset} onClick={() => void page(offset - PAGE_SIZE)}>上一页</button>
+          <button type="button" className="novel-btn-ghost" disabled={busy || listLoading || !!listError || !history || offset + PAGE_SIZE >= history.total}
             onClick={() => void page(offset + PAGE_SIZE)}>下一页</button>
         </div>}
         <ExportComparison key={projectId} detail={detail} ordinal={ordinal} />
@@ -212,7 +274,8 @@ export function NovelTextExportPanel({ projectId, archived, hasChapters, readGen
           <p className="novel-meta">可登记这份交付稿的试读读者，反馈章节只取自下方实际清单。</p>
           <button type="button" className="novel-btn" aria-expanded={betaReadOpen}
             onClick={async () => {
-              if (betaReadOpen && !(await canChangeExport())) return;
+              const intent=++navigationIntent.current;
+              if ((betaReadOpen && !(await canChangeExport())) || !alive.current || lock.current || intent!==navigationIntent.current) return;
               setBetaReadEntry(betaReadOpen ? null : { exportId: record.id });
             }}>{betaReadOpen ? "收起试读反馈" : "试读反馈"}</button>
           {betaReadOpen && <NovelBetaReadPanel key={record.id} projectId={projectId} archived={archived}

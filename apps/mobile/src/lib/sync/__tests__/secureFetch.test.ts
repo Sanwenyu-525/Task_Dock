@@ -110,6 +110,23 @@ describe("createSecureFetch", () => {
     expect(native.cancel).toHaveBeenCalled();
   });
 
+  it("即使原生排队取消不回调，JS 立即拒绝且不接纳迟到成功", async () => {
+    let complete!: (result: { status: number; body: string; observedFingerprint: null }) => void;
+    const native = fakeNative({
+      request: () => new Promise(resolve => { complete = resolve; }),
+      cancel: vi.fn(),
+    });
+    const controller = new AbortController();
+    const pending = createSecureFetch({ pin: "a".repeat(64), timeoutMs: 30_000 }, native)(
+      "https://host/v1/wait", { signal: controller.signal },
+    );
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: "cancelled" });
+    expect(native.cancel).toHaveBeenCalledTimes(1);
+    complete({ status: 200, body: "{}", observedFingerprint: null });
+    await expect(pending).rejects.toMatchObject({ code: "cancelled" });
+  });
+
   it("请求头只透传字符串值", async () => {
     const native = fakeNative();
     await createSecureFetch({}, native)("https://host/x", {

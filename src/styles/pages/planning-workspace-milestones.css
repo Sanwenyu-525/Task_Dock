@@ -219,9 +219,10 @@
   }
 
   .planning-view-tab {
+    --planning-view-tab-pad-block: 5px;
     flex: 1 1 auto;
     justify-content: center;
-    padding: 5px var(--space-1-5);
+    padding: var(--planning-view-tab-pad-block) var(--space-1-5);
     font-size: var(--font-size-10-5);
   }
 

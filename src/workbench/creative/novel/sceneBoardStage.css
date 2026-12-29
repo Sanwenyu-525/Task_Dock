@@ -9,6 +9,7 @@
 
 .novel-scb-root {
   --scb-canvas: var(--surface-raised);
+  --scb-card-radius: var(--space-4);
   --scb-hair: color-mix(in srgb, var(--color-border-default) 62%, transparent);
   --scb-dir-w: 212px;
   --scb-ctx-w: 236px;
@@ -20,6 +21,20 @@
   container-name: scene-root;
 }
 
+/* The outer workspace supplies the available block size; stage bars never take part
+   in document scrolling. Empty/error screens keep their ordinary page layout. */
+.novel-scb-root:has(.novel-scb-document) {
+  flex: 1 1 0;
+}
+/* 舞台白卡与空场景共用同一套吃满高度规则；空态在双抽屉/单列下目录与上下文
+   已脱流为绝对定位抽屉，网格只剩主区一行，防止 ≤760 容器档的三行模板把主区
+   塞进 auto 行导致下方整块留白。 */
+.novel-scb-layout:has(.novel-scb-document),
+.novel-scb-root .novel-scb-layout:has(.novel-scb-empty) {
+  flex: 1 1 0;
+  min-block-size: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
 .novel-scb-layout {
   gap: var(--scb-gap);
   padding: var(--scb-gap);
@@ -30,6 +45,9 @@
   grid-template-columns: var(--scb-dir-w) minmax(0, 1fr) var(--scb-ctx-w);
 }
 .novel-scb-root[data-layout="ctxDrawer"] .novel-scb-layout {
+  /* React 的 data-layout 是唯一分档事实；去除与不同页框宽度重复的媒体阈值。 */
+  --scb-dir-w: 224px;
+  --scb-ctx-draw-w: 300px;
   grid-template-columns: var(--scb-dir-w) minmax(0, 1fr);
 }
 .novel-scb-root[data-layout="dualDrawer"] .novel-scb-layout,
@@ -37,7 +55,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* 宽档目录/上下文轨道宽度（root ≥1078）。 */
+/* 已决 wide 档位目录/上下文轨道宽度：普通项目页框 ≥1078；沉浸场景 ≥1118。 */
 @container scene-root (min-width: 1518px) {
   .novel-scb-root[data-layout="wide"] .novel-scb-layout {
     --scb-dir-w: 264px;
@@ -63,22 +81,39 @@
   }
 }
 
-/* ctxDrawer：目录 224，右抽屉 300。 */
-@container scene-root (min-width: 858px) and (max-width: 1077px) {
-  .novel-scb-root[data-layout="ctxDrawer"] .novel-scb-layout {
-    --scb-dir-w: 224px;
-    --scb-ctx-draw-w: 300px;
-  }
-}
-
 /* 中栏单一白卡；内部 hero / 页签 / 表单退化为扁平分组，只留发丝分隔线。 */
 .novel-scb-main {
   background: var(--scb-canvas);
   border: 1px solid var(--scb-hair);
   border-radius: var(--scb-card-radius);
   box-shadow: var(--scb-card-shadow);
-  padding: var(--space-3);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.novel-scb-document {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   gap: var(--space-3);
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: var(--space-0-5) var(--space-6) calc(var(--space-5) + var(--space-0-5));
+}
+.novel-scb-document > * {
+  flex: none;
+}
+.novel-scb-main > .novel-scb-empty {
+  overflow: auto;
+  border: 0;
+}
+@container novel-scb-detail (max-width: 480px) {
+  .novel-scb-document {
+    padding-inline: var(--space-3);
+  }
 }
 
 .novel-scb-rail,
@@ -97,9 +132,11 @@
   gap: var(--space-2);
   flex-wrap: nowrap;
   min-width: 0;
-  min-height: 44px;
+  flex: 0 0 46px;
+  height: 46px;
+  min-height: 0;
+  padding: 0 var(--space-2-5) 0 var(--space-2);
   border-bottom: 1px solid var(--scb-hair);
-  padding-bottom: var(--space-2);
 }
 
 /* 面包屑单行：过长时章节 / 场景名各自省略，不把顶栏挤成两行。 */
@@ -107,6 +144,8 @@
   flex: 1 1 auto;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
   gap: var(--space-1-5);
   min-width: 0;
   overflow: hidden;
@@ -166,7 +205,7 @@
 .novel-scb-hero {
   background: transparent;
   border: none;
-  padding: var(--space-1) 0 0;
+  padding: calc(var(--space-5) + var(--space-0-5)) 0 var(--space-0-5);
 }
 
 /* ── 底栏 ──────────────────────────────────────────────────────────── */
@@ -179,7 +218,9 @@
   flex-wrap: wrap;
   min-width: 0;
   border-top: 1px solid var(--scb-hair);
-  padding-top: var(--space-2);
+  flex: none;
+  min-height: 56px;
+  padding: var(--space-2-5) var(--space-4) var(--space-2-5) var(--space-6);
 }
 
 .novel-scb-save-state {
@@ -381,21 +422,29 @@
 /* ── P1-4 宽档目录 / 上下文收起（仅宽档容器查询内生效） ─────────────── */
 
 @container scene-root (min-width: 1078px) {
-  .novel-scb-root.is-tree-off .novel-scb-layout {
+  .novel-scb-root[data-layout="wide"].is-tree-off .novel-scb-layout {
     grid-template-columns: minmax(0, 1fr) var(--scb-ctx-w);
   }
-  .novel-scb-root.is-tree-off .novel-scb-rail {
+  .novel-scb-root[data-layout="wide"].is-tree-off .novel-scb-rail {
     display: none;
   }
-  .novel-scb-root.is-ctx-off .novel-scb-layout {
+  .novel-scb-root[data-layout="wide"].is-ctx-off .novel-scb-layout {
     grid-template-columns: var(--scb-dir-w) minmax(0, 1fr);
   }
-  .novel-scb-root.is-ctx-off .novel-scb-aside {
+  .novel-scb-root[data-layout="wide"].is-ctx-off .novel-scb-aside {
     display: none;
   }
-  .novel-scb-root.is-tree-off.is-ctx-off .novel-scb-layout {
+  .novel-scb-root[data-layout="wide"].is-tree-off.is-ctx-off .novel-scb-layout {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 沉浸场景的中档只有左目录停靠，收起目录不能保留原 wide 的右轨宽度。 */
+.wb-project-focus-novel-scene .novel-scb-root[data-layout="ctxDrawer"].is-tree-off .novel-scb-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wb-project-focus-novel-scene .novel-scb-root[data-layout="ctxDrawer"].is-tree-off .novel-scb-rail {
+  display: none;
 }
 
 /* ── P1-6 中栏子卡 / 关联分组扁平化：外层白卡是唯一卡片 ─────────────── */
@@ -486,27 +535,9 @@
   }
 }
 
-/* ── P2-10 页签激活条挂文字内层，与文字同宽居中 ──────────────────────── */
-
-.novel-scb-main .section-nav > .ui-tab-pill {
-  display: none;
-}
-
-.novel-scb-main [role="tab"] .section-nav-text {
-  position: relative;
-}
-
-/* 选中态按 ARIA 语义定位（不覆写 .section-nav-item 的选中外观，遵守横向页面导航契约）。 */
-.novel-scb-main [role="tab"][aria-selected="true"] .section-nav-text::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  border-radius: var(--radius-control);
-  background: var(--accent);
-}
+/* P2-10 场景详情页签使用共享 SectionTabs：选中滑动条、静态选中线与悬停短横线
+   都由共享 .ui-horizontal-tab-label / useTabStrip 按标签内容对齐并贴住底部基线，
+   这里不再覆写局部激活条或隐藏共享滑动指示条。 */
 
 /* ── P2-9 右栏：标题 + 滚动区 + 吸底删除 ────────────────────────────── */
 

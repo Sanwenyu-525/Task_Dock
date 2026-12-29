@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreativeModuleProps } from "../types";
 import GitRiskPanel from "./GitRiskPanel";
@@ -76,6 +76,16 @@ function probePayload() {
   };
 }
 
+function multiRepoProbe(ids: readonly string[]): ReturnType<typeof probePayload> {
+  const payload = probePayload();
+  const base = payload.risk.repos[0];
+  return { risk: { ...payload.risk, risks: [], repos: ids.map((id) => ({
+    ...base, devProjectId: `dp-${id}`, name: `仓库-${id}`, rootPath: `D:/repo-${id}`,
+    git: { ...base.git, branch: `branch-${id}`, dirtyCount: 1 },
+    changedFiles: [{ path: "src/shared.ts", status: id === "B" ? " M" : "A ", group: "src" }], risks: [],
+  })) } };
+}
+
 beforeEach(() => {
   api.dwsGitRiskProbe.mockResolvedValue(probePayload());
   api.dwsRevealPath.mockResolvedValue(undefined);
@@ -87,6 +97,94 @@ afterEach(() => {
 });
 
 describe("仓库与风险原型布局契约", () => {
+  it("刷新删除前序仓库时稳定保留当前仓库与文件，而不是把同名相对路径切换成另一个仓库", async () => {
+    api.dwsGitRiskProbe.mockResolvedValueOnce(multiRepoProbe(["A", "B", "C"]))
+      .mockResolvedValueOnce(multiRepoProbe(["B", "C"]));
+    render(<GitRiskPanel {...baseProps} />);
+    fireEvent.click(await screen.findByRole("button", { name: "仓库-B" }));
+    const list = screen.getByRole("region", { name: "变更文件列表" });
+    fireEvent.click(within(list).getByRole("button", { name: /src\/shared\.ts/ }));
+    expect(screen.getByRole("region", { name: "文件详情" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重新探测" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "仓库-A" })).toBeNull());
+    expect(screen.getByRole("button", { name: "仓库-B" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("region", { name: "文件详情" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "打开仓库目录" }));
+    expect(api.dwsRevealPath).toHaveBeenLastCalledWith("D:/repo-B");
+    expect(api.dwsRevealPath).not.toHaveBeenCalledWith("D:/repo-C");
+  });
+
+  it("刷新发现所选仓库已移除时清除同相对路径详情并等待明确重新选仓，不能打开错误目录", async () => {
+    api.dwsGitRiskProbe.mockResolvedValueOnce(multiRepoProbe(["A", "B", "C"]))
+      .mockResolvedValueOnce(multiRepoProbe(["A", "C"]));
+    render(<GitRiskPanel {...baseProps} />);
+    fireEvent.click(await screen.findByRole("button", { name: "仓库-B" }));
+    fireEvent.click(within(screen.getByRole("region", { name: "变更文件列表" })).getByRole("button", { name: /src\/shared\.ts/ }));
+    expect(screen.getByRole("region", { name: "文件详情" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重新探测" }));
+    await screen.findByText(/所选仓库已不在当前关联范围/);
+    expect(screen.queryByRole("region", { name: "文件详情" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "打开仓库目录" })).toBeNull();
+    expect(api.dwsRevealPath).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "仓库-C" }));
+    expect(screen.queryByRole("region", { name: "文件详情" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "打开仓库目录" }));
+    expect(api.dwsRevealPath).toHaveBeenCalledWith("D:/repo-C");
+  });
+
+  it("台账写入范围未知不应显示没有高危命中的确定性结论", async () => {
+    const payload = multiRepoProbe(["A", "B"]);
+    payload.risk.risks = [{ code: "ledger_scope_unverified", level: "warn", severity: "unknown",
+      message: "显式台账不能唯一归属到已关联仓库（请指定某个仓库自己的台账目录）；本次未核对台账任务写入范围，不能据此判断没有重叠。Git 状态独立读取。", files: [] }];
+    api.dwsGitRiskProbe.mockResolvedValue(payload);
+    render(<GitRiskPanel {...baseProps} />);
+    const metric = within(await screen.findByRole("region", { name: "风险待处理" }));
+    expect(metric.getByText(/未知 1/)).toBeTruthy();
+    expect(metric.getByText(/部分风险范围未核对/)).toBeTruthy();
+    expect(metric.queryByText("没有高危命中")).toBeNull();
+    const details = within(screen.getByRole("region", { name: "风险详情" }));
+    expect(details.getByText(/本次未核对台账任务写入范围，不能据此判断没有重叠/)).toBeTruthy();
+  });
+
+  it("同一项目重新关联仓库，首帧隐藏旧目录与文件详情，迟到探测不能复写新仓库", async () => {
+    let finishOld!: (value: ReturnType<typeof probePayload>) => void;
+    let finishNew!: (value: ReturnType<typeof probePayload>) => void;
+    const oldProbe = new Promise<ReturnType<typeof probePayload>>((resolve) => { finishOld = resolve; });
+    const newProbe = new Promise<ReturnType<typeof probePayload>>((resolve) => { finishNew = resolve; });
+    api.dwsGitRiskProbe.mockResolvedValueOnce(probePayload())
+      .mockReturnValueOnce(oldProbe).mockReturnValueOnce(newProbe);
+    const view = render(<GitRiskPanel {...baseProps} />);
+    await screen.findByText("改动文件（3）");
+    const fileList = screen.getByRole("region", { name: "变更文件列表" });
+    fireEvent.click(within(fileList).getByRole("button", { name: /src\/workbench\/OverviewPanel\.tsx/ }));
+    expect(screen.getByRole("region", { name: "文件详情" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重新探测" }));
+
+    view.rerender(<GitRiskPanel {...baseProps} devProjectId="dp-next" rootPath="D:/next" />);
+    expect(screen.queryByRole("region", { name: "文件详情" })).toBeNull();
+    expect(screen.queryByText("D:/task_dock")).toBeNull();
+    expect(screen.queryByRole("button", { name: "打开仓库目录" })).toBeNull();
+    expect(api.dwsGitRiskProbe).toHaveBeenCalledTimes(3);
+    const next = probePayload();
+    const repo = next.risk.repos[0];
+    repo.devProjectId = "dp-next";
+    repo.rootPath = "D:/next";
+    repo.name = "next-repo";
+    repo.git.branch = "next-branch";
+    repo.git.dirtyCount = 1;
+    repo.changedFiles = [{ path: "next.ts", status: " M", group: "" }];
+    next.risk.risks = [];
+    finishNew(next);
+    await screen.findByText("改动文件（1）");
+    expect(screen.getByText("next.ts")).toBeTruthy();
+    await act(async () => {
+      finishOld(probePayload());
+      await oldProbe;
+    });
+    expect(screen.queryByText("改动文件（3）")).toBeNull();
+    expect(screen.getByText("next.ts")).toBeTruthy();
+  });
+
   it("主体 1.7fr:1fr 两列在语义 DOM 前段，快照全宽卡与安全说明在后段，文件行平铺", async () => {
     const { container } = render(<GitRiskPanel {...baseProps} />);
 

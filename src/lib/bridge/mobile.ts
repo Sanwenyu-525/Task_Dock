@@ -7,6 +7,9 @@
 import { invokeCommand as invoke } from "../errors";
 import type {
   MobileCastStatus,
+  MobileControlInput,
+  MobileControlSendResult,
+  MobileControlSnapshot,
   MobileDevice,
   MobileSyncStatus,
   MobileSyncPairingOffer,
@@ -53,3 +56,14 @@ export const mobileCastStatus = () => invoke<MobileCastStatus>("mobile_cast_stat
 
 /** 停止当前投屏会话；没有会话时返回 false，不视为错误。 */
 export const mobileCastStop = () => invoke<boolean>("mobile_cast_stop");
+
+/** 手机被控（3B）会话状态快照；面板打开时读取一次，之后靠 `mobile-control-state` 事件。 */
+export const mobileControlStatus = () => invoke<MobileControlSnapshot>("mobile_control_status");
+
+/** 发送一条控制输入（坐标归一化 0..1）；会话与递增 seq 由后端填入。 */
+export const mobileControlSend = (input: MobileControlInput) =>
+  invoke<MobileControlSendResult>("mobile_control_send", { input });
+
+/** 断开受控会话（待认证 / 已授权 / 受控中）；没有匹配会话时返回 false。 */
+export const mobileControlStop = (sessionId?: string | null) =>
+  invoke<boolean>("mobile_control_stop", { sessionId: sessionId ?? null });

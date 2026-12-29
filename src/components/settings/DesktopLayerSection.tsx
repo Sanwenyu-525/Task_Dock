@@ -1,7 +1,7 @@
 //! 桌面层设置区（挂在「窗口与快捷键」页）：启用开关（开启前确认）、运行状态、隐身/显示。
 //! 运行时状态全部来自后端 `desktop_layer_status` 实时回读，不伪造。
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, Layers, MonitorCog } from "lucide-react";
 import { ConfirmDialog, Switch } from "../ui";
 import {
@@ -23,6 +23,8 @@ export default function DesktopLayerSection() {
   const [busy, setBusy] = useState(false);
   const [confirmEnable, setConfirmEnable] = useState(false);
   const [confirmTakeOver, setConfirmTakeOver] = useState(false);
+  const [confirmLegacy, setConfirmLegacy] = useState<string | null>(null);
+  const takeoverInFlight = useRef(false);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -39,7 +41,8 @@ export default function DesktopLayerSection() {
   const supported = status?.supported ?? true;
   const enabled = Boolean(status?.enabled);
   const takeOverIcons = Boolean(status?.take_over_icons);
-  const takeOverDesired = takeOverIcons || Boolean(settings?.desktop_layer_take_over_icons);
+  const recovery = status?.icons_recovery ?? null;
+  const takeOverDesired = recovery ? takeOverIcons : takeOverIcons || Boolean(settings?.desktop_layer_take_over_icons);
   // 期望开着但没挂上 = 退化形态：窗口不显示，原因如实给出。
   const degraded = !enabled && (Boolean(status?.desired) || Boolean(settings?.desktop_layer_enabled));
 
@@ -90,21 +93,28 @@ export default function DesktopLayerSection() {
     }
   }
 
-  async function applyTakeOver(next: boolean) {
+  async function applyTakeOver(next: boolean, acknowledgement?: string) {
+    if (takeoverInFlight.current) return;
+    takeoverInFlight.current = true;
     setBusy(true);
     try {
-      setStatus(await desktopLayerSetTakeOverIcons(next));
+      setStatus(await (acknowledgement === undefined
+        ? desktopLayerSetTakeOverIcons(next)
+        : desktopLayerSetTakeOverIcons(next, acknowledgement)));
       await useSettingsStore.getState().load();
     } catch (error) {
       reportError(error, { operation: t("settings.desktopLayer.takeOver") });
       await refreshStatus();
+      // Backend may have saved the off intent even if restoration failed.
+      await useSettingsStore.getState().load();
     } finally {
+      takeoverInFlight.current = false;
       setBusy(false);
     }
   }
 
   function onToggleTakeOver(next: boolean) {
-    if (busy || !supported || !enabled) return;
+    if (busy || !supported || !enabled || recovery) return;
     if (next) setConfirmTakeOver(true);
     else void applyTakeOver(false);
   }
@@ -199,19 +209,21 @@ export default function DesktopLayerSection() {
         </span>
         <Switch
           checked={takeOverDesired}
-          disabled={busy || !supported || !enabled}
+          disabled={busy || !supported || !enabled || Boolean(recovery)}
           ariaLabel={t("settings.desktopLayer.takeOver")}
           onChange={onToggleTakeOver}
         />
       </div>
       <div className="setting-note">{t("settings.desktopLayer.takeOverDesc")}</div>
-      {!enabled ? (
+      {!enabled && !recovery ? (
         <div className="setting-note" data-testid="desktop-layer-takeover-need-layer">
           {t("settings.desktopLayer.takeOverNeedLayer")}
         </div>
       ) : null}
       <div className="setting-note" data-testid="desktop-layer-takeover-status">
-        {takeOverIcons ? (
+        {recovery ? (
+          <strong>{t("settings.desktopLayer.recoveryPending")}</strong>
+        ) : takeOverIcons ? (
           t("settings.desktopLayer.takeOverOn")
         ) : status?.icons_last_error ? (
           t("settings.desktopLayer.takeOverError", { error: status.icons_last_error })
@@ -219,15 +231,56 @@ export default function DesktopLayerSection() {
           t("settings.desktopLayer.takeOverOff")
         )}
       </div>
-      {enabled && !takeOverIcons ? (
+      {recovery && supported ? (
+        <>
+          {status?.icons_last_error ? <div className="setting-note settings-error" role="status">{status.icons_last_error}</div> : null}
+          {recovery.kind === "legacy_ready" ? (
+            <div className="setting-row" data-testid="desktop-layer-legacy-recovery">
+              <span>{t("settings.desktopLayer.legacyCheck")}</span>
+              <button type="button" className="btn sm ghost" disabled={busy}
+                onClick={() => setConfirmLegacy(recovery.fingerprint)}>
+                {t("settings.desktopLayer.legacyConfirm")}
+              </button>
+            </div>
+          ) : (
+            <div className="setting-row" data-testid="desktop-layer-recovery-retry-row">
+              <span>{t(recovery.kind === "legacy_blocked" ? "settings.desktopLayer.legacyBlocked" : "settings.desktopLayer.recoveryRetryHint")}</span>
+              <button type="button" className="btn sm ghost" disabled={busy}
+                data-testid="desktop-layer-recovery-retry"
+                onClick={() => void applyTakeOver(false)}>
+                {t(recovery.kind === "legacy_blocked" ? "settings.desktopLayer.recoveryRecheck" : "settings.desktopLayer.recoveryRetry")}
+              </button>
+            </div>
+          )}
+        </>
+      ) : null}
+      {enabled && !takeOverIcons && !recovery ? (
         <div className="setting-note" data-testid="desktop-layer-overlay-hint">
           {t("settings.desktopLayer.overlayHint")}
         </div>
       ) : null}
-      <div className="setting-note" data-testid="desktop-layer-takeover-pending">
-        {t("settings.desktopLayer.takeOverPending")}
-      </div>
+      {!recovery ? (
+        <div className="setting-note" data-testid="desktop-layer-takeover-pending">
+          {t("settings.desktopLayer.takeOverPending")}
+        </div>
+      ) : null}
 
+      <ConfirmDialog
+        open={confirmLegacy !== null}
+        title={t("settings.desktopLayer.legacyConfirmTitle")}
+        detail={t("settings.desktopLayer.legacyConfirmDetail")}
+        confirmLabel={t("settings.desktopLayer.legacyArchive")}
+        cancelLabel={t("settings.desktopLayer.cancel")}
+        busy={busy}
+        onConfirm={() => {
+          const acknowledgement = confirmLegacy;
+          setConfirmLegacy(null);
+          if (!busy && acknowledgement && recovery?.kind === "legacy_ready" && recovery.fingerprint === acknowledgement) {
+            void applyTakeOver(false, acknowledgement);
+          }
+        }}
+        onCancel={() => setConfirmLegacy(null)}
+      />
       <ConfirmDialog
         open={confirmEnable}
         title={t("settings.desktopLayer.confirmEnableTitle")}

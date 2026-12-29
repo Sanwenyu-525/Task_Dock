@@ -1,9 +1,11 @@
 // 阅读设置抽屉（只影响本机阅读偏好）：字号 / 行距 / 四款开源字体 / 恢复默认。
 // 面板里的控件高度与文字行高固定，切换字体或字号时不会整块重建或把底部按钮挤跳。
+import { useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 import {
   isDefaultNovelReaderSettings,
+  DEFAULT_NOVEL_READER_SETTINGS,
   NOVEL_READER_FONT_MAX,
   NOVEL_READER_FONT_MIN,
   NOVEL_READER_FONT_OPTIONS,
@@ -16,6 +18,7 @@ import {
   type NovelReaderFontId,
   type NovelReaderSettings,
 } from "../lib/novelReaderSettings";
+import { normalizeNovelPageMode, NOVEL_PAGE_MODE_OPTIONS,type NovelPageMode } from "../lib/novelPageInteraction";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
 
@@ -39,6 +42,9 @@ export function NovelReaderSettingsSheet({
   settings,
   onChange,
   onReset,
+  pageModesAvailable=false,
+  curlAvailable=false,
+  saveStatus="saved",onRetrySave,
   onClose,
 }: {
   visible: boolean;
@@ -46,19 +52,30 @@ export function NovelReaderSettingsSheet({
   settings: NovelReaderSettings;
   onChange: (next: NovelReaderSettings) => void;
   onReset: () => void;
+  pageModesAvailable?:boolean;
+  curlAvailable?:boolean;
+  saveStatus?:"saving"|"saved"|"failed";
+  onRetrySave?:()=>void;
   onClose: () => void;
 }) {
   const { tokens } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
-  const bodyMaxHeight = Math.max(180, Math.round(windowHeight * 0.78) - 220);
+  const bodyMaxHeight = Math.max(96, Math.round(windowHeight * 0.78) - 155);
   const normalized = normalizeNovelReaderSettings(settings);
+  const liveSettings=useRef(normalized);liveSettings.current=normalized;
+  const requestedMode=normalizeNovelPageMode(normalized.pageMode);
+  const activeMode=pageModesAvailable && (requestedMode!=="curl"||curlAvailable)?requestedMode:"scroll";
+  const pageOptions=NOVEL_PAGE_MODE_OPTIONS.filter(({value})=>value==="scroll" ||
+    (pageModesAvailable && (value!=="curl" || curlAvailable))).map(option=>
+      option.value==="scroll"?{...option,label:"连续滚动"}:{...option});
   const lineOption = novelReaderLineForValue(normalized.lineHeight);
   const atMin = normalized.fontSize <= NOVEL_READER_FONT_MIN;
   const atMax = normalized.fontSize >= NOVEL_READER_FONT_MAX;
   const isDefault = isDefaultNovelReaderSettings(normalized);
 
   const apply = (patch: Partial<NovelReaderSettings>) => {
-    onChange(normalizeNovelReaderSettings({ ...normalized, ...patch }));
+    const next=normalizeNovelReaderSettings({...liveSettings.current,...patch});
+    liveSettings.current=next;onChange(next);
   };
 
   return (
@@ -72,7 +89,7 @@ export function NovelReaderSettingsSheet({
         <View style={styles.headText}>
           <Text style={[styles.title, { color: tokens.text }]}>阅读设置</Text>
           <Text style={[styles.subtitle, { color: tokens.muted }]} numberOfLines={1}>
-            {projectName} · 仅本机生效，不改动原稿
+            {projectName} · 本机阅读偏好
           </Text>
         </View>
         <Pressable
@@ -91,6 +108,22 @@ export function NovelReaderSettingsSheet({
         contentContainerStyle={styles.body}
         showsVerticalScrollIndicator={false}
       >
+        <View accessibilityLabel="翻页方式">
+          <View style={styles.setHead}>
+            <Text style={[styles.setLabel, { color: tokens.text }]}>翻页方式</Text>
+          </View>
+          <SegmentedControl<NovelPageMode>
+            options={pageOptions}
+            value={activeMode}
+            onChange={(pageMode)=>apply({pageMode})}
+            accessibilityLabel="翻页方式"
+            emphasis="accent"
+          />
+          {!pageModesAvailable ? <Text style={[styles.noteText,{color:tokens.muted,marginTop:6}]}>当前阅读器仅支持连续滚动。</Text>:null}
+          {pageModesAvailable && !curlAvailable && normalizeNovelPageMode(normalized.pageMode)==="curl" ?
+            <Text style={[styles.noteText,{color:tokens.muted,marginTop:6}]}>已保存的拟真翻页在当前安装包不可用，暂用连续滚动。</Text>:null}
+          {activeMode!=="scroll" ? <Text style={[styles.noteText,{color:tokens.muted,marginTop:6}]}>向左滑动下一页，向右滑动上一页。</Text>:null}
+        </View>
         <View accessibilityLabel="字号">
           <View style={styles.setHead}>
             <Text style={[styles.setLabel, { color: tokens.text }]}>字号</Text>
@@ -104,7 +137,7 @@ export function NovelReaderSettingsSheet({
               accessibilityLabel="减小字号"
               accessibilityState={{ disabled: atMin }}
               disabled={atMin}
-              onPress={() => apply({ fontSize: normalized.fontSize - 1 })}
+              onPress={() => apply({ fontSize: liveSettings.current.fontSize - 1 })}
               style={({ pressed }) => [
                 styles.stepButton,
                 {
@@ -128,7 +161,7 @@ export function NovelReaderSettingsSheet({
               accessibilityLabel="增大字号"
               accessibilityState={{ disabled: atMax }}
               disabled={atMax}
-              onPress={() => apply({ fontSize: normalized.fontSize + 1 })}
+              onPress={() => apply({ fontSize: liveSettings.current.fontSize + 1 })}
               style={({ pressed }) => [
                 styles.stepButton,
                 {
@@ -195,17 +228,17 @@ export function NovelReaderSettingsSheet({
 
       <View style={[styles.foot, { borderTopColor: tokens.separator }]}>
         <View style={styles.note}>
-          <AppIcon name="info" size={14} color={tokens.faint} />
-          <Text style={[styles.noteText, { color: tokens.muted }]}>
-            仅保存到本机，切换作品或重新打开仍保留；不写入同步。
-          </Text>
+          {saveStatus==="saving"?<Text style={[styles.noteText,{color:tokens.muted}]}>正在保存本机偏好…</Text>:null}
+          {saveStatus==="failed"?<Pressable accessibilityRole="button" accessibilityLabel="重试保存阅读设置" onPress={onRetrySave}>
+            <Text style={[styles.noteText,{color:tokens.danger}]}>尚未保存 · 重试</Text>
+          </Pressable>:null}
         </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="恢复默认阅读设置"
           accessibilityState={{ disabled: isDefault }}
           disabled={isDefault}
-          onPress={onReset}
+          onPress={()=>{liveSettings.current=DEFAULT_NOVEL_READER_SETTINGS;onReset();}}
           style={({ pressed }) => [
             styles.resetButton,
             {

@@ -94,3 +94,26 @@ it("缺少正文版本时禁止创建，保留可复制的备注",async()=>{
   expect(api.novelManuscriptRevisionCreate).not.toHaveBeenCalled();expect(h.result.current.note).toBe("草稿");
   expect(h.result.current.actionError).toContain("尚未读取对象版本");
 });
+
+it("合并后退役章节不提供恢复确认，也不会将永久保护误报为可刷新重试",async()=>{
+  api.novelManuscriptRevisionPreview.mockResolvedValueOnce({projectId:"p1",target:revisionFixture(),chapter:revisionListFixture().chapter,
+    previewHash:"merge",impact:{canRestore:false,retiredChapter:true,mergeHistoryProtected:true,reviewLocationsMayChange:0}});
+  const current=revisionDataFixture(), h=hook(current);
+  await act(async()=>h.result.current.setRestoreTarget(revisionFixture()));
+  expect(h.result.current.actionError).toContain("该章已并入其他章节");
+  expect(h.result.current.restoreTarget).toBeNull();expect(current.loadVersions).not.toHaveBeenCalled();
+  await act(()=>h.result.current.restore());
+  expect(api.novelManuscriptRevisionRestore).not.toHaveBeenCalled();
+});
+
+it.each(["restore", "delete"] as const)("项目在列表打开后归档：%s 以只读原因为准，不误报合章或最新版本", async (action) => {
+  api.novelManuscriptRevisionPreview.mockResolvedValueOnce({ projectId:"p1",target:revisionFixture(),chapter:revisionListFixture().chapter,
+    previewHash:"archived",impact:{projectReadOnly:true,retiredChapter:true,canRestore:false,canDelete:false,reviewLocationsMayChange:0,reviewReferencesCleared:0} });
+  const current=revisionDataFixture(), h=hook(current);
+  await act(async()=>action==="restore" ? h.result.current.setRestoreTarget(revisionFixture()) : h.result.current.setDeleteTarget(revisionFixture()));
+  expect(h.result.current.actionError).toBe(action==="restore" ? "项目当前为只读，不能恢复正文快照。" : "项目当前为只读，不能删除历史快照。");
+  expect(h.result.current.restoreTarget).toBeNull(); expect(h.result.current.deleteTarget).toBeNull();
+  expect(current.loadVersions).not.toHaveBeenCalled();
+  await act(()=>h.result.current.restore()); await act(()=>h.result.current.deleteSnapshot());
+  expect(api.novelManuscriptRevisionRestore).not.toHaveBeenCalled(); expect(api.novelManuscriptRevisionDelete).not.toHaveBeenCalled();
+});

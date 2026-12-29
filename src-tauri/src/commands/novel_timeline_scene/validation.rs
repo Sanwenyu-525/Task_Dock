@@ -215,6 +215,11 @@ pub(crate) fn validate_event_draft(
 
     match time_kind.as_str() {
         "absolute" => {
+            if !end_value.is_empty() || anchor.is_some() || !relative_offset.is_empty() {
+                return Err(AppError::Validation(
+                    "绝对时间不能同时携带结束时间、相对锚点或偏移".into(),
+                ));
+            }
             if start_value.is_empty() {
                 return Err(AppError::Validation("绝对时间必须填写起始时间".into()));
             }
@@ -225,6 +230,11 @@ pub(crate) fn validate_event_draft(
             }
         }
         "interval" => {
+            if anchor.is_some() || !relative_offset.is_empty() {
+                return Err(AppError::Validation(
+                    "区间时间不能同时携带相对锚点或偏移".into(),
+                ));
+            }
             if start_value.is_empty() || end_value.is_empty() {
                 return Err(AppError::Validation(
                     "区间时间必须同时填写开始与结束".into(),
@@ -232,6 +242,11 @@ pub(crate) fn validate_event_draft(
             }
         }
         "relative" => {
+            if !start_value.is_empty() || !end_value.is_empty() {
+                return Err(AppError::Validation(
+                    "相对时间不能同时携带绝对或区间时间值".into(),
+                ));
+            }
             if anchor.is_none() {
                 return Err(AppError::Validation("相对时间必须选择锚点事件".into()));
             }

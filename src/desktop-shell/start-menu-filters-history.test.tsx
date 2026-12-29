@@ -144,9 +144,9 @@ function mixedGroups(): GlobalSearchGroup[] {
   ];
 }
 
-async function setup() {
+async function setup(session?: { sessionId: string; isCurrent: () => boolean }) {
   const user = userEvent.setup();
-  render(<StartMenuApp />);
+  render(<StartMenuApp session={session} />);
   const input = screen.getByRole("textbox", { name: /搜索应用/ });
   await screen.findByText("已固定");
   await new Promise((resolve) => setTimeout(resolve, 80));
@@ -197,7 +197,7 @@ describe("StartMenuApp search history and filters", () => {
 
   it("filters by content category, resets selection, and opens the chosen result", async () => {
     state.globalSearch.mockResolvedValue(response("vs", mixedGroups()));
-    const { user, input } = await setup();
+    const { user, input } = await setup({sessionId:"current-filter-menu",isCurrent:()=>true});
     await user.type(input, "vs");
     await screen.findByRole("option", { name: /VS Code/ });
 
@@ -227,7 +227,8 @@ describe("StartMenuApp search history and filters", () => {
       },
     });
     await waitFor(() => expect(state.recordSearch).toHaveBeenCalledWith("vs"));
-    await waitFor(() => expect(state.close).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(state.close).toHaveBeenCalledWith("current-filter-menu"));
+    expect(state.close).toHaveBeenCalledTimes(1);
   });
 
   it("restores all groups with 全部 and resets the filter when the query changes", async () => {
@@ -259,6 +260,69 @@ describe("StartMenuApp search history and filters", () => {
     await user.click(screen.getByRole("button", { name: "清除" }));
     await waitFor(() => expect(state.clearSearchHistory).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText("最近搜索")).toBeNull());
+  });
+
+  it("retains visible history when clearing fails and allows a confirmed retry", async () => {
+    state.searchHistory.mockResolvedValue(["周报", "vscode"]);
+    state.clearSearchHistory.mockRejectedValueOnce(new Error("clear store denied"));
+    const { user } = await setup();
+    await screen.findByRole("button", { name: "周报" });
+    await user.click(screen.getByRole("button", { name: "清除" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("清除搜索历史失败，请重试");
+    expect(screen.getByRole("button", { name: "周报" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "vscode" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "清除" }));
+    await waitFor(() => expect(state.clearSearchHistory).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("最近搜索")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("retains the last confirmed history after a rejected remount read and explicitly retries without exposing raw errors", async () => {
+    state.searchHistory
+      .mockResolvedValueOnce(["上次读到的关键词"])
+      .mockRejectedValueOnce(new Error("PRIVATE_HISTORY_DB_DETAIL"))
+      .mockResolvedValueOnce(["重读确认的关键词"]);
+    const first = render(<StartMenuApp />);
+    await screen.findByRole("button", { name: "上次读到的关键词" });
+    first.unmount();
+    const { user } = await setup();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("读取搜索历史失败");
+    expect(alert.textContent).not.toContain("PRIVATE_HISTORY_DB_DETAIL");
+    expect(screen.getByRole("button", { name: "上次读到的关键词" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "重试读取" }));
+    expect(await screen.findByRole("button", { name: "重读确认的关键词" })).toBeTruthy();
+    expect(state.searchHistory).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("button", { name: "上次读到的关键词" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("rolls back a failed optimistic record and writes it again only on explicit record retry", async () => {
+    state.searchHistory.mockResolvedValue(["已确认词"]);
+    state.recordSearch
+      .mockRejectedValueOnce(new Error("PRIVATE_RECORD_DB_DETAIL"))
+      .mockResolvedValueOnce(["vs", "已确认词"]);
+    const { user, input } = await setup();
+    await screen.findByRole("button", { name: "已确认词" });
+    await user.type(input, "vs");
+    await screen.findByRole("option", { name: /VS Code/ });
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(state.recordSearch).toHaveBeenCalledWith("vs"));
+    await user.clear(input);
+    expect.soft(screen.queryByRole("button", { name: /^vs$/ })).toBeNull();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("记录搜索历史失败");
+    expect(alert.textContent).not.toContain("PRIVATE_RECORD_DB_DETAIL");
+    expect(screen.getByRole("button", { name: "已确认词" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^vs$/ })).toBeNull();
+    expect(state.recordSearch).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "重试记录" }));
+    expect(await screen.findByRole("button", { name: /^vs$/ })).toBeTruthy();
+    expect(state.recordSearch).toHaveBeenCalledTimes(2);
+    expect(state.recordSearch).toHaveBeenLastCalledWith("vs");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("records a search only after a result opens successfully", async () => {

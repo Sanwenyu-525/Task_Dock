@@ -19,63 +19,23 @@ import {
 } from "../lib/novelHandoff";
 import type { PendingHandoffTarget } from "../lib/novelHandoffLaunch";
 
-interface PaperPalette {
-  card: string;
-  border: string;
-  ink: string;
-  sub: string;
-  faint: string;
-  accent: string;
-  accentText: string;
-  accentSoft: string;
-  warnBg: string;
-  warnBorder: string;
-  warnText: string;
-  cacheBg: string;
-  cacheBorder: string;
-  cacheText: string;
-  optionBg: string;
-  selectedBorder: string;
-}
+import { novelCompanionPalette } from "../theme/novelCompanionPalette";
+import { radius, type ColorScheme, type Palette } from "../theme/tokens";
 
-function paperPalette(scheme: "light" | "dark"): PaperPalette {
-  if (scheme === "dark") {
-    return {
-      card: "#241d12",
-      border: "#3b3020",
-      ink: "#f4e8d0",
-      sub: "#c4b18d",
-      faint: "#9c8a68",
-      accent: "#a5b4fc",
-      accentText: "#1f2440",
-      accentSoft: "#2c2a44",
-      warnBg: "#332414",
-      warnBorder: "#5a3d1d",
-      warnText: "#f0c383",
-      cacheBg: "#2d2517",
-      cacheBorder: "#4a3c27",
-      cacheText: "#d8bd8a",
-      optionBg: "#211a10",
-      selectedBorder: "#818cf8",
-    };
-  }
+function handoffPalette(scheme: ColorScheme, theme: Palette) {
+  const p = novelCompanionPalette(scheme, theme);
   return {
-    card: "#fffdf7",
-    border: "#e7dcc6",
-    ink: "#33281a",
-    sub: "#8a7859",
-    faint: "#a08d6c",
-    accent: "#4f46e5",
-    accentText: "#ffffff",
-    accentSoft: "#eef2ff",
-    warnBg: "#fdf6ec",
-    warnBorder: "#f0ddbd",
-    warnText: "#92601a",
-    cacheBg: "#fdf3e3",
-    cacheBorder: "#f3d3a3",
-    cacheText: "#92601a",
-    optionBg: "#fffdf7",
-    selectedBorder: "#4f46e5",
+    card: p.accentSoft, border: p.accentBorder, ink: p.text,
+    sub: p.textSoft, faint: p.muted,
+    collapsedBg: p.card, collapsedBorder: p.cardBorder,
+    accent: p.accentFill, accentText: p.onAccent, topAccent: p.accentText,
+    accentSoft: p.accentSoft, ghostBg: p.card, ghostBorder: p.cardBorder,
+    ghostText: p.textSoft, warnBg: p.warnSoft, warnBorder: p.warnBorder,
+    warnText: p.warn, cacheBg: p.warnSoft, cacheBorder: p.warnBorder,
+    cacheText: p.muted, sheetSub: p.textSoft, optionTitle: p.text,
+    optionSub: p.muted, time: p.muted, optionBg: p.card,
+    selectedBorder: p.selectedAccentBorder, optionBorder: p.cardBorder,
+    cancelBg: p.searchFace,
   };
 }
 
@@ -91,6 +51,10 @@ export interface NovelContinueCardProps {
   now?: number;
   /** 没有电脑进度时是否显示“电脑端暂无进度”一行；默认收起。 */
   showEmpty?: boolean;
+  /** Cached evidence may remain visible, but cannot launch a journey while a read is unconfirmed. */
+  handoffBlocked?: boolean;
+  handoffChecking?: boolean;
+  chapterDirectoryVerified?: boolean;
   onContinueComputer?: (target: PendingHandoffTarget) => void;
   onStayLocal?: (target: PendingHandoffTarget) => void;
   onDismiss?: () => void;
@@ -119,14 +83,18 @@ export function NovelContinueCard({
   syncedAt,
   now = Date.now(),
   showEmpty = false,
+  handoffBlocked = false,
+  handoffChecking = false,
+  chapterDirectoryVerified = true,
   onContinueComputer,
   onStayLocal,
   onDismiss,
 }: NovelContinueCardProps) {
-  const { scheme } = useTheme();
-  const c = paperPalette(scheme);
+  const { scheme, tokens } = useTheme();
+  const c = handoffPalette(scheme, tokens);
   const [choiceOpen, setChoiceOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const continuationDisabled = handoffBlocked || handoffChecking || !chapterDirectoryVerified;
 
   const handoff = useMemo<CompanionHandoff>(() => {
     if (handoffProp) return handoffProp;
@@ -155,11 +123,18 @@ export function NovelContinueCard({
     setDismissed(false);
     setChoiceOpen(false);
   }, [projectId, handoff.computer?.updatedAt]);
+  // A choice must be repeated against fresh locations, not silently accept a
+  // newly arrived position or an unreadable local location behind an open sheet.
+  useEffect(() => {
+    setChoiceOpen(false);
+  }, [handoffBlocked, chapterDirectoryVerified,
+    handoff.computer?.chapterId, handoff.computer?.paragraphIndex, handoff.computer?.mode,
+    localProgress?.updatedAt, localProgress?.chapterId, localProgress?.paragraphIndex, localProgress?.mode]);
 
   if (!handoff.computer) {
     if (!showEmpty) return null;
     return (
-      <View style={[styles.collapsed, { borderColor: c.border, backgroundColor: c.card }]}>
+      <View style={[styles.collapsed, { borderColor: c.collapsedBorder, backgroundColor: c.collapsedBg }]}>
         <AppIcon name="book-open" size={15} color={c.faint} />
         <Text style={[styles.collapsedText, { color: c.faint }]}>电脑端暂无进度</Text>
       </View>
@@ -177,14 +152,14 @@ export function NovelContinueCard({
     onDismiss?.();
   };
 
-  if (view.chapterMissing) {
+  if (view.chapterMissing && chapterDirectoryVerified) {
     return (
       <View style={[styles.card, styles.warningCard, { backgroundColor: c.warnBg, borderColor: c.warnBorder }]}>
         <View style={styles.topLine}>
           <AppIcon name="warning" size={15} color={c.warnText} />
           <Text style={[styles.topText, { color: c.warnText }]}>电脑进度不可用</Text>
         </View>
-        <Text style={[styles.location, { color: c.ink }]}>电脑上次所在章节已不存在</Text>
+        <Text style={[styles.location, { color: c.warnText }]}>电脑上次所在章节已不存在</Text>
         <Text style={[styles.time, { color: c.faint }]} numberOfLines={2}>
           {timeLabel}
           {computer.chapterTitle ? ` · 原章节：${computer.chapterTitle}` : ""}
@@ -216,11 +191,13 @@ export function NovelContinueCard({
     : null;
 
   const emitComputer = () => {
+    if (continuationDisabled) return;
     setChoiceOpen(false);
     onContinueComputer?.(toTarget(projectId, computer, "computer"));
   };
 
   const handlePrimaryPress = () => {
+    if (continuationDisabled) return;
     if (view.hasNewerLocal && localProgress && localChapterExists) {
       setChoiceOpen(true);
       return;
@@ -229,7 +206,7 @@ export function NovelContinueCard({
   };
 
   const emitLocal = () => {
-    if (!localProgress || !localChapterExists) return;
+    if (continuationDisabled || !localProgress || !localChapterExists) return;
     setChoiceOpen(false);
     onStayLocal?.(toTarget(projectId, localProgress, "local"));
   };
@@ -240,20 +217,26 @@ export function NovelContinueCard({
         style={[
           styles.card,
           { backgroundColor: c.card, borderColor: c.border },
-          offline ? styles.offlineCard : null,
+          offline
+            ? {
+                borderStyle: "dashed",
+                backgroundColor: c.cacheBg,
+                borderColor: c.cacheBorder,
+              }
+            : null,
         ]}
       >
         <View style={styles.topLine}>
-          <AppIcon name={offline ? "cloudOff" : "send"} size={14} color={c.sub} />
-          <Text style={[styles.topText, { color: c.sub }]}>
+          <AppIcon name={offline ? "cloudOff" : "send"} size={15} color={offline ? c.time : c.topAccent} />
+          <Text style={[styles.topText, { color: offline ? c.time : c.topAccent }]}>
             {offline ? "离线缓存 · 电脑上次停在" : "电脑上次停在"}
           </Text>
         </View>
 
-        <Text style={[styles.location, { color: c.ink }]} numberOfLines={2}>
+        <Text style={[styles.location, offline && styles.offlineLocation, { color: c.ink }]} numberOfLines={2}>
           {locationLabel ?? "位置信息不完整"}
         </Text>
-        <Text style={[styles.time, { color: c.faint }]} numberOfLines={2}>
+        <Text style={[styles.time, { color: c.time }]} numberOfLines={2}>
           {timeLabel || "时间未知"}
           {offline && effectiveSyncedAt
             ? ` · 上次同步 ${formatHandoffClock(effectiveSyncedAt)}`
@@ -261,7 +244,7 @@ export function NovelContinueCard({
         </Text>
 
         {offline ? (
-          <View style={[styles.cacheBox, { backgroundColor: c.cacheBg, borderColor: c.cacheBorder }]}>
+          <View style={styles.cacheBox}>
             <AppIcon name="cloudOff" size={13} color={c.cacheText} />
             <Text style={[styles.cacheText, { color: c.cacheText }]}>
               当前离线，显示的是缓存位置；恢复在线后刷新。
@@ -269,14 +252,23 @@ export function NovelContinueCard({
           </View>
         ) : null}
 
+        {handoffBlocked || !chapterDirectoryVerified ? (
+          <View style={styles.cacheBox}>
+            <AppIcon name="warning" size={13} color={c.cacheText} />
+            <Text style={[styles.cacheText, { color: c.cacheText }]}>
+              {localLocation ? `上次确认手机位置：${localLocation}。` : "当前位置尚未完整核对。"}重新读取后才能继续接力。
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="从电脑继续"
+            disabled={continuationDisabled}
             onPress={handlePrimaryPress}
             style={({ pressed }) => [
               styles.primaryButton,
-              { backgroundColor: c.accent, opacity: pressed ? 0.88 : 1 },
+              { backgroundColor: c.accent, opacity: continuationDisabled ? 0.55 : pressed ? 0.88 : 1 },
             ]}
           >
             <AppIcon name="book-open" size={15} color={c.accentText} />
@@ -288,68 +280,70 @@ export function NovelContinueCard({
             onPress={handleDismiss}
             style={({ pressed }) => [
               styles.ghostButton,
-              { borderColor: c.border, opacity: pressed ? 0.72 : 1 },
+              { backgroundColor: c.ghostBg, borderColor: c.ghostBorder, opacity: pressed ? 0.72 : 1 },
             ]}
           >
-            <Text style={[styles.ghostText, { color: c.sub }]}>暂不</Text>
+            <Text style={[styles.ghostText, { color: c.ghostText }]}>暂不</Text>
           </Pressable>
         </View>
       </View>
 
       <BottomSheet
-        visible={choiceOpen}
+        visible={choiceOpen && !handoffBlocked && chapterDirectoryVerified}
         onRequestClose={() => setChoiceOpen(false)}
         accessibilityLabel="选择继续位置"
       >
-        <Text style={[styles.sheetTitle, { color: c.ink }]}>选择继续位置</Text>
-        <Text style={[styles.sheetSubtitle, { color: c.sub }]}>
-          手机上有更新的阅读位置。选择后不会覆盖另一端的进度，可在同步后再切换。
+        <Text style={[styles.sheetTitle, { color: c.ink }]}>本机也有更新的位置</Text>
+        <Text style={[styles.sheetSubtitle, { color: c.sheetSub }]}>
+          {handoffChecking ? "正在重新核对接力位置，请稍候。" : "从电脑继续不会覆盖你在手机上的阅读/修改进度。请选择这次要接上的位置。"}
         </Text>
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="从电脑位置继续"
+          disabled={continuationDisabled}
           onPress={emitComputer}
           style={({ pressed }) => [
             styles.choiceOption,
             {
-              backgroundColor: c.optionBg,
+              backgroundColor: c.accentSoft,
               borderColor: c.selectedBorder,
-              opacity: pressed ? 0.86 : 1,
+              opacity: continuationDisabled ? 0.55 : pressed ? 0.86 : 1,
             },
           ]}
         >
-          <View style={styles.choiceTop}>
-            <Text style={[styles.choiceTitle, { color: c.ink }]}>从电脑继续</Text>
-            <AppIcon name="check" size={16} color={c.accent} />
+          <View style={styles.choiceMain}>
+            <Text style={[styles.choiceTitle, { color: c.optionTitle }]}>从电脑继续</Text>
+            <Text style={[styles.choiceDetail, { color: c.optionSub }]} numberOfLines={2}>
+              {locationLabel ?? "电脑位置"} · {timeLabel}
+            </Text>
           </View>
-          <Text style={[styles.choiceDetail, { color: c.sub }]} numberOfLines={2}>
-            {locationLabel ?? "电脑位置"} · {timeLabel}
-          </Text>
+          <AppIcon name="chevronRight" size={17} color={c.optionSub} />
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={localChapterExists ? "留在手机位置继续" : "手机章节已不存在"}
-          disabled={!localChapterExists}
+          disabled={continuationDisabled || !localChapterExists}
           onPress={emitLocal}
           style={({ pressed }) => [
             styles.choiceOption,
             {
               backgroundColor: c.optionBg,
-              borderColor: c.border,
-              opacity: !localChapterExists ? 0.55 : pressed ? 0.86 : 1,
+              borderColor: c.optionBorder,
+              opacity: continuationDisabled || !localChapterExists ? 0.55 : pressed ? 0.86 : 1,
             },
           ]}
         >
-          <View style={styles.choiceTop}>
-            <Text style={[styles.choiceTitle, { color: c.ink }]}>留在手机位置</Text>
+          <View style={styles.choiceMain}>
+            <Text style={[styles.choiceTitle, { color: c.optionTitle }]}>留在手机位置</Text>
+            <Text style={[styles.choiceDetail, { color: c.optionSub }]} numberOfLines={2}>
+              {localChapterExists
+                ? `${localLocation ?? "手机位置"} · ${formatHandoffTime(localProgress?.updatedAt ?? 0, now)}`
+                : "手机上次所在章节已不存在，无法直接跳转"}
+            </Text>
           </View>
-          <Text style={[styles.choiceDetail, { color: c.sub }]} numberOfLines={2}>
-            {localChapterExists
-              ? `${localLocation ?? "手机位置"} · ${formatHandoffTime(localProgress?.updatedAt ?? 0, now)}`
-              : "手机上次所在章节已不存在，无法直接跳转"}
-          </Text>
+          <AppIcon name="chevronRight" size={17} color={c.optionSub} />
         </Pressable>
 
         <Pressable
@@ -358,7 +352,7 @@ export function NovelContinueCard({
           onPress={() => setChoiceOpen(false)}
           style={({ pressed }) => [
             styles.cancelButton,
-            { borderColor: c.border, opacity: pressed ? 0.72 : 1 },
+            { backgroundColor: c.cancelBg, opacity: pressed ? 0.72 : 1 },
           ]}
         >
           <Text style={[styles.cancelText, { color: c.sub }]}>取消</Text>
@@ -372,19 +366,18 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: radius.row,
     paddingHorizontal: 14,
     paddingTop: 13,
-    paddingBottom: 12,
+    paddingBottom: 13,
   },
-  offlineCard: {},
   warningCard: {},
   collapsed: {
     width: "100%",
     minHeight: 44,
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    borderRadius: radius.control,
+    paddingHorizontal: 13,
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
@@ -396,51 +389,52 @@ const styles = StyleSheet.create({
   topLine: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
   },
   topText: {
-    fontSize: 11.5,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 11,
     lineHeight: 16,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   location: {
     marginTop: 7,
-    fontSize: 14.5,
+    marginBottom: 2,
+    fontSize: 13.5,
     lineHeight: 21,
     fontWeight: "800",
-    letterSpacing: -0.1,
   },
+  offlineLocation: { fontSize: 12.5 },
   time: {
-    marginTop: 3,
+    marginTop: 0,
+    marginBottom: 11,
     fontSize: 11,
     lineHeight: 16,
     fontWeight: "500",
   },
   cacheBox: {
-    marginTop: 9,
+    marginTop: 2,
+    marginBottom: 10,
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
+    alignItems: "center",
+    gap: 5,
   },
   cacheText: {
     flex: 1,
-    fontSize: 10.5,
-    lineHeight: 15,
-    fontWeight: "600",
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: "400",
   },
   actions: {
     flexDirection: "row",
     gap: 8,
-    marginTop: 11,
+    marginTop: 0,
   },
   primaryButton: {
     minHeight: 44,
     flex: 1,
-    borderRadius: 11,
+    borderRadius: radius.control,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -454,7 +448,8 @@ const styles = StyleSheet.create({
   },
   ghostButton: {
     minHeight: 44,
-    borderRadius: 11,
+    flex: 1,
+    borderRadius: radius.control,
     borderWidth: 1,
     paddingHorizontal: 15,
     alignItems: "center",
@@ -463,52 +458,54 @@ const styles = StyleSheet.create({
   ghostText: {
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   sheetTitle: {
     fontSize: 16,
     lineHeight: 22,
     fontWeight: "800",
-    marginTop: 2,
+    marginTop: 0,
+    marginBottom: 6,
   },
   sheetSubtitle: {
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 7,
-    marginBottom: 14,
+    fontSize: 12.5,
+    lineHeight: 21,
+    marginTop: 0,
+    marginBottom: 15,
   },
   choiceOption: {
-    borderWidth: 1.5,
-    borderRadius: 14,
-    paddingHorizontal: 13,
-    paddingVertical: 12,
-    minHeight: 58,
-    marginBottom: 10,
-  },
-  choiceTop: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: radius.row,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    minHeight: 56,
+    marginBottom: 9,
+  },
+  choiceMain: {
+    flex: 1,
+    minWidth: 0,
   },
   choiceTitle: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13.5,
+    lineHeight: 19,
     fontWeight: "800",
   },
   choiceDetail: {
-    marginTop: 5,
+    marginTop: 2,
     fontSize: 11.5,
     lineHeight: 17,
-    fontWeight: "500",
+    fontWeight: "400",
   },
   cancelButton: {
     minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: radius.control,
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 2,
+    marginTop: 4,
   },
   cancelText: {
     fontSize: 13,

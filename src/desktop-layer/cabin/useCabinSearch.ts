@@ -12,6 +12,7 @@ import { buildLocalSections, flattenSections, mergeGlobalSections } from "./cabi
 
 const DEBOUNCE_MS = 180;
 const LIMIT_PER_CATEGORY = 6;
+const EMPTY_GROUPS: GlobalSearchGroup[] = [];
 
 export interface CabinSearchState {
   inputRef: RefObject<HTMLInputElement | null>;
@@ -30,6 +31,7 @@ export interface CabinSearchState {
 export interface CabinSearchOptions {
   open: boolean;
   focusNonce: number;
+  scopeKey?: number;
   commands: CommandRow[];
   files: DesktopFileItem[];
   zoneLabels: Record<CabinZone, string>;
@@ -45,6 +47,7 @@ export function useCabinSearch(options: CabinSearchOptions): CabinSearchState {
   const {
     open,
     focusNonce,
+    scopeKey = 0,
     commands,
     files,
     zoneLabels,
@@ -57,11 +60,19 @@ export function useCabinSearch(options: CabinSearchOptions): CabinSearchState {
   } = options;
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  const [groups, setGroups] = useState<GlobalSearchGroup[]>([]);
+  const [request, setRequest] = useState(() => ({ scope: scopeKey, value: "" }));
+  const [response, setResponse] = useState<{ request: typeof request; groups: GlobalSearchGroup[]; error: string | null } | null>(null);
+  // Identity, not just query text, prevents A → B → A or reopened-scope stale results.
+  const query = open && request.scope === scopeKey ? request.value : "";
+  const currentResponse = query.trim() && response?.request === request ? response : null;
+  const groups = currentResponse?.groups ?? EMPTY_GROUPS;
+  const loading = Boolean(query.trim()) && !currentResponse;
+  const error = currentResponse?.error ?? null;
   const [activeIndex, setActiveIndex] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  function setQuery(value: string) {
+    setRequest(current => current.scope === scopeKey && current.value === value ? current : { scope: scopeKey, value });
+    setActiveIndex(0);
+  }
 
   const onChooseCommandRef = useRef(onChooseCommand);
   onChooseCommandRef.current = onChooseCommand;
@@ -88,10 +99,8 @@ export function useCabinSearch(options: CabinSearchOptions): CabinSearchState {
 
   useEffect(() => {
     if (!open) {
-      setQuery("");
-      setGroups([]);
-      setLoading(false);
-      setError(null);
+      setRequest({ scope: scopeKey, value: "" });
+      setResponse(null);
       setActiveIndex(0);
       return;
     }
@@ -110,33 +119,22 @@ export function useCabinSearch(options: CabinSearchOptions): CabinSearchState {
       inputRef.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, focusNonce]);
+  }, [open, focusNonce, scopeKey]);
 
   useEffect(() => {
-    if (!open) return;
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setGroups([]);
-      setLoading(false);
-      setError(null);
-      return;
-    }
+    if (!open || request.scope !== scopeKey || !request.value.trim()) return;
     let alive = true;
-    setLoading(true);
-    setError(null);
+    const trimmed = request.value.trim();
     const timer = window.setTimeout(() => {
       void globalSearch(trimmed, null, LIMIT_PER_CATEGORY).then(
-        (response) => {
+        (result) => {
           if (!alive) return;
-          setGroups(response.groups);
+          setResponse({ request, groups: result.groups, error: null });
           setActiveIndex(0);
-          setLoading(false);
         },
         (cause) => {
           if (!alive) return;
-          setGroups([]);
-          setError(errorMessage(cause));
-          setLoading(false);
+          setResponse({ request, groups: [], error: errorMessage(cause) });
         },
       );
     }, DEBOUNCE_MS);
@@ -144,7 +142,7 @@ export function useCabinSearch(options: CabinSearchOptions): CabinSearchState {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [open, query]);
+  }, [open, request, scopeKey]);
 
   useEffect(() => {
     if (activeIndex >= rows.length) setActiveIndex(0);
@@ -170,6 +168,7 @@ export function useCabinSearch(options: CabinSearchOptions): CabinSearchState {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (rows.length > 0) setActiveIndex((index) => (index + 1) % rows.length);

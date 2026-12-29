@@ -6,11 +6,19 @@ import type { WorkspaceResourceLink, WorkspaceResourcePage } from "../../../lib/
 import { creativeInvoke } from "../ipc";
 import type { CreativeModuleProps } from "../types";
 import { Field, errorText } from "./shared";
+import { ResearchSaveUnconfirmedError } from "./researchSaveReceipt";
 import "./briefNoteExcerpt.css";
 
 type Note = { id: string; title: string; content: string; revision: number };
-type NoteRead = { linkId: string; target: string; note?: Note; error?: string };
+type NoteRead = { source: WorkspaceResourceLink; note?: Note; error?: string };
 type ExcerptDraft<Field extends string> = { field: Field | ""; excerpt: string; selections: string[] };
+type SourceDraft<Field extends string> = {
+  source: WorkspaceResourceLink;
+  noteId: string;
+  noteRevision: number;
+  noteTitle: string;
+  draft: ExcerptDraft<Field>;
+};
 const EMPTY_EXCERPT: ExcerptDraft<never> = { field: "", excerpt: "", selections: [] };
 const PAGE_SIZE = 20;
 
@@ -25,6 +33,13 @@ export type NoteExcerptSelection<Field extends string> = {
   appliedText: string;
 };
 
+type PendingResearch<Field extends string> = {
+  projectId: string;
+  selection: NoteExcerptSelection<Field>;
+  error: string;
+  retry?: () => Promise<unknown>;
+};
+
 type NoteExcerptProps<Field extends string> = {
   projectId: string;
   targetLabel: string;
@@ -37,19 +52,28 @@ type NoteExcerptProps<Field extends string> = {
     onSave: (selection: NoteExcerptSelection<Field>) => Promise<void> } });
 
 export function NovelNoteExcerpt<Field extends string>(props: NoteExcerptProps<Field>) {
+  return <ScopedExcerpt<Field> key={props.projectId} {...props} />;
+}
+
+function ScopedExcerpt<Field extends string>(props: NoteExcerptProps<Field>) {
   const [open, setOpen] = useState(false);
+  // Keep an unknown write receipt and its original retry closure while the
+  // author checks history or temporarily closes this same object's dialog.
+  const [pending, setPending] = useState<PendingResearch<Field> | null>(null);
   return (
     <>
-      <button type="button" className="novel-btn-ghost" disabled={props.disabled}
-        onClick={() => { props.record?.onOpen(); setOpen(true); }}>
-        {props.record ? "记录调研来源" : "从本书笔记摘录"}
+      <button type="button" className="novel-btn-ghost" disabled={props.disabled && !pending}
+        onClick={() => { if (!pending) props.record?.onOpen(); setOpen(true); }}>
+        {pending ? "调研保存待确认" : props.record ? "记录调研来源" : "从本书笔记摘录"}
       </button>
-      {open && <NovelNoteExcerptDialog {...props} key={props.projectId} onClose={() => setOpen(false)} />}
+      {open && <NovelNoteExcerptDialog<Field> {...props} pending={pending} onPendingChange={setPending} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, values, fields, disabled, onAppend, record, onNotice, onClose }: NoteExcerptProps<Field> & { onClose: () => void }) {
+function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, values, fields, disabled, onAppend, record, onNotice, onClose, pending, onPendingChange }: NoteExcerptProps<Field> & {
+  onClose: () => void; pending: PendingResearch<Field> | null; onPendingChange: (value: PendingResearch<Field> | null) => void;
+}) {
   const inputId = useId();
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<WorkspaceResourcePage | null>(null);
@@ -58,57 +82,71 @@ function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, 
   const [selected, setSelected] = useState<WorkspaceResourceLink | null>(null);
   const [read, setRead] = useState<NoteRead | null>(null);
   const [noteRetry, setNoteRetry] = useState(0);
-  const [noteDrafts, setNoteDrafts] = useState<Record<string, ExcerptDraft<Field>>>({});
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, SourceDraft<Field>>>({});
   const [selection, setSelection] = useState<{ read: NoteRead; text: string } | null>(null);
   const originalRef = useRef<HTMLTextAreaElement>(null);
   const appendSelectionRef = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
+  const alive = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const locked = disabled || saving;
+  const locked = disabled || saving || Boolean(pending) || !page;
 
   useEffect(() => { if (disabled) setSelection(null); }, [disabled]);
 
   useEffect(() => {
+    if (pending) return;
     let active = true;
     setSelection(null);
     setPage(null);
     setListError(null);
     void workspaceResourceList(projectId, "note", offset, PAGE_SIZE).then((result) => {
       if (!active) return;
+      if (!result || !Array.isArray(result.links)) { setListError("未取得关联笔记列表"); return; }
       const links = result.links.filter(link => link.projectId === projectId && link.kind === "note");
       setPage({ ...result, links });
-      setSelected((current) => current ? links.find((link) => link.id === current.id
-        && link.target === current.target && link.targetExists) ?? null : null);
+      setSelected((current) => {
+        const link = current && links.find(link => link.id === current.id && link.target === current.target && link.targetExists === true);
+        // The new list snapshot always revalidates the selected note, even if
+        // the association fields themselves did not change.
+        return link ? { ...link } : null;
+      });
     }, (error) => { if (active) setListError(errorText(error)); });
     return () => { active = false; };
-  }, [projectId, offset, listRetry]);
+  }, [projectId, offset, listRetry, pending]);
 
   useEffect(() => {
-    if (!selected || selected.projectId !== projectId || selected.kind !== "note" || !selected.targetExists) return;
+    if (pending || !selected || selected.projectId !== projectId || selected.kind !== "note" || selected.targetExists !== true) return;
     let active = true;
     setRead(null);
     // 不列全局笔记，也不在选择前读取正文。
     void creativeInvoke<Note>("notes_get", { id: selected.target }).then((note) => {
       if (!active) return;
-      const error = note.id !== selected.target ? "返回的笔记与所选来源不一致，请重试读取原文。"
-        : !Number.isSafeInteger(note.revision) || note.revision < 1 ? "未取得笔记版本，请重试读取原文。" : null;
-      setRead(error ? { linkId: selected.id, target: selected.target, error }
-        : { linkId: selected.id, target: selected.target, note });
+      const error = !note || note.id !== selected.target ? "返回的笔记与所选来源不一致，请重试读取原文。"
+        : !Number.isSafeInteger(note.revision) || note.revision < 1 ? "未取得笔记版本，请重试读取原文。"
+        : typeof note.title !== "string" || typeof note.content !== "string" ? "笔记原文不完整，请重试读取。": null;
+      setRead(error ? { source: selected, error } : { source: selected, note });
     }, (error) => {
-      if (active) setRead({ linkId: selected.id, target: selected.target, error: errorText(error) });
+      if (active) setRead({ source: selected, error: errorText(error) });
     });
     return () => { active = false; };
-  }, [selected, noteRetry, projectId]);
+  }, [selected, noteRetry, projectId, pending]);
 
-  const currentRead = selected?.projectId === projectId && selected.kind === "note" && selected.targetExists
-    && read?.linkId === selected.id && read.target === selected.target ? read : null;
+  const linkVerified = selected?.projectId === projectId && selected.kind === "note" && selected.targetExists === true &&
+    page?.links.some(link => link.id === selected.id && link.target === selected.target && link.targetExists === true);
+  const currentRead = linkVerified && read?.source === selected ? read : null;
   const note = currentRead?.note;
-  const noteKey = note ? `${note.id}:${note.revision}` : null;
-  const { field, excerpt, selections } = (noteKey && noteDrafts[noteKey]) || EMPTY_EXCERPT;
+  const noteKey = note && selected ? JSON.stringify([selected.id, note.id, note.revision]) : null;
+  const { field, excerpt, selections } = (noteKey && noteDrafts[noteKey]?.draft) || EMPTY_EXCERPT;
+  const otherDrafts = Object.entries(noteDrafts).filter(([key, value]) => key !== noteKey &&
+    (value.draft.excerpt || value.draft.selections.length));
   const updateNoteDraft = (update: (current: ExcerptDraft<Field>) => ExcerptDraft<Field>) => {
-    if (!noteKey || locked || !page) return;
-    setNoteDrafts(current => ({ ...current, [noteKey]: update(current[noteKey] ?? EMPTY_EXCERPT) }));
+    if (!noteKey || !note || !selected || locked || !linkVerified || submitting.current) return;
+    setNoteDrafts(current => ({ ...current, [noteKey]: {
+      source: selected, noteId: note.id, noteRevision: note.revision, noteTitle: note.title,
+      draft: update(current[noteKey]?.draft ?? EMPTY_EXCERPT),
+    } }));
   };
   const selectedText = page && !locked && selection?.read === currentRead ? selection?.text ?? "" : "";
   const target = fields.find((option) => option.value === (record?.field ?? field));
@@ -121,10 +159,21 @@ function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, 
   const canAppend = !locked && page && currentRead?.note && target && excerpt.trim() && !tooLong;
   const overSelectionLimit = selections.length >= 30 ||
     selections.reduce((total, text) => total + Array.from(text).length, Array.from(selectedText).length) > 20000;
-  const changePage = (next: number) => { setSelected(null); setOffset(next); };
+  const changePage = (next: number) => {
+    if (submitting.current || pending) return;
+    setSelected(null); setRead(null); setPage(null); setSelection(null); setSaveError(null); setOffset(next);
+  };
+  const refreshList = () => {
+    if (submitting.current || pending) return;
+    setPage(null); setRead(null); setSelection(null); setSaveError(null); setListRetry(value => value + 1);
+  };
+  const chooseSource = (link: WorkspaceResourceLink) => {
+    if (submitting.current || pending || link.targetExists !== true || (link.id === selected?.id && link.target === selected.target)) return;
+    setRead(null); setSelection(null); setSaveError(null); setSelected(link);
+  };
 
   async function confirm() {
-    if (!canAppend || !target || !note || !selected || submitting.current) return;
+    if (!canAppend || !target || !note || !selected || pending || submitting.current) return;
     const choice: NoteExcerptSelection<Field> = {
       linkId: selected.id, noteId: note.id, noteRevision: note.revision, noteTitle: note.title,
       field: target.value, sourceExcerpts: selections, appliedText: addition,
@@ -140,14 +189,65 @@ function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, 
     setSaveError(null);
     try {
       await record.onSave(choice);
-      onClose();
+      if (alive.current) onClose();
     } catch (error) {
-      setSaveError(errorText(error));
+      if (!alive.current) return;
+      if (error instanceof ResearchSaveUnconfirmedError) {
+        // The persistent journal owns these entries. Keeping another independent dialog copy
+        // would resurrect a resolved intent after the inline recovery control acknowledged it.
+        if (error.durable) { onNotice("info", "调研原请求已保留，请在当前对象核对保存结果。"); onClose(); return; }
+        onPendingChange({ projectId, selection: choice, error: errorText(error), retry: error.retry });
+      } else setSaveError(errorText(error));
     } finally {
       submitting.current = false;
-      setSaving(false);
+      if (alive.current) setSaving(false);
     }
   }
+
+  async function retryOriginal() {
+    if (!pending?.retry || pending.projectId !== projectId || disabled || submitting.current) return;
+    const attempt = pending;
+    submitting.current = true;
+    setSaving(true);
+    try {
+      await attempt.retry!();
+      if (!alive.current) return;
+      onPendingChange(null);
+      onNotice("ok", "调研记录已确认，可查看历史。");
+      onClose();
+    } catch (error) {
+      if (!alive.current) return;
+      // A temporary server rejection (e.g. restoration in progress) does
+      // not prove whether the original write committed. Keep its exact retry.
+      onPendingChange({ ...attempt, error: errorText(error), retry: error instanceof ResearchSaveUnconfirmedError ? error.retry ?? attempt.retry : attempt.retry });
+    } finally {
+      submitting.current = false;
+      if (alive.current) setSaving(false);
+    }
+  }
+
+  if (pending) return <Dialog open title="记录调研来源" size="lg" dismissOnScrim={false}
+    onClose={() => { if (!submitting.current) onClose(); }} footer={<>
+      {pending.retry && <button type="button" className="btn primary" disabled={saving || disabled} onClick={() => void retryOriginal()}>
+        {saving ? "正在核对…" : "原样重试保存"}
+      </button>}
+      <button type="button" className="btn ghost" disabled={saving} onClick={() => {
+        if (submitting.current) return;
+        onPendingChange(null); onNotice("info", "本次待确认已结束，不代表撤回可能已保存的记录。"); onClose();
+      }}>结束本次核对</button>
+      <button type="button" className="btn" disabled={saving} onClick={() => { if (!submitting.current) onClose(); }}>关闭并保留待确认</button>
+    </>}>
+    <div className="novel-spb-card-body">
+      {record?.context(true)}
+      <p role="alert" className="novel-load-error">调研保存结果待确认：{pending.error}</p>
+      <p className="novel-meta">{pending.retry ? "可原样重试同一请求，不会重复登记。"
+        : "当前无法安全重试原请求，请先查看调研记录。"}
+        当前版本只在本次会话保留，切换对象或重启后无法恢复。结束核对不会撤回可能已保存的记录。</p>
+      <p className="novel-meta">原笔记：{pending.selection.noteTitle || "未命名笔记"} · v{pending.selection.noteRevision}</p>
+      <Field label="摘录或我的结论"><textarea aria-label="摘录或我的结论" className="novel-textarea" readOnly rows={5} value={pending.selection.appliedText} /></Field>
+      {pending.selection.sourceExcerpts.length > 0 && <Field label="当时选中的原文"><textarea aria-label="当时选中的原文" className="novel-textarea" readOnly rows={3} value={pending.selection.sourceExcerpts.join("\n\n")} /></Field>}
+    </div>
+  </Dialog>;
 
   return (
     <Dialog open onClose={() => { if (!submitting.current) onClose(); }} title={record ? "记录调研来源" : "从本书笔记摘录"} size="lg" dismissOnScrim={false} footer={
@@ -166,7 +266,7 @@ function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, 
           <h3>本书关联笔记</h3>
           {listError ? <div className="novel-load-error" role="alert">
             <span>关联笔记读取失败：{listError}</span>
-            <button type="button" className="novel-btn-ghost" onClick={() => setListRetry((value) => value + 1)}>重试读取关联笔记</button>
+            <button type="button" className="novel-btn-ghost" onClick={refreshList}>重试读取关联笔记</button>
           </div> : !page ? <p className="novel-meta" role="status">正在读取本书关联笔记…</p> : <>
             {page.total === 0 ? <p className="novel-meta">本书还没有关联笔记。请先到「项目设置 → 项目资源」关联已有笔记，再回到这里。</p> : <>
               {page.links.length === 0 && <p className="novel-meta">本页没有笔记，请返回上一页。</p>}
@@ -174,7 +274,7 @@ function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, 
                 {page.links.map((link) => <li key={link.id}>
                   <button type="button" className="btn novel-brief-note-choice"
                     aria-pressed={selected?.id === link.id} disabled={saving || !link.targetExists}
-                    onClick={() => setSelected(link)}>
+                    onClick={() => chooseSource(link)}>
                     <span>{link.label || "未命名笔记"}</span>
                     {!link.targetExists && <span className="novel-meta">原笔记已失效，无法读取；可到项目设置检查关联。</span>}
                   </button>
@@ -187,13 +287,23 @@ function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, 
                 <span className="novel-meta">第 {Math.floor(offset / PAGE_SIZE) + 1} 页 · 共 {page.total} 条</span>
                 <button type="button" className="novel-btn-ghost" disabled={saving || !page.hasMore} onClick={() => changePage(offset + PAGE_SIZE)}>下一页笔记</button>
               </>}
-              <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => setListRetry((value) => value + 1)}>刷新关联笔记</button>
+              <button type="button" className="novel-btn-ghost" disabled={saving} onClick={refreshList}>刷新关联笔记</button>
             </div>
           </>}
         </section>
-        {!selected ? null : currentRead?.error ? <div className="novel-load-error" role="alert">
+        {otherDrafts.length > 0 && <details className="novel-spb-card">
+          <summary>其他来源或版本的未提交草稿（{otherDrafts.length}）</summary>
+          <p className="novel-meta">保留原关联和笔记版本；可查看、复制，不会自动绑定到当前笔记。关闭窗口后不保存这些草稿。</p>
+          {otherDrafts.map(([key, entry]) => <section className="novel-spb-card-body" key={key}>
+            <strong>{entry.noteTitle || entry.source.label || "未命名笔记"} · 笔记 v{entry.noteRevision}</strong>
+            {entry.draft.field && <p className="novel-meta">原目标字段：{fields.find(item => item.value === entry.draft.field)?.label || entry.draft.field}</p>}
+            <Field label="旧草稿说明"><textarea className="novel-textarea" readOnly rows={3} aria-label="旧草稿说明" value={entry.draft.excerpt} /></Field>
+            {entry.draft.selections.length > 0 && <Field label="旧草稿选中的原文"><textarea className="novel-textarea" readOnly rows={3} aria-label="旧草稿选中的原文" value={entry.draft.selections.join("\n\n")} /></Field>}
+          </section>)}
+        </details>}
+        {!page || !selected ? null : currentRead?.error ? <div className="novel-load-error" role="alert">
           <span>原文读取失败，笔记可能已删除或无法访问：{currentRead.error}</span>
-          <button type="button" className="novel-btn-ghost" onClick={() => setNoteRetry((value) => value + 1)}>重试读取原文</button>
+          <button type="button" className="novel-btn-ghost" onClick={() => { setRead(null); setSelection(null); setSaveError(null); setNoteRetry(value => value + 1); }}>重试读取原文</button>
         </div> : !currentRead?.note ? <p className="novel-meta" role="status">正在读取所选笔记原文…</p> : <>
           <Field label={`笔记原文：${currentRead.note.title || selected.label || "未命名笔记"}`} htmlFor={`${inputId}-original`} hint="只读；选中后点击「追加选中文字」。">
             <textarea id={`${inputId}-original`} ref={originalRef} aria-label={`笔记原文：${currentRead.note.title || selected.label || "未命名笔记"}`}
@@ -216,7 +326,7 @@ function NovelNoteExcerptDialog<Field extends string>({ projectId, targetLabel, 
           {selectedText && overSelectionLimit && <p className="novel-meta" role="status">每条来源最多保留 30 段原文，共 20,000 字。请缩小选区或把摘录分条保存。</p>}
           {!record && <Field label={`追加到${targetLabel}字段`} htmlFor={`${inputId}-field`}>
             <Select<Field> id={`${inputId}-field`} ariaLabel={`追加到${targetLabel}字段`} value={field} options={fields}
-              placeholder="请选择字段" disabled={disabled} onChange={field => updateNoteDraft(current => ({ ...current, field }))} />
+              placeholder="请选择字段" disabled={locked} onChange={field => updateNoteDraft(current => ({ ...current, field }))} />
           </Field>}
           <Field label="摘录或我的结论" htmlFor={`${inputId}-excerpt`}>
             <textarea id={`${inputId}-excerpt`} aria-label="摘录或我的结论" className="novel-textarea" rows={5} value={excerpt} disabled={locked}

@@ -27,6 +27,7 @@ import {
   WORKSPACE_LAYOUT_VERSION,
   type WorkspaceLayoutConfig,
 } from "./workspaceProfiles";
+import { BookText } from "lucide-react";
 import { WORKSPACE_PROFILE_ICONS } from "./workspaceProfileIcons";
 
 const ALL_KINDS = ["development", "game", "ai_comic", "general", "novel"] as const;
@@ -292,7 +293,8 @@ describe("Profile 注册中心", () => {
     for (const profile of Object.values(WORKSPACE_PROFILES)) {
       expect(WORKSPACE_PROFILE_ICONS[profile.icon], `${profile.kind} 图标缺失`).toBeTruthy();
     }
-    expect(WORKSPACE_PROFILES.novel.icon).toBe("book-open");
+    expect(WORKSPACE_PROFILES.novel.icon).toBe("book-text");
+    expect(WORKSPACE_PROFILE_ICONS[WORKSPACE_PROFILES.novel.icon]).toBe(BookText);
   });
 
   it("每种状态都有可区分的中文文案", () => {

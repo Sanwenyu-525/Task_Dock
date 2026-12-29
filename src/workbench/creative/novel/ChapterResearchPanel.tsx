@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { CreativeModuleProps } from "../types";
 import { NovelNoteExcerpt, type NoteExcerptSelection, type NoteExcerptField } from "./NovelNoteExcerpt";
+import { ResearchPendingLine } from "./ResearchPendingLine";
 import { NovelNoteAdoptionHistory } from "./NovelNoteAdoptionHistory";
 import { novelChapterResearchList, novelChapterResearchNote, type ChapterResearchRecord } from "./chapterResearchIpc";
 import type { ChapterResearchTarget, ChapterResearchWriter } from "./chapterResearchManuscript";
@@ -11,14 +12,23 @@ import type { NovelChapterSummary } from "./types";
 const FIELDS: readonly NoteExcerptField<"reference">[] = [{ value: "reference", label: "调研说明", limit: 4000 }];
 const EMPTY_VALUE = { reference: "" };
 
-export function ChapterResearchPanel({ projectId, chapterId, writer, canRecord, onResumeWriting, onNotice }: {
+type ChapterResearchPanelProps = {
   projectId: string;
   chapterId: string;
   writer: ChapterResearchWriter;
   canRecord: boolean;
   onResumeWriting?: () => void;
   onNotice: CreativeModuleProps["onNotice"];
-}) {
+};
+
+export function ChapterResearchPanel(props: ChapterResearchPanelProps) {
+  return <ScopedChapterResearchPanel key={JSON.stringify([props.projectId, props.chapterId])} {...props} />;
+}
+
+function ScopedChapterResearchPanel({ projectId, chapterId, writer, canRecord, onResumeWriting, onNotice }: ChapterResearchPanelProps) {
+  const current = useRef(false), recordAllowed = useRef(canRecord);
+  recordAllowed.current = canRecord;
+  useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
   const [target, setTarget] = useState<ChapterResearchTarget | null>(null);
   const [wholeChapter, setWholeChapter] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -29,8 +39,9 @@ export function ChapterResearchPanel({ projectId, chapterId, writer, canRecord, 
     if (!target || !canRecord) throw new Error("当前章节无法记录调研资料。");
     if (!wholeChapter && longSelection) throw new Error("当前选段超过 20,000 字，请重新选段或关联整章。");
     const { noteId, linkId, noteRevision, sourceExcerpts, appliedText } = selection;
-    await writer.save(target, { noteId, linkId, noteRevision, sourceExcerpts, appliedText }, wholeChapter ? null : target.anchor);
-    setFeedback(`已保存「${selection.noteTitle || "未命名笔记"}」的调研记录。`);
+    await writer.save(target, { noteId, linkId, noteRevision, sourceExcerpts, appliedText }, wholeChapter ? null : target.anchor,
+      () => current.current && recordAllowed.current);
+    if (current.current) setFeedback(`已保存「${selection.noteTitle || "未命名笔记"}」的调研记录。`);
   }
 
   return <section className="chapter-context-group chapter-outline-reference" aria-label="本章调研资料">
@@ -48,6 +59,7 @@ export function ChapterResearchPanel({ projectId, chapterId, writer, canRecord, 
       <ChapterResearchHistory projectId={projectId} chapterId={chapterId} writer={writer}
         onResumeWriting={onResumeWriting} onNotice={onNotice} />
     </div>
+    <ResearchPendingLine scope={{projectId,targetKind:"chapter",targetId:chapterId,parentId:""}} disabled={!canRecord} />
     {feedback && <p className="chapter-context-hint" role="status">{feedback}</p>}
   </section>;
 }
@@ -74,19 +86,21 @@ export function ChapterResearchHistory({ projectId, chapterId, chapters, volumes
     const page = await novelChapterResearchList(projectId, chapterId, limit, offset);
     return { ...page, items: page.items.map(record => ({ ...record,
       fieldLabel: record.anchor ? "正文选段" : "整章",
-      versionLabel: record.chapterAvailable ? locations?.get(record.chapterId) ?? record.chapterTitle : record.chapterTitle,
+      versionLabel: record.chapterAvailable === true ? locations?.get(record.chapterId) ?? record.chapterTitle : record.chapterTitle,
       appliedLabel: "作者的调研说明",
       renderContext: (close: () => void) => <>
         {record.anchor && <label>登记时的正文选段
           <textarea className="novel-textarea" readOnly rows={3} value={record.anchor.text} />
         </label>}
-        {!record.chapterAvailable ? <p className="novel-meta">章节已删除，仍可查看当时的记录。</p>
-          : !record.locationCurrent ? <p className="novel-meta">正文版本已变化，保留登记时的位置记录。</p>
+        {record.chapterAvailable !== true ? <p className="novel-meta">{record.chapterAvailable === false
+          ? "原章节当前不可用，历史已保留。" : "原章节状态未核实，历史已保留。"}</p>
+          : record.locationCurrent !== true ? <p className="novel-meta">{record.locationCurrent === false
+            ? "正文版本已变化，保留登记时的位置记录。" : "正文位置未核实，保留登记时的位置记录。"}</p>
             : record.anchor && chapterId && <button type="button" className="novel-btn-ghost" onClick={() => {
               if (actions.current.writer?.locate(record)) close();
               else actions.current.onNotice("info", "正文与登记时的版本不同，无法定位该选段。");
             }}>定位正文选段</button>}
-        {!chapterId && record.chapterAvailable && actions.current.onOpenChapter &&
+        {!chapterId && record.chapterAvailable === true && actions.current.onOpenChapter &&
           <BookChapterAction key={String(record.locationCurrent)} record={record} pending={pending}
             onOpenChapter={actions.current.onOpenChapter} close={close} />}
       </>,
@@ -141,7 +155,7 @@ function BookChapterAction({ record, pending, onOpenChapter, close }: {
     }
   }
 
-  const label = !record.locationCurrent ? "打开当前正文" : record.anchor ? "定位正文选段" : "打开章节正文";
+  const label = record.locationCurrent !== true ? "打开当前正文" : record.anchor ? "定位正文选段" : "打开章节正文";
   return <>
     <div className="novel-form-actions">
       <button type="button" className="novel-btn-ghost" disabled={opening} onClick={() => void open()}>

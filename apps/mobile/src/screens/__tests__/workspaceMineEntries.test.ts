@@ -34,19 +34,23 @@ describe("WORKSPACE_MINE_ENTRIES", () => {
     }
   });
 
-  it("开发工作台与工作现场保持占位：没有落点、没有无障碍说明", () => {
+  it("开发工作台与工作现场保持占位：没有落点，提供真实未接入原因", () => {
     const placeholders = minePlaceholderEntries();
     expect(placeholders.map((entry) => entry.label)).toEqual(["开发工作台", "工作现场"]);
     for (const entry of placeholders) {
       expect(entry.route).toBeUndefined();
       expect(entry.hint).toBeUndefined();
+      expect(entry.unavailableReason?.trim()).toBeTruthy();
     }
   });
 
   it("占位入口不得是注册表里已可用的能力（防止占位再次过时）", () => {
     for (const entry of minePlaceholderEntries()) {
       const meta = entryById(entry.id);
-      if (meta) expect(meta.availability).toBe("unavailable");
+      if (meta) {
+        expect(meta.availability).toBe("unavailable");
+        expect(entry.unavailableReason).toBe(meta.reason);
+      }
     }
   });
 
@@ -55,5 +59,12 @@ describe("WORKSPACE_MINE_ENTRIES", () => {
     for (const entry of WORKSPACE_MINE_ENTRIES) {
       expect(mineEntryMatchesRegistry(entry)).toBe(true);
     }
+  });
+  it("检测不可用入口被赋予假路由，以及过时的未接入解释", () => {
+    const entry = minePlaceholderEntries().find((item) => item.id === "dev-workbench")!;
+    expect(mineEntryMatchesRegistry({ ...entry, route: "remote_actions" })).toBe(false);
+    expect(mineEntryMatchesRegistry({ ...entry, unavailableReason: "等待同步" })).toBe(false);
+    const workflow = mineRealEntries().find((item) => item.id === "workflow")!;
+    expect(workflow.hint).toBe(entryById("workflow")?.description);
   });
 });

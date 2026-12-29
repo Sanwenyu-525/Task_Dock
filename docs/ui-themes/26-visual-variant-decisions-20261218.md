@@ -303,6 +303,7 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 | D 命令输入对话框 | 新增 `PromptDialog`（`Dialog.tsx` 导出 + `index.ts` 导出）与 `.ui-prompt-*` 样式（`styles-ui/dialog.css`：图标磁贴 + 标题 + 说明 + 外层聚焦环输入框 + Enter/Esc 快捷键提示） | `PromptDialog` |
 
 - **预览**：`componentIds.ts` / `registry.ts` 注册 `PromptDialog`，`preview/scenarios/overlayDialog.tsx` 新增 `open` / `closed` 两个场景（默认值「任务面板」、`maxLength=24`）。
+- **2026-12-26 调整**：底部不再显示 Enter / Esc 快捷键提示（快捷键行为不变），操作靠右、保存在前、取消在后；预览默认场景改为 `closed`，避免 `open: true` 作为卡片缩略图时铺出整屏 inert 遮罩、点击穿透到底层卡片。输入法组合中的 Enter（`isComposing` / `keyCode 229`）不再触发提交，仅用于确认候选词。
 - **提交边界**：`src/components/ui/index.ts`、`preview/componentIds.ts`、`preview/registry.ts`、`docs/ui-themes/19-ui-component-library.md` 同时含其它任务未提交的改动（BootSplash / 日期时间变体等），按选择性暂存只提交本任务新增行；`src/lib/componentLibrary/*.generated.ts` 已漂移（`manifest --check` 本来即失败），未重新生成，故 `previewIdentity` / `previewSourceProvenance` 对新组件缺清单项的失败属既有清单漂移，待清单统一重建后消除。
 
 ## 9. 补充：P0 左侧主导航四案并入组件库
@@ -346,6 +347,7 @@ B 浮岛胶囊、D 分段胶囊已随 §7 全部并入 `Select appearance="islan
 - **文件**：`src/components/ui/NumberInput.tsx`（新增 `NumberInputAppearance`、`appearance?: "default" | "pill" | "island"`、`caption?: ReactNode`）、`src/styles-ui/form-controls.css`（追加 `--pill` / `--island` 规则）、`src/components/ui/NumberInput.test.tsx`。
 - **组件库预览**：`preview/scenarios/basic.tsx` 的 `numberInputScenarios` 新增 `appearance-pill`、`appearance-island`（value 12、min 0、max 99、单位「个」、小标题「并发上限」）；已重新执行 `node scripts/component-manifest.mjs`。
 - **验证**：`NumberInput.test.tsx` 4 例通过（默认步进与边界禁用、输入钳制、pill 类与后缀、island 的 caption / 磁贴语义类 / showSteppers=false）；`taskEditorNumberInput.contract` 1 例、`QuickReminder` 9 例、`previewRegistry` / `previewScenarioSmoke` / `previewIdentity` / `previewSourceProvenance` 18 例通过；`tsc --noEmit` 无报错。选项页自检：四案均初始 12、+2 → 14、减到 0 时 − 禁用、输入 150 失焦钳制 99 且 + 禁用、↓ → 98。
+- **2026-12-26 修正**：`@layer components` 全局 `input` 规则会压过 `@layer ui` 里 `.ui-number--island .ui-number-input` 的字号/行高/内边距/最小高度，浮岛计数的 24px 大号数值在组件库预览里实际渲染成 13px 且数字相对 caption 右移 10px；已对该规则补 `!important`（与 `.ui-number-input` 既有的 `border/background/box-shadow` 复位同法）恢复设计值。同时把全局 `input:not(.input-embedded)…` 基线规则排除 `.ui-number-input`，恢复 default（约 27.4px 高、12px 字号、5px 6px 内距，约 33 处生产调用）与 pill 的输入框几何，不改存量默认外观。
 
 ## 12. 补充：P1 SplitButton 拆分按钮选型落地（A 经典分段 / C 浮岛渐变）
 

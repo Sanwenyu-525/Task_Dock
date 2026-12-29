@@ -15,39 +15,52 @@ import {
  * 校验壳层壁纸快照是否可用：抓取时若前台窗口遮住桌面（或任务栏刚隐藏尚未重绘），
  * 快照会变成大块纯黑/空白，继续铺进胶囊会把液态玻璃洗成灰底；此时回退渐变玻璃。
  */
-async function isUsableBackdrop(dataUrl: string): Promise<boolean> {
-  if (typeof Image === "undefined" || typeof document === "undefined") return true;
+export interface ShellBackdropSample { url: string; widthPx: number; heightPx: number }
+
+async function inspectBackdrop(dataUrl: string): Promise<ShellBackdropSample | null> {
+  if (typeof Image === "undefined" || typeof document === "undefined") return { url: dataUrl, widthPx: 0, heightPx: 0 };
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
+      const sample = { url: dataUrl, widthPx: img.naturalWidth, heightPx: img.naturalHeight };
       try {
         const canvas = document.createElement("canvas");
         canvas.width = 24;
         canvas.height = 12;
         const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(true);
-          return;
-        }
+        if (!ctx) { resolve(sample); return; }
         ctx.drawImage(img, 0, 0, 24, 12);
         const pixels = ctx.getImageData(0, 0, 24, 12).data;
         let nearBlack = 0;
         for (let index = 0; index < pixels.length; index += 4) {
           if (pixels[index] + pixels[index + 1] + pixels[index + 2] < 12) nearBlack += 1;
         }
-        resolve(nearBlack / (24 * 12) < 0.5);
-      } catch {
-        resolve(true);
-      }
+        resolve(nearBlack / (24 * 12) < 0.5 ? sample : null);
+      } catch { resolve(sample); }
     };
-    img.onerror = () => resolve(false);
+    img.onerror = () => resolve(null);
     img.src = dataUrl;
   });
 }
 
-/** 读取该岛屿对应的壁纸快照（Rust 在壳层启用时抓取）；无快照或快照无效返回 null（退回渐变背景）。 */
-export function useShellBackdrop(kind: BackdropKind): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+/** 同一读图链保留真实PNG原始像素；Dock再核当前DPR。旧岛屿仍可只用URL。 */
+export function useShellBackdropSample(kind: BackdropKind, refreshKey = ""): ShellBackdropSample | null {
+  const [sample, setSample] = useState<ShellBackdropSample | null>(null);
+  const [screenEpoch, setScreenEpoch] = useState(0);
+  useEffect(() => {
+    if (kind !== "dock") return;
+    const signature = () => `${window.screen.width}:${window.screen.height}:${window.devicePixelRatio}`;
+    let previous = signature();
+    const onResize = () => {
+      const next = signature();
+      if (next === previous) return;
+      previous = next;
+      setSample(null);
+      setScreenEpoch((old) => old + 1);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [kind]);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,26 +69,24 @@ export function useShellBackdrop(kind: BackdropKind): string | null {
       void desktopShellBackdrop(kind)
         .then(async (value) => {
           if (!alive) return;
-          if (typeof value === "string" && value.length > 0) {
-            if (await isUsableBackdrop(value)) {
-              if (alive) setUrl(value);
-              return;
-            }
-          }
-          // 启用事务中“窗口创建”早于“抓取壁纸快照”：首次为空时短暂重试，避免错过快照。
-          if (index + 1 < attempts.length) {
-            timer = setTimeout(() => load(index + 1), attempts[index + 1]);
-          }
+          const decoded = typeof value === "string" && value.length > 0 ? await inspectBackdrop(value) : null;
+          if (!alive) return;
+          if (decoded) { setSample(decoded); return; }
+          // 当前回读不能证明旧截图仍成立：Dock不能继续用旧样本扩大或绘制。
+          if (kind === "dock") setSample(null);
+          if (index + 1 < attempts.length) timer = setTimeout(() => load(index + 1), attempts[index + 1]);
         })
-        .catch(() => {});
+        .catch(() => { if (alive && kind === "dock") setSample(null); });
     };
     load(0);
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [kind]);
-  return url;
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [kind, refreshKey, screenEpoch]);
+  return sample;
+}
+
+/** 兼容原天气/托盘 URL 接口；Dock使用原始尺寸回执。 */
+export function useShellBackdrop(kind: BackdropKind): string | null {
+  return useShellBackdropSample(kind)?.url ?? null;
 }
 
 export interface ShellMetricsState {

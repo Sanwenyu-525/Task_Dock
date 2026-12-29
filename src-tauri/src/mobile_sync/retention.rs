@@ -92,7 +92,27 @@ pub fn spawn_retention_worker(db: Arc<Db>) {
     });
 }
 
+/// 旧版合章没有写来源章墓碑。只为最新变更仍非墓碑或无日志的来源章追加一次。
+pub(crate) fn backfill_merged_chapter_tombstones(db: &Db) -> AppResult<usize> {
+    db.with_conn(|conn| {
+        Ok(conn.execute(
+            "INSERT INTO sync_changes (entity, id, deleted, changed_at)
+             SELECT 'novel_chapter', m.source_chapter_id, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')
+             FROM novel_chapter_merges m
+             WHERE COALESCE((
+                 SELECT s.deleted FROM sync_changes s
+                 WHERE s.entity='novel_chapter' AND s.id=m.source_chapter_id
+                 ORDER BY s.seq DESC LIMIT 1
+             ), 0) = 0",
+            [],
+        )?)
+    })
+}
+
 fn sweep_once_inner(db: Arc<Db>) {
+    if let Err(error) = backfill_merged_chapter_tombstones(&db) {
+        tracing::warn!("合章来源同步墓碑补记失败: {error}");
+    }
     let now = crate::util::time::now_ms();
     match prune_sync_changes(&db, now, SYNC_CHANGES_RETENTION_DAYS) {
         Ok(0) => {}
@@ -120,6 +140,65 @@ mod tests {
 
     fn test_db() -> Db {
         Db::open_in_memory().unwrap()
+    }
+
+    #[test]
+    fn sweep_repairs_already_synced_retired_sources_once() {
+        use crate::commands::project_workspace::chapter_merge::{
+            novel_chapter_merge_apply_impl, novel_chapter_merge_preview_impl, NovelChapterMergeInput,
+        };
+        use crate::commands::project_workspace::{
+            novel_chapter_save_content_impl, novel_chapter_save_impl, workspace_project_save_impl,
+        };
+        use crate::mobile_sync::sync::pull_with_entities;
+        let db = Arc::new(test_db());
+        let project = workspace_project_save_impl(
+            &db,
+            None,
+            "旧库夹具".into(),
+            "novel".into(),
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .id;
+        let chapter = |name: &str| {
+            let id = novel_chapter_save_impl(&db, None, project.clone(), None, name.into(), None)
+                .unwrap()
+                .id;
+            novel_chapter_save_content_impl(&db, &id, name.into()).unwrap();
+            id
+        };
+        let input = NovelChapterMergeInput {
+            target_chapter_id: chapter("目标"),
+            source_chapter_id: chapter("来源"),
+        };
+        let preview = novel_chapter_merge_preview_impl(&db, &project, input.clone()).unwrap();
+        novel_chapter_merge_apply_impl(&db, &project, input.clone(), &preview.preview_hash).unwrap();
+        let source = input.source_chapter_id;
+        // 模拟旧版已合章，且用户的手机已经拉到目标章更新。
+        let since: i64 = db
+            .with_conn(|conn| {
+                conn.execute(
+                    "DELETE FROM sync_changes WHERE entity='novel_chapter' AND id=?1 AND deleted=1",
+                    [&source],
+                )?;
+                Ok(conn.query_row("SELECT MAX(seq) FROM sync_changes", [], |r| r.get(0))?)
+            })
+            .unwrap();
+        sweep_once_inner(db.clone());
+        let caps = vec!["novel_chapter".to_string()];
+        let corrected = pull_with_entities(&db, since, 500, None, &caps).unwrap();
+        assert_eq!(corrected.changes.len(), 1);
+        let change = &corrected.changes[0];
+        assert!(change.deleted && change.rev > since);
+        assert_eq!(change.id, source);
+        assert_eq!(change.fields, json!({}));
+        sweep_once_inner(db.clone());
+        let repeat = pull_with_entities(&db, change.rev, 500, None, &caps).unwrap();
+        assert!(repeat.changes.is_empty());
+        assert_eq!(repeat.cursor, corrected.cursor);
     }
 
     fn insert_task_at(db: &Db, id: &str, title: &str, at_ms: i64) {
@@ -350,6 +429,136 @@ mod tests {
 
         // 幂等。
         assert_eq!(prune_sync_changes(&db, BASE_MS, SYNC_CHANGES_RETENTION_DAYS).unwrap(), 0);
+    }
+
+    #[test]
+    fn sweep_retries_failed_merge_backfill_without_partial_or_duplicate_tombstones() {
+        use crate::commands::project_workspace::chapter_merge::{
+            novel_chapter_merge_apply_impl, novel_chapter_merge_preview_impl, NovelChapterMergeInput,
+        };
+        use crate::commands::project_workspace::{
+            novel_chapter_save_content_impl, novel_chapter_save_impl, workspace_project_save_impl,
+        };
+
+        let db = Arc::new(test_db());
+        let project = workspace_project_save_impl(
+            &db,
+            None,
+            "合章补记重试".into(),
+            "novel".into(),
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .id;
+        let chapter = |title: &str| {
+            let id = novel_chapter_save_impl(&db, None, project.clone(), None, title.into(), None)
+                .unwrap()
+                .id;
+            novel_chapter_save_content_impl(&db, &id, title.into()).unwrap();
+            id
+        };
+        let target = chapter("保留章");
+        let live = chapter("最新日志仍存活");
+        let missing = chapter("缺失全部日志");
+        let done = chapter("最新日志已退役");
+        let active = chapter("从未合章");
+        for source in [&live, &missing, &done] {
+            let input = NovelChapterMergeInput {
+                target_chapter_id: target.clone(),
+                source_chapter_id: source.to_string(),
+            };
+            let preview = novel_chapter_merge_preview_impl(&db, &project, input.clone()).unwrap();
+            novel_chapter_merge_apply_impl(&db, &project, input, &preview.preview_hash).unwrap();
+        }
+
+        // 只在内存夹具中重建三条来源章的日志。时间取当前值，防止常规保留期折叠。
+        db.with_transaction(|conn| {
+            conn.execute(
+                "DELETE FROM sync_changes WHERE entity='novel_chapter' AND id IN (?1,?2,?3)",
+                params![live, missing, done],
+            )?;
+            // 旧墓碑后又有存活行，和旧存活行后已有墓碑，两者须按最大 seq 区分。
+            for (id, deleted) in [(&live, 1), (&live, 0), (&done, 0), (&done, 1)] {
+                conn.execute(
+                    "INSERT INTO sync_changes(entity,id,deleted,changed_at)
+                     VALUES('novel_chapter',?1,?2,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+                    params![id, deleted],
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+
+        let snapshot = || {
+            db.with_conn(|conn| {
+                let current: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM novel_active_chapters
+                     WHERE project_id=?1 AND id IN (?2,?3)",
+                    params![project, target, active],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(current, 2);
+                let mut stmt = conn.prepare(
+                    "SELECT seq,entity,id,deleted,changed_at FROM sync_changes ORDER BY seq",
+                )?;
+                let rows = stmt
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, i64>(3)?,
+                            r.get::<_, String>(4)?,
+                        ))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                assert!(rows
+                    .iter()
+                    .any(|r| r.1 == "novel_chapter" && r.2 == active && r.3 == 0));
+                assert!(!rows
+                    .iter()
+                    .any(|r| r.1 == "novel_chapter" && r.2 == active && r.3 != 0));
+                Ok(rows)
+            })
+            .unwrap()
+        };
+        let before = snapshot();
+        let cursor = before.last().unwrap().0;
+        // 不依赖来源章遍历顺序。第二次插入才失败，首条也须随整条语句回滚。
+        db.with_conn(|conn| {
+            conn.execute_batch(&format!(
+                "CREATE TEMP TRIGGER reject_second_backfill BEFORE INSERT ON sync_changes
+                 WHEN NEW.entity='novel_chapter' AND NEW.deleted=1
+                   AND EXISTS (SELECT 1 FROM sync_changes
+                               WHERE seq>{cursor} AND entity='novel_chapter' AND deleted=1)
+                 BEGIN SELECT RAISE(ABORT,'fixture: second tombstone rejected'); END;"
+            ))?;
+            Ok(())
+        })
+        .unwrap();
+        sweep_once_inner(db.clone());
+        assert_eq!(snapshot(), before);
+
+        db.with_conn(|conn| {
+            conn.execute_batch("DROP TRIGGER temp.reject_second_backfill;")?;
+            Ok(())
+        })
+        .unwrap();
+        sweep_once_inner(db.clone());
+        let repaired = snapshot();
+        assert_eq!(repaired.len(), before.len() + 2);
+        assert_eq!(&repaired[..before.len()], before.as_slice());
+        let appended = &repaired[before.len()..];
+        for source in [&live, &missing] {
+            assert!(appended.iter().any(|(seq, entity, id, deleted, _)| {
+                *seq > cursor && entity == "novel_chapter" && id == source && *deleted == 1
+            }));
+        }
+
+        sweep_once_inner(db.clone());
+        assert_eq!(snapshot(), repaired);
     }
 
     #[test]

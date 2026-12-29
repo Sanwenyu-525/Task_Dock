@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Dialog, Select } from "../../../../components/ui";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
-import { EMPTY_ISSUE_DRAFT, ISSUE_KIND_LABEL, IssueFields, draftToIssueInput, type IssueDraft } from "../../../../components/collab/IssueFields";
+import { EMPTY_ISSUE_DRAFT, ISSUE_KIND_LABEL, IssueFields, draftToIssueInput, issueListWarnings, type IssueDraft } from "../../../../components/collab/IssueFields";
+import { intakeKey, readIntake, updateIntake, type SavedIntake } from "./issueIntakeDraft";
+import { changedElsewhere, storageError } from "./issueDraftStorage";
 import { createLifecycleIssue, previewLifecycleIssue, createCapabilityIssue, previewCapabilityIssue, type EntityRef, type LifecycleIssueInput, type LifecycleIssuePreview, type LifecyclePlan } from "../../../../lib/developmentLifecycle";
 import { errorMessage, normalizeError } from "../../../../lib/errors";
 import { createRequestId, emptyRequestIdState, resolveRequestId } from "../../../../lib/projectHub/requestId";
@@ -21,6 +23,19 @@ const kindLabel = (kind: string) => kind === "feature_request" || kind === "feat
 
 type Operation = { kind: "preview" | "create" };
 
+export type ScreenshotFixCreateContext = {
+  workspaceProjectId: string; planningProjectId: string; clientRequestId: string; inputDigest: string;
+};
+export type ScreenshotFixCreatedContext = ScreenshotFixCreateContext & { issueRevision: number; idempotentReplay: boolean };
+export interface ScreenshotFixConfirmation {
+  /** Existing unresolved same-source request may only retry its saved original. */
+  lockedRequestId?: string;
+  beforeCreate: (context: ScreenshotFixCreateContext) => Promise<void>;
+  beforePlainCreate?: () => void;
+  /** False retains the original intake if durable receipt recording failed. */
+  onCreated: (ref: EntityRef, context: ScreenshotFixCreatedContext) => boolean;
+}
+
 interface LifecycleIssueDialogProps {
   workspaceProjectId: string;
   plans: LifecyclePlan[];
@@ -35,23 +50,40 @@ interface LifecycleIssueDialogProps {
   /** 预填草稿（如由能力需求转研发需求）；会话由 sourceKey 隔离。 */
   prefill?: IssueDraft;
   sourceKey?: string;
+  /** 独立来源草稿：提交前保存幂等键，防止响应丢失后重新创建。 */
+  sourceDraftKey?: string;
+  /** Screenshot-only explicit combined confirmation; ordinary callers unchanged. */
+  screenshotFix?: ScreenshotFixConfirmation;
   onClose: () => void;
-  onCreated: (ref: EntityRef, duplicates: number) => void;
+  onCreated: (ref: EntityRef, duplicates: number) => void | boolean;
   onOpenExisting?: (ref: EntityRef, source?: HTMLElement) => void;
 }
 
 // 项目或录入类型切换后建立独立会话，旧请求的回包不能修改新会话。
 export function LifecycleIssueDialog(props: LifecycleIssueDialogProps) {
-  return <LifecycleIssueIntake key={JSON.stringify([props.workspaceProjectId, props.bug, props.failureSource?.failure, props.sourceKey ?? ""])} {...props} />;
+  return <LifecycleIssueIntake key={JSON.stringify([props.workspaceProjectId, props.bug, props.failureSource?.failure,
+    props.capabilitySource?.requirementId, props.sourceKey, props.sourceDraftKey])} {...props} />;
 }
 
 function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, preferredPlanId, bug, open = true, readOnly = false,
-  failureSource, capabilitySource, prefill, onClose, onCreated, onOpenExisting }: LifecycleIssueDialogProps) {
+  failureSource, capabilitySource, prefill, sourceDraftKey, screenshotFix, onClose, onCreated, onOpenExisting }: LifecycleIssueDialogProps) {
   const writable = plans.filter((plan) => !plan.archived);
-  const [planId, setPlanId] = useState(() => writable.find((plan) => plan.id === preferredPlanId)?.id
+  const storageKey = sourceDraftKey
+    ? "development.intake.source.v1." + JSON.stringify([workspaceProjectId, bug, sourceDraftKey])
+    : failureSource || capabilitySource || prefill ? null
+      : intakeKey(workspaceProjectId, bug);
+  const [snapshot, setSnapshot] = useState(() => readIntake(storageKey, bug));
+  const ordinary = !!storageKey && !sourceDraftKey;
+  const openingDraft = useRef(snapshot.saved);
+  const [draftError, setDraftError] = useState("");
+  const [discardPending, setDiscardPending] = useState(false);
+  const pending = ordinary && !!snapshot.saved?.pending;
+  const damaged = !!storageKey && snapshot.raw !== null && !snapshot.saved;
+  const [planId, setPlanId] = useState(() => snapshot.saved?.planId ?? writable.find((plan) => plan.id === preferredPlanId)?.id
     ?? writable.find((plan) => plan.active)?.id ?? (writable.length === 1 ? writable[0].id : ""));
   const source = failureSource?.failure;
   const [draft, setDraft] = useState<IssueDraft>(() => {
+    if (snapshot.saved) return snapshot.saved.draft;
     if (prefill) return { ...prefill };
     if (!failureSource) return { ...EMPTY_ISSUE_DRAFT, kind: bug ? "bug" : "feature" };
     const { assertionName } = failureSource.failure;
@@ -66,14 +98,19 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
   const [failure, setFailure] = useState<string | null>(null);
   const operation = useRef<Operation | null>(null);
   const created = useRef(false);
-  const requestId = useRef(emptyRequestIdState());
+  const requestId = useRef(snapshot.saved ? { id: snapshot.saved.requestId,
+    signature: JSON.stringify([workspaceProjectId, snapshot.saved.planId, snapshot.saved.draft]) } : emptyRequestIdState());
   const content = useRef<HTMLDivElement>(null);
   const failureTarget = useRef<HTMLParagraphElement>(null);
   const openedCandidate = useRef<string | null>(null);
   const signature = JSON.stringify([workspaceProjectId, planId, draft]);
   const shortTitle = Array.from(draft.title.trim()).length < 2;
+  const tooMany = Boolean(issueListWarnings(draft));
   const plan = writable.find((entry) => entry.id === planId);
-  const usablePlan = !readOnly && Boolean(plan);
+  const combined = bug && !!sourceDraftKey && !failureSource && !capabilitySource ? screenshotFix : undefined;
+  const lockedSource = !!combined?.lockedRequestId;
+  const lockedDraftMissing = lockedSource && snapshot.saved?.requestId !== combined?.lockedRequestId;
+  const usablePlan = !readOnly && Boolean(plan) && !lockedDraftMissing;
   const checked = preview?.signature === signature && usablePlan ? preview : null;
 
   // 即使用户改回原稿或计划恢复可写，已取消的请求也不能覆盖新预览。
@@ -106,20 +143,56 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
     onClose();
   }
 
+  function persist(value: SavedIntake | null) {
+    if (!storageKey || (damaged && value)) return false;
+    try {
+      if (!updateIntake(storageKey, snapshot.raw, value)) {
+        setDraftError(changedElsewhere);
+        return false;
+      }
+      setSnapshot({ raw: value && JSON.stringify(value), saved: value });
+      setDraftError("");
+      return true;
+    } catch { setDraftError(storageError); return false; }
+  }
+
   function edit(nextDraft: IssueDraft, nextPlanId = planId) {
-    if (operation.current?.kind === "create" || created.current || JSON.stringify([workspaceProjectId, nextPlanId, nextDraft]) === signature) return;
+    const nextSignature = JSON.stringify([workspaceProjectId, nextPlanId, nextDraft]);
+    if (pending || readOnly || lockedSource || operation.current?.kind === "create" || created.current || nextSignature === signature) return;
     operation.current = null;
     setBusy(null);
     setDraft(nextDraft);
     setPlanId(nextPlanId);
     setPreview(null);
     setFailure(null);
-    requestId.current = emptyRequestIdState();
+    requestId.current = resolveRequestId(requestId.current, nextSignature, createRequestId).state;
+    if (ordinary && storageKey) {
+      persist({ scope: storageKey, planId: nextPlanId, draft: nextDraft, requestId: requestId.current.id });
+    }
     openedCandidate.current = null;
   }
 
+  function saveDraft(remove: boolean) {
+    if (!storageKey || readOnly || busy || lockedSource) return;
+    if (pending && !remove) { close(); return; }
+    const value = remove ? null : { scope: storageKey, planId, draft, requestId: resolveRequestId(requestId.current, signature, createRequestId).id };
+    if (!persist(value)) return;
+    if (remove) {
+      openingDraft.current = null;
+      setDiscardPending(false);
+      setFailure(null);
+      if (pending) requestId.current = emptyRequestIdState();
+    } else close();
+  }
+
+  function cancel() {
+    if (busy === "create") return;
+    if (ordinary && !pending && !damaged && snapshot.saved !== openingDraft.current && !persist(openingDraft.current)) return;
+    close();
+  }
+
   async function checkSimilar() {
-    if (operation.current || checked || created.current || !usablePlan || shortTitle) return;
+    if (operation.current || checked || created.current || !usablePlan || shortTitle || tooMany) return;
     const request = resolveRequestId(requestId.current, signature, createRequestId);
     requestId.current = request.state;
     const input = { ...draftToIssueInput(draft), clientRequestId: request.id };
@@ -146,25 +219,65 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
     }
   }
 
-  async function submit() {
-    if (operation.current || created.current || !checked) return;
+  async function submit(mode: "plain" | "screenshotFix" = "plain") {
+    if (operation.current || created.current || !checked || (lockedSource && mode !== "screenshotFix") || (mode === "screenshotFix" && !combined)) return;
     const intent: Operation = { kind: "create" };
     operation.current = intent;
     setBusy(intent.kind);
     setFailure(null);
+    let receiptRaw = snapshot.raw;
+    let sent = false;
     try {
+      if (mode === "plain") combined?.beforePlainCreate?.();
+      // Store the exact idempotency key before IPC. Never persist a preview token or confirmation.
+      if (storageKey) {
+        const saved = { planId, draft, requestId: checked.input.clientRequestId, scope: storageKey, ...(ordinary && { pending: true }) };
+        if (!saved.requestId || !persist(saved)) return;
+        receiptRaw = JSON.stringify(saved);
+      }
+      const screenshotContext = mode === "screenshotFix" ? {
+        workspaceProjectId, planningProjectId: planId, clientRequestId: checked.input.clientRequestId, inputDigest: checked.result.inputDigest,
+      } : undefined;
+      if (screenshotContext && combined) {
+        // The ordinary source intake was persisted first; freeze the metadata
+        // journal before transmitting this explicit combined confirmation.
+        await combined.beforeCreate(screenshotContext);
+        if (operation.current !== intent) return;
+      }
+      if (mode === "plain") combined?.beforePlainCreate?.();
       const confirmation = { previewToken: checked.result.previewToken, confirmed: true } as const;
+      sent = true;
       const result = source ? await createFailureBug(source, planId, checked.input, confirmation)
         : capabilitySource ? await createCapabilityIssue(workspaceProjectId, capabilitySource.requirementId, planId, checked.input, confirmation)
         : await createLifecycleIssue(workspaceProjectId, planId, checked.input, confirmation);
-      if (operation.current !== intent) return;
       if (result.issue.projectId !== planId) throw new Error("新建工作项返回了不一致的计划");
-      if (source && (result.issue.kind !== "bug" || !result.issue.id)) throw new Error("未收到关联 Bug 的有效回执");
+      if (!result.issue.id?.trim()) throw new Error("未收到新建工作项的有效标识，请重试");
+      if (ordinary && result.issue.kind && result.issue.kind !== draft.kind) throw new Error("新建工作项返回了不一致的类型");
+      if (operation.current !== intent) {
+        if (ordinary && storageKey) updateIntake(storageKey, receiptRaw, null);
+        return;
+      }
+      if ((source || (sourceDraftKey && bug)) && (result.issue.kind !== "bug" || !result.issue.id)) throw new Error("未收到关联 Bug 的有效回执");
       created.current = true;
-      onCreated({ workspaceProjectId, planningProjectId: planId, id: result.issue.id, kind: "issue" }, result.duplicateCandidates.length);
+      const ref: EntityRef = { workspaceProjectId, planningProjectId: planId, id: result.issue.id, kind: "issue" };
+      const stored = screenshotContext && combined
+        ? combined.onCreated(ref, { ...screenshotContext, issueRevision: result.issue.revision, idempotentReplay: result.idempotentReplay })
+        : onCreated(ref, result.duplicateCandidates.length);
+      // A known Bug must never lose its original intake request if the
+      // screenshot recovery journal could not durably record the receipt.
+      if (stored !== false && storageKey) {
+        try { updateIntake(storageKey, receiptRaw, null); } catch { /* 创建已成功，不能因本机清理失败要求重复提交。 */ }
+      }
     } catch (cause) {
       if (operation.current !== intent) return;
       const code = normalizeError(cause).code;
+      if (ordinary && storageKey && sent && !pending && ["CONFLICT", "PERMISSION_DENIED", "VALIDATION_ERROR", "NOT_FOUND"].includes(code)) {
+        const editable = { scope: storageKey, planId, draft, requestId: checked.input.clientRequestId };
+        try {
+          if (updateIntake(storageKey, receiptRaw, editable)) setSnapshot({ raw: JSON.stringify(editable), saved: editable });
+          else setDraftError(changedElsewhere);
+        } catch { setDraftError(storageError); }
+      }
       if (code === "CONFLICT" || code === "PERMISSION_DENIED") {
         setPreview(null);
         const message = errorMessage(cause);
@@ -183,13 +296,17 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
   return <Dialog open={open} title={checked ? `检查相似${noun}` : `新建${noun}`}
     size={checked ? "lg" : "md"} dismissOnScrim={false} onClose={close}
     footer={checked ? <>
-      <button type="button" className="btn primary" disabled={Boolean(busy) || created.current} onClick={() => void submit()}>
-        {busy === "create" ? "创建中…" : `${checked.result.candidates.length ? "仍然" : "确认"}创建${source ? "并关联 Bug" : capabilitySource ? "并关联能力需求" : bug ? " Bug" : "新需求"}`}</button>
+      {combined && <button type="button" className="btn primary" disabled={Boolean(busy) || created.current} onClick={() => void submit("screenshotFix")}>
+        {busy === "create" ? "登记中…" : lockedSource ? "核对并重试原登记" : "登记并生成修复任务"}</button>}
+      {!lockedSource && <button type="button" className={combined ? "btn" : "btn primary"} disabled={Boolean(busy) || created.current} onClick={() => void submit()}>
+        {busy === "create" ? "创建中…" : `${checked.result.candidates.length ? "仍然" : "确认"}创建${source ? "并关联 Bug" : capabilitySource ? "并关联能力需求" : bug ? " Bug" : "新需求"}`}</button>}
       <button type="button" className="btn" disabled={Boolean(busy) || created.current} onClick={() => { setPreview(null); setFailure(null); }}>返回继续编辑</button>
     </> : <>
-      <button type="button" className="btn primary" disabled={Boolean(busy) || !usablePlan || shortTitle}
+      <button type="button" className="btn primary" disabled={Boolean(busy) || !usablePlan || shortTitle || tooMany}
         onClick={() => void checkSimilar()}>{busy === "preview" ? `正在检查相似${noun}…` : `检查相似${noun}`}</button>
-      <button type="button" className="btn" onClick={close}>取消</button>
+      {storageKey && !readOnly && !lockedSource && <button type="button" className="btn" disabled={Boolean(busy)}
+        onClick={() => saveDraft(false)}>保存草稿并关闭</button>}
+      <button type="button" className="btn" onClick={cancel}>取消</button>
     </>}>
     <div ref={content} aria-busy={Boolean(busy)} className="lifecycle-intake">
       {failureSource && <div>
@@ -204,8 +321,20 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
       {capabilitySource && <div>
         <p>创建后将作为能力需求「{capabilitySource.name}」的来源需求，并自动建立来源关联；不会自动改变能力需求状态。</p>
       </div>}
+      {lockedSource && <p role="status">{lockedDraftMissing ? "原登记草稿无法核对。已保留原操作，不会重复创建 Bug。" : "正在恢复原登记请求，只能重试原内容，不会重复登记。"}</p>}
       {busy && <p role="status">{busy === "preview" ? `正在检查相似${noun}…` : `正在创建${noun}…`}</p>}
       {failure && <p ref={failureTarget} role="alert" tabIndex={-1}>{failure}</p>}
+      {draftError && <p role="alert">{draftError}</p>}
+      {damaged && <p role="alert">本机草稿格式异常，未加载或覆盖。{!readOnly && !lockedSource &&
+        <button type="button" className="btn small" onClick={() => saveDraft(true)}>移除异常草稿</button>}</p>}
+      {pending && !busy && <div className="lifecycle-intake-meta">
+        <span>上次创建结果待核对。沿用原请求重新查重并确认，可取回已创建的工作项。</span>
+        {!checked && !readOnly && (discardPending ? <>
+          <span>放弃后将不能按原请求核对，请先确认列表里没有重复记录。</span>
+          <button className="btn small" type="button" onClick={() => saveDraft(true)}>确认放弃原请求</button>
+          <button className="btn small" type="button" onClick={() => setDiscardPending(false)}>保留原请求</button>
+        </> : <button className="btn small" type="button" onClick={() => setDiscardPending(true)}>已核对，放弃原请求</button>)}
+      </div>}
       {checked ? <section className="lifecycle-intake-preview" aria-label="相似工作项预览">
         <header><h3 tabIndex={-1}>{draft.title}</h3><p>检查范围：{plan && lifecyclePlanLabel(plan, allPlans)} · {kindLabel(checked.result.scope.kind)} · 未归档工作项</p>
           <p>检查时间：{formatLocalizedDateTime(checked.result.previewedAt)}{checked.input.priority && ` · 优先级：${checked.input.priority}`}</p>
@@ -226,10 +355,15 @@ function LifecycleIssueIntake({ workspaceProjectId, plans, allPlans = plans, pre
               }}>查看已有{candidate.kind === "bug" ? " Bug" : "需求"}</button>}
           </li>)}</ul>
         </> : <p role="status">未发现相似{noun}。你仍需确认后才会创建新记录。</p>}
-      </section> : <fieldset className="collab-create-form lifecycle-intake-fields" disabled={busy === "create" || readOnly}>
+      </section> : <fieldset className="collab-create-form lifecycle-intake-fields" disabled={busy === "create" || readOnly || lockedSource || pending}>
+        {storageKey && !readOnly && !lockedSource && <div className="lifecycle-intake-meta">
+          {snapshot.saved ? <><span>{openingDraft.current ? "已恢复本机草稿。" : ""}{ordinary ? "自动暂存到本机。取消将撤销本次修改。" : "取消将保留上次保存的内容。"}</span>
+            <button className="btn small" type="button" disabled={Boolean(busy)} onClick={() => saveDraft(true)}>移除本机草稿并保留表单</button></>
+            : <span>{ordinary ? "输入会自动暂存到本机。取消将撤销本次修改。" : "来源草稿仅保存在本机。"}</span>}
+        </div>}
         <label>所属计划（必填）
           <Select value={planId} options={writable.map((plan) => ({ value: plan.id, label: lifecyclePlanLabel(plan, allPlans) }))}
-            onChange={(value) => edit(draft, value)} ariaLabel="所属计划" placeholder="选择计划" block disabled={busy === "create" || readOnly} />
+            onChange={(value) => edit(draft, value)} ariaLabel="所属计划" placeholder="选择计划" block disabled={busy === "create" || readOnly || lockedSource || pending} />
         </label>
         {shortTitle && <p role="status">标题至少需要 2 个字符，补充后才能检查相似{noun}。</p>}
         <IssueFields draft={draft} onChange={(value) => edit(value)} kindOptions={bug ? [] : requirementKinds} />

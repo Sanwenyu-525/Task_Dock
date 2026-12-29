@@ -1235,3 +1235,36 @@ fn bundle_restore_commits_archives_and_auto_backs_up() {
     );
     std::fs::remove_dir_all(&data_dir).ok();
 }
+
+#[test]
+fn legacy_json_excludes_desktop_paths_and_ignores_old_incoming_layout() {
+    const ZONES: &str = "desktop_layer_zone_overrides";
+    const ORDER: &str = "desktop_layer_item_order";
+    let source = memdb();
+    source.set_setting(ZONES, serde_json::json!({"version":1,"zones":{"C:/source/private-file.txt":"docs"}})).unwrap();
+    source.set_setting(ORDER, serde_json::json!({"version":1,"order":["C:/source/private-file.txt"]})).unwrap();
+    source.set_setting("theme", serde_json::json!("light")).unwrap();
+    let mut exported = collect(&source).unwrap();
+    assert!(exported["settings"].get(ZONES).is_none());
+    assert!(exported["settings"].get(ORDER).is_none());
+    assert_eq!(exported["settings"]["theme"], "light");
+
+    // Older files may already contain path-derived settings; never import
+    // them (including malformed layouts) into this machine's current state.
+    exported["settings"][ZONES] = serde_json::json!({"version":99,"zones":{"C:/source/private-file.txt":"docs"}});
+    exported["settings"][ORDER] = serde_json::json!({"version":1,"order":["C:/source/private-file.txt"]});
+    let target = memdb();
+    let zones = r#" { "version": 1, "zones": {"C:/target/local.txt":"inbox"} } "#;
+    let order = r#" { "version": 1, "order": ["C:/target/local.txt"] } "#;
+    target.with_conn(|conn| {
+        for (key, raw) in [(ZONES,zones),(ORDER,order)] {
+            conn.execute("INSERT INTO application_settings (key,value,updated_at) VALUES (?1,?2,?3)",
+                rusqlite::params![key,raw,now_iso()])?;
+        }
+        Ok(())
+    }).unwrap();
+    import_value(&target, &exported).unwrap();
+    assert_eq!(target.get_setting_raw(ZONES).unwrap().as_deref(),Some(zones));
+    assert_eq!(target.get_setting_raw(ORDER).unwrap().as_deref(),Some(order));
+    assert_eq!(target.get_setting_raw("theme").unwrap().as_deref(),Some("\"light\""));
+}

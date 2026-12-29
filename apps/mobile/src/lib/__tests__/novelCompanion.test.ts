@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildReviewSeen,
+  collectSubmittedReviewIssueIds,
+  REVIEW_STATUS_LABEL,
   currentChapterEntryIds,
   diffReviewSeen,
   deriveReviewPhoneStatus,
@@ -236,6 +238,30 @@ describe("审校映射与状态", () => {
     expect(deriveReviewPhoneStatus({ id: "i3", status: "open" }, ["i2"])).toBe("pending");
   });
 
+  it("仅在有效当前发送授权与镜像归属相同的记录中派生本机已提交，不冒充电脑回执", () => {
+    const routeA = JSON.stringify(["instance-a", "device-a", "a".repeat(64)]);
+    const routeB = JSON.stringify(["instance-b", "device-b", "b".repeat(64)]);
+    const record = { projectId: "p1", chapterId: "c1", title: "章", content: "正文", draftSavedAt: 10,
+      baseUpdatedAt: 1, sentAt: 12, status: "pending" as const, baseContent: "旧文", destination: routeA,
+      reviewIssueIds: ["same", "fixed", "same"] };
+    const outbox = { p1: {
+      same: record,
+      held: { ...record, chapterId: "c2", held: true as const, reviewIssueIds: ["held"] },
+      legacy: { ...record, chapterId: "c3", destination: undefined, reviewIssueIds: ["legacy"] },
+      other: { ...record, chapterId: "c4", destination: routeB, reviewIssueIds: ["other"] },
+      foreign: { ...record, projectId: "p2", reviewIssueIds: ["foreign"] },
+    }, p2: { record: { ...record, projectId: "p2", reviewIssueIds: ["another-book"] } } };
+    const ids = collectSubmittedReviewIssueIds(outbox, "p1", routeA, routeA);
+    expect([...ids]).toEqual(["same", "fixed"]);
+    expect([...collectSubmittedReviewIssueIds(outbox, "p1", routeA, routeB)]).toEqual([]);
+    expect([...collectSubmittedReviewIssueIds(outbox, "p1", null, null)]).toEqual([]);
+    expect([...collectSubmittedReviewIssueIds(outbox, "p1", "invalid", "invalid")]).toEqual([]);
+    expect(deriveReviewPhoneStatus({ id: "held", status: "open" }, ids)).toBe("pending");
+    expect(deriveReviewPhoneStatus({ id: "fixed", status: "fixed" }, ids)).toBe("resolved");
+    expect(deriveReviewPhoneStatus({ id: "same", status: "open" }, ids)).toBe("returned");
+    expect(REVIEW_STATUS_LABEL.returned).toBe("已提交待接收/复核");
+  });
+
   it("按章过滤与排序", () => {
     const data = parseNovelCompanionSnapshot(buildPayload())!;
     const c2 = filterChapterReviewIssues(data.reviewIssues, "c2");
@@ -245,13 +271,19 @@ describe("审校映射与状态", () => {
     expect(filterChapterReviewIssues(data.reviewIssues, null)).toHaveLength(3);
   });
 
-  it("段落定位：合法 paragraphIndex 优先，否则 evidence 兜底，找不到 -1", () => {
+  it("段落定位：有证据按完整证据唯一匹配，无证据只允许显式使用记录段号", () => {
     const paragraphs = [
       "潮水退得很远。",
       "老周今年七十岁，守塔已经三十年。",
       "船泊在港湾里。",
     ];
     expect(locateReviewParagraph({ paragraphIndex: 1, evidence: "" }, paragraphs)).toBe(1);
+    expect(locateReviewParagraph({paragraphIndex:0,evidence:"老周今年七十岁"},paragraphs)).toBe(1);
+    // A valid ordinal referring to a different draft does not prove a quote.
+    expect(locateReviewParagraph({paragraphIndex:1,evidence:"独一份已移除的证据"},paragraphs)).toBe(-1);
+    expect(locateReviewParagraph({paragraphIndex:0,evidence:"这个共同前缀绝不能证明正确目标原句"},
+      ["这个共同前缀绝不能证明正确目标已被改写。"])).toBe(-1);
+    expect(locateReviewParagraph({paragraphIndex:0,evidence:"相同证据"},["相同证据。","相同证据。"])).toBe(-1);
     expect(
       locateReviewParagraph({ paragraphIndex: 99, evidence: "老周今年七十岁" }, paragraphs),
     ).toBe(1);

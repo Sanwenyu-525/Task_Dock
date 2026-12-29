@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NovelStoryThread, StoryThreadDraft, StoryThreadLinkDraft } from "./arcsThreads";
 import { emptyThreadDraft, threadDraftFrom, validateThreadDraft } from "./arcsThreads";
 import { novelStoryThreadSave, novelStoryThreadLinksSet, novelStoryThreadDelete, novelStoryThreadDeleteImpact } from "./ipc";
@@ -44,6 +44,8 @@ export function useThreadEditor(
   const [links, setLinks] = useState<StoryThreadLinkDraft[]>([]);
   const [baseline, setBaseline] = useState<Baseline>(emptyBaseline);
   const [saving, setSaving] = useState(false);
+  // 与真实写入票据同寿命；即使下次渲染尚未发生，导航也不能抢走提交中的对象。
+  const writePending = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NovelStoryThreadDeleteImpact | null>(null);
   const actual = data.threads.find((row) => row.id === selectedId) ?? null;
@@ -63,7 +65,7 @@ export function useThreadEditor(
     setBaseline(emptyBaseline()); setSaveError(null); setDeleteTarget(null);
   }
   useEffect(() => {
-    reset(); setSaving(false); setEditorProject(projectId);
+    reset(); writePending.current = false; setSaving(false); setEditorProject(projectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
   useEffect(() => {
@@ -88,10 +90,53 @@ export function useThreadEditor(
   }
   useModuleGuard({ id: `novel-story-threads:${projectId}`, label: "伏笔与线索编辑", dirty: scopeReady && dirty, discard });
 
+  /** 筛选是列表视图行为，只有干净的详情才能交回自动选择机制。 */
+  function clearSelection() {
+    if (scopeReady && !dirty && !creating && !saving && !writePending.current) reset();
+  }
+  function navigationAllowed() {
+    if (!scopeReady) return false;
+    if (saving || writePending.current) {
+      onNotice("info", "当前操作正在处理，请完成后再切换条目。");
+      return false;
+    }
+    if (dirty || creating) {
+      onNotice("info", "当前条目有未完成的草稿，请先保存或放弃草稿再切换。");
+      return false;
+    }
+    return true;
+  }
+  function selectThread(thread: NovelStoryThread) {
+    if (!scopeReady || thread.projectId !== projectId) return false;
+    // 再次点击当前条目不属于切换，更不能用已保存快照替换当前草稿。
+    if (!creating && selectedId === thread.id) return true;
+    if (!navigationAllowed()) return false;
+    adopt(thread);
+    return true;
+  }
+  function startCreate() {
+    if (archived || !navigationAllowed()) return;
+    reset(); setCreating(true);
+  }
+  function beginWrite() {
+    const ticket = session.begin();
+    if (!ticket) return null;
+    writePending.current = true;
+    setSaving(true); setSaveError(null);
+    return {
+      current: ticket.current,
+      finish() {
+        if (ticket.finish()) {
+          writePending.current = false;
+          setSaving(false);
+        }
+      },
+    };
+  }
+
   async function saveThread() {
     if (!scopeReady || missing || (!creating && !selected) || Object.keys(validateThreadDraft(draft)).length) return;
-    const ticket = session.begin(); if (!ticket) return;
-    setSaving(true); setSaveError(null);
+    const ticket = beginWrite(); if (!ticket) return;
     try {
       const expected = creating ? undefined : requireNovelRevision(baseline.revision);
       const saved = await novelStoryThreadSave(projectId, draft, creating ? null : selectedId, expected);
@@ -108,12 +153,11 @@ export function useThreadEditor(
       const objectName = creating ? draft.title.trim() || "新条目" : selected?.title ?? "条目";
       onNotice("error", `保存条目「${objectName}」失败：${message}`);
       await data.reloadCore();
-    } finally { if (ticket.finish()) setSaving(false); }
+    } finally { ticket.finish(); }
   }
   async function saveLinks() {
     if (!scopeReady || !selected || creating || missing) return;
-    const ticket = session.begin(); if (!ticket) return;
-    setSaving(true); setSaveError(null);
+    const ticket = beginWrite(); if (!ticket) return;
     try {
       const expected = requireNovelRevision(baseline.revision);
       const saved = await novelStoryThreadLinksSet(projectId, selected.id, links, expected);
@@ -130,12 +174,11 @@ export function useThreadEditor(
       setSaveError(message);
       onNotice("error", `保存「${selected.title}」位置与关联失败：${message}`);
       await data.reloadCore();
-    } finally { if (ticket.finish()) setSaving(false); }
+    } finally { ticket.finish(); }
   }
   async function askDelete(thread: NovelStoryThread) {
     if (!scopeReady) return;
-    const ticket = session.begin(); if (!ticket) return;
-    setSaving(true); setSaveError(null);
+    const ticket = beginWrite(); if (!ticket) return;
     try {
       const expected = requireNovelRevision(thread.revision);
       const preview = await novelStoryThreadDeleteImpact(projectId, thread.id);
@@ -151,13 +194,13 @@ export function useThreadEditor(
       setSaveError(message);
       onNotice("error", `预览删除「${thread.title}」失败：${message}`);
       await data.reloadCore();
-    } finally { if (ticket.finish()) setSaving(false); }
+    } finally { ticket.finish(); }
   }
   async function deleteThread() {
     if (!scopeReady || !deleteTarget) return;
     const { target, previewHash } = deleteTarget;
-    const ticket = session.begin(); if (!ticket) return;
-    setDeleteTarget(null); setSaving(true); setSaveError(null);
+    const ticket = beginWrite(); if (!ticket) return;
+    setDeleteTarget(null);
     try {
       await novelStoryThreadDelete(projectId, target.id, target.revision, previewHash);
       if (!ticket.current()) return;
@@ -169,14 +212,13 @@ export function useThreadEditor(
       setSaveError(message);
       onNotice("error", `删除「${target.title}」失败：${message}`);
       await data.reloadCore();
-    } finally { if (ticket.finish()) setSaving(false); }
+    } finally { ticket.finish(); }
   }
   return {
     selectedId: scopeReady ? selectedId : null, selected: scopeReady ? selected : null,
     creating: scopeReady && creating, draft: scopeReady ? draft : emptyThreadDraft(),
     links: scopeReady ? links : [], saving: scopeReady && saving, saveError: scopeReady ? saveError : null,
     deleteTarget: scopeReady ? deleteTarget : null, missing, dirty, setDraft, setLinks, askDelete, cancelDelete: () => setDeleteTarget(null),
-    clearSelection: reset, selectThread: adopt, discard, saveThread, saveLinks, deleteThread,
-    startCreate() { reset(); setCreating(true); },
+    clearSelection, selectThread, discard, saveThread, saveLinks, deleteThread, startCreate,
   };
 }

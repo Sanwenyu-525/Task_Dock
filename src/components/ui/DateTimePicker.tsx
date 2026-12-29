@@ -9,10 +9,11 @@
 //! - 截止时间与提醒时间互相独立（各自一个实例）；
 //! - 支持清空与直接键入，非法输入只提示不提交。
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FocusEvent as ReactFocusEvent } from "react";
 import { CalendarDays, Clock, X } from "lucide-react";
 import Popover from "./Popover";
 import CalendarGrid from "./CalendarGrid";
+import { usePanelInitialFocus } from "./dateTimeVariantShared";
 import {
   formatLocalDisplay,
   formatLocalInput,
@@ -60,6 +61,8 @@ export default function DateTimePicker({
   const [viewYM, setViewYM] = useState(() => (parseLocalInput(value) ? value.slice(0, 7) : todayLocal().year + "-" + String(todayLocal().month).padStart(2, "0")));
   const [focusIso, setFocusIso] = useState(() => (parseLocalInput(value) ? value.slice(0, 10) : todayLocal().year + "-" + String(todayLocal().month).padStart(2, "0") + "-" + String(todayLocal().day).padStart(2, "0")));
   const anchorRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  usePanelInitialFocus(open, panelRef, focusIso);
 
   // 值变化时同步输入框文本（展开中不打断用户输入）
   useEffect(() => {
@@ -83,9 +86,18 @@ export default function DateTimePicker({
     setOpen(true);
   }
 
+  // 浮层内改值（选日 / 改时分 / 清空 / 此刻）：提交并同步顶部输入框与错误提示。
+  // 浮层展开期间上面的 effect 不打断顶部输入，所以这些路径必须自己把展示文本写回；
+  // 否则选完日期/时间后顶部输入框仍停在旧值，或非法文本的红字提示留在界面上。
+  function applyFromPopover(next: string) {
+    commit(next);
+    setText(formatLocalDisplay(next));
+    setError(null);
+  }
+
   function pickDay(iso: string) {
     const base = parseLocalInput(value) ?? { ...todayLocal(), hour: 9, minute: 0 };
-    commit(
+    applyFromPopover(
       formatLocalInput({
         ...base,
         year: Number(iso.slice(0, 4)),
@@ -97,7 +109,7 @@ export default function DateTimePicker({
 
   function setTime(hour: number, minute: number) {
     const base = parseLocalInput(value) ?? todayLocal();
-    commit(formatLocalInput({ ...base, hour, minute }));
+    applyFromPopover(formatLocalInput({ ...base, hour, minute }));
   }
 
   function commitText() {
@@ -113,6 +125,15 @@ export default function DateTimePicker({
     }
     setError(null);
     commit(parsed);
+  }
+
+  // 焦点进入浮层内部（日历日格 / 时分输入 / 清空 / 此刻）时不提交顶部的半成品文本：
+  // 非法文本立即插入错误行会把浮层内容整体下移，正在点击的日格或按钮会落空
+  // （与 DatePicker.onInputBlur 同法）；浮层内改值由 applyFromPopover 写回展示文本。
+  function onInputBlur(e: ReactFocusEvent<HTMLInputElement>) {
+    const next = e.relatedTarget as HTMLElement | null;
+    if (next?.closest?.(".ui-dtp-popover")) return;
+    commitText();
   }
 
   const parts = parseLocalInput(value);
@@ -175,7 +196,7 @@ export default function DateTimePicker({
         role="dialog"
         ariaLabel={ariaLabel ?? t("dateTime.pickerAria")}
       >
-        <div className="ui-date-panel ui-dtp">
+        <div className="ui-date-panel ui-dtp" ref={panelRef}>
           <div className="ui-dtp-top">
             <input
               type="text"
@@ -188,7 +209,7 @@ export default function DateTimePicker({
                 setText(e.target.value);
                 setError(null);
               }}
-              onBlur={commitText}
+              onBlur={onInputBlur}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -250,7 +271,7 @@ export default function DateTimePicker({
                 type="button"
                 className="ui-date-link"
                 onClick={() => {
-                  commit("");
+                  applyFromPopover("");
                   onClear?.();
                 }}
               >
@@ -262,7 +283,7 @@ export default function DateTimePicker({
               className="ui-date-link is-accent"
               onClick={() => {
                 const n = nowLocal();
-                commit(formatLocalInput(n));
+                applyFromPopover(formatLocalInput(n));
               }}
             >
               {t("dateTime.now")}

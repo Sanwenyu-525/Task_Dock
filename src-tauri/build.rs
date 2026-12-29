@@ -2,6 +2,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+// Cargo may reuse the compiled build script when worktrees share a target directory.
+fn package_manifest_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR")
+            .expect("CARGO_MANIFEST_DIR must be provided by Cargo at build-script runtime"),
+    )
+}
+
 fn main() {
     // Re-run target-specific linker output when optional binaries are added or removed.
     println!("cargo:rerun-if-changed=Cargo.toml");
@@ -38,13 +46,12 @@ fn main() {
 /// 因此走 rc.exe → .res → 资源链接的路径。
 #[cfg(windows)]
 fn emit_test_manifest() {
-    let rc = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests-manifest.rc");
+    let manifest_dir = package_manifest_dir();
+    let rc = manifest_dir.join("tests-manifest.rc");
     println!("cargo:rerun-if-changed={}", rc.display());
     println!(
         "cargo:rerun-if-changed={}",
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests.manifest")
-            .display()
+        manifest_dir.join("tests.manifest").display()
     );
     println!("cargo:rerun-if-env-changed=TASK_DOCK_TEST_MANIFEST");
     if let Err(err) =
@@ -87,7 +94,7 @@ fn emit_test_manifest() {}
 /// 短 commit 与构建时间，由 `commands::system::performance_diagnostics`
 /// 的 `build` 字段返回（本地诊断面板，不写公开日志）。
 fn emit_build_info() {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest_dir = package_manifest_dir();
     let repo_root = manifest_dir
         .join("..")
         .canonicalize()

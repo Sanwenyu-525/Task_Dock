@@ -11,10 +11,14 @@ import * as SecureStore from "expo-secure-store";
 import { AppError } from "../lib/errors";
 import { requestBackgroundPullScheduleSync } from "../lib/sync/backgroundPull";
 import { connectionIdentityChanged } from "../lib/sync/connectionIdentity";
+import { normalizeAddressMigration, verifyMigrationEndpoint } from "../lib/sync/addressMigration";
+import type { SecureHttpNative } from "../lib/sync/secureFetch";
 
 import { getDatabase } from "./database";
 import { deleteSetting, getSetting, setSetting } from "./kv";
-import { resetSyncState, saveSyncCursor } from "./sync";
+import { resetSyncState, resetNovelMirrorForDestination, holdNovelScopeQueue, saveSyncCursor } from "./sync";
+import { markNovelIntakeStalePairInTx } from "./novelIntakeSubmissions";
+import { NOVEL_MIRROR_DESTINATION_KEY, novelDraftDestination } from "../lib/sync/novelDraftDestination";
 
 const META_KEY = "sync.connection.v1";
 const TOKEN_KEY = "taskdock.sync.token.v1";
@@ -28,6 +32,11 @@ function enqueue<T>(work: () => Promise<T>): Promise<T> {
   const result = queue.then(work);
   queue = result.then(() => undefined, () => undefined);
   return result;
+}
+
+/** 串行本机撤回记录与发送/配对提交；未配对时仍可处理本机数据。 */
+export function withLocalConnectionQueue<T>(work: () => Promise<T>): Promise<T> {
+  return enqueue(work);
 }
 
 export function connectionSignal(): AbortSignal {
@@ -182,7 +191,20 @@ export function saveConnection(input: {
         await setSetting(META_KEY, JSON.stringify({ ...input.meta, pairingId, lastSeenAt: null }));
         // 换桌面实例/地址/授权后旧增量游标不再适用：服务端变更序号按实例独立，
         // 沿用旧游标会让 pull 跳过新桌面端的早期变更（2026-11-13 真机实测）。
-        if (connectionIdentityChanged(previous, input.meta)) await saveSyncCursor("");
+        const destination = novelDraftDestination(input.meta);
+        const previousDestination = novelDraftDestination(previous);
+        const mirrorDestination = await getSetting(NOVEL_MIRROR_DESTINATION_KEY);
+        // 同一授权换地址：旧草稿仍合法；新实例/证书/授权：旧稿永久留本机，
+        // 不能拿 B 的授权上传 A 的内容。镜像也不能冒充新对端的章节。
+        if (previousDestination !== destination || !destination || mirrorDestination !== destination) {
+          if (previousDestination !== destination || !destination) await holdNovelScopeQueue(getDatabase());
+          // 摘录提交只发往入队时确认的电脑：电脑身份变化后旧目标失效，不自动改投。
+          await markNovelIntakeStalePairInTx(getDatabase(), destination);
+          await resetNovelMirrorForDestination(getDatabase(), destination);
+          await saveSyncCursor("");
+        } else if (connectionIdentityChanged(previous, input.meta)) {
+          await saveSyncCursor("");
+        }
       });
     } catch (error) {
       // 元数据写失败时清掉令牌，避免留下无法展示/无法解除的孤儿凭据。
@@ -191,6 +213,64 @@ export function saveConnection(input: {
     }
     // 配对成功后按「后台仅拉取」开关决定是否注册周期任务（未开启时为无害空操作）。
     requestBackgroundPullScheduleSync();
+  });
+}
+
+
+function sameAddressMigrationSnapshot(expected: PairedConnection, current: PairedConnection): boolean {
+  return !connectionIdentityChanged(expected, current) && expected.host === current.host &&
+    expected.port === current.port && expected.pairingId === current.pairingId &&
+    expected.pairedAt === current.pairedAt && expected.tlsFingerprint === current.tlsFingerprint;
+}
+
+/** Explicit same-device address update. No re-pairing or resets. The old
+ * address remains authoritative until the exact pinned/authenticated probe
+ * succeeds and the address-only SQLite CAS commits. */
+export async function migrateConnectionAddress(
+  expected: PairedConnection, rawAddress: string,
+  options: { native?: SecureHttpNative } = {},
+): Promise<PairedConnection> {
+  const signal = connectionSignal();
+  const { connection, token } = await withSyncConnection(signal, expected, async current => {
+    if (!sameAddressMigrationSnapshot(expected, current)) throw connectionCancelled();
+    const token = await readToken();
+    if (!token || !current.baseUrl.startsWith("https://")) {
+      throw new AppError("validation", "当前连接缺少有效凭据，不能直接更新地址", undefined, "migration_unverified_pair");
+    }
+    return { connection: current, token };
+  });
+  const candidate = normalizeAddressMigration(rawAddress, connection.port);
+  if (!candidate) throw new AppError("validation", "请输入有效的 HTTPS 主机与端口", undefined, "invalid_address");
+  // Network wait is outside the local connection queue. Candidate failures
+  // never mark the existing connection offline/revoked or change credentials.
+  await verifyMigrationEndpoint(candidate, connection, token, signal, options.native);
+
+  return withSyncConnection(signal, connection, async current => {
+    if (!sameAddressMigrationSnapshot(connection, current) || await readToken() !== token || signal.aborted) {
+      throw connectionCancelled();
+    }
+    if (current.baseUrl === candidate.baseUrl && current.host === candidate.host && current.port === candidate.port) {
+      return current; // same exact address already verified; no writes or churn.
+    }
+    // Keep every existing metadata field (including unknown future fields).
+    // Single exact-row CAS; don't invoke saveConnection() or any mirror/cursor
+    // reset because device id, instance, token, pin and pairing generation
+    // have all been verified unchanged. Network endpoint != data destination.
+    const raw = await getSetting(META_KEY);
+    const persisted = parseMeta(raw);
+    if (!raw || !persisted || !sameAddressMigrationSnapshot(connection, persisted) || signal.aborted) {
+      throw connectionCancelled();
+    }
+    const next = JSON.stringify({ ...JSON.parse(raw), ...candidate });
+    await getDatabase().withTransactionAsync(async () => {
+      if (signal.aborted) throw connectionCancelled();
+      const result = await getDatabase().runAsync("UPDATE kv SET value = ? WHERE key = ? AND value = ?", [next, META_KEY, raw]);
+      if (result.changes !== 1 || signal.aborted) throw connectionCancelled();
+    });
+    // Commit is durable. Abort old in-flight rounds only now. A competing
+    // queued pairing may already have advanced the signal; don't cancel it.
+    if (signal === connectionSignal()) invalidateConnection();
+    return { ...persisted, ...candidate };
   });
 }
 

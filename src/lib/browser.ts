@@ -13,6 +13,19 @@ export const BROWSER_EVENT_HISTORY_CHANGED = "browser://history-changed";
 export const BROWSER_EVENT_PAGE_BLANK = "browser://page-blank";
 export const BROWSER_EVENT_SHORTCUT_REQUESTED = "browser://shortcut-requested";
 export const BROWSER_EVENT_CONTEXT_MENU_ACTION = "browser://context-menu-action";
+/** 子 WebView 内的导航被整体转交系统默认浏览器（如 Google 账号登录）时推送。 */
+export const BROWSER_EVENT_EXTERNAL_OPEN = "browser://external-open";
+
+export interface BrowserExternalOpenPayload {
+  /** 触发转交的标签 id */
+  tabId: string;
+  /** 交给系统浏览器打开的地址 */
+  url: string;
+  /** 转交原因：目前只有 `google-signin`（Google 不允许在嵌入式 WebView 登录账号） */
+  reason: string;
+  /** 系统默认浏览器是否成功拉起 */
+  opened: boolean;
+}
 
 /** 浏览器保留快捷键动作（kebab-case，与 Rust `shortcuts::ShortcutAction::as_str` 一致）。 */
 export type BrowserShortcutAction =
@@ -283,6 +296,7 @@ export interface BrowserEventHandlers {
   onPageBlank: (payload: BrowserPageBlankPayload) => void;
   onShortcutRequested: (payload: BrowserShortcutPayload) => void;
   onContextMenuAction: (payload: BrowserContextMenuActionPayload) => void;
+  onExternalOpen: (payload: BrowserExternalOpenPayload) => void;
 }
 
 /**
@@ -334,6 +348,11 @@ export async function subscribeBrowserEvents(
           handlers.onContextMenuAction(event.payload);
         },
       ),
+    );
+    unlisteners.push(
+      await listen<BrowserExternalOpenPayload>(BROWSER_EVENT_EXTERNAL_OPEN, (event) => {
+        handlers.onExternalOpen(event.payload);
+      }),
     );
   } catch (error) {
     for (const unlisten of unlisteners) {

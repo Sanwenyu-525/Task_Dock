@@ -4,7 +4,7 @@
 //! 外观设置区块：回读后端参数、滑杆防抖保存、波浪开关联动禁用、恢复默认与失败回滚。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../../lib/bridge/desktopShell", async (importOriginal) => {
@@ -132,5 +132,88 @@ describe("DesktopShellAppearanceSection", () => {
     await waitFor(() => expect(screen.getByTestId("appearance-save-failed")).toBeTruthy());
     // 回滚：清晰度回到默认 82。
     expect(valueOf("玻璃透明度")).toBe("82");
+  });
+
+  it("滑杆待防抖时关闭波浪：即时保存包含最新滑杆值，旧timer不能恢复波浪", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<DesktopShellAppearanceSection />);
+      await act(async () => {});
+      fireEvent.change(screen.getByRole("slider", { name: "玻璃透明度" }), { target: { value: "50" } });
+      fireEvent.click(screen.getByRole("switch", { name: "波浪放大" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(401); });
+
+      expect(setMock.mock.calls.map(([next]) => [next.clarity, next.wave_enabled])).toEqual([[50, false]]);
+      expect(valueOf("玻璃透明度")).toBe("50");
+      // 公共 Switch 使用原生 checkbox 的 checked，而非自定义 aria-checked 属性。
+      expect((screen.getByRole("switch", { name: "波浪放大" }) as HTMLInputElement).checked).toBe(false);
+      expect((screen.getByRole("slider", { name: "放大强度" }) as HTMLInputElement).disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("前一次保存未完成时继续拖动滑杆：串行保存最终意图，不回显旧回包", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFirst!: (value: ShellAppearance) => void;
+      setMock.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }));
+      render(<DesktopShellAppearanceSection />);
+      await act(async () => {});
+
+      fireEvent.change(screen.getByRole("slider", { name: "玻璃透明度" }), { target: { value: "55" } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(401); });
+      expect(setMock).toHaveBeenCalledTimes(1);
+      fireEvent.change(screen.getByRole("slider", { name: "模糊强度" }), { target: { value: "30" } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(401); });
+
+      // 仍等待第一笔提交；不能并行发送包含旧字段的全量配置。
+      expect(setMock).toHaveBeenCalledTimes(1);
+      expect(valueOf("模糊强度")).toBe("30");
+      await act(async () => { resolveFirst(makeAppearance({ clarity: 55 })); });
+      expect(setMock.mock.calls.map(([next]) => [next.clarity, next.blur])).toEqual([[55, 38], [55, 30]]);
+      expect(valueOf("玻璃透明度")).toBe("55");
+      expect(valueOf("模糊强度")).toBe("30");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("已有本地待保存值时同步广播已保存配置，不覆盖新预览", async () => {
+    vi.useFakeTimers();
+    try {
+      let receive!: (appearance: ShellAppearance) => void;
+      onEventMock.mockImplementation(async handler => { receive = handler; return () => {}; });
+      render(<DesktopShellAppearanceSection />);
+      await act(async () => {});
+
+      fireEvent.change(screen.getByRole("slider", { name: "玻璃透明度" }), { target: { value: "48" } });
+      act(() => receive(makeAppearance({ clarity: 82 })));
+      expect(valueOf("玻璃透明度")).toBe("48");
+      await act(async () => { await vi.advanceTimersByTimeAsync(401); });
+      expect(setMock.mock.calls.map(([next]) => next.clarity)).toEqual([48]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("初始真实值尚未回读时禁止编辑，新的广播优先于迟到的初始快照", async () => {
+    let resolveRead!: (value: ShellAppearance) => void;
+    let receive!: (appearance: ShellAppearance) => void;
+    getMock.mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
+    onEventMock.mockImplementation(async handler => { receive = handler; return () => {}; });
+    render(<DesktopShellAppearanceSection />);
+    await act(async () => {});
+
+    expect((screen.getByRole("slider", { name: "玻璃透明度" }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("switch", { name: "波浪放大" }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByTestId("appearance-reset") as HTMLButtonElement).disabled).toBe(true);
+    act(() => receive(makeAppearance({ clarity: 45, dock_position: "right" })));
+    expect((screen.getByRole("slider", { name: "玻璃透明度" }) as HTMLInputElement).disabled).toBe(false);
+    expect(valueOf("玻璃透明度")).toBe("45");
+    await act(async () => { resolveRead(makeAppearance({ clarity: 80, dock_position: "left" })); });
+    expect(valueOf("玻璃透明度")).toBe("45");
+    expect(screen.getByRole("button", { name: "靠右" }).getAttribute("aria-pressed")).toBe("true");
+    expect(setMock).not.toHaveBeenCalled();
   });
 });

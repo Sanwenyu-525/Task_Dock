@@ -54,6 +54,29 @@ pub fn list_chapters(
     })
 }
 
+/// Current-chapter reads use the same active catalog as list/recent. A
+/// retained merge source can only be read through the explicit history API.
+/// Distinguish a known retired chapter inside the authorized project without
+/// revealing whether an unknown/foreign ID belongs to any other project.
+fn require_current_chapter(conn: &Connection, project: &str, id: &str) -> AppResult<()> {
+    use rusqlite::{params, OptionalExtension};
+
+    let active: Option<bool> = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM novel_active_chapters a
+                       WHERE a.project_id=c.project_id AND a.id=c.id)
+         FROM novel_chapters c WHERE c.project_id=?1 AND c.id=?2",
+        params![project, id],
+        |row| row.get(0),
+    ).optional()?;
+    match active {
+        Some(true) => Ok(()),
+        Some(false) => Err(AppError::Conflict(
+            "章节已合入其他章节，不是现行章节；请通过 novel revision list/get 读取历史稿件".into(),
+        )),
+        None => Err(super::super::policy::resource_access_error()),
+    }
+}
+
 /// 单章元信息（**不含正文**）；正文由 `read_chapter_content` 独立读取。
 pub fn get_chapter(
     db: &Db,
@@ -64,6 +87,7 @@ pub fn get_chapter(
     read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        require_current_chapter(conn, &project, chapter_id)?;
         // 项目作用域单条查询：不存在与跨项目都表现为「不可访问」，
         // 外部主体无法用错误差异探测其他项目的章节。
         let summary = read_chapter_summary_in_project(conn, &project, chapter_id)
@@ -82,6 +106,7 @@ pub fn read_chapter_content(
     read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        require_current_chapter(conn, &project, chapter_id)?;
         let chapter =
             read_chapter_in_project(conn, &project, chapter_id).map_err(hide_missing_resource)?;
         let snapshot = read_revision_snapshot(

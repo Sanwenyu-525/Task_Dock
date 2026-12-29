@@ -14,6 +14,10 @@ pub const EXCLUDED_SETTINGS: &[&str] = &[
     RESTORE_COMMIT_KEY,
     NOVEL_PREVIEW_EPOCH_KEY,
     "clipboard_crypto_envelope",
+    // Desktop layout assignments/order contain absolute paths for this Windows
+    // profile. Never export them or allow portable restore to overwrite them.
+    "desktop_layer_zone_overrides",
+    "desktop_layer_item_order",
 ];
 
 /// 本机隐私偏好：备份里可以带，但导入/恢复时一律不写回本机。

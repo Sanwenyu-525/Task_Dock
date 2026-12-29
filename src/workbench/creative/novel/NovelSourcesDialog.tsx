@@ -58,7 +58,9 @@ export function NovelSourcesDialog({
   });
   const conflictsRef = useRef<HTMLElement>(null);
   const fieldId = useId();
-  const targetOptions = [{ value: "", label: "未分卷" }, ...volumes.map(({ id, title }) => ({ value: id, label: title }))];
+  const targetUnavailable = !!c.targetVolumeId && !volumes.some(volume => volume.id === c.targetVolumeId);
+  const targetOptions = [...(targetUnavailable ? [{value:c.targetVolumeId,label:"目标卷已不可用",disabled:true}] : []),
+    { value: "", label: "未分卷" }, ...volumes.map(({ id, title }) => ({ value: id, label: title }))];
   const planVolume = volumes.find((volume) => volume.id === c.plan?.targetVolumeId);
   const previewFileId = c.preview?.file.id ?? null;
   const previewSelected = Boolean(previewFileId && c.selectedFileIds.has(previewFileId));
@@ -82,7 +84,7 @@ export function NovelSourcesDialog({
           <div className="novel-sources-foot">
             <span className="novel-sources-foot-meta">
               <span>已选 {c.selectedFiles.length} 项 · 当前列表 {selectedOnPage} 项</span>
-              {c.conflictTotal > 0 && (
+              {c.conflictStatus === "ready" && c.conflictTotal > 0 && (
                 <button type="button" className="ws-btn ws-btn-quiet" onClick={() => {
                   conflictsRef.current?.scrollIntoView({ block: "nearest" });
                   conflictsRef.current?.focus({ preventScroll: true });
@@ -103,11 +105,11 @@ export function NovelSourcesDialog({
               <button
                 type="button"
                 className="ws-btn ws-btn-primary"
-                disabled={!c.canImport || c.planBusy}
+                disabled={c.previousOutcomeUnknown ? archived || c.applyBusy : !c.canImport || c.planBusy || targetUnavailable}
                 onClick={() => void c.buildPlan()}
               >
                 {c.planBusy ? <Spinner size={12} /> : <ArrowRight size={12} />}
-                预览导入（{c.selectedFiles.length}）
+                {c.previousOutcomeUnknown ? "核对上次导入结果" : `预览导入（${c.selectedFiles.length}）`}
               </button>
             </span>
           </div>
@@ -146,6 +148,7 @@ export function NovelSourcesDialog({
               <Select id={`${fieldId}-volume`} ariaLabel="目标卷" size="sm" className="novel-sources-import-select"
                 value={c.targetVolumeId} options={targetOptions} onChange={c.setTargetVolumeId}
                 disabled={archived || c.planBusy || c.applyBusy} />
+              {targetUnavailable && <span className="ws-meta">请选择当前有效的目标卷。</span>}
             </label>
           </div>
 
@@ -177,6 +180,8 @@ export function NovelSourcesDialog({
             <NovelSourcePreview
               preview={c.preview}
               busy={c.previewBusy}
+              error={c.previewError}
+              onRetry={c.retryPreview}
               fileSelected={previewSelected && c.importMode === "new_chapters"}
               archived={archived}
               kindBusy={c.kindBusy}
@@ -199,6 +204,9 @@ export function NovelSourcesDialog({
             total={c.conflictTotal}
             archived={archived}
             resolvingId={c.resolveBusy}
+            status={c.conflictStatus}
+            error={c.conflictError}
+            staleRecords={c.staleConflicts}
             onRefresh={() => void c.reloadConflicts()}
             onResolve={(conflict, resolution) => void c.resolveConflict(conflict, resolution)}
           />
@@ -206,23 +214,25 @@ export function NovelSourcesDialog({
       </Dialog>
 
       <NovelImportPlanDialog
-        plan={c.plan}
+        plan={open ? c.plan : null}
         targetVolumeTitle={c.plan?.targetVolumeId ? planVolume?.title ?? "目标卷已不可用" : "未分卷"}
         busy={c.applyBusy}
-        error={c.error}
+        outcomeUnknown={c.planOutcomeUnknown}
+        error={c.planError ?? (c.plan?.targetVolumeId && !planVolume ? "目标卷已不在当前目录，请返回重新选择。" : null)}
         onClose={c.closePlan}
         onApply={() => void c.applyPlan()}
       />
 
       <ConfirmDialog
-        open={Boolean(c.rootToDelete)}
+        open={open && !archived && c.rootToDelete?.projectId === projectId}
+        busy={c.deleteRootBusy}
         title="解除来源目录？"
         detail="只删除本机目录登记、扫描记录与文件分节缓存；已导入章节和来源溯源保留。再次扫描前无法继续导入该目录。"
         confirmLabel="解除登记"
         cancelLabel="取消"
         danger
         onConfirm={() => void c.deleteRoot()}
-        onCancel={() => c.setRootToDelete(null)}
+        onCancel={() => { if (!c.deleteRootBusy) c.setRootToDelete(null); }}
       />
     </>
   );

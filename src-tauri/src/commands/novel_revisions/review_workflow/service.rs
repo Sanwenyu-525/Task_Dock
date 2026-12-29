@@ -255,9 +255,9 @@ pub(super) fn record(
     let row = ReviewWorkflowEntry {
         id: uuid::Uuid::new_v4().to_string(),
         project_id: project.into(),
-        issue_id: issue.id,
+        issue_id: issue.id.clone(),
         kind: change.kind.into(),
-        from_status: issue.status,
+        from_status: issue.status.clone(),
         to_status: change.to.into(),
         reason: change.reason,
         changed_at: now,
@@ -281,5 +281,11 @@ pub(super) fn record(
         after_matches_current: false,
     };
     store::append(conn, &row)?;
+    // Explicit manual-review history is the business result. Update only the
+    // state of this previously shared review row; publication has its own
+    // recoverable savepoint and never broadens the stored scope.
+    crate::commands::novel_mobile_companion::try_refresh_published_review_snapshot(
+        conn, project, &issue, &row.to_status, &row.changed_at,
+    )?;
     Ok(store::result(row))
 }

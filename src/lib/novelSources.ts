@@ -2,6 +2,7 @@
 import { invokeCommand as invoke } from "./errors";
 import type {
   NovelSourceLimits,
+  NovelSourceAutoScanState,
   NovelSourceManualKind,
   NovelSourceMaterialKind,
   NovelSourceParseStatus,
@@ -28,6 +29,15 @@ export const novelSourceRootSave = (projectId: string, draft: NovelSourceRootDra
 
 export const novelSourceRootDelete = (projectId: string, rootId: string) =>
   invoke<boolean>("novel_source_root_delete", { projectId, rootId });
+
+export const novelSourceAutoScanActivate = (projectId: string, workspaceRootPath?: string | null) =>
+  invoke<NovelSourceAutoScanState>("novel_source_auto_scan_activate", {
+    projectId,
+    workspaceRootPath: workspaceRootPath?.trim() || null,
+  });
+
+export const novelSourceAutoScanDeactivate = (projectId: string) =>
+  invoke<boolean>("novel_source_auto_scan_deactivate", { projectId });
 
 export const novelSourceScanStart = (
   projectId: string,
@@ -117,7 +127,7 @@ export const novelImportApply = (projectId: string, planId: string) =>
 
 export const novelImportConflictList = (
   projectId: string,
-  status?: "open" | "resolved" | "dismissed" | null,
+  status?: "open" | "resolved" | "dismissed" | "closed" | null,
   limit = 100,
 ) =>
   invoke<{ items: NovelImportConflict[]; total: number }>("novel_import_conflict_list", {
@@ -126,10 +136,12 @@ export const novelImportConflictList = (
     limit,
   });
 
+/** A dismissal closes only a stale reminder; it is not a persisted merge resolution. */
+export type NovelImportConflictDecision = "keep_local" | "use_source" | "unlink" | "dismiss_stale";
 export const novelImportConflictResolve = (
   projectId: string,
   conflictId: string,
-  resolution: "keep_local" | "use_source" | "unlink",
+  resolution: NovelImportConflictDecision,
 ) =>
   invoke<{ conflict: NovelImportConflict; chapterId: string | null; action: string }>(
     "novel_import_conflict_resolve",

@@ -14,7 +14,7 @@ const COMPONENT_TABLES: &[&str] = &[
 pub(crate) fn keep_target_table(table: &str, has_components: bool) -> bool {
     matches!(
         table,
-        "capture_ingest_counter" | "capability_skill_custom_roots"
+        "capture_ingest_counter" | "capability_skill_custom_roots" | "novel_annotation_revision_responses"
     ) || (!has_components && COMPONENT_TABLES.contains(&table))
 }
 
@@ -135,7 +135,25 @@ const NOVEL_ROLLBACK_TABLES: &[&str] = &[
     "novel_source_file_sections",
     "novel_source_cli_requests",
     "novel_manuscript_recovery_drafts",
+    // 恢复成功不迁移提交所有权；恢复失败则还原本机原映射，回执不中断。
+    "novel_mobile_submission_owners",
+    "novel_annotation_receipts",
+    "novel_annotation_revision_responses",
 ];
+// Pairing credentials are only their high-entropy token hashes, retained in
+// the same private local recovery directory as the live database, never a
+// portable bundle. Generic idempotency records must follow their owner on rollback.
+const MOBILE_ROLLBACK_TABLES: &[&str] = &["mobile_devices", "sync_ops"];
+
+fn mobile_rollback_tables_present(conn: &Connection) -> AppResult<bool> {
+    let devices = has_table(conn, MOBILE_ROLLBACK_TABLES[0])?;
+    let ops = has_table(conn, MOBILE_ROLLBACK_TABLES[1])?;
+    if devices != ops {
+        return Err(AppError::Validation("本机手机同步回滚副本不完整，恢复副本仍保留".into()));
+    }
+    Ok(devices)
+}
+
 const NOVEL_PROVENANCE: &str = "novel_chapter_source_provenance";
 
 fn save_novel_rollback_tables(conn: &Connection, snapshot: &Connection) -> AppResult<()> {
@@ -311,6 +329,11 @@ pub(super) fn save_rollback_tables(conn: &Connection, session: &Path) -> AppResu
         copy_table(conn, &tx, table, true)?;
     }
     save_novel_rollback_tables(conn, &tx)?;
+    if mobile_rollback_tables_present(conn)? {
+        for &table in MOBILE_ROLLBACK_TABLES {
+            copy_table(conn, &tx, table, true)?;
+        }
+    }
     // 测试及旧恢复点可能早于 v140；删除队列只在本机恢复点中留底。
     if has_table(conn, KNOWLEDGE_DELETE_JOBS)? {
         copy_table(conn, &tx, KNOWLEDGE_DELETE_JOBS, true)?;
@@ -346,6 +369,21 @@ pub(crate) fn restore_rollback_tables_from_snapshot(
         copy_table(source, conn, table, false)?;
     }
     restore_novel_rollback_tables(conn, snapshot)?;
+    if mobile_rollback_tables_present(snapshot)? {
+        if !mobile_rollback_tables_present(conn)? {
+            return Err(AppError::Validation("目标库缺少手机同步回滚表，恢复副本仍保留".into()));
+        }
+        for &table in MOBILE_ROLLBACK_TABLES.iter().rev() {
+            conn.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        for &table in MOBILE_ROLLBACK_TABLES {
+            copy_table(snapshot, conn, table, false)?;
+        }
+    } else {
+        // Older local recovery points never captured pairing hashes/idempotency.
+        // Do not fabricate grants from portable data or receipt IDs.
+        tracing::warn!("旧版恢复点未保存原手机配对和同步操作回执；若原配对已失效，需重新配对");
+    }
     if has_table(conn, KNOWLEDGE_DELETE_JOBS)? {
         conn.execute("DELETE FROM knowledge_managed_delete_jobs", [])?;
         if has_table(snapshot, KNOWLEDGE_DELETE_JOBS)? {

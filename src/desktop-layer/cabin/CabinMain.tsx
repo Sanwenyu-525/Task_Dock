@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import { AppWindow, FileText, FolderKanban, Inbox, Layers, Plus, Trash2, type LucideIcon } from "lucide-react";
 import type { useLocale } from "../../hooks/useLocale";
-import type { DesktopFileItem } from "../../lib/bridge/desktopLayer";
-import { CABIN_ZONES, type CabinZone } from "./cabinModel";
+import type { DesktopFileItem, DesktopBuiltinZone } from "../../lib/bridge/desktopLayer";
+import type { CabinZone } from "./cabinModel";
+import { BUILTIN_PARTITIONS, partitionLabel, type PartitionEntry } from "../partitionCatalog";
 import CabinFileIcon from "./CabinFileIcon";
+import { desktopFileDisplayName } from "../desktopFileDisplayName";
 import { CabinFileMenu, CabinNewMenu } from "./CabinFileMenu";
 import { useCabinFileOps } from "./useCabinFileOps";
 
-const ZONE_ICONS: Record<CabinZone, LucideIcon> = {
+const ZONE_ICONS: Record<DesktopBuiltinZone, LucideIcon> = {
   dev: FolderKanban,
   docs: FileText,
   apps: AppWindow,
@@ -21,6 +23,7 @@ type CabinFileOps = ReturnType<typeof useCabinFileOps>;
 
 interface Props {
   zone: CabinZone | null;
+  catalog?: readonly PartitionEntry[];
   items: DesktopFileItem[];
   loading: boolean;
   error: string | null;
@@ -33,6 +36,7 @@ interface Props {
 
 export default function CabinMain({
   zone,
+  catalog = BUILTIN_PARTITIONS,
   items,
   loading,
   error,
@@ -43,8 +47,8 @@ export default function CabinMain({
   onOpenShelf,
 }: Props) {
   const [batchMoveOpen, setBatchMoveOpen] = useState(false);
-  const meta = zone ? CABIN_ZONES.find((entry) => entry.key === zone) ?? CABIN_ZONES[0] : null;
-  const ZoneIcon = meta ? ZONE_ICONS[meta.key] : Layers;
+  const meta = zone ? catalog.find((entry) => entry.key === zone) : null;
+  const ZoneIcon = meta?.kind === "builtin" ? ZONE_ICONS[meta.key] : meta ? FolderKanban : Layers;
   const dragTarget = ops.drag?.target ?? null;
   const draggingId = ops.drag?.item.id ?? null;
 
@@ -69,7 +73,7 @@ export default function CabinMain({
           <ZoneIcon size={20} />
         </span>
         <div className="dlc-main-title">
-          <b>{meta ? t(meta.labelKey) : t("desktopLayer.cabin.noZonesTitle")}</b>
+          <b>{meta ? partitionLabel(meta, t) : t("desktopLayer.cabin.noZonesTitle")}</b>
           <small>
             {meta
               ? t("desktopLayer.cabin.filesCount", { count: items.length })
@@ -184,7 +188,7 @@ export default function CabinMain({
                       onBlur={() => void ops.commitRename()}
                     />
                   ) : (
-                    <span className="dlc-file-name">{item.name}</span>
+                    <span className="dlc-file-name">{desktopFileDisplayName(item)}</span>
                   )}
                 </button>
                 {!renaming && zone ? (
@@ -245,7 +249,7 @@ export default function CabinMain({
             </button>
             {batchMoveOpen ? (
               <div className="dlc-batch-zones" role="group" aria-label={t("desktopLayer.cabin.batchMove")}>
-                {CABIN_ZONES.filter((entry) => entry.key !== zone).map((entry) => (
+                {catalog.filter((entry) => entry.key !== zone).map((entry) => (
                   <button
                     key={entry.key}
                     type="button"
@@ -257,7 +261,7 @@ export default function CabinMain({
                       void ops.moveToZone(ops.selectedItemPaths, entry.key);
                     }}
                   >
-                    {t(entry.labelKey)}
+                    {partitionLabel(entry, t)}
                   </button>
                 ))}
               </div>
@@ -293,6 +297,7 @@ export default function CabinMain({
       {ops.ctxMenu ? (
         <CabinFileMenu
           menu={ops.ctxMenu}
+          catalog={catalog}
           busy={ops.busy}
           t={t}
           onOpen={() => ops.ctxMenu?.single && ops.openItem(ops.ctxMenu.single)}

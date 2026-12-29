@@ -171,6 +171,8 @@ pub struct IssueInput {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IssuePatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_reason: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
@@ -270,6 +272,8 @@ pub struct IssueCreateResult {
 #[serde(rename_all = "camelCase")]
 pub struct IssueDetail {
     pub issue: Issue,
+    #[serde(default)]
+    pub superseded_evidence_ids: Vec<String>,
     pub links: Vec<IssueLink>,
     pub evidence: Vec<Evidence>,
     pub plans: Vec<String>,

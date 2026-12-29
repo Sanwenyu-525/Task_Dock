@@ -44,6 +44,40 @@ pub enum NewWindowTarget {
     Tab,
 }
 
+/// Google 账号登录/授权的路径前缀（`accounts.google.com` 主域）。
+///
+/// Google 不允许在嵌入式 WebView 里完成账号登录：密码提交后会被导向「此浏览器或应用可能不安全」
+/// （disallowed_useragent / rejected），因此这些导航由宿主取消并交给系统默认浏览器打开。
+/// `accounts.google.com/gsi/*`（Google Identity Services 弹窗）不在其列，仍保留在 WebView 内。
+const GOOGLE_SIGNIN_PATH_PREFIXES: &[&str] = &[
+    "/v3/signin",
+    "/signin",
+    "/servicelogin",
+    "/accountchooser",
+    "/addsession",
+    "/speedbump",
+    "/loginservice",
+    "/o/oauth2",
+];
+
+/// 该 URL 是否是需要在系统浏览器打开的 Google 账号登录页（见 [`GOOGLE_SIGNIN_PATH_PREFIXES`]）。
+pub fn is_google_account_signin(url: &Url) -> bool {
+    if url.scheme() != "https" {
+        return false;
+    }
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    if host != "accounts.google.com" {
+        return false;
+    }
+    let path = url.path().to_ascii_lowercase();
+    if path == "/gsi" || path.starts_with("/gsi/") {
+        return false;
+    }
+    GOOGLE_SIGNIN_PATH_PREFIXES
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+}
+
 /// 主机是否命中专用登录域名（含子域）。
 pub fn is_auth_popup_host(host: &str) -> bool {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
@@ -161,6 +195,39 @@ mod tests {
         assert!(!is_auth_popup_host("google.com"));
         assert!(!is_auth_popup_host("notaccounts.google.com"));
         assert!(!is_auth_popup_host(""));
+    }
+
+    #[test]
+    fn google_account_signin_paths_are_detected() {
+        for raw in [
+            "https://accounts.google.com/ServiceLogin?continue=https://www.google.com/",
+            "https://accounts.google.com/v3/signin/identifier?continue=https://mail.google.com/",
+            "https://accounts.google.com/v3/signin/challenge/pwd?flowName=GlifWebSignIn",
+            "https://accounts.google.com/v3/signin/rejected",
+            "https://accounts.google.com/signin/v2/identifier?hl=zh-CN",
+            "https://accounts.google.com/AccountChooser?Email=x",
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=x",
+            "https://accounts.google.com/AddSession",
+        ] {
+            assert!(is_google_account_signin(&parse(raw)), "{raw}");
+        }
+    }
+
+    #[test]
+    fn google_non_signin_pages_stay_in_webview() {
+        for raw in [
+            // GSI 弹窗继续由 WebView2 真实弹窗承载（v8）。
+            "https://accounts.google.com/gsi/transform",
+            "https://accounts.google.com/gsi/select",
+            "https://accounts.google.com/gsi/client",
+            "https://accounts.google.com/favicon.ico",
+            "https://mail.google.com/mail/u/0/",
+            "https://www.google.com/",
+            "http://accounts.google.com/v3/signin/identifier",
+            "https://accounts.google.com.evil.example/v3/signin/identifier",
+        ] {
+            assert!(!is_google_account_signin(&parse(raw)), "{raw}");
+        }
     }
 
     #[test]

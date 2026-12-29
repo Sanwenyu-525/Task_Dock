@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
@@ -27,6 +28,7 @@ pub(super) fn scan_inner(
     scan_id: &str,
     cancel: &AtomicBool,
     authorize: ScanAuthorization<'_>,
+    read_directory: &dyn Fn(&Path) -> std::io::Result<fs::ReadDir>,
 ) -> AppResult<()> {
     let started = Instant::now();
     let cancellation = ScanCancellation::new(db, project_id, root_id, scan_id, cancel, authorize);
@@ -64,6 +66,7 @@ pub(super) fn scan_inner(
         started,
         &mut counters,
         &mut walked,
+        read_directory,
     )?;
     walked.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
 
@@ -216,7 +219,9 @@ pub(super) fn scan_inner(
     let mut missing_rows: Vec<&ExistingFile> = existing
         .values()
         .filter(|row| {
-            !counters.budget_exceeded && !seen_paths.contains(&row.relative_path.to_lowercase())
+            !counters.budget_exceeded
+                && !counters.walk_incomplete
+                && !seen_paths.contains(&row.relative_path.to_lowercase())
         })
         .collect();
     missing_rows.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
@@ -310,5 +315,10 @@ pub(super) fn scan_inner(
         )?;
         Ok(())
     })?;
+    if counters.walk_incomplete {
+        return Err(AppError::Validation(
+            "source_walk_incomplete: 部分目录或文件元数据无法读取，已保留未核实索引，请恢复访问后重新扫描".into(),
+        ));
+    }
     Ok(())
 }

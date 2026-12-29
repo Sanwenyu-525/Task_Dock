@@ -32,7 +32,7 @@ export function manuscriptObjectNavigation(projectId: string,
 /** 工作空间内的一次性对象定位请求，不写布局或全局状态。 */
 export function useWorkspaceCreativeNavigation(
   projectId: string | null,
-  switchModule: (moduleId: WorkspaceModuleId, stillCurrent?: () => boolean) => Promise<boolean>,
+  switchModule: (moduleId: WorkspaceModuleId, stillCurrent?: () => boolean, settingsSection?: "devProject", persist?: boolean) => Promise<boolean>,
   openManuscriptChapter: (chapterId: string, returnTo: ManuscriptReturnTarget) => void,
 ) {
   const [scopedRequest, setScopedRequest] = useState<{ scope: ProjectScope; request: CreativeNavigationRequest } | null>(null);
@@ -49,6 +49,11 @@ export function useWorkspaceCreativeNavigation(
 
   const navigateToCreative = useCallback((target: CreativeNavigationTarget) => {
     if (!scope.id || scope !== activeScope.current) return;
+    const source = target.moduleId === "scenePlanning" && target.returnTo?.moduleId === "worldview"
+      ? target.returnTo.sceneReturn : target.moduleId === "worldview" ? target.sceneReturn : undefined;
+    if (source && (source.projectId !== scope.id ||
+      (target.moduleId === "scenePlanning" && source.sceneId !== target.sceneId))) return;
+    const temporary = Boolean(source);
     const sequence = ++requestSequence.current;
     if (target.moduleId === "manuscript") {
       setScopedRequest(null);
@@ -59,7 +64,11 @@ export function useWorkspaceCreativeNavigation(
     const id = `${createdAt.toString(36)}-${sequence}`;
     // 先登记对象，目标模块挂载时即可读取。离开守卫拒绝切换时撤回请求。
     setScopedRequest({ scope, request: { id, target, createdAt } });
-    void switchModule(target.moduleId, () => scope === activeScope.current && requestSequence.current === sequence).then((switched) => {
+    const stillCurrent = () => scope === activeScope.current && requestSequence.current === sequence;
+    const switching = temporary
+      ? switchModule(target.moduleId, stillCurrent, undefined, false)
+      : switchModule(target.moduleId, stillCurrent);
+    void switching.then((switched) => {
       if (!switched) consumeCreativeNavigation(id);
     });
   }, [consumeCreativeNavigation, openManuscriptChapter, scope, switchModule]);

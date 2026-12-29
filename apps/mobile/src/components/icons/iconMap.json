@@ -57,6 +57,7 @@
     "inbox": "inbox",
     "note": "notebook-pen",
     "book-open": "book-open",
+    "book-text": "book-text",
     "noteNew": "square-pen",
     "transfer": "arrow-left-right",
     "sync": "refresh-cw",
@@ -142,6 +143,7 @@
     "package",
     "folders",
     "users",
-    "project"
+    "project",
+    "book-text"
   ]
 }

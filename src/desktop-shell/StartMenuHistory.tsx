@@ -2,24 +2,39 @@
 
 import { useLocale } from "../hooks/useLocale";
 import ShellIcon from "./shellIcons";
+import SearchHistoryErrors from "./SearchHistoryErrors";
 
 interface Props {
   history: string[];
+  reading: boolean;
+  readFailed: boolean;
+  recordFailed: boolean;
+  clearing: boolean;
+  clearFailed: boolean;
+  onRetryRead: () => void;
+  onRetryRecord: () => void;
   onPick: (keyword: string) => void;
   onClear: () => void;
 }
 
-export default function StartMenuHistory({ history, onPick, onClear }: Props) {
+export default function StartMenuHistory({
+  history, reading, readFailed, recordFailed, clearing, clearFailed, onRetryRead, onRetryRecord, onPick, onClear,
+}: Props) {
   const { t } = useLocale();
-  if (history.length === 0) return null;
+  if (history.length === 0 && !clearFailed && !readFailed && !recordFailed) return null;
   return (
-    <div className="ds-history">
+    <div className="ds-history" aria-busy={clearing || reading}>
       <div className="ds-sec">
         <span>{t("desktopShell.searchHistory")}</span>
-        <button type="button" className="ds-link ds-history-clear" onClick={onClear}>
-          {t("desktopShell.searchHistoryClear")}
-        </button>
+        {history.length > 0 || clearFailed ? (
+          <button type="button" className="ds-link ds-history-clear" disabled={clearing} onClick={onClear}>
+            {t("desktopShell.searchHistoryClear")}
+          </button>
+        ) : null}
       </div>
+      {clearFailed ? <div className="ds-error" role="alert">{t("desktopShell.searchHistoryClearFailed")}</div> : null}
+      <SearchHistoryErrors readFailed={readFailed} recordFailed={recordFailed} disabled={clearing || reading}
+        onRetryRead={onRetryRead} onRetryRecord={onRetryRecord} t={t} />
       <div className="ds-history-chips" role="group" aria-label={t("desktopShell.searchHistory")}>
         {history.map((term) => (
           <button

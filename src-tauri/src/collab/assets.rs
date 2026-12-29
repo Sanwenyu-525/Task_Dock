@@ -229,6 +229,8 @@ pub struct PendingVisualFiles {
 }
 
 impl PendingVisualFiles {
+    pub(crate) fn track_created(&mut self, path: PathBuf) { self.paths.push(path); }
+
     pub fn commit(mut self) {
         self.paths.clear();
     }
@@ -249,7 +251,7 @@ impl Drop for PendingVisualFiles {
 const MAX_IMAGE_AXIS: u32 = 16_384;
 const MAX_IMAGE_PIXELS: u64 = 40_000_000;
 
-fn image_dimensions(bytes: &[u8]) -> AppResult<(image::ImageFormat, u32, u32)> {
+pub(crate) fn image_dimensions(bytes: &[u8]) -> AppResult<(image::ImageFormat, u32, u32)> {
     let err = || AppError::Validation("图片编码无效或不受支持".to_string());
     let reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -350,6 +352,10 @@ impl PreparedVisualImage {
             height,
             sha,
         })
+    }
+
+    pub(crate) fn evidence_parts(&self) -> (&str, &[u8], &str, &str, &str) {
+        (&self.filename, &self.bytes, &self.ext, mime_for(&self.ext), &self.sha)
     }
 
     pub(crate) fn preview(&self) -> AssetContent {

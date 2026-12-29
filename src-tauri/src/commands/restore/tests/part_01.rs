@@ -460,6 +460,18 @@ fn failed_restore_after_db_commit_preserves_local_novel_recovery_draft_and_sourc
             .unwrap()
             .id;
     workspace::novel_chapter_save_content_impl(&db, &chapter, "正式正文".into()).unwrap();
+    let annotation_op = crate::mobile_sync::sync::SyncOp {
+        id: uuid::Uuid::new_v4().to_string(),
+        op_id: uuid::Uuid::new_v4().to_string(),
+        entity: "novel_annotation".into(),
+        base_rev: 0, deleted: false, base_fields: Default::default(),
+        patch: serde_json::json!({
+            "projectId":project.clone(), "chapterId":chapter.clone(), "paragraphIndex":0,
+            "excerpt":"正式正文", "note":"本机批注", "anchorHash":null, "chapterHash":null, "timestamp":1,
+        }).as_object().unwrap().clone(),
+    };
+    let annotation_device = "ANNOTATION_OWNER_ROLLBACK_ONLY";
+    assert_eq!(crate::mobile_sync::sync::apply_push(&db, annotation_device, &[annotation_op.clone()]).unwrap().ack.len(),1);
     let input = RecoveryWrite {
         project_id: project.clone(),
         chapter_id: chapter.clone(),
@@ -498,6 +510,20 @@ fn failed_restore_after_db_commit_preserves_local_novel_recovery_draft_and_sourc
              VALUES ('prov-local',?1,?2,?3,'file-local','draft.md','draft.md','section-local',
                ?4,?4,?5,?5,?5)",
             rusqlite::params![project,chapter,path,input.base_sha256,now],
+        )?;
+        // v175：提交所有权只留本机（靠侧车回滚）；收件行可移植，靠预备份回填。
+        c.execute(
+            "INSERT INTO novel_mobile_intake
+             (id,kind,snapshot_hash,project_id,chapter_id,excerpt_text,
+              client_saved_at,client_sent_at,received_at)
+             VALUES ('intake-local','excerpt','h',?1,?2,'灯塔眨了三下',1,2,?3)",
+            rusqlite::params![project,chapter,now],
+        )?;
+        c.execute(
+            "INSERT INTO novel_mobile_submission_owners
+             (submission_kind,submission_id,device_id,payload_hash,accepted_at)
+             VALUES ('excerpt','intake-local','OWNER_DEVICE_ROLLBACK_ONLY','h',?1)",
+            rusqlite::params![now],
         )?;
         Ok(())
     }).unwrap();
@@ -548,11 +574,43 @@ fn failed_restore_after_db_commit_preserves_local_novel_recovery_draft_and_sourc
         assert_eq!(root, path);
         assert_eq!(provenance, path);
         assert_eq!(manual,"chapter");
+        let owner: String = c.query_row(
+            "SELECT device_id FROM novel_mobile_submission_owners
+             WHERE submission_kind='excerpt' AND submission_id='intake-local'",
+            [], |r| r.get(0),
+        )?;
+        let intake: String = c.query_row(
+            "SELECT excerpt_text FROM novel_mobile_intake WHERE id='intake-local'",
+            [], |r| r.get(0),
+        )?;
+        assert_eq!(owner, "OWNER_DEVICE_ROLLBACK_ONLY");
+        assert_eq!(intake, "灯塔眨了三下");
         assert_eq!(c.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| r.get::<_,i64>(0))?, 0);
+        Ok(())
+    }).unwrap();
+    let restored_annotation_revision = db.with_read(|c| {
+        let (deleted, revision, raw): (bool, i64, String) = c.query_row(
+            "SELECT deleted,revision,fields_json FROM novel_annotations WHERE id=?1",
+            [&annotation_op.id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?))
+        )?;
+        assert!(!deleted);
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&raw).unwrap()["note"], "本机批注");
+        let owner: String = c.query_row("SELECT device_id FROM novel_annotation_receipts WHERE op_id=?1",
+            [&annotation_op.op_id], |row| row.get(0))?;
+        assert_eq!(owner, annotation_device);
+        Ok(revision)
+    }).unwrap();
+    let replay = crate::mobile_sync::sync::apply_push(&db, annotation_device, &[annotation_op.clone()]).unwrap();
+    assert_eq!(replay.ack, vec![annotation_op.op_id.clone()]);
+    assert!(replay.conflicts.is_empty());
+    db.with_read(|c| {
+        let current: i64 = c.query_row("SELECT revision FROM novel_annotations WHERE id=?1", [&annotation_op.id], |row| row.get(0))?;
+        assert_eq!(current, restored_annotation_revision, "回滚后重试仅回执，不重复修改批注");
         Ok(())
     }).unwrap();
     let journal = read_journal(&target_root).unwrap().unwrap();
     let before = std::fs::read_to_string(journal.pre_backup.unwrap()).unwrap();
+    assert!(!before.contains(annotation_device), "portable rollback bundle must omit annotation receipt owner");
     assert!(
         !before.contains(&input.content),
         "portable rollback bundle must still omit private draft text"
@@ -561,6 +619,120 @@ fn failed_restore_after_db_commit_preserves_local_novel_recovery_draft_and_sourc
         !before.contains("local-synthetic-novel-source"),
         "portable rollback bundle must omit local source root"
     );
+    assert!(
+        !before.contains("OWNER_DEVICE_ROLLBACK_ONLY"),
+        "portable rollback bundle must omit submission owners"
+    );
+}
+
+#[test]
+fn failed_import_restores_authenticated_annotation_history_without_foreign_tombstones() {
+    use crate::commands::project_workspace as workspace;
+    use crate::mobile_sync::{authenticate_device,authenticate_sync_device,complete_pairing,revoke_device,MobileSyncState,PairOutcome,PairRequest,sync::{apply_push,apply_push_with_remote_permit,pull_with_entities,pull_with_remote_permit,permit_rejection,PermitRejection,SyncOp}};
+    use serde_json::{json,Value};
+    fn seed_annotations(db:&Db, name:&str, note:&str, device:&str)->(SyncOp,SyncOp) {
+        let project=workspace::workspace_project_save_impl(db,None,name.into(),"novel".into(),None,None,None).unwrap().id;
+        let chapter=workspace::novel_chapter_save_impl(db,None,project.clone(),None,"chapter".into(),None).unwrap().id;
+        workspace::novel_chapter_save_content_impl(db,&chapter,"synthetic original".into()).unwrap();
+        let op=||SyncOp{id:uuid::Uuid::new_v4().to_string(),op_id:uuid::Uuid::new_v4().to_string(),entity:"novel_annotation".into(),base_rev:0,deleted:false,base_fields:Default::default(),patch:json!({"projectId":project,"chapterId":chapter,"paragraphIndex":0,"excerpt":"synthetic original","note":note,"anchorHash":null,"chapterHash":null,"timestamp":1}).as_object().unwrap().clone()};
+        let alive=op(); let dead=op();
+        assert_eq!(apply_push(db,device,&[alive.clone(),dead.clone()]).unwrap().ack.len(),2);
+        let mut deletion=dead.clone(); deletion.op_id=uuid::Uuid::new_v4().to_string(); deletion.deleted=true;
+        deletion.base_rev=db.with_read(|c|Ok(c.query_row("SELECT revision FROM novel_annotations WHERE id=?1",[&dead.id],|r|r.get(0))?)).unwrap();
+        assert_eq!(apply_push(db,device,&[deletion]).unwrap().ack.len(),1);
+        (alive,dead)
+    }
+    fn pair(db:&Db,state:&MobileSyncState,code:&str,name:&str)->PairOutcome {
+        state.start_session_for_test(code);
+        complete_pairing(db,state,PairRequest{code:code.into(),device_name:name.into(),platform:"android".into(),device_uid:uuid::Uuid::new_v4().to_string()},Some("127.0.0.1".into())).unwrap()
+    }
+    let source_db=memdb();
+    let (foreign,foreign_dead)=seed_annotations(&source_db,"foreign novel","FOREIGN_FAILED_IMPORT_NOTE_ONLY","desktop:local");
+    let source_root=temp_dir("annotation-foreign-source"); let source=source_root.join("source.jsonl");
+    backup::write_bundle(&source_db,BackupSources::default(),&source,BackupKind::Full).unwrap();
+    let db=make_target_db(); let root=temp_dir("annotation-auth-rollback");
+    db.set_setting("mobile_sync_enabled",json!(true)).unwrap();
+    let state=MobileSyncState::new(&db,root.join("mobile_files"));
+    let paired=pair(&db,&state,"135790","original paired device");
+    let revoked=pair(&db,&state,"246801","original revoked device");
+    assert!(revoke_device(&db,&revoked.device_id).unwrap());
+    let owner=authenticate_device(&db,&paired.token,None).unwrap().unwrap();
+    assert_eq!(owner.id,paired.device_id);
+    let (alive,dead)=seed_annotations(&db,"original novel","ORIGINAL_LOCAL_NOTE_ONLY",&owner.id);
+    let original_rows=db.with_read(|c| {
+        let mut stmt=c.prepare("SELECT id,fields_json,deleted,revision FROM novel_annotations ORDER BY id")?;
+        let rows=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,bool>(2)?,r.get::<_,i64>(3)?)))?.collect::<Result<Vec<_>,_>>()?;
+        Ok(rows)
+    }).unwrap();
+    let task_base:i64=db.with_read(|c|Ok(c.query_row("SELECT MAX(seq) FROM sync_changes WHERE entity='task' AND id='orig-task'",[],|r|r.get(0))?)).unwrap();
+    let generic=SyncOp{id:"orig-task".into(),op_id:uuid::Uuid::new_v4().to_string(),entity:"task".into(),base_rev:task_base,deleted:false,base_fields:Default::default(),patch:json!({"title":"paired edit"}).as_object().unwrap().clone()};
+    assert_eq!(apply_push(&db,&owner.id,&[generic.clone()]).unwrap().ack.len(),1);
+    let old_cursor:i64=db.with_read(|c|Ok(c.query_row("SELECT MAX(seq) FROM sync_changes",[],|r|r.get(0))?)).unwrap();
+    let in_flight=authenticate_sync_device(&db,&paired.token,None).unwrap().unwrap();
+    let result=restore_bundle(&root,&db,&source,&restore_opts(RestoreFaults{fail_after_db_commit:true,..Default::default()}));
+    assert!(result.is_err()); assert_eq!(read_journal_state(&root),Some(RestoreState::RolledBack));
+    let authenticated=authenticate_device(&db,&paired.token,None).unwrap().expect("original bearer must remain paired after failure rollback");
+    assert_eq!(authenticated.id,owner.id); assert!(authenticate_device(&db,&revoked.token,None).unwrap().is_none());
+    // Failed restore keeps the original token, but cannot revive an already
+    // authenticated request or let it read current data/ack an old operation.
+    assert!(matches!(pull_with_remote_permit(&db,old_cursor,500,None,&["novel_annotation".into()],&in_flight),Err(ref e) if matches!(permit_rejection(e),Some(PermitRejection::Retry))));
+    assert!(matches!(apply_push_with_remote_permit(&db,&[alive.clone(),generic.clone()],None,&in_flight),Err(ref e) if matches!(permit_rejection(e),Some(PermitRejection::Retry))));
+    let fresh_permit=authenticate_sync_device(&db,&paired.token,None).unwrap().unwrap();
+    let fresh_page=pull_with_remote_permit(&db,old_cursor,500,None,&["novel_annotation".into()],&fresh_permit).unwrap();
+    assert!(fresh_page.changes.iter().any(|c|c.id==alive.id&&!c.deleted));
+
+    db.with_read(|c| {
+        let mut stmt=c.prepare("SELECT id,fields_json,deleted,revision FROM novel_annotations ORDER BY id")?;
+        let current=stmt.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,bool>(2)?,r.get::<_,i64>(3)?)))?.collect::<Result<Vec<_>,_>>()?;
+        assert_eq!(current.len(),2);
+        for (old,new) in original_rows.iter().zip(&current) {
+            assert_eq!((&old.0,&old.1,old.2),(&new.0,&new.1,new.2)); assert!(new.3>old_cursor);
+        }
+        for id in [&foreign.id,&foreign_dead.id] {
+            assert_eq!(c.query_row("SELECT COUNT(*) FROM novel_annotations WHERE id=?1",[id],|r|r.get::<_,i64>(0))?,0);
+            assert_eq!(c.query_row("SELECT COUNT(*) FROM sync_changes WHERE entity='novel_annotation' AND id=?1",[id],|r|r.get::<_,i64>(0))?,0);
+        }
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM sync_ops WHERE op_id=?1 AND device_id=?2",rusqlite::params![generic.op_id,owner.id],|r|r.get::<_,i64>(0))?,1);
+        Ok(())
+    }).unwrap();
+    let page=pull_with_entities(&db,old_cursor,500,None,&["novel_annotation".into()]).unwrap();
+    assert!(page.changes.iter().any(|c|c.id==alive.id&&!c.deleted)); assert!(page.changes.iter().any(|c|c.id==dead.id&&c.deleted));
+    assert!(!serde_json::to_string(&page).unwrap().contains("FOREIGN_FAILED_IMPORT_NOTE_ONLY"));
+    assert!(page.changes.iter().all(|c|c.entity!="novel_annotation"||c.id==alive.id||c.id==dead.id));
+    let before_replay:i64=db.with_read(|c|Ok(c.query_row("SELECT MAX(seq) FROM sync_changes",[],|r|r.get(0))?)).unwrap();
+    assert_eq!(apply_push_with_remote_permit(&db,&[alive.clone(),generic.clone()],None,&fresh_permit).unwrap().ack.len(),2);
+    assert_eq!(db.with_read(|c|Ok(c.query_row("SELECT MAX(seq) FROM sync_changes",[],|r|r.get::<_,i64>(0))?)).unwrap(),before_replay);
+    let mut stale=alive.clone(); stale.op_id=uuid::Uuid::new_v4().to_string(); stale.base_rev=original_rows.iter().find(|v|v.0==alive.id).unwrap().3;
+    stale.patch.insert("note".into(),json!("stale edit must conflict"));
+    assert_eq!(apply_push(&db,&authenticated.id,&[stale]).unwrap().conflicts[0].reason,"stale_revision");
+    let after=root.join("after-rollback.jsonl"); backup::write_bundle(&db,BackupSources::default(),&after,BackupKind::Full).unwrap();
+    let portable=std::fs::read_to_string(&after).unwrap();
+    let pre=std::fs::read_to_string(read_journal(&root).unwrap().unwrap().pre_backup.unwrap()).unwrap();
+    for text in [&portable,&pre] {
+        assert!(!text.contains(&paired.token)); assert!(!text.contains(&crate::mobile_sync::hash_token(&paired.token)));
+        // Audit history may contain a non-secret device UUID, but credentials
+        // and operation owner rows must never be part of the portable snapshot.
+        let footer:Value=serde_json::from_str(text.lines().last().unwrap()).unwrap();
+        for table in ["mobile_devices","sync_ops","novel_annotation_receipts"] {
+            assert_eq!(footer["counts"][table].as_u64(),Some(0));
+        }
+        assert!(!text.contains("FOREIGN_FAILED_IMPORT_NOTE_ONLY"));
+    }
+    assert!(portable.contains("ORIGINAL_LOCAL_NOTE_ONLY"));
+    // Successful portable restore still revokes local pairing and does not import foreign owners.
+    let result=restore_bundle(&root,&db,&source,&restore_opts(RestoreFaults::default())).unwrap();
+    assert_eq!(result.state,RestoreState::Completed);
+    assert!(authenticate_device(&db,&paired.token,None).unwrap().is_none());
+    assert!(matches!(pull_with_remote_permit(&db,old_cursor,500,None,&["novel_annotation".into()],&fresh_permit),Err(ref e) if matches!(permit_rejection(e),Some(PermitRejection::Unauthorized))));
+    assert!(matches!(apply_push_with_remote_permit(&db,&[alive.clone(),generic.clone()],None,&fresh_permit),Err(ref e) if matches!(permit_rejection(e),Some(PermitRejection::Unauthorized))));
+    db.with_read(|c| {
+        let (deleted,raw):(bool,String)=c.query_row("SELECT deleted,fields_json FROM novel_annotations WHERE id=?1",[&foreign.id],|r|Ok((r.get(0)?,r.get(1)?)))?;
+        assert!(!deleted); assert_eq!(serde_json::from_str::<Value>(&raw).unwrap()["note"],"FOREIGN_FAILED_IMPORT_NOTE_ONLY");
+        assert!(c.query_row("SELECT deleted FROM novel_annotations WHERE id=?1",[&alive.id],|r|r.get::<_,bool>(0))?);
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM novel_annotation_receipts",[],|r|r.get::<_,i64>(0))?,0);
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM sync_ops",[],|r|r.get::<_,i64>(0))?,0);
+        Ok(())
+    }).unwrap();
 }
 
 struct MergedProvenanceRollbackFixture {

@@ -14,14 +14,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { useLocale } from "../../hooks/useLocale";
-import { CABIN_ZONES, type CabinZone } from "./cabinModel";
+import type { CabinZone } from "./cabinModel";
+import type { DesktopBuiltinZone } from "../../lib/bridge/desktopLayer";
+import { BUILTIN_PARTITIONS, partitionLabel, type PartitionEntry } from "../partitionCatalog";
 import {
-  zoneLabelKey,
   type NewMenuItem,
 } from "../iconSurfaceModel";
 import type { ContextMenuState, NewMenuState } from "./useCabinFileOps";
 
-const ZONE_ICONS: Record<CabinZone, LucideIcon> = {
+const ZONE_ICONS: Record<DesktopBuiltinZone, LucideIcon> = {
   dev: FolderKanban,
   docs: FileText,
   apps: AppWindow,
@@ -42,6 +43,7 @@ function clampPosition(x: number, y: number): { left: number; top: number } {
 
 interface FileMenuProps {
   menu: ContextMenuState;
+  catalog?: readonly PartitionEntry[];
   busy: boolean;
   t: T;
   onOpen: () => void;
@@ -54,6 +56,7 @@ interface FileMenuProps {
 
 export function CabinFileMenu({
   menu,
+  catalog = BUILTIN_PARTITIONS,
   busy,
   t,
   onOpen,
@@ -80,7 +83,8 @@ export function CabinFileMenu({
   const position = clampPosition(menu.x, menu.y);
   const single = menu.single;
   const count = menu.paths.length;
-  const availableZones = CABIN_ZONES.filter((zone) => zone.key !== single?.zone);
+  const currentZone = catalog.find(entry => entry.key === single?.zone);
+  const availableZones = catalog.filter((zone) => zone.key !== single?.zone);
 
   return (
     <div
@@ -95,7 +99,7 @@ export function CabinFileMenu({
       <div className="dlc-ctx-head">
         <b>{single ? single.name : `${menu.paths[0] ?? ""} 等 ${count} 项`}</b>
         <small>
-          {single ? t(zoneLabelKey(single.zone)) : t("desktopLayer.cabin.zones")} · {count} 项
+          {currentZone ? partitionLabel(currentZone, t) : t("desktopLayer.cabin.zones")} · {count} 项
         </small>
       </div>
 
@@ -115,7 +119,7 @@ export function CabinFileMenu({
           <div className="dlc-ctx-label">{t("desktopLayer.cabin.opMoveZone")}</div>
           <div className="dlc-ctx-zones">
             {availableZones.map((zone) => {
-              const Icon = ZONE_ICONS[zone.key];
+              const Icon = zone.kind === "builtin" ? ZONE_ICONS[zone.key] : FolderKanban;
               return (
                 <button
                   key={zone.key}
@@ -127,7 +131,7 @@ export function CabinFileMenu({
                   onClick={() => onMoveZone(zone.key)}
                 >
                   <Icon size={13} aria-hidden="true" />
-                  <span>{t(zone.labelKey)}</span>
+                  <span>{partitionLabel(zone, t)}</span>
                 </button>
               );
             })}

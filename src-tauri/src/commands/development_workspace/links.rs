@@ -291,7 +291,7 @@ pub fn dws_task_link_save_impl(
     acceptance_record_id: Option<String>,
     note: Option<String>,
 ) -> AppResult<DwsTaskLink> {
-    db.with_conn(|conn| {
+    db.with_transaction(|conn| {
         dws_task_link_save_in_conn(
             conn,
             project_id,
@@ -356,27 +356,30 @@ pub fn dws_task_link_save_in_conn(
                 return Err(AppError::NotFound(format!("开发项目仓库不存在: {dev_id}")));
             }
         }
+        // 项目级独立关联保留原语义。明确指定任务时，证据必须属于同一任务。
         if !handoff_pack_id.is_empty() {
             let exists: bool = conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM dev_handoff_packs WHERE id = ?1)",
-                params![handoff_pack_id],
+                "SELECT EXISTS(SELECT 1 FROM dev_handoff_packs
+                 WHERE id = ?1 AND (?2 = '' OR task_id = ?2))",
+                params![handoff_pack_id, task_id],
                 |r| r.get(0),
             )?;
             if !exists {
                 return Err(AppError::NotFound(format!(
-                    "交接包不存在: {handoff_pack_id}"
+                    "交接包不存在或不属于所选任务: {handoff_pack_id}"
                 )));
             }
         }
         if !acceptance_record_id.is_empty() {
             let exists: bool = conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM dev_acceptance_records WHERE id = ?1)",
-                params![acceptance_record_id],
+                "SELECT EXISTS(SELECT 1 FROM dev_acceptance_records
+                 WHERE id = ?1 AND (?2 = '' OR (subject_kind = 'task' AND subject_id = ?2)))",
+                params![acceptance_record_id, task_id],
                 |r| r.get(0),
             )?;
             if !exists {
                 return Err(AppError::NotFound(format!(
-                    "验收记录不存在: {acceptance_record_id}"
+                    "验收记录不存在或不属于所选任务: {acceptance_record_id}"
                 )));
             }
         }
@@ -413,6 +416,13 @@ pub fn dws_task_link_save_in_conn(
                 id
             }
             None => {
+                // Build targets are weak references, but new IDs must be readable by
+                // the same ledger contract. Existing history can still be read/updated.
+                if !build_id.is_empty() && !valid_linked_build_id(&build_id) {
+                    return Err(AppError::Validation(
+                        "构建编号须为 1～128 个字母、数字、点、下划线或短横线，末尾不能为点".into(),
+                    ));
+                }
                 let id = uuid::Uuid::new_v4().to_string();
                 conn.execute(
                     "INSERT INTO dws_task_links
@@ -482,7 +492,8 @@ pub fn dws_task_link_delete_impl(db: &Db, project_id: &str, link_id: &str) -> Ap
             "project_id 与 link_id 不能为空".into(),
         ));
     }
-    db.with_conn(|conn| {
+    let link_id = link_id.trim();
+    db.with_transaction(|conn| {
         ensure_development_project(conn, project_id, true)?;
         let deleted = conn.execute(
             "DELETE FROM dws_task_links WHERE id = ?1 AND project_id = ?2",
@@ -499,7 +510,8 @@ pub fn dws_task_link_delete_impl(db: &Db, project_id: &str, link_id: &str) -> Ap
 
 /// 任务是否落在当前开发项目的工作范围内。
 ///
-/// 两个来源合并判定，缺一不可：
+/// 任一项目级关联即可：
+/// - `task_plan_links`：项目计划中的任务；
 /// - `workspace_task_links`：项目 ↔ 任务的既有关联（通用「任务关联」模块写入）；
 /// - `dws_task_links.task_id`：本面板手工关联（仓库 / 交接包 / 构建 / 验收记录）。
 ///
@@ -562,16 +574,27 @@ pub fn dws_task_handoff_impl(
     // 复用既有 dev_workbench 关联链：交接包、Agent 完成轮次候选、人工验收记录。
     let packs = dev::dev_handoff_list_impl(db, Some(task_id.to_string()), Some(50))?;
     let candidates = dev::dev_acceptance_agent_runs_impl(db, task_id.to_string(), Some(20))?;
-    let records = dev::dev_acceptance_record_list_impl(
-        db,
-        Some("task".to_string()),
-        Some(task_id.to_string()),
-        Some(50),
-    )?;
+    // 同一条查询返回总数和最近 50 条明细，避免并发追加时两者不一致。
+    let (records, acceptance_record_count) = db.with_read(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT r.*, (SELECT COUNT(*) FROM dev_acceptance_records
+                           WHERE subject_kind = 'task' AND subject_id = ?1) AS total
+             FROM dev_acceptance_records r
+             WHERE r.subject_kind = 'task' AND r.subject_id = ?1
+             ORDER BY created_at DESC, id ASC LIMIT 50",
+        )?;
+        let mut rows = stmt.query(params![task_id])?;
+        let mut records = Vec::new();
+        let mut total = 0;
+        while let Some(row) = rows.next()? {
+            total = row.get("total")?;
+            records.push(dev::row_to_acceptance(row)?);
+        }
+        Ok((records, total))
+    })?;
     let links = db.with_read(|conn| list_links_impl(conn, project_id, Some(task_id)))?;
 
     let latest_acceptance_verdict = records.first().map(|r| r.verdict.clone());
-    let acceptance_record_count = records.len() as i64;
     let agent_self_reported_completed = !candidates.runs.is_empty();
 
     Ok(DwsTaskHandoff {

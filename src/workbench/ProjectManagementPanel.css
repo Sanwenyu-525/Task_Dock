@@ -460,6 +460,16 @@
   .pm-bind {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* 单列后清单在详情上方：不限高时整份清单会把选中的详情推到首屏之外
+     （960 最小窗口下 6 条能力即把详情推到底部，点击只换选中态看不到详情）。
+     收成有明确边界的局部滚动清单，让详情紧跟清单出现。 */
+  .pm-cap-list,
+  .pm-delivery-list {
+    max-height: 236px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 /* 窄容器：交付台账由语义表格降级为带字段名的信息卡。 */
@@ -759,6 +769,16 @@
   .pm-delivery-grid,
   .pm-form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 最小窗口（ui-page 约 690px）下交付页四个筛选项按 160px 基宽会折成 3+1，
+   最后一个阶段筛选被拉满整行；固定为 2×2 网格保持对齐。
+   只作用于交付页：目标与计划页的筛选同样是 .pm-section 直属子级，不能误伤。 */
+@container ui-page (max-width: 720px) {
+  .pm-delivery-section > .pm-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1124,7 +1144,9 @@
   min-width: 0;
 }
 
-.pm-panel-novel :is(.pm-plan, .pm-view) > .pm-section {
+/* 能力页有数据时根节点是 .pm-capability-grid（无 .pm-section 包裹）；
+   一并套上页卡，避免空态是白卡、新增第一条后变成裸灰底的两套观感。 */
+.pm-panel-novel :is(.pm-plan, .pm-view) > :is(.pm-section, .pm-capability-grid) {
   gap: var(--space-3);
   padding: var(--space-4) calc(var(--space-4) + var(--space-2) / 4);
   border: 1px solid var(--border-subtle);
@@ -1188,7 +1210,7 @@
 }
 
 @container ui-page (max-width: 620px) {
-  .pm-panel-novel :is(.pm-plan, .pm-view) > .pm-section {
+  .pm-panel-novel :is(.pm-plan, .pm-view) > :is(.pm-section, .pm-capability-grid) {
     padding-inline: var(--space-4);
   }
 

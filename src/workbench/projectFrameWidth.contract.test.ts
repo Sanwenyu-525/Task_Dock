@@ -126,6 +126,8 @@ describe("项目工作空间页宽一致性契约", () => {
       ".wb-route > .wb-project | max-width: min(var(--wb-project-max-width), 100%)",
       ".wb-project.wb-project-immersive | max-width: none",
       ".wb-route > .wb-project.wb-project-immersive.wb-project-focus-novel | max-width: none",
+      // 同一沉浸写作框架只允许对正文与场景显式展开，不影响普通模块。
+      ".wb-route > .wb-project.wb-project-immersive.wb-project-focus-novel-scene | max-width: none",
       ".wb-home, .wb-project | max-width: none",
     ]);
     const hits: string[] = [];
@@ -173,15 +175,21 @@ describe("项目工作空间页宽一致性契约", () => {
         "wb-project-novel",
         "wb-project-novel-writing",
         "wb-project-focus-novel",
+        "wb-project-focus-novel-scene",
+        "wb-project-novel-progress",
       ]),
     );
     // 分组变量只允许追加非宽度的分组标记；当前模块只允许出现在专注写作条件里。
     expect(template!).not.toContain("activeGroup");
     expect(template!).toContain('novelWritingGroup ? " wb-project-novel-writing" : ""');
     const activeModuleUses = template!.match(/activeModule/g) ?? [];
-    expect(activeModuleUses).toHaveLength(1);
+    expect(activeModuleUses).toHaveLength(2);
     expect(template!).toContain(
       'immersiveMode && profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-focus-novel"',
     );
+    expect(template!).toContain(
+      'immersiveMode && profile.kind === "novel" && activeModule === "scenePlanning" ? " wb-project-focus-novel-scene"',
+    );
+    expect(panelSource).toMatch(/const novelProgressFlatPage =\s*immersiveMode\s*&& profile\.kind === "novel"\s*&& \(activeModule === "items" \|\| activeModule === "links"\);/);
   });
 });

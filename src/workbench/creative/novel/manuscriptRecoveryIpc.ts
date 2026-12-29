@@ -25,5 +25,9 @@ export const getManuscriptRecovery = (input: RecoveryVersion) =>
   creativeInvoke<ManuscriptRecoveryRecord>("novel_manuscript_recovery_get", input);
 export const writeManuscriptRecovery = (input: ManuscriptRecoveryWrite) =>
   creativeInvoke<ManuscriptRecoveryMeta>("novel_manuscript_recovery_write", input);
+// 显式丢弃与确认已保存是不同的用户意图，不能混用无正文条件的清理命令。
 export const clearManuscriptRecovery = (input: RecoveryVersion) =>
   creativeInvoke<void>("novel_manuscript_recovery_clear", input);
+export const clearSavedManuscriptRecovery = (input: RecoveryVersion & {
+  expectedFormalSha256: string; expectedRecoverySha256: string;
+}) => creativeInvoke<void>("novel_manuscript_recovery_clear_saved", input);

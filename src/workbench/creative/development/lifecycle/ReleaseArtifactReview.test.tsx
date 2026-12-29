@@ -7,7 +7,8 @@ import { lifecycleQuality, lifecycleRelease, releaseCandidateFixture } from "./l
 import { LifecyclePublishDialog } from "./LifecycleReleaseForms";
 import LifecycleReleasesView from "./LifecycleReleasesView";
 
-const api = vi.hoisted(() => ({ queryLifecycleQuality: vi.fn(), queryLifecycleReleases: vi.fn(), writeLifecycleRelease: vi.fn() }));
+const api = vi.hoisted(() => ({ queryLifecycleQuality: vi.fn(), queryLifecycleReleases: vi.fn(), writeLifecycleRelease: vi.fn(),
+  queryLocalChannel: vi.fn(), executeLocalDelivery: vi.fn(), queryRemoteChannel: vi.fn(), executeRemoteDelivery: vi.fn() }));
 vi.mock("../../../../lib/developmentLifecycleDelivery", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleDelivery")>(), ...api,
 }));
@@ -52,10 +53,76 @@ function selectFile(content: string, read = async () => new TextEncoder().encode
 const confirmation = () => screen.getByRole("checkbox", { name: "我已核对交付文件并确认登记发布" });
 
 describe("版本验收制品", () => {
+  it("本机发布明确确认后提交文件摘要与交付区版本", async () => {
+    const release = lifecycleRelease();
+    release.items[0].review = review;
+    api.queryLocalChannel.mockResolvedValue({ active: null, previous: null, directory: null, sequence: 3 });
+    api.executeLocalDelivery.mockResolvedValue({});
+    openRelease(release);
+    fireEvent.click(await screen.findByRole("button", { name: "发布到本机" }));
+    const consent = await screen.findByRole("checkbox", { name: /确认发布到本机/ });
+    expect((button("确认发布到本机") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(consent);
+    fireEvent.click(button("确认发布到本机"));
+    await waitFor(() => expect(api.executeLocalDelivery).toHaveBeenCalledWith("root-a", expect.objectContaining({
+      releaseId: release.id, expectedSequence: 3, rollback: false, confirmed: true,
+      approval: { confirmed: true, files: [{ name: artifact.artifactName, bytes: 3, sha256: artifact.artifactSha256 }] },
+    })));
+    expect(api.writeLifecycleRelease).not.toHaveBeenCalled();
+  });
+
+  it("远端部署先确认，成功回读后可回滚，失败必须重新核对", async () => {
+    const release = lifecycleRelease();
+    release.locallyManaged = true;
+    release.status = "published";
+    const candidate = { releaseId: release.id, version: release.version, files: [] };
+    const current = { active: candidate, previous: { version: "old", files: [] }, sequence: 1 };
+    api.queryRemoteChannel.mockResolvedValueOnce({ token: "v0", current: null, candidate })
+      .mockResolvedValue({ token: "v1", current, candidate });
+    api.executeRemoteDelivery.mockResolvedValueOnce(current).mockRejectedValueOnce(new Error("远端副本损坏"));
+    openRelease(release);
+    fireEvent.click(await screen.findByRole("button", { name: "远端部署" }));
+    const consent = await screen.findByRole("checkbox", { name: /确认部署到共享目录/ });
+    expect((button("确认部署到共享目录") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(consent);
+    fireEvent.click(button("确认部署到共享目录"));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /确认回滚远端版本/ }));
+    expect(api.executeRemoteDelivery).toHaveBeenCalledWith("root-a", expect.objectContaining({
+      releaseId: release.id, expectedToken: "v0", rollback: false, confirmed: true,
+    }));
+    fireEvent.click(button("确认回滚远端版本"));
+    expect(await screen.findByText(/远端副本损坏/)).toBeTruthy();
+    expect(api.executeRemoteDelivery).toHaveBeenLastCalledWith("root-a", expect.objectContaining({
+      releaseId: release.id, expectedToken: "v1", rollback: true, confirmed: true,
+    }));
+    expect((screen.getByRole("checkbox", { name: /确认回滚远端版本/ }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(button("重新核对远端状态"));
+    await waitFor(() => expect(api.queryRemoteChannel).toHaveBeenCalledTimes(3));
+    expect(api.executeLocalDelivery).not.toHaveBeenCalled();
+  });
+
+  it("本机回滚只针对当前版本，失败后保留核验提示", async () => {
+    const release = lifecycleRelease();
+    release.locallyManaged = true;
+    release.status = "published";
+    api.queryLocalChannel.mockResolvedValue({ active: { releaseId: release.id, version: release.version },
+      previous: { version: "0.9", files: [] }, sequence: 2 });
+    api.executeLocalDelivery.mockRejectedValue(new Error("历史文件校验失败"));
+    openRelease(release);
+    fireEvent.click(await screen.findByRole("button", { name: "本机交付区" }));
+    expect(screen.queryByRole("button", { name: "登记撤回" })).toBeNull();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /确认回滚到上一版/ }));
+    fireEvent.click(button("确认回滚到上一版"));
+    expect(await screen.findByText(/历史文件校验失败/)).toBeTruthy();
+    expect(api.executeLocalDelivery).toHaveBeenCalledWith("root-a", expect.objectContaining({
+      expectedSequence: 2, rollback: true, approval: null,
+    }));
+  });
+
   it.each([true, false])("草稿显式保存绑定结果，移除后不再传验收 ID（保留绑定=%s）", async keep => {
     const release = lifecycleRelease();
     if (!keep) release.items[0].review = review;
-    api.queryLifecycleQuality.mockResolvedValue({ ...lifecycleQuality(), requiresArtifact: true, history: [latest] });
+    api.queryLifecycleQuality.mockResolvedValue({ ...lifecycleQuality(), revision: keep ? 5 : 4, requiresArtifact: true, history: [latest] });
     openRelease(release);
     fireEvent.click(await screen.findByRole("button", { name: "维护版本草稿" }));
     fireEvent.click(button("核对验收制品：预览功能"));

@@ -5,12 +5,13 @@
 
 use std::sync::Arc;
 
-use chrono::Datelike;
+use chrono::{Datelike, NaiveDate};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use tauri::State;
 
-use crate::commands::novel_mobile_companion::{ensure_novel_project, push_impl};
+use crate::commands::novel_mobile_companion::{ensure_novel_project, push_snapshot_in_conn};
+use crate::commands::project_workspace::ensure_novel_project as ensure_novel_project_state;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mobile_sync::sync::{local_day, parse_time_ms};
@@ -31,7 +32,7 @@ struct HandoffData {
 fn chapter_list(conn: &Connection, project_id: &str) -> AppResult<Vec<(String, String)>> {
     let mut stmt = conn.prepare(
         "SELECT id, title
-           FROM novel_chapters
+           FROM novel_active_chapters
           WHERE project_id = ?1
           ORDER BY sort_order ASC, created_at ASC, id ASC",
     )?;
@@ -222,8 +223,7 @@ struct GoalData {
     phone_words: i64,
 }
 
-fn load_goal_data(conn: &Connection, project_id: &str) -> AppResult<GoalData> {
-    let day = local_day();
+fn load_goal_data(conn: &Connection, project_id: &str, day: &str) -> AppResult<GoalData> {
     let row = conn
         .query_row(
             "SELECT daily_target, rest_days, updated_at
@@ -249,8 +249,8 @@ fn load_goal_data(conn: &Connection, project_id: &str) -> AppResult<GoalData> {
         None => (None, Vec::new(), None),
     };
 
-    let computer_words = writing_words(conn, project_id, &day, "computer")?;
-    let phone_words = writing_words(conn, project_id, &day, "phone")?;
+    let computer_words = writing_words(conn, project_id, day, "computer")?;
+    let phone_words = writing_words(conn, project_id, day, "phone")?;
 
     Ok(GoalData {
         target,
@@ -261,17 +261,21 @@ fn load_goal_data(conn: &Connection, project_id: &str) -> AppResult<GoalData> {
     })
 }
 
-fn goal_json(data: &GoalData, day: &str) -> Value {
+// Capture the desktop calendar day once per read. Query keys, weekday and the
+// published date must refer to the same day even if the clock crosses midnight.
+fn daily_goal_on(conn: &Connection, project_id: &str, date: NaiveDate) -> AppResult<Value> {
+    let day = date.format("%Y-%m-%d").to_string();
+    let data = load_goal_data(conn, project_id, &day)?;
     let total = data.computer_words + data.phone_words;
     let is_rest_day = data
         .rest_days
-        .contains(&(chrono::Local::now().date_naive().weekday().num_days_from_sunday() as i64));
+        .contains(&(date.weekday().num_days_from_sunday() as i64));
     let achieved = data.target.is_some_and(|target| total >= target);
     let remaining = data
         .target
         .map(|target| (target - total).max(0));
 
-    json!({
+    Ok(json!({
         "date": day,
         "target": data.target,
         "restDays": data.rest_days,
@@ -284,7 +288,7 @@ fn goal_json(data: &GoalData, day: &str) -> Value {
         "achieved": achieved,
         "remaining": remaining,
         "updatedAt": data.updated_at,
-    })
+    }))
 }
 
 /// `novel_companion` 顶层 `dailyGoal` 字段；不含 `projectId` / `remaining`。
@@ -292,9 +296,7 @@ pub(crate) fn daily_goal_snapshot(
     conn: &Connection,
     project_id: &str,
 ) -> AppResult<Value> {
-    let day = local_day();
-    let data = load_goal_data(conn, project_id)?;
-    let mut goal = goal_json(&data, &day);
+    let mut goal = daily_goal_on(conn, project_id, chrono::Local::now().date_naive())?;
     if let Some(object) = goal.as_object_mut() {
         object.remove("remaining");
     }
@@ -302,9 +304,7 @@ pub(crate) fn daily_goal_snapshot(
 }
 
 pub(crate) fn daily_goal_state(conn: &Connection, project_id: &str) -> AppResult<Value> {
-    let day = local_day();
-    let data = load_goal_data(conn, project_id)?;
-    let goal = goal_json(&data, &day);
+    let goal = daily_goal_on(conn, project_id, chrono::Local::now().date_naive())?;
     let Some(mut object) = goal.as_object().cloned() else {
         return Ok(goal);
     };
@@ -317,6 +317,65 @@ pub(crate) fn daily_goal_state(conn: &Connection, project_id: &str) -> AppResult
     }
     ordered.insert("remaining".to_string(), remaining);
     Ok(Value::Object(ordered))
+}
+
+/// The desktop manuscript save owns this increment and the chapter write in one
+/// transaction. Do not publish a full companion snapshot from this path.
+pub(crate) fn record_desktop_daily_delta_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    delta_words: i64,
+) -> AppResult<()> {
+    if delta_words <= 0 {
+        return Ok(());
+    }
+    ensure_novel_project_state(conn, project_id, true)?;
+    conn.execute(
+        "INSERT INTO novel_daily_writing
+           (project_id, day, source, words, updated_at)
+         VALUES (?1, ?2, 'computer', ?3, ?4)
+         ON CONFLICT(project_id, day, source) DO UPDATE SET
+           words = novel_daily_writing.words + excluded.words,
+           updated_at = excluded.updated_at",
+        params![project_id, local_day(), delta_words, now_ms().to_string()],
+    )?;
+    Ok(())
+}
+
+/// Read-only publication evidence. A matching snapshot is available for pull,
+/// not proof that any phone has received it. Absolute comparison survives a
+/// failed handoff publication, project navigation and process restart.
+pub(crate) fn daily_goal_with_publication(conn: &Connection, project_id: &str) -> AppResult<Value> {
+    let mut state = daily_goal_state(conn, project_id)?;
+    let mut expected = state.clone();
+    if let Some(object) = expected.as_object_mut() {
+        object.remove("projectId");
+        object.remove("remaining");
+    }
+    let snapshot = conn.query_row(
+        "SELECT payload FROM novel_mobile_snapshots WHERE project_id=?1",
+        [project_id], |row| row.get::<_, String>(0),
+    ).optional()?;
+    let publication = match snapshot {
+        None => "pending",
+        Some(raw) => match serde_json::from_str::<Value>(&raw) {
+            Ok(payload) if payload["version"].as_i64() == Some(1)
+                && payload["projectId"].as_str() == Some(project_id)
+                && raw.encode_utf16().count() <= 2_000_000 => {
+                if payload["dailyGoal"] == expected && payload["settings"]["dailyGoal"] == expected {
+                    let logged: bool = conn.query_row(
+                        "SELECT COALESCE((SELECT deleted=0 FROM sync_changes
+                          WHERE entity='novel_companion' AND id=?1 ORDER BY seq DESC LIMIT 1),0)",
+                        [project_id], |row| row.get(0),
+                    )?;
+                    if logged { "published" } else { "pending" }
+                } else { "pending" }
+            }
+            _ => "unavailable",
+        },
+    };
+    state["snapshotPublication"] = json!(publication);
+    Ok(state)
 }
 
 pub fn handoff_get_impl(db: &Db, project_id: &str) -> AppResult<Value> {
@@ -364,8 +423,9 @@ pub fn handoff_save_computer_impl(
         let chapter_exists = conn
             .query_row(
                 "SELECT 1
-                   FROM novel_chapters
-                  WHERE id = ?1 AND project_id = ?2",
+                   FROM novel_active_chapters c
+                   JOIN workspace_projects p ON p.id = c.project_id
+                  WHERE c.id = ?1 AND c.project_id = ?2 AND p.status = 'active'",
                 params![chapter_id, project_id],
                 |_| Ok(()),
             )
@@ -395,12 +455,10 @@ pub fn handoff_save_computer_impl(
                 updated_at
             ],
         )?;
-        Ok(())
-    })?;
-
-    // 写入快照并更新 novel_companion 变更日志；不触碰章节正文。
-    push_impl(db, project_id)?;
-    handoff_get_impl(db, project_id)
+        // 位置、快照和变更日志同一事务；失败不能留下只在电脑生效的新位置。
+        push_snapshot_in_conn(conn, project_id)?;
+        handoff_state(conn, project_id)
+    })
 }
 
 pub fn daily_goal_get_impl(db: &Db, project_id: &str) -> AppResult<Value> {
@@ -410,7 +468,7 @@ pub fn daily_goal_get_impl(db: &Db, project_id: &str) -> AppResult<Value> {
     }
     db.with_read(|conn| {
         ensure_novel_project(conn, project_id)?;
-        daily_goal_state(conn, project_id)
+        daily_goal_with_publication(conn, project_id)
     })
 }
 
@@ -446,7 +504,7 @@ pub fn daily_goal_set_impl(
         .unwrap_or_else(|_| "[]".to_string());
 
     db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id)?;
+        ensure_novel_project_state(conn, project_id, true)?;
         let updated_at = now_ms().to_string();
         conn.execute(
             "INSERT INTO novel_daily_goals
@@ -458,11 +516,10 @@ pub fn daily_goal_set_impl(
                updated_at = excluded.updated_at",
             params![project_id, daily_target, rest_days_json, updated_at],
         )?;
-        Ok(())
-    })?;
-
-    push_impl(db, project_id)?;
-    daily_goal_get_impl(db, project_id)
+        // 目标设置与设备同步快照一并提交，返回同一事务内的状态。
+        push_snapshot_in_conn(conn, project_id)?;
+        daily_goal_with_publication(conn, project_id)
+    })
 }
 
 pub fn daily_goal_record_desktop_impl(
@@ -484,24 +541,13 @@ pub fn daily_goal_record_desktop_impl(
         )));
     }
 
-    let day = local_day();
     db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id)?;
-        let updated_at = now_ms().to_string();
-        conn.execute(
-            "INSERT INTO novel_daily_writing
-               (project_id, day, source, words, updated_at)
-             VALUES (?1, ?2, 'computer', ?3, ?4)
-             ON CONFLICT(project_id, day, source) DO UPDATE SET
-               words = novel_daily_writing.words + excluded.words,
-               updated_at = excluded.updated_at",
-            params![project_id, day, delta_words, updated_at],
-        )?;
-        Ok(())
-    })?;
-
-    push_impl(db, project_id)?;
-    daily_goal_get_impl(db, project_id)
+        record_desktop_daily_delta_in_conn(conn, project_id, delta_words)?;
+        // The additive word delta and its publication must commit together.
+        // A reported failure must not consume the delta before a retry.
+        push_snapshot_in_conn(conn, project_id)?;
+        daily_goal_with_publication(conn, project_id)
+    })
 }
 
 #[tauri::command]
@@ -556,4 +602,211 @@ pub fn novel_daily_goal_record_desktop(
     delta_words: i64,
 ) -> AppResult<Value> {
     daily_goal_record_desktop_impl(&db, &project_id, delta_words)
+}
+
+
+#[cfg(test)]
+mod daily_atomic_tests {
+    use super::*;
+
+    #[test]
+    fn desktop_word_delta_rolls_back_with_failed_snapshot_and_can_retry_once() {
+        let db = Db::open_in_memory().unwrap();
+        let project = crate::commands::project_workspace::workspace_project_save_impl(
+            &db,None,"synthetic daily goal".into(),"novel".into(),None,None,None
+        ).unwrap().id;
+        let first = daily_goal_record_desktop_impl(&db,&project,100).unwrap();
+        assert_eq!(first["todayWords"]["computer"],100);
+        let stored = |db: &Db| db.with_read(|conn| {
+            let payload: String = conn.query_row(
+                "SELECT payload FROM novel_mobile_snapshots WHERE project_id=?1",
+                [&project],|r| r.get(0)
+            )?;
+            let changes: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM sync_changes WHERE entity='novel_companion' AND id=?1",
+                [&project],|r| r.get(0)
+            )?;
+            Ok((payload,changes))
+        }).unwrap();
+        let before = stored(&db);
+
+        // Inject failure after the snapshot payload update, at the sync log.
+        // This exercises the real production write path and transaction.
+        db.with_conn(|conn| {
+            conn.execute_batch("CREATE TRIGGER fail_companion_log BEFORE INSERT ON sync_changes
+                WHEN NEW.entity='novel_companion'
+                BEGIN SELECT RAISE(ABORT,'synthetic companion log failure'); END;")?;
+            Ok(())
+        }).unwrap();
+        assert!(daily_goal_record_desktop_impl(&db,&project,37).is_err());
+        assert_eq!(daily_goal_get_impl(&db,&project).unwrap()["todayWords"]["computer"],100);
+        assert_eq!(stored(&db),before);
+        db.with_conn(|conn| {
+            conn.execute_batch("DROP TRIGGER fail_companion_log")?;
+            Ok(())
+        }).unwrap();
+        let retried = daily_goal_record_desktop_impl(&db,&project,37).unwrap();
+        assert_eq!(retried["todayWords"]["computer"],137);
+        let (payload,changes) = stored(&db);
+        assert_eq!(changes,before.1+1);
+        assert_eq!(serde_json::from_str::<Value>(&payload).unwrap()["dailyGoal"]["todayWords"]["computer"],137);
+    }
+
+    fn new_project_chapter(db: &Db) -> (String, String) {
+        use crate::commands::project_workspace as workspace;
+        let project = workspace::workspace_project_save_impl(
+            db, None, "synthetic handoff atomic".into(), "novel".into(), None, None, None,
+        ).unwrap().id;
+        let chapter = workspace::novel_chapter_save_impl(
+            db, None, project.clone(), None, "synthetic chapter".into(), None,
+        ).unwrap().id;
+        (project, chapter)
+    }
+
+    #[test]
+    fn one_calendar_day_controls_counts_label_and_rest_day_across_midnight() {
+        let db = Db::open_in_memory().unwrap();
+        let (project, _) = new_project_chapter(&db);
+        db.with_transaction(|conn| {
+            conn.execute(
+                "INSERT INTO novel_daily_goals(project_id,daily_target,rest_days,updated_at)
+                 VALUES(?1,300,'[0]','1')", [&project],
+            )?;
+            for (day, source, words) in [
+                ("2000-01-01", "computer", 250), ("2000-01-01", "phone", 60),
+                ("2000-01-02", "computer", 10), ("2000-01-02", "phone", 5),
+            ] {
+                conn.execute(
+                    "INSERT INTO novel_daily_writing(project_id,day,source,words,updated_at)
+                     VALUES(?1,?2,?3,?4,'1')", params![project,day,source,words],
+                )?;
+            }
+            let saturday = NaiveDate::from_ymd_opt(2000, 1, 1).unwrap();
+            let sunday = saturday.succ_opt().unwrap();
+            let a = daily_goal_on(conn, &project, saturday)?;
+            let b = daily_goal_on(conn, &project, sunday)?;
+            assert_eq!(a["date"], "2000-01-01");
+            assert_eq!(a["todayWords"], json!({"computer":250,"phone":60,"total":310}));
+            assert_eq!(a["isRestDay"], false);
+            assert_eq!(a["achieved"], true);
+            assert_eq!(a["remaining"], 0);
+            assert_eq!(b["date"], "2000-01-02");
+            assert_eq!(b["todayWords"], json!({"computer":10,"phone":5,"total":15}));
+            assert_eq!(b["isRestDay"], true);
+            assert_eq!(b["achieved"], false);
+            assert_eq!(b["remaining"], 285);
+            Ok(())
+        }).unwrap();
+    }
+
+    fn stored_companion(db: &Db, project: &str) -> (String, i64, String, i64) {
+        db.with_read(|conn| {
+            let (payload, generated_at, updated_at) = conn.query_row(
+                "SELECT payload,generated_at,updated_at FROM novel_mobile_snapshots WHERE project_id=?1",
+                [project], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            let count = conn.query_row(
+                "SELECT COUNT(*) FROM sync_changes WHERE entity='novel_companion' AND id=?1",
+                [project], |r| r.get(0),
+            )?;
+            Ok((payload, generated_at, updated_at, count))
+        }).unwrap()
+    }
+
+    fn fail_snapshot_log(db: &Db) {
+        db.with_conn(|conn| {
+            conn.execute_batch("CREATE TRIGGER fail_companion_log BEFORE INSERT ON sync_changes
+                WHEN NEW.entity='novel_companion'
+                BEGIN SELECT RAISE(ABORT,'synthetic companion log failure'); END;")?;
+            Ok(())
+        }).unwrap();
+    }
+
+    fn allow_snapshot_log(db: &Db) {
+        db.with_conn(|conn| {
+            conn.execute_batch("DROP TRIGGER fail_companion_log")?;
+            Ok(())
+        }).unwrap();
+    }
+
+    #[test]
+    fn handoff_position_and_snapshot_roll_back_on_publication_failure_then_retry_once() {
+        let db = Db::open_in_memory().unwrap();
+        let (project, chapter) = new_project_chapter(&db);
+        let before = handoff_save_computer_impl(&db, &project, &chapter, 3, "read", 20).unwrap();
+        assert_eq!(before["computer"]["paragraphIndex"], 3);
+        let stored = stored_companion(&db, &project);
+
+        fail_snapshot_log(&db);
+        assert!(handoff_save_computer_impl(&db, &project, &chapter, 11, "edit", 65).is_err());
+        assert_eq!(handoff_get_impl(&db, &project).unwrap(), before);
+        assert_eq!(stored_companion(&db, &project), stored);
+
+        allow_snapshot_log(&db);
+        let after = handoff_save_computer_impl(&db, &project, &chapter, 11, "edit", 65).unwrap();
+        assert_eq!(after["computer"]["chapterId"], chapter);
+        assert_eq!(after["computer"]["paragraphIndex"], 11);
+        assert_eq!(after["computer"]["mode"], "edit");
+        assert_eq!(after["computer"]["percent"], 65);
+        let (payload, _, _, count) = stored_companion(&db, &project);
+        assert_eq!(count, stored.3 + 1);
+        assert_eq!(serde_json::from_str::<Value>(&payload).unwrap()["handoff"]["computer"], after["computer"]);
+    }
+
+    #[test]
+    fn daily_target_and_snapshot_roll_back_on_publication_failure_then_retry_once() {
+        let db = Db::open_in_memory().unwrap();
+        let (project, _) = new_project_chapter(&db);
+        let before = daily_goal_set_impl(&db, &project, Some(500), vec![0,6]).unwrap();
+        let stored = stored_companion(&db, &project);
+        assert_eq!(before["target"], 500);
+        assert_eq!(before["restDays"], json!([0,6]));
+
+        fail_snapshot_log(&db);
+        assert!(daily_goal_set_impl(&db, &project, Some(1200), vec![3,2,3]).is_err());
+        assert_eq!(daily_goal_get_impl(&db, &project).unwrap(), before);
+        assert_eq!(stored_companion(&db, &project), stored);
+
+        allow_snapshot_log(&db);
+        let after = daily_goal_set_impl(&db, &project, Some(1200), vec![3,2,3]).unwrap();
+        assert_eq!(after["target"], 1200);
+        assert_eq!(after["restDays"], json!([2,3]));
+        let (payload, _, _, count) = stored_companion(&db, &project);
+        let payload: Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(payload["dailyGoal"]["target"], 1200);
+        assert_eq!(payload["dailyGoal"]["restDays"], json!([2,3]));
+        assert_eq!(count, stored.3 + 1);
+    }
+
+    #[test]
+    fn archived_novel_retains_existing_handoff_and_goal_but_rejects_all_positive_writes() {
+        let db = Db::open_in_memory().unwrap();
+        let (project, chapter) = new_project_chapter(&db);
+        daily_goal_set_impl(&db, &project, Some(600), vec![6]).unwrap();
+        let goal_before = daily_goal_record_desktop_impl(&db, &project, 100).unwrap();
+        let handoff_before = handoff_save_computer_impl(&db, &project, &chapter, 5, "read", 35).unwrap();
+        let (other, other_chapter) = new_project_chapter(&db);
+        handoff_save_computer_impl(&db, &other, &other_chapter, 1, "read", 10).unwrap();
+        let before = stored_companion(&db, &project);
+        let other_before = stored_companion(&db, &other);
+        db.with_transaction(|conn| {
+            conn.execute("UPDATE workspace_projects SET status='archived' WHERE id=?1", [&project])?;
+            Ok(())
+        }).unwrap();
+
+        assert!(handoff_save_computer_impl(&db, &project, &chapter, 15, "edit", 90).is_err());
+        assert!(daily_goal_set_impl(&db, &project, None, vec![]).is_err());
+        assert!(daily_goal_record_desktop_impl(&db, &project, 37).is_err());
+        // Legacy non-positive increments still act as read-only status queries.
+        assert_eq!(daily_goal_record_desktop_impl(&db, &project, 0).unwrap(), goal_before);
+        assert_eq!(daily_goal_record_desktop_impl(&db, &project, -10).unwrap(), goal_before);
+        assert_eq!(daily_goal_get_impl(&db, &project).unwrap(), goal_before);
+        let archived_handoff = handoff_get_impl(&db, &project).unwrap();
+        assert_eq!(archived_handoff["computer"], handoff_before["computer"]);
+        assert_eq!(archived_handoff["phone"], handoff_before["phone"]);
+        assert_eq!(archived_handoff["syncedAt"], handoff_before["syncedAt"]);
+        assert_eq!(stored_companion(&db, &project), before);
+        assert_eq!(stored_companion(&db, &other), other_before);
+    }
+
 }

@@ -26,6 +26,17 @@ use super::{store, validation, Identity, Page, Principal};
 mod task_execution;
 pub(crate) use task_execution::require_task_agent;
 
+/// Private annotation handoffs deliberately expose only a pointer in the
+/// project-wide generic handoff store. Detect them from durable identity,
+/// never from caller-controlled summary text or guessed manuscript keywords.
+fn private_annotation_handoff(conn: &rusqlite::Connection, handoff_id: &str) -> AppResult<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM novel_annotation_revision_requests WHERE handoff_id=?1)",
+        [handoff_id],
+        |row| row.get(0),
+    )?)
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct HandoffCreated {
     pub handoff: store::Handoff,
@@ -375,6 +386,17 @@ pub(crate) fn transition_guarded(
                 "交接状态不允许从 {status} 变为 {next}"
             )));
         }
+        // A generic rejection reason is visible to project handoff readers.
+        // Preserve the status transition, but never accept private free text
+        // for a handoff that was explicitly created as a private pointer.
+        if next == "rejected"
+            && reason.is_some_and(|text| !text.is_empty())
+            && private_annotation_handoff(conn, id)?
+        {
+            return Err(AppError::Forbidden(
+                "私有批注交接仅支持无原因文本的拒绝；请在作者的私有会话中说明".into(),
+            ));
+        }
         task_execution::check_transition(conn, principal, &current, next)?;
         let next_revision = revision.saturating_add(1);
         // 条件更新：revision 必须仍然等于提交时的版本，否则本次不生效。
@@ -701,6 +723,16 @@ pub fn create_report_guarded(
     let source = super::store::source_label(principal.source);
     let revision = db.with_transaction(|conn| {
         guard.check(conn)?;
+        // Generic reports (including summaries, evidence, and other free
+        // text) are readable by the project's handoffs.read audience. A
+        // designated-recipient request must not silently publish its reply.
+        // Do this in the same transaction, before any report or revision write,
+        // for CLI, REST, MCP and file imports using the common service.
+        if private_annotation_handoff(conn, &handoff.id)? {
+            return Err(AppError::Forbidden(
+                "私有批注交接不能提交通用报告；请在作者私有会话返回结构化建议，由作者手动导入预览".into(),
+            ));
+        }
         let task_id = task_execution::report_task(
             conn,
             principal,

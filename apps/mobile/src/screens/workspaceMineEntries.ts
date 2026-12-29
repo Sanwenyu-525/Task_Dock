@@ -20,25 +20,25 @@ export interface WorkspaceMineEntry {
   route?: RouteKey;
   /** 仅真实入口：无障碍说明，与 entryRegistry 的 description 同口径 */
   hint?: string;
+  /** 未接入原因，与可用入口 hint 分开；不意味着曾经同步过或者可通过配对恢复 */
+  unavailableReason?: string;
+}
+
+/** 注册表是能力状态与落点的唯一来源；元数据缺失时保持不可点。 */
+function fromRegistry(id: string, label: string, icon: IconName): WorkspaceMineEntry {
+  const meta = entryById(id);
+  const base = { id, label: meta?.label ?? label, icon: (meta?.icon as IconName | undefined) ?? icon };
+  if (meta?.availability === "available" && meta.launch?.kind === "route") {
+    return { ...base, route: meta.launch.route, hint: meta.description };
+  }
+  return { ...base, unavailableReason: meta?.reason ?? "移动端暂无可用页面。" };
 }
 
 export const WORKSPACE_MINE_ENTRIES: readonly WorkspaceMineEntry[] = [
-  {
-    id: "scene-workspace",
-    icon: "scene",
-    label: "场景工作区",
-    route: "remote_actions",
-    hint: "一键让已配对电脑进入预设的应用与网址组合",
-  },
-  { id: "dev-workbench", icon: "terminal", label: "开发工作台" },
-  { id: "site-workspace", icon: "site", label: "工作现场" },
-  {
-    id: "workflow",
-    icon: "workflow",
-    label: "工作流",
-    route: "remote_actions",
-    hint: "在已配对电脑上运行工作流、查看启动结果或取消",
-  },
+  fromRegistry("scene-workspace", "场景工作区", "scene"),
+  fromRegistry("dev-workbench", "开发工作台", "terminal"),
+  { id: "site-workspace", icon: "site", label: "工作现场", unavailableReason: "工作现场的记录与恢复仅在桌面端接入。" },
+  fromRegistry("workflow", "工作流", "workflow"),
 ];
 
 /** 宫格里的真实入口（有落点、可点） */
@@ -60,10 +60,13 @@ export function minePlaceholderEntries(): WorkspaceMineEntry[] {
 export function mineEntryMatchesRegistry(entry: WorkspaceMineEntry): boolean {
   const meta = entryById(entry.id);
   if (meta) {
-    if (meta.availability === "unavailable") return entry.route === undefined && entry.hint === undefined;
+    if (meta.label !== entry.label || meta.icon !== entry.icon) return false;
+    if (meta.availability === "unavailable") {
+      return entry.route === undefined && entry.hint === undefined && entry.unavailableReason === meta.reason;
+    }
     const launch = meta.launch;
     if (!launch || launch.kind !== "route") return false;
-    return entry.route === launch.route && Boolean(entry.hint);
+    return entry.route === launch.route && entry.hint === meta.description && entry.unavailableReason === undefined;
   }
-  return entry.route !== undefined ? Boolean(entry.hint) : entry.hint === undefined;
+  return entry.route !== undefined ? Boolean(entry.hint) : entry.hint === undefined && Boolean(entry.unavailableReason);
 }

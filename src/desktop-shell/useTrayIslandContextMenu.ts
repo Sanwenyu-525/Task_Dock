@@ -29,8 +29,6 @@ interface UseTrayIslandContextMenuOptions {
   refresh: () => Promise<DesktopShellMetrics | null>;
   /** 影响胶囊宽高的外部依赖（电量、磁盘、内存等百分比变化时重新测量）。 */
   measureDeps: unknown[];
-  /** 主题化提示气泡需要占用的舞台扩展宽/高（与右键菜单取最大值）。 */
-  tipExtra?: { w: number; h: number };
 }
 
 export interface TrayIslandContextMenu {
@@ -55,7 +53,6 @@ export function useTrayIslandContextMenu({
   metrics,
   refresh,
   measureDeps,
-  tipExtra,
 }: UseTrayIslandContextMenuOptions): TrayIslandContextMenu {
   const [pillSize, setPillSize] = useState({ w: 0, h: 0 });
   const [ctxMenu, setCtxMenu] = useState<{ zone: ShellContextZone; anchorDx: number } | null>(null);
@@ -123,13 +120,10 @@ export function useTrayIslandContextMenu({
   const ctxOpen = ctxMenu !== null;
   const ctxW = ctxOpen ? ctxSize.w : 0;
   const ctxH = ctxOpen ? ctxSize.h : 0;
-  const extraTipW = tipExtra?.w ?? 0;
-  const extraTipH = tipExtra?.h ?? 0;
-  const stageW = pillSize.w > 0 ? Math.max(pillSize.w, ctxOpen ? ctxW + 24 : 0, extraTipW) : 0;
-  const stageH =
-    pillSize.h > 0
-      ? pillSize.h + Math.max(ctxOpen && ctxH > 0 ? ctxH + 12 : 0, extraTipH)
-      : 0;
+  // Tooltips are rendered in the independent passive surface. Only the
+  // existing interactive context menu may expand the tray's native frame.
+  const stageW = pillSize.w > 0 ? Math.max(pillSize.w, ctxOpen ? ctxW + 24 : 0) : 0;
+  const stageH = pillSize.h > 0 ? pillSize.h + (ctxOpen && ctxH > 0 ? ctxH + 12 : 0) : 0;
   const stageStyle = pillSize.w > 0 ? { width: stageW, height: stageH } : undefined;
 
   useEffect(() => {

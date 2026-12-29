@@ -55,6 +55,23 @@ describe("制品失败用例", () => {
     expect(screen.getAllByRole("button", { name: /关联 Bug/ })).toEqual([button("已关联 Bug · 2 · 导入")]);
   });
 
+  it("从制品历史进入失败关联再逐步返回，保留展开记录并只显示一个弹窗", async () => {
+    const user = userEvent.setup();
+    invoke.mockResolvedValueOnce({ ...page, history: [run] })
+      .mockResolvedValue({ failure, readOnly: false, bugs: [], truncated: false });
+    render(<ArtifactTests {...props} />);
+    const panel = screen.getByRole("dialog");
+    await user.click(await screen.findByRole("button", { name: /与当前文件一致/ }));
+    const link = button("关联 Bug · 导入");
+    await user.click(link);
+    await screen.findByText("此用例尚未关联 Bug。");
+    expect(screen.getByRole("dialog", { name: "失败用例关联的 Bug" })).toBe(panel);
+    expect(document.querySelectorAll(".ui-dialog-mask")).toHaveLength(1);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "制品测试记录" })).toBe(panel);
+    expect(document.activeElement).toBe(link);
+  });
+
   it("从失败断言登记时仅在查重确认后调用绑定接口，回执未知时重试同一请求", async () => {
     invoke.mockResolvedValueOnce(checked).mockRejectedValueOnce(new Error("回执未送达"))
       .mockResolvedValueOnce({ issue: { id: "new", kind: "bug", projectId: plan.id }, duplicateCandidates: [], idempotentReplay: true });
@@ -257,5 +274,36 @@ describe("制品测试记录", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(entry);
+  });
+});
+
+describe("本机制品自动化", () => {
+  it("运行后回读失败断言，复测绑定上一次执行且不重复启动", async () => {
+    const local = { ...run, provenance: "local_vitest", targetBinding: "runner_argument" };
+    invoke.mockResolvedValueOnce(page)
+      .mockImplementationOnce(async (_command, args) => ({ ...local, operationId: args.input.operationId }))
+      .mockImplementationOnce(async () => {
+        const operationId = invoke.mock.calls[1][1].input.operationId;
+        return { ...page, latestLocalId: operationId, history: [{ ...local, operationId }] };
+      })
+      .mockRejectedValueOnce(new Error("已取消测试"));
+    render(<ArtifactTests {...props} />);
+    const launch = await screen.findByRole("button", { name: "运行制品测试" });
+    fireEvent.click(launch);
+    fireEvent.click(launch);
+    expect(await screen.findByText(/本机测试失败/)).toBeTruthy();
+    const next = await screen.findByRole("button", { name: "重新测试制品" });
+    expect(invoke.mock.calls[1][0]).toBe("development_artifact_test_run");
+    expect(invoke.mock.calls[1][1].input.previousId).toBeNull();
+    fireEvent.click(next);
+    expect(await screen.findByText(/已取消测试/)).toBeTruthy();
+    expect(invoke.mock.calls[3][1].input.previousId).toBe(invoke.mock.calls[1][1].input.operationId);
+  });
+  it("归档制品不允许从历史执行复测", async () => {
+    invoke.mockResolvedValueOnce({ ...page, readOnly: true, latestLocalId: "previous" });
+    render(<ArtifactTests {...props} />);
+    await screen.findByText(/已核验文件与提交/);
+    expect(screen.queryByText("重新测试制品")).toBeNull();
+    expect(screen.queryByText("运行制品测试")).toBeNull();
   });
 });

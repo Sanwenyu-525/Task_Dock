@@ -74,6 +74,14 @@ fn windows_folder_path(index: usize) -> Result<String, &'static str> {
     resolve(&ids[index])
 }
 
+/// App-independent per-user root for native recovery records shared by builds.
+#[cfg(windows)]
+pub(crate) fn local_app_data_path() -> Result<std::path::PathBuf, String> {
+    resolve(&windows::Win32::UI::Shell::FOLDERID_LocalAppData)
+        .map(std::path::PathBuf::from)
+        .map_err(|error| format!("无法解析当前用户的 LocalAppData：{error}"))
+}
+
 #[cfg(windows)]
 fn resolve(folder_id: &windows::core::GUID) -> Result<String, &'static str> {
     use windows::Win32::System::Com::CoTaskMemFree;

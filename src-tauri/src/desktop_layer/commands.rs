@@ -15,7 +15,7 @@ use crate::desktop_layer::metrics::CabinMetrics;
 use crate::desktop_layer::prompt::{self, PromptInitial};
 use crate::desktop_layer::shell_menu::{self, ShellMenuListing};
 use crate::desktop_layer::{
-    self, close_cabin, open_cabin, DesktopLayerStatus, Scene, CABIN_LABEL, LAYER_LABEL, PROMPT_LABEL,
+    self, close_cabin_for_intent, open_cabin, DesktopLayerStatus, Scene, CABIN_LABEL, LAYER_LABEL, PROMPT_LABEL,
 };
 use crate::error::{AppError, AppResult};
 use crate::project_workspace_window::{
@@ -97,19 +97,45 @@ pub async fn desktop_layer_set_enabled(
     desktop_layer::set_enabled(app, db.inner().clone(), enabled).await
 }
 
+// Same strict packaged/dev application origin boundary as the lifecycle
+// receipt query. Labels alone do not establish the trusted document origin.
+fn trusted_legacy_origin(actual: &tauri::Url, dev_url: Option<&tauri::Url>) -> bool {
+    if !actual.username().is_empty() || actual.password().is_some() { return false; }
+    if actual.port().is_none() && matches!((actual.scheme(), actual.host_str()),
+        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))) { return true; }
+    dev_url.is_some_and(|dev| matches!(actual.scheme(), "http" | "https")
+        && matches!(dev.scheme(), "http" | "https") && dev.username().is_empty() && dev.password().is_none()
+        && actual.origin() == dev.origin())
+}
+
+fn require_legacy_webview(webview: &tauri::Webview) -> AppResult<()> {
+    if !SETTINGS_WINDOWS.contains(&webview.label()) { return Err(AppError::Forbidden("旧图标恢复确认仅允许工作台".into())); }
+    let actual = webview.url().map_err(|_| AppError::Forbidden("无法核实工作台来源".into()))?;
+    let config = webview.app_handle().config();
+    let dev = if tauri::is_dev() { config.build.dev_url.as_ref() } else { None };
+    if !trusted_legacy_origin(&actual, dev) { return Err(AppError::Forbidden("旧图标恢复确认仅允许可信工作台来源".into())); }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn desktop_layer_set_take_over_icons(
     app: AppHandle,
     window: tauri::Window,
+    webview: tauri::Webview,
     db: State<'_, Arc<Db>>,
     enabled: bool,
+    legacy_acknowledgement: Option<String>,
 ) -> AppResult<DesktopLayerStatus> {
     assert_allowed(
         &window,
         &[SETTINGS_WINDOWS, LAYER_WINDOWS].concat(),
         "接管桌面图标",
     )?;
-    desktop_layer::set_take_over_icons(app, db.inner().clone(), enabled).await
+    if legacy_acknowledgement.is_some() {
+        assert_allowed(&window, SETTINGS_WINDOWS, "确认旧图标恢复记录")?;
+        require_legacy_webview(&webview)?;
+    }
+    desktop_layer::set_take_over_icons(app, db.inner().clone(), enabled, legacy_acknowledgement).await
 }
 
 #[tauri::command]
@@ -153,6 +179,7 @@ pub fn desktop_layer_open_cabin(
     focus_search: Option<bool>,
     zone: Option<String>,
     panel: Option<String>,
+    db: State<'_, Arc<Db>>,
 ) -> AppResult<DesktopLayerStatus> {
     assert_allowed(
         &window,
@@ -166,11 +193,16 @@ pub fn desktop_layer_open_cabin(
     } else {
         "settings"
     };
+    let target = if zone.as_ref().is_some_and(|id| id.trim().starts_with("custom-")) {
+        let id = zone.unwrap().trim().to_owned();
+        desktop_files::validate_live_partition(db.inner(), &id)?;
+        Some(id)
+    } else { parse_zone(zone) };
     open_cabin(
         &app,
         focus_search.unwrap_or(false),
         reason,
-        parse_zone(zone),
+        target,
         parse_panel(panel),
     )
     .map_err(AppError::Unavailable)?;
@@ -182,13 +214,14 @@ pub fn desktop_layer_open_cabin(
 pub fn desktop_layer_close_cabin(
     app: AppHandle,
     window: tauri::Window,
+    expected_intent_revision: Option<String>,
 ) -> AppResult<DesktopLayerStatus> {
     assert_allowed(
         &window,
         &[LAYER_WINDOWS, CABIN_WINDOWS, DOCK_WINDOWS].concat(),
         "收起桌面舱",
     )?;
-    close_cabin(&app, "ui").map_err(AppError::Unavailable)?;
+    close_cabin_for_intent(&app, "ui", expected_intent_revision.as_deref()).map_err(AppError::Unavailable)?;
     Ok(desktop_layer::status(&app))
 }
 
@@ -205,37 +238,77 @@ pub async fn desktop_layer_desktop_files(
         &[CABIN_WINDOWS, LAYER_WINDOWS, &[super::drawer::DRAWER_LABEL]].concat(),
         "读取桌面文件",
     )?;
-    Ok(desktop_files::collect_desktop_files(db.inner()).await)
+    desktop_files::collect_desktop_files(db.inner()).await
 }
 
 /// 替换桌面分区手动归类 override（整表校验通过才写入；传空 map 即清除全部）。
 #[tauri::command]
 pub async fn desktop_layer_zone_overrides_replace(
+    app: AppHandle,
     window: tauri::Window,
     db: State<'_, Arc<Db>>,
     overrides: std::collections::HashMap<String, String>,
+    expected_revision: Option<String>,
+    contract_version: Option<u8>,
 ) -> AppResult<DesktopFiles> {
     assert_allowed(
         &window,
         &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
         "修改桌面分区归类",
     )?;
-    desktop_files::replace_zone_overrides(db.inner(), overrides).await
+    let result = desktop_files::replace_zone_overrides(db.inner(), overrides, expected_revision.as_deref(), contract_version).await?;
+    if result.changed { desktop_layer::emit_settings_changed(&app, &[desktop_files::ZONE_OVERRIDES_KEY]); }
+    Ok(result.files)
+}
+
+/// Create/rename/delete a view partition under its exact catalog+assignment CAS.
+/// No physical file is moved or removed.
+#[tauri::command]
+pub async fn desktop_layer_partition_mutate(
+    app: AppHandle,
+    window: tauri::Window,
+    db: State<'_, Arc<Db>>,
+    expected_revision: String,
+    operation: desktop_files::DesktopPartitionMutation,
+) -> AppResult<desktop_files::DesktopPartitionWrite> {
+    assert_allowed(&window, &[CABIN_WINDOWS, LAYER_WINDOWS].concat(), "管理桌面分区")?;
+    let deleted = match &operation {
+        desktop_files::DesktopPartitionMutation::Delete { id } => Some(id.clone()),
+        _ => None,
+    };
+    let result = desktop_files::mutate_partition(db.inner(), &expected_revision, operation).await?;
+    if result.changed {
+        desktop_layer::emit_settings_changed(&app, &[desktop_files::ZONE_OVERRIDES_KEY]);
+        if deleted.as_deref().is_some_and(|id| super::drawer::current_state().zone.as_deref() == Some(id)) {
+            // Native UI lifecycle is outside the SQLite transaction. A read-back will
+            // also reject an obsolete drawer target; do not report a failed write.
+            let _ = super::drawer::hide_drawer(&app, "partition_deleted");
+        }
+    }
+    Ok(result)
 }
 
 /// 替换桌面图标手动排序（整表校验通过才写入；传空数组即恢复默认顺序）。
 #[tauri::command]
 pub async fn desktop_layer_item_order_replace(
+    app: AppHandle,
     window: tauri::Window,
     db: State<'_, Arc<Db>>,
     order: Vec<String>,
+    expected_revision: Option<String>,
+    intent: Option<desktop_files::DesktopOrderIntent>,
+    expected_zone_revision: Option<String>,
+    contract_version: Option<u8>,
 ) -> AppResult<DesktopFiles> {
     assert_allowed(
         &window,
         &[CABIN_WINDOWS, LAYER_WINDOWS].concat(),
         "修改桌面图标顺序",
     )?;
-    desktop_files::replace_item_order(db.inner(), order).await
+    let result = desktop_files::replace_item_order(db.inner(), order, expected_revision.as_deref(), intent,
+        expected_zone_revision.as_deref(), contract_version).await?;
+    if result.changed { desktop_layer::emit_settings_changed(&app, &[desktop_files::ITEM_ORDER_KEY]); }
+    Ok(result.files)
 }
 
 /// 原生 Windows Shell 右键菜单：解析所选桌面项目的 `IContextMenu` 条目（含第三方扩展项）。
@@ -440,6 +513,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn legacy_confirmation_origin_rejects_remote_custom_scheme_and_wrong_dev_port() {
+        let url=|value:&str| tauri::Url::parse(value).unwrap();
+        assert!(trusted_legacy_origin(&url("http://tauri.localhost/settings"),None));
+        assert!(trusted_legacy_origin(&url("tauri://localhost"),None));
+        assert!(!trusted_legacy_origin(&url("https://tauri.localhost.evil.test"),None));
+        assert!(!trusted_legacy_origin(&url("taskdock://localhost"),None));
+        assert!(!trusted_legacy_origin(&url("http://user@tauri.localhost"),None));
+        assert!(!trusted_legacy_origin(&url("http://tauri.localhost:5555"),None));
+        let dev=url("http://localhost:1420");
+        assert!(trusted_legacy_origin(&url("http://localhost:1420/settings"),Some(&dev)));
+        assert!(!trusted_legacy_origin(&url("http://localhost:1421"),Some(&dev)));
+        assert!(!trusted_legacy_origin(&url("http://localhost:1420"),None));
+    }
+
+    #[test]
     fn only_settings_and_layer_windows_are_whitelisted() {
         let all = [
             SETTINGS_WINDOWS,
@@ -477,7 +565,7 @@ mod tests {
         assert!(takeover_switchers.contains(&"workspace"));
         assert!(takeover_switchers.contains(&LAYER_LABEL));
         assert!(!SETTINGS_WINDOWS.contains(&LAYER_LABEL));
-        let enable_only = [SETTINGS_WINDOWS];
+        let enable_only = SETTINGS_WINDOWS;
         assert!(enable_only.contains(&"workspace"));
         assert!(!enable_only.contains(&LAYER_LABEL));
         assert!(!LAYER_WINDOWS.contains(&CABIN_LABEL));

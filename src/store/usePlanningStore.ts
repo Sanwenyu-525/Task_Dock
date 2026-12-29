@@ -35,6 +35,9 @@ import {
   planningDeleteFeature,
   planningDeleteMilestone,
   planningDeleteProject,
+  planningDeletePlanChecked,
+  type PlanDeleteConfirmation,
+  type PlanDeleteResult,
   planningDeleteStep,
   planningListFeatures,
   planningListMilestones,
@@ -109,6 +112,7 @@ interface PlanningState {
   archivePlan: (id: string, archived: boolean) => Promise<PlanningPlan>;
   /** 删除计划（不删项目根）；最后一个计划的保护由后端 ADR-0008 规则保证。 */
   deletePlan: (id: string) => Promise<void>;
+  deletePlanChecked: (confirmation: PlanDeleteConfirmation) => Promise<PlanDeleteResult>;
 
   /** 选择计划并加载其功能 / 里程碑；已加载同一计划时不重拉 */
   selectPlan: (id: string) => Promise<void>;
@@ -347,6 +351,40 @@ export const usePlanningStore = create<PlanningState>((set, get) => ({
     });
     // 不自动切换到剩余计划（ADR-0010 §3.6）：空态由面板明确展示，
     // 是否新建/激活计划由用户决定，不拿「第一个可见计划」静默代替。
+  },
+
+  deletePlanChecked: async (confirmation) => {
+    const result = await planningDeletePlanChecked(confirmation);
+    if (result?.deleted !== true || result.projectId !== confirmation.projectId ||
+        result.planId !== confirmation.planId) {
+      throw new Error("无法核对删除结果，请重新读取计划");
+    }
+    const matches = (p: PlanningPlan) =>
+      p.id === result.planId && p.workspace_project_id === result.projectId;
+    const state = get();
+    const activeWasDeleted = state.activePlanId === result.planId && state.plans.some(matches);
+    // A confirmed commit invalidates any pre-delete list response. Only the
+    // deleted active scope may have its detail generations cleared.
+    ++plansSeq;
+    if (activeWasDeleted) {
+      ++featuresSeq;
+      ++milestonesSeq;
+      ++activitySeq;
+    }
+    set((current) => ({
+      plans: current.plans.filter((p) => !matches(p)),
+      ...(activeWasDeleted ? {
+        activePlanId: null, loadedForPlan: null,
+        features: [], featuresLoading: false, featuresError: null,
+        milestones: [], milestonesLoading: false, milestonesError: null,
+        activity: [], activityHasMore: false, activityLoading: false,
+        activityError: null, activityScope: null,
+      } : {}),
+    }));
+    // The project snapshot resolver chooses any actual successor; never guess
+    // the first local plan. Refresh errors only affect list readback, not commit.
+    void get().loadPlans();
+    return result;
   },
 
   selectPlan: async (id) => {

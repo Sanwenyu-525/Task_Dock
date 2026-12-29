@@ -11,7 +11,6 @@ import {
   desktopShellSetSecondaryStage,
   desktopShellSystemAction,
   desktopShellTogglePanel,
-  onDesktopShellMenuVisibility,
   type DesktopShellPanelName,
 } from "../lib/bridge";
 import { useLocale } from "../hooks/useLocale";
@@ -21,7 +20,7 @@ import { useElementSize } from "./useElementSize";
 import { useIslandTooltip, islandTipStyle } from "./useIslandTooltip";
 import { useShellData } from "./useShellData";
 import { useShellTheme } from "./useShellTheme";
-import type { UnlistenFn } from "@tauri-apps/api/event";
+import { useActivePanel } from "./useActivePanel";
 
 function StartGlyph() {
   return (
@@ -34,13 +33,13 @@ function StartGlyph() {
   );
 }
 
-function formatClock(now: Date): { time: string; date: string } {
-  const time = now.toLocaleTimeString("zh-CN", {
+function formatClock(now: Date, locale: string): { time: string; date: string } {
+  const time = now.toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
   });
-  const date = now.toLocaleDateString("zh-CN", {
+  const date = now.toLocaleDateString(locale, {
     month: "numeric",
     day: "numeric",
     weekday: "short",
@@ -49,10 +48,12 @@ function formatClock(now: Date): { time: string; date: string } {
 }
 
 export default function SecondaryTaskbar() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { data, refresh } = useShellData();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [clock, setClock] = useState(() => formatClock(new Date()));
+  const activePanel = useActivePanel();
+  const menuOpen = activePanel === "menu";
+  const [now, setNow] = useState(() => new Date());
+  const clock = formatClock(now, locale);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
   useShellTheme();
@@ -74,20 +75,8 @@ export default function SecondaryTaskbar() {
   );
 
   useEffect(() => {
-    let alive = true;
-    let unlisten: UnlistenFn | undefined;
-    void onDesktopShellMenuVisibility((payload) => {
-      setMenuOpen(Boolean(payload.open));
-      if (payload.open) void refresh();
-    }).then((fn) => {
-      if (alive) unlisten = fn;
-      else fn();
-    });
-    return () => {
-      alive = false;
-      unlisten?.();
-    };
-  }, [refresh]);
+    if (menuOpen) void refresh();
+  }, [menuOpen, refresh]);
 
   // 已运行应用窗口变化：与主屏 Dock 一致每 5 秒刷新一次，并由后端 apps-changed 事件即时触发。
   useEffect(() => {
@@ -96,7 +85,7 @@ export default function SecondaryTaskbar() {
   }, [refresh]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setClock(formatClock(new Date())), 20000);
+    const timer = window.setInterval(() => setNow(new Date()), 20000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -137,7 +126,7 @@ export default function SecondaryTaskbar() {
   return (
     <div className="ds2-root">
       <div ref={stageRef} className="ds2-stage">
-        <div ref={barRef} className="ds2-bar" style={barStyle} role="toolbar" aria-label="副屏任务栏">
+        <div ref={barRef} className="ds2-bar" style={barStyle} role="toolbar" aria-label={t("desktopShell.secondaryToolbar")}>
         <div className="ds2-left">
           <button
             type="button"
@@ -160,13 +149,14 @@ export default function SecondaryTaskbar() {
           </button>
           <button
             type="button"
-            className="ds2-search"
+            className={`ds2-search${activePanel === "search" ? " is-lit" : ""}`}
             aria-label={t("desktopShell.searchPlaceholder")}
+            aria-expanded={activePanel === "search"}
             data-tip={t("desktopShell.searchPlaceholder")}
-            onClick={() => void desktopShellOpenPanel("search")}
+            onClick={() => void desktopShellOpenPanel("search").catch(() => {})}
           >
             <ShellIcon name="search" size={15} />
-            <span>搜索</span>
+            <span>{t("desktopShell.searchPanelTitle")}</span>
           </button>
           <span className="ds2-divider" aria-hidden="true" />
           <div className="ds2-apps">
@@ -195,27 +185,30 @@ export default function SecondaryTaskbar() {
         <div className="ds2-right">
           <button
             type="button"
-            className="ds2-btn"
-            aria-label="快速设置"
-            data-tip="快速设置"
+            className={`ds2-btn${activePanel === "quick" ? " is-lit" : ""}`}
+            aria-label={t("desktopShell.secondaryQuick")}
+            aria-expanded={activePanel === "quick"}
+            data-tip={t("desktopShell.secondaryQuick")}
             onClick={() => void togglePanel("quick")}
           >
             <ShellIcon name="wifi" size={18} />
           </button>
           <button
             type="button"
-            className="ds2-btn"
-            aria-label="托盘面板"
-            data-tip="托盘面板"
+            className={`ds2-btn${activePanel === "tray" ? " is-lit" : ""}`}
+            aria-label={t("desktopShell.secondaryTray")}
+            aria-expanded={activePanel === "tray"}
+            data-tip={t("desktopShell.secondaryTray")}
             onClick={() => void togglePanel("tray")}
           >
             <ShellIcon name="tray" size={18} />
           </button>
           <button
             type="button"
-            className="ds2-clock"
-            aria-label="日历与通知"
-            data-tip="日历与通知"
+            className={`ds2-clock${activePanel === "cal" ? " is-lit" : ""}`}
+            aria-label={t("desktopShell.secondaryCalendar")}
+            aria-expanded={activePanel === "cal"}
+            data-tip={t("desktopShell.secondaryCalendar")}
             onClick={() => void togglePanel("cal")}
           >
             <span className="ds2-time">{clock.time}</span>
@@ -224,8 +217,8 @@ export default function SecondaryTaskbar() {
           <button
             type="button"
             className="ds2-showdesktop"
-            aria-label="显示桌面"
-            data-tip="显示桌面"
+            aria-label={t("desktopShell.secondaryShowDesktop")}
+            data-tip={t("desktopShell.secondaryShowDesktop")}
             onClick={() => void runSystemAction("show_desktop")}
           >
             <span aria-hidden="true" />

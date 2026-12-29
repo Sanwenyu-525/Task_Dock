@@ -126,6 +126,13 @@ pub(super) fn effective_duplicate_predicate(issue_id: &str, plan_id: &str) -> St
     )
 }
 
+/// 需求追溯、进度和验收统一使用。i 为已核对项目归属的工作项，?1 为项目根。
+pub(super) fn pending_bug_predicate() -> String {
+    let duplicate = effective_duplicate_predicate("i.id", "i.project_id");
+    format!("i.kind='bug' AND i.status IN ('open','triaged','in_progress','resolved')
+             AND NOT ({duplicate})")
+}
+
 pub(super) fn has_effective_duplicate(
     conn: &Connection,
     root: &str,

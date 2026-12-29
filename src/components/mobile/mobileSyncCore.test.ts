@@ -9,6 +9,7 @@ import {
   fileStatusLabel,
   fileTypeLabel,
   fingerprintLabel,
+  formatLastSeen,
   groupNameOf,
   isImageName,
   platformLabel,
@@ -117,6 +118,14 @@ describe("mobileSyncCore 文案与格式", () => {
     expect(isImageName("clip.mp4")).toBe(false);
     expect(fileTypeLabel("clip.mp4")).toBe("MP4");
     expect(fileTypeLabel("noext")).toBe("");
+  });
+
+  it("设备最近连接：24 小时内用相对时间，更早回落绝对时间", () => {
+    const now = new Date("2026-12-26T16:00:00").getTime();
+    expect(formatLastSeen("2026-12-26T15:40:00", now)).toBe("20 分钟前");
+    expect(formatLastSeen("2026-12-25T10:00:00", now)).toBe("2026-12-25 10:00");
+    expect(formatLastSeen(null, now)).toBeNull();
+    expect(formatLastSeen("not-a-date", now)).toBeNull();
   });
 
   it("来源设备名与暂存分组名回落不伪造", () => {

@@ -109,6 +109,25 @@ describe("NovelSourcesToolbar", () => {
     expect(screen.getByRole("status").textContent).toContain("扫描中：3 个文件");
   });
 
+  it("目录枚举失败属于部分扫描，保留原索引且不冒充扫描预算耗尽", () => {
+    renderToolbar({
+      scan: {
+        ...runningScan,
+        status: "partial",
+        finishedAt: "2026-12-05T10:01:00+08:00",
+        filesSkipped: 1,
+        filesMissing: 0,
+        budgetExceeded: false,
+        errorCode: "source_walk_incomplete",
+        errorMessage: "部分目录无法读取",
+      },
+    });
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("部分目录读取失败，未核实索引已保留");
+    expect(status.textContent).not.toContain("已触发扫描预算");
+    expect(button("重新核验").disabled).toBe(false);
+  });
+
   it("归档后仍显示目录，但所有写按钮禁用", () => {
     renderToolbar({ archived: true });
     expect((screen.getByRole("combobox", { name: "选择来源目录" }) as HTMLButtonElement).disabled).toBe(false);

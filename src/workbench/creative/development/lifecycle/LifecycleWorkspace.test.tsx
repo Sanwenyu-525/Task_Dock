@@ -7,11 +7,17 @@ import type { Issue, IssueDetail, IssueInput } from "../../../../lib/collab";
 import type { EntityRef, LifecycleDetail, LifecyclePage, WorkItem } from "../../../../lib/developmentLifecycle";
 
 const api = vi.hoisted(() => ({
+  pool: vi.fn(),
   queryLifecycleRoadmap: vi.fn(), queryLifecycleQuality: vi.fn(), queryLifecycleQualityQueue: vi.fn(), queryLifecycleReleases: vi.fn(),
   queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn(), createLifecycleIssue: vi.fn(), previewLifecycleIssue: vi.fn(),
   fetchTask: vi.fn(), projectHubGetProject: vi.fn(), writeLifecycleIssue: vi.fn(), writeLifecyclePlan: vi.fn(), collabIssueGet: vi.fn(), collabPlanGet: vi.fn(),
 }));
 
+vi.mock("../../../../lib/errors", async original => {
+  const errors = await original<typeof import("../../../../lib/errors")>();
+  return { ...errors, invokeCommand: (cmd: string, args: Record<string, unknown>) =>
+    cmd === "development_issue_pool" ? api.pool(args) : errors.invokeCommand(cmd, args) };
+});
 vi.mock("../../../../lib/developmentLifecycleDelivery", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleDelivery")>(),
   queryLifecycleRoadmap: api.queryLifecycleRoadmap,
@@ -38,7 +44,8 @@ vi.mock("../../../../lib/bridge", async (importOriginal) => ({
   projectHubGetProject: api.projectHubGetProject,
 }));
 import type { ProjectHubDeliverable, ProjectHubSnapshot, WorkspaceProject } from "../../../../lib/bridge";
-import ProjectManagementPanel, { type ProjectManagementView } from "../../../ProjectManagementPanel";
+import ProjectManagementPanel, { consumeManagementViewRequest, type ProjectManagementView,
+  type ProjectManagementViewRequest } from "../../../ProjectManagementPanel";
 import { useUiStore } from "../../../../store/useUiStore";
 import { lifecycleItem, lifecycleQuality } from "./lifecycleFixtures.testHelpers";
 import { LifecycleWorkspace } from "./LifecycleWorkspace";
@@ -164,6 +171,31 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("研发工作项真实工作区用户路径", () => {
+  it("需求池打开详情后从返回按钮或 Esc 回原队列，重读状态并恢复焦点", async () => {
+    const user = userEvent.setup();
+    const { ref } = item();
+    const row = { id: ref.id, planId: ref.planningProjectId, planTitle: "研发计划", title: "池中需求",
+      kind: "feature", status: "open", priority: "P1", updatedAt: STAMP, tracking: { tags: [] } };
+    api.pool.mockResolvedValue({ rows: [row], total: 1, readOnly: false });
+    render(workspace());
+    await user.click(screen.getByRole("button", { name: "需求池与 Bug" }));
+    await user.type(screen.getByLabelText("搜索需求池"), "池中需求{Enter}");
+    for (const escape of [false, true]) {
+      await user.click(await screen.findByRole("button", { name: row.title }));
+      const back = await screen.findByRole("button", { name: "返回需求池与 Bug" });
+      expect(document.querySelectorAll(".ui-dialog-mask")).toHaveLength(1);
+      api.pool.mockResolvedValue({ rows: [{ ...row, assignee: "已指派小周" }], total: 1, readOnly: false });
+      const count = api.pool.mock.calls.length;
+      if (escape) await user.keyboard("{Escape}");
+      else await user.click(back);
+      const trigger = await screen.findByRole("button", { name: row.title });
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+      expect(screen.getByText(/已指派小周/)).toBeTruthy();
+      expect(api.pool.mock.calls.length).toBeGreaterThan(count);
+      expect(api.pool).toHaveBeenLastCalledWith(expect.objectContaining({ filter: expect.objectContaining({ query: row.title }) }));
+      expect(screen.getByRole("dialog", { name: "需求池与 Bug" })).toBeTruthy();
+    }
+  });
   it("研发管理四个一级分段下工作项保留五种视图选择", async () => {
     localStorage.setItem("task-dock:lifecycle:root-a:view:quality:filters", JSON.stringify({
       planScope: "history", planningProjectId: "previous-plan", type: "feature", status: "all", priority: "all", query: "",
@@ -215,13 +247,17 @@ describe("研发工作项真实工作区用户路径", () => {
   it("外部定位请求只在新 token 时切视图，不覆盖用户后续手动选择", async () => {
     const project = managementProject();
     const onNotice = vi.fn();
+    const onViewRequestConsumed = vi.fn();
     const panel = (viewRequest: { token: number; view: ProjectManagementView }) => (
-      <ProjectManagementPanel project={project} archived={false} onNotice={onNotice} viewRequest={viewRequest} />
+      <ProjectManagementPanel project={project} archived={false} onNotice={onNotice}
+        viewRequest={{ ...viewRequest, projectId: project.id }} onViewRequestConsumed={onViewRequestConsumed} />
     );
     const view = render(panel({ token: 1, view: "quality" }));
     const main = within(within(screen.getByRole("region", { name: "研发管理" }))
       .getByRole("tablist", { name: "研发管理视图" }));
     await waitFor(() => expect(main.getByRole("tab", { name: "交付与质量" }).getAttribute("aria-selected")).toBe("true"));
+    expect(onViewRequestConsumed).toHaveBeenCalledTimes(1);
+    expect(onViewRequestConsumed).toHaveBeenLastCalledWith({ projectId: project.id, token: 1 });
     expect(main.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("false");
 
     await userEvent.click(main.getByRole("tab", { name: "工作项" }));
@@ -230,9 +266,73 @@ describe("研发工作项真实工作区用户路径", () => {
     // 同一 token 的重渲染不是新请求：不得把用户手动切回的视图拉走。
     view.rerender(panel({ token: 1, view: "quality" }));
     expect(main.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true");
+    expect(onViewRequestConsumed).toHaveBeenCalledTimes(1);
 
     view.rerender(panel({ token: 2, view: "releases" }));
     await waitFor(() => expect(main.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("true"));
+    expect(onViewRequestConsumed).toHaveBeenCalledTimes(2);
+    expect(onViewRequestConsumed).toHaveBeenLastCalledWith({ projectId: project.id, token: 2 });
+  });
+
+  it("旧确认不得清除后发 token 或另一个项目的同 token，仅精确匹配才消费", () => {
+    const old: ProjectManagementViewRequest = { projectId: "root-a", token: 1, view: "quality", qualityFeatureId: "feature-a" };
+    const newer: ProjectManagementViewRequest = { ...old, token: 2, view: "releases" };
+    const other: ProjectManagementViewRequest = { ...newer, projectId: "root-b" };
+    expect(consumeManagementViewRequest(newer, { projectId: old.projectId, token: old.token })).toBe(newer);
+    expect(consumeManagementViewRequest(other, { projectId: newer.projectId, token: newer.token })).toBe(other);
+    expect(consumeManagementViewRequest(other, { projectId: other.projectId, token: other.token })).toBeNull();
+    expect(consumeManagementViewRequest(null, { projectId: other.projectId, token: other.token })).toBeNull();
+  });
+
+  it("质量定位请求外层属于本项目但内层功能引用跨项目时不能补成当前项目", async () => {
+    const project = managementProject();
+    const notice = vi.fn(); const ack = vi.fn();
+    const key = `task-dock:lifecycle:${project.id}:managementView`;
+    localStorage.setItem(key, "workItems");
+    const invalid: ProjectManagementViewRequest = { projectId: project.id, token: 91, view: "quality", qualityFeatureId: "feature-a",
+      qualityFeatureRef: { workspaceProjectId: "root-b", kind: "feature", id: "feature-a", planningProjectId: "foreign-plan" } };
+    const view = render(<ProjectManagementPanel project={project} archived={false} onNotice={notice}
+      viewRequest={invalid} onViewRequestConsumed={ack} />);
+    await waitFor(() => expect(ack).toHaveBeenCalledWith({ projectId: project.id, token: invalid.token }));
+    expect(notice).toHaveBeenCalledWith("error", expect.stringContaining("属于当前项目及计划"));
+    expect(api.queryLifecycleQuality).not.toHaveBeenCalled();
+    expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true");
+    expect(localStorage.getItem(key)).toBe("workItems");
+    // 后发真正归属本项目的新定位仍能工作，旧确认未污染临时导航或偏好。
+    api.queryLifecycleQuality.mockResolvedValue(lifecycleQuality());
+    view.rerender(<ProjectManagementPanel project={project} archived={false} onNotice={notice} onViewRequestConsumed={ack}
+      viewRequest={{ ...invalid, token: 92, qualityFeatureRef: { ...invalid.qualityFeatureRef!, workspaceProjectId: project.id, planningProjectId: "plan-root-a" } }} />);
+    await waitFor(() => expect(api.queryLifecycleQuality).toHaveBeenCalledWith(project.id, "feature-a"));
+    expect(localStorage.getItem(key)).toBe("workItems");
+  });
+
+  it("切换项目的首帧拒绝上个项目的外部质量请求，即使两个项目含同一个功能 ID", async () => {
+    const first = managementProject();
+    const second = managementProject({ id: "root-b", name: "另一研发项目" });
+    api.queryLifecycleItems.mockImplementation(async ({ workspaceProjectId }) => page(workspaceProjectId));
+    api.queryLifecycleQuality.mockResolvedValue(lifecycleQuality());
+    const sameFeatureId = "feature-a";
+    const oldRequest = { projectId: first.id, token: 81, view: "quality" as const, qualityFeatureId: sameFeatureId };
+    const pref = "task-dock:lifecycle:root-b:managementView";
+    localStorage.setItem(pref, "workItems");
+    const notice = vi.fn();
+    const panel = (project: WorkspaceProject, request: typeof oldRequest) => (
+      <ProjectManagementPanel key={project.id} project={project} archived={false} onNotice={notice} viewRequest={request} />
+    );
+    const view = render(panel(first, oldRequest));
+    await waitFor(() => expect(api.queryLifecycleQuality).toHaveBeenCalledWith(first.id, sameFeatureId));
+    api.queryLifecycleQuality.mockClear();
+
+    // 壳层清理请求的 effect 尚未执行时，新的 keyed Panel 不得把 A 的功能ID补成 B 的项目。
+    view.rerender(panel(second, oldRequest));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true"));
+    expect(api.queryLifecycleQuality).not.toHaveBeenCalledWith(second.id, sameFeatureId);
+    expect(localStorage.getItem(pref)).toBe("workItems");
+
+    // B 的确收到自己的新请求时，同 ID 是合法的，本次临时定位也不污染首选入口。
+    view.rerender(panel(second, { ...oldRequest, projectId: second.id, token: 82 }));
+    await waitFor(() => expect(api.queryLifecycleQuality).toHaveBeenCalledWith(second.id, sameFeatureId));
+    expect(localStorage.getItem(pref)).toBe("workItems");
   });
 
   it("普通项目仍仅有三个通用业务入口，交付物不出现版本入口", async () => {
@@ -1052,7 +1152,7 @@ describe("研发工作项真实工作区用户路径", () => {
     api.queryLifecycleQualityQueue.mockResolvedValue({ features: [{ ...feature, qualityState: "unrecorded" }], total: 1 });
     api.queryLifecycleQuality.mockResolvedValue(lifecycleQuality());
     const panel = (request: { token: number; view: "quality"; qualityFeatureId?: string }) =>
-      <ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} viewRequest={request} />;
+      <ProjectManagementPanel project={managementProject()} archived={false} onNotice={vi.fn()} viewRequest={{ ...request, projectId: "root-a" }} />;
     const view = render(panel({ token: 1, view: "quality", qualityFeatureId: "feature-a" }));
 
     const main = within(within(screen.getByRole("region", { name: "研发管理" }))

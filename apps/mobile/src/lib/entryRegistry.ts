@@ -304,7 +304,7 @@ export const MOBILE_ENTRIES = [
   {
     id: "novel",
     label: "小说",
-    icon: "book-open",
+    icon: "book-text",
     description: "电脑端同步过来的小说稿件，只读看稿",
     category: "task",
     availability: "available",
@@ -331,7 +331,7 @@ export const MOBILE_ENTRIES = [
     description: "以当前开发任务为核心的工作台",
     category: "system",
     availability: "unavailable",
-    reason: "Agent 运行态与任务交接走桌面端管线，移动端没有读取通道。",
+    reason: "开发任务、Agent 运行状态与交接记录仍由桌面端管理，移动端没有读取通道。",
     defaultVisible: false,
     order: 200,
   },

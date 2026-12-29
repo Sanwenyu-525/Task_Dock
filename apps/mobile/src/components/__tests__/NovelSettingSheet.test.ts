@@ -163,6 +163,30 @@ describe("NovelSettingSheet", () => {
     expect(onAck).toHaveBeenCalledWith(1_766_000_000_000);
   });
 
+  it.each(["同代次内容变更", "相同内容换来源"] as const)("旧确认不能继续确认新快照：%s", async (variant) => {
+    const dataA = makeData();
+    const sourceA = {};
+    const sourceB = variant === "相同内容换来源" ? {} : sourceA;
+    const dataB = variant === "同代次内容变更" ? { ...dataA, changes: ["新快照不同正文"], entries: [{ ...dataA.entries[0], summary: "新的角色设定" }, ...dataA.entries.slice(1)] } : dataA;
+    const ackA = vi.fn(); const ackB = vi.fn();
+    const host = document.createElement("div"); document.body.appendChild(host);
+    const root = createRoot(host); mounted.push({ root, host });
+    const show = (data: CompanionData, snapshotIdentity: object, onConfirmAck: typeof ackA) => act(() => root.render(
+      React.createElement(NovelSettingSheet, { visible: true, onClose: () => undefined, mode: "reader", chapterId: "c1", data,
+        generatedAt: data.generatedAt, ackGeneratedAt: null, snapshotIdentity, onConfirmAck } as never),
+    ));
+    show(dataA, sourceA, ackA);
+    await click(btn(host, "电脑设定有更新，1 项，点击更新"));
+    expect(btn(host, "确认更新快照")).not.toBeNull();
+    show(dataB, sourceB, ackB);
+    expect(btn(host, "确认更新快照")).toBeNull();
+    expect(host.textContent).toContain("重新确认");
+    expect(ackA).not.toHaveBeenCalled(); expect(ackB).not.toHaveBeenCalled();
+    await click(btn(host, "电脑设定有更新，1 项，点击更新"));
+    await click(btn(host, "确认更新快照"));
+    expect(ackB).toHaveBeenCalledWith(dataB.generatedAt);
+  });
+
   it("本章出场优先分组，搜索命中别名", async () => {
     const host = mount();
     expect(host.textContent).toContain("已同步电脑设定");
@@ -195,6 +219,22 @@ describe("NovelSettingSheet", () => {
     expect(host.textContent).toContain("守了三十年灯塔。");
     await click(btn(host, "在正文中定位 老周"));
     expect(onLocate).toHaveBeenCalledWith(expect.objectContaining({ id: "zhou" }));
+  });
+
+  it("分类胶囊筛选真实条目；再次点击和总览入口都能恢复本章分组", async () => {
+    const host = mount();
+    expect(btn(host, "返回本章总览")).toBeNull();
+    const place = btn(host, "地点，1 条");
+    await click(place);
+    expect(place?.getAttribute("aria-selected")).toBe("true");
+    expect(host.textContent).toContain("旧码头");
+    expect(btn(host, "人物 老周，查看详情")).toBeNull();
+    await click(place);
+    expect(btn(host, "人物 老周，查看详情")).not.toBeNull();
+    expect(btn(host, "地点 旧码头，查看详情")).toBeNull();
+    await click(btn(host, "人物，2 条"));
+    await click(btn(host, "返回本章总览"));
+    expect(btn(host, "查看全书其他 2 条设定")).not.toBeNull();
   });
 
   it("编辑模式提供提及按钮并回调名称", async () => {

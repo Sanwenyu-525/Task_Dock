@@ -150,6 +150,40 @@ describe("useCabinSearch", () => {
     expect(result.current.rows.length).toBe(0);
   });
 
+  it("新查询立即移除旧全局行，防止新关键词下 Enter 打开旧对象", async () => {
+    const { options, callbacks } = makeOptions();
+    const { result } = renderHook(() => useCabinSearch(options));
+    act(() => result.current.setQuery("周报"));
+    await act(async () => { vi.advanceTimersByTime(180); await Promise.resolve(); });
+    expect(result.current.rows.some(row => row.kind === "global")).toBe(true);
+    act(() => result.current.setQuery("完全不存在"));
+    expect(result.current.rows).toEqual([]);
+    expect(result.current.loading).toBe(true);
+    act(() => result.current.onKeyDown(key("Enter")));
+    expect(callbacks.onChooseResult).not.toHaveBeenCalled();
+  });
+
+  it("即使旧请求晚到或 A→B→A 重输，显式开舱代际不复用旧结果", async () => {
+    const { options, callbacks } = makeOptions();
+    let resolveOld!: (value: { query: string; total_returned: number; groups: unknown[] }) => void;
+    const old = new Promise<{ query: string; total_returned: number; groups: unknown[] }>(resolve => { resolveOld = resolve; });
+    globalSearch.mockReturnValueOnce(old);
+    const { result, rerender } = renderHook(({ scopeKey }) => useCabinSearch({ ...options, scopeKey }), { initialProps: { scopeKey: 1 } });
+    act(() => result.current.setQuery("周报"));
+    await act(async () => { vi.advanceTimersByTime(180); });
+    rerender({ scopeKey: 2 });
+    expect(result.current.query).toBe("");
+    expect(result.current.rows).toEqual([]);
+    act(() => result.current.setQuery("周报"));
+    await act(async () => { resolveOld({ query: "周报", total_returned: 1, groups: [{ category: "tasks", has_more: false, items: [taskItem("old", "旧任务")] }] }); await Promise.resolve(); });
+    expect(result.current.rows.some(row => row.kind === "global")).toBe(false);
+    act(() => result.current.chooseIndex(1));
+    expect(callbacks.onChooseResult).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(180); await Promise.resolve(); });
+    expect(result.current.rows.some(row => row.kind === "global" && row.item.id === "t1")).toBe(true);
+    expect(result.current.rows.some(row => row.kind === "global" && row.item.id === "old")).toBe(false);
+  });
+
   it("输入后 180ms 防抖请求一次，参数为 (query, null, 6)", async () => {
     const { result } = renderHook(() => useCabinSearch(makeOptions().options));
     act(() => result.current.setQuery("周报"));

@@ -27,12 +27,19 @@ import { useUiStore } from "../store/useUiStore";
 import { usePlanningStore } from "../store/usePlanningStore";
 import { graphTemplate } from "../components/collab/editors/graph-types";
 import type { VisualDocument } from "../lib/collab";
+import { BuildFeatureReviews } from "./creative/development/BuildFeatureReviews";
+import { lifecycleQuality } from "./creative/development/lifecycle/lifecycleFixtures.testHelpers";
 
 const bridge = vi.hoisted(() => ({
   agentSnapshot: vi.fn(),
   planningListProjects: vi.fn(),
   planningListFeatures: vi.fn(),
-  planningListMilestones: vi.fn(async () => []),
+  planningListMilestones: vi.fn<typeof import("../lib/bridge").planningListMilestones>(async () => []),
+  planningArchiveProject: vi.fn<typeof import("../lib/bridge").planningArchiveProject>(),
+  planningDeleteProject: vi.fn<typeof import("../lib/bridge").planningDeleteProject>(),
+  planningPreviewPlanDelete: vi.fn<typeof import("../lib/bridge").planningPreviewPlanDelete>(),
+  planningDeletePlanChecked: vi.fn<typeof import("../lib/bridge").planningDeletePlanChecked>(),
+  projectHubPlanActivate: vi.fn<typeof import("../lib/bridge").projectHubPlanActivate>(),
   planningActivityPage: vi.fn(async () => ({ items: [], has_more: false })),
   projectHubPlanList: vi.fn(async () => []),
   // A2：开发概览会读取 Project Hub 快照；默认返回与入参 projectId 一致的空白快照，
@@ -86,6 +93,8 @@ const saveGate = vi.hoisted(() => ({
   pending: null as Promise<void> | null,
   release: null as (() => void) | null,
   seq: 0,
+  projectGeneration: 0,
+  staleCount: 0,
   /** 下一次指定模块的保存抛出意外异常（模拟事务内部 rejection）。 */
   rejectNextModule: null as string | null,
 }));
@@ -219,26 +228,39 @@ vi.mock("../components/visual-workbench/VisualWorkbenchPanel", async (original) 
         focusDocumentRequest={props.focusDocumentRequest} /> };
 });
 
+const buildReviewNav = vi.hoisted(() => ({ enabled: false, reviews: vi.fn(), quality: vi.fn() }));
+vi.mock("../lib/developmentLifecycleDelivery", async (original) => {
+  const actual = await original<typeof import("../lib/developmentLifecycleDelivery")>();
+  return { ...actual,
+    queryLifecycleBuildReviews: (...args: Parameters<typeof actual.queryLifecycleBuildReviews>) =>
+      buildReviewNav.enabled ? buildReviewNav.reviews(...args) : actual.queryLifecycleBuildReviews(...args),
+    queryLifecycleQuality: (...args: Parameters<typeof actual.queryLifecycleQuality>) =>
+      buildReviewNav.enabled ? buildReviewNav.quality(...args) : actual.queryLifecycleQuality(...args),
+  };
+});
 const creativeHost = vi.hoisted(() => ({
   props: null as null | {
     moduleId: string;
     navigationRequest?: { id: string; target: { moduleId: string } } | null;
     onNavigationConsumed?: (id: string) => void;
-    navigateTo?: (target: { moduleId: string; episodeId?: string }) => void;
+    navigateTo?: (target: import("./creative/types").CreativeNavigationTarget) => void;
   },
 }));
 
 vi.mock("./creative/CreativeModuleHost", () => ({
   default: (props: {
     moduleId: string;
+    onOpenQualityFeature?: (ref: import("../lib/developmentLifecycle").EntityRef) => void;
     navigationRequest?: { id: string; target: { moduleId: string } } | null;
     onNavigationConsumed?: (id: string) => void;
-    navigateTo?: (target: { moduleId: string; episodeId?: string }) => void;
+    navigateTo?: (target: import("./creative/types").CreativeNavigationTarget) => void;
   }) => {
     creativeHost.props = props;
     return (
       <>
         <div data-testid="creative-stub">{props.moduleId}</div>
+        {buildReviewNav.enabled && props.moduleId === "builds" && <BuildFeatureReviews workspaceProjectId="p1"
+          devProjectId="dev-a" buildId="build-a" onOpenFeature={props.onOpenQualityFeature} />}
         <span data-testid="creative-nav-request">
           {props.navigationRequest?.target.moduleId ?? "none"}
         </span>
@@ -280,14 +302,18 @@ vi.mock("../workspace/useWorkspaceProjectContext", async () => {
         },
         saveModule: async (module: string) => {
           const seq = ++saveGate.seq;
+          const projectGeneration = saveGate.projectGeneration;
           moduleApi.saveModule(module);
           if (saveGate.rejectNextModule === module) {
             saveGate.rejectNextModule = null;
             throw new Error("saveModule 意外失败");
           }
           if (saveGate.blockModule === module && saveGate.pending) await saveGate.pending;
-          // 模拟真实上下文的过期写入保护：后发保存已开始时，先前保存不得回写布局。
-          if (seq !== saveGate.seq) return "stale";
+          // 与真实上下文一样，离开再回到同 ID 也作废旧项目代次。
+          if (seq !== saveGate.seq || projectGeneration !== saveGate.projectGeneration) {
+            saveGate.staleCount += 1;
+            return "stale";
+          }
           const layout = ctxStore.get().layout as Record<string, unknown>;
           ctxStore.set({ ...ctxStore.get(), layout: { ...layout, activeModule: module } });
           return "ok";
@@ -383,6 +409,10 @@ const link = {
 };
 
 function resetContext(layout: WorkspaceLayoutConfig, overrides?: Record<string, unknown>) {
+  // 只覆写总 status 的旧用例按总状态同步各通道；显式给了分通道状态时以显式值为准。
+  const syncChannels = overrides !== undefined && "status" in overrides;
+  const status = (overrides?.status ?? "ready") as "ready" | "loading" | "error";
+  const error = (overrides?.error ?? null) as string | null;
   ctxStore.reset({
     projectId: "p1",
     status: "ready",
@@ -401,6 +431,9 @@ function resetContext(layout: WorkspaceLayoutConfig, overrides?: Record<string, 
     instance: null,
     layout,
     layoutRepaired: false,
+    ...(syncChannels
+      ? { itemsStatus: status, linksStatus: status, itemsError: error, linksError: error }
+      : {}),
     ...overrides,
   });
 }
@@ -548,6 +581,8 @@ beforeEach(() => {
   saveGate.pending = null;
   saveGate.release = null;
   saveGate.seq = 0;
+  saveGate.projectGeneration = 0;
+  saveGate.staleCount = 0;
   saveGate.rejectNextModule = null;
   navLayoutApi.collapsed = false;
   navLayoutApi.navWidth = 200;
@@ -559,6 +594,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   visualIpc.realPanel = false;
+  buildReviewNav.enabled = false;
   __resetWindowHostForTests();
 });
 
@@ -1478,6 +1514,363 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     activeModule,
   });
 
+  it.each([
+    [false, false, "feature"], [true, false, "feature"], [false, true, "feature"],
+    [true, false, "kanban"], [false, true, "kanban"],
+    [true, false, "milestone-create"], [false, true, "milestone-create"],
+    [false, true, "milestone-edit"], [false, true, "milestone-delete"],
+    [false, false, "milestone-edit-archive"], [false, false, "milestone-delete-archive"],
+    [true, false, "overview-edit"], [true, false, "overview-archive"],
+    [true, true, "overview-restore"], [true, false, "overview-delete"],
+    [false, true, "overview-edit"], [false, false, "overview-edit-archive"],
+    [false, false, "overview-delete-archive"], [false, true, "overview-restore-allowed"],
+    [false, true, "overview-delete-allowed"], [false, false, "overview-save-in-flight-archive"],
+    [false, false, "overview-archive-in-flight-archive"],
+  ] as const)("真实构建验收反查打开历史计划功能与标准，项目归档=%s计划归档=%s子页=%s", async (rootArchived, planArchived, extra) => {
+    const archived = rootArchived || planArchived;
+    const probeLocked = archived || extra.endsWith("-archive");
+    const root = { ...project("development"), status: rootArchived ? "archived" as const : "active" as const };
+    const planId = "build-review-old-plan";
+    const featureId = "build-review-feature";
+    const featureName = "构建历史功能";
+    const ref = { workspaceProjectId: root.id, kind: "feature" as const, id: featureId, planningProjectId: planId };
+    const oldPlan = {
+      id: planId, name: "构建关联历史计划", workspace_project_id: root.id, status: "in_progress" as const, archived: planArchived, revision: 3, project_revision: 7,
+      description: "", target_date: null, sort_order: 0,
+      created_at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T00:00:00Z",
+      stats: { feature_total: 1, feature_completed: 0, feature_in_progress: 0, feature_blocked: 0,
+        feature_planned: 1, feature_review: 0, feature_paused: 0, has_features: true, progress_percent: 0 },
+    };
+    const activePlan = { ...oldPlan, id: "active-other-plan", archived: false, name: "当前日常计划" };
+    const oldMilestone = { id: "build-review-milestone", project_id: planId, name: "历史计划节点", description: "历史里程碑",
+      target_date: "2026-12-30", sort_order: 0, feature_total: 1, feature_completed: 0,
+      created_at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T00:00:00Z" };
+    const previousMilestones = bridge.planningListMilestones.getMockImplementation();
+    bridge.planningListMilestones.mockImplementation(async (id: string) => id === planId ? [oldMilestone] : []);
+    bridge.planningListProjects.mockResolvedValue([activePlan, oldPlan]);
+    bridge.planningListFeatures.mockImplementation(async (id: string) => id === planId ? [{
+      id: featureId, project_id: planId, title: featureName, description: "历史计划来源",
+      acceptance_criteria: "旧计划的真实标准", status: "planned", priority: "P1", milestone_id: oldMilestone.id, milestone_name: oldMilestone.name,
+      target_date: null, created_at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T00:00:00Z",
+      steps: [{ id: "step-1", feature_id: featureId, title: "检查旧计划标准", done: false, sort_order: 0,
+        created_at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T00:00:00Z", completed_at: null }], step_total: 1, step_done: 0,
+    }] : []);
+    buildReviewNav.enabled = true;
+    buildReviewNav.reviews.mockResolvedValue({ reviews: [{ ref, title: featureName, featureRevision: 3, currentRevision: 3, reviewId: "historical-review",
+      reviewedAt: "2026-12-12T02:00:00Z", actor: "human", verdict: "pass", artifactName: "app.exe", runId: "run-1", buildLinkId: "link-a",
+      reviewCount: 1, revisionMatches: true, criteriaMatches: true }], truncated: false, unreadable: false });
+    buildReviewNav.quality.mockResolvedValue({ ...lifecycleQuality(), featureId, title: featureName, criteria: "旧计划的真实标准", readOnly: archived });
+    setWindowHostRole("workbench");
+    useUiStore.setState({ tab: "workspace", roadmapFocusRequest: null });
+    usePlanningStore.setState({ plans: [], activePlanId: activePlan.id, loadedForPlan: null, features: [], milestones: [] });
+    const key = `task-dock:lifecycle:${root.id}:managementView`;
+    localStorage.setItem(key, "workItems");
+    const selectProject = vi.fn(async () => true);
+    const store = usePlanningStore.getState();
+    const writes = { updateFeature: store.updateFeature, createFeature: store.createFeature, deleteFeature: store.deleteFeature,
+      addStep: store.addStep, updateStep: store.updateStep, deleteStep: store.deleteStep, reorderSteps: store.reorderSteps, addNote: store.addNote,
+      createMilestone: store.createMilestone, updateMilestone: store.updateMilestone, deleteMilestone: store.deleteMilestone,
+      updatePlan: store.updatePlan, updateProjectRoot: store.updateProjectRoot, updateProjectAndPlan: store.updateProjectAndPlan,
+      archivePlan: store.archivePlan, deletePlan: store.deletePlan, deletePlanChecked: store.deletePlanChecked };
+    const blockedWrite = vi.fn(async () => { throw new Error("归档不应触发此写入"); });
+    if (probeLocked) usePlanningStore.setState({ updateFeature: blockedWrite, createFeature: blockedWrite, deleteFeature: blockedWrite,
+      addStep: blockedWrite, updateStep: blockedWrite, deleteStep: blockedWrite, reorderSteps: blockedWrite, addNote: blockedWrite,
+      createMilestone: blockedWrite, updateMilestone: blockedWrite, deleteMilestone: blockedWrite,
+      updatePlan: blockedWrite, updateProjectRoot: blockedWrite, updateProjectAndPlan: blockedWrite,
+      archivePlan: extra === "overview-restore-allowed" || extra === "overview-archive-in-flight-archive" ? writes.archivePlan : blockedWrite,
+      deletePlan: blockedWrite,
+      deletePlanChecked: extra === "overview-delete-allowed" ? writes.deletePlanChecked : blockedWrite });
+    // 当前 Shell 的项目根状态刷新（不改变项目身份及已经打开的历史计划）。
+    let setScopeArchived: (value: boolean) => void = () => { throw new Error("项目上下文尚未挂载"); };
+    function RootScope({ children }: { children: ReactNode }) {
+      const [currentRoot, setCurrentRoot] = useState(root);
+      setScopeArchived = value => setCurrentRoot(previous => ({ ...previous, status: value ? "archived" : "active" }));
+      return <ProjectContextProvider value={{ projectId: currentRoot.id, selectedProject: currentRoot, projects: [currentRoot], selectProject,
+        projectsLoading: false, projectsError: null, refreshProjects: async () => [currentRoot] }}>{children}</ProjectContextProvider>;
+    }
+    const view = renderPanel({ kind: "development", layout: devLayout("builds"), archived: rootArchived,
+      wrap: node => <RootScope>{node}</RootScope> });
+    try {
+      fireEvent.click(await screen.findByRole("button", { name: `在质量与验收中核对：${featureName}` }));
+      expect(await screen.findByRole("region", { name: "功能质量与验收" })).toBeTruthy();
+      expect(buildReviewNav.quality).toHaveBeenCalledWith(root.id, featureId);
+      if (archived) expect(screen.queryByRole("button", { name: "登记人工验收" })).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: "打开功能与标准" }));
+      await waitFor(() => expect(screen.getByRole("tab", { name: "计划与资源" }).getAttribute("aria-selected")).toBe("true"));
+      await waitFor(() => expect(usePlanningStore.getState().loadedForPlan).toBe(planId), { timeout: 10_000 });
+      const feature = await screen.findByRole("button", { name: new RegExp("^" + featureName + "（") }, { timeout: 10_000 });
+      await waitFor(() => expect(feature.getAttribute("aria-expanded")).toBe("true"));
+      expect(bridge.planningListFeatures).toHaveBeenCalledWith(planId);
+      if (archived) {
+        expect(screen.queryByRole("button", { name: `编辑功能 ${featureName}` })).toBeNull();
+        expect(screen.queryByRole("button", { name: "新增功能" })).toBeNull();
+        const detail = within(screen.getByRole("region", { name: `${featureName} 详情` }));
+        expect(detail.getByText("旧计划的真实标准")).toBeTruthy();
+        const status = detail.getByRole("combobox", { name: `修改 ${featureName} 的开发状态` });
+        const priority = detail.getByRole("combobox", { name: `修改 ${featureName} 的优先级` });
+        const milestone = detail.getByRole("combobox", { name: `修改 ${featureName} 关联的里程碑` });
+        const date = detail.getByRole("textbox", { name: `修改 ${featureName} 的目标日期` });
+        const step = detail.getByRole("checkbox", { name: "完成步骤：检查旧计划标准" });
+        for (const field of [status, priority, milestone, date, step]) expect(field).toHaveProperty("disabled", true);
+        fireEvent.keyDown(status, { key: "ArrowDown" }); fireEvent.keyDown(status, { key: "Enter" });
+        fireEvent.click(step); fireEvent.keyDown(step, { key: " " });
+        fireEvent.change(date, { target: { value: "2026-12-31" } }); fireEvent.blur(date);
+        expect(detail.queryByRole("button", { name: "添加步骤" })).toBeNull();
+        expect(detail.queryByRole("button", { name: "提交开发日志" })).toBeNull();
+        expect(detail.queryByRole("button", { name: `删除功能 ${featureName}` })).toBeNull();
+        expect(blockedWrite).not.toHaveBeenCalled();
+      }
+      if (extra === "kanban") {
+        fireEvent.click(screen.getByRole("tab", { name: "功能看板" }));
+        const status = await screen.findByRole("combobox", { name: `修改 ${featureName} 的状态` });
+        // 红证走真实控件；若错误开放，则实际变更状态并记录被调用的写入。
+        if (!(status as HTMLButtonElement).disabled) {
+          fireEvent.click(status); fireEvent.click(await screen.findByRole("option", { name: "已完成" }));
+        }
+        expect(blockedWrite).not.toHaveBeenCalled();
+        expect(status).toHaveProperty("disabled", true);
+        fireEvent.keyDown(status, { key: "ArrowDown" }); fireEvent.keyDown(status, { key: "Enter" });
+        expect(blockedWrite).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: `打开功能详情：${featureName}` }));
+        expect(await screen.findByRole("region", { name: `${featureName} 详情` })).toBeTruthy();
+      }
+      if (extra.startsWith("milestone-")) {
+        fireEvent.click(screen.getByRole("tab", { name: "里程碑" }));
+        const timeline = await screen.findByRole("list", { name: "里程碑时间轴" });
+        expect(within(timeline).getByText(oldMilestone.name)).toBeTruthy();
+        expect(within(timeline).getByRole("button", { name: "查看关联功能" })).toBeTruthy();
+        if (extra === "milestone-create") {
+          const create = screen.queryByRole("button", { name: "新建里程碑" });
+          if (create && !(create as HTMLButtonElement).disabled) {
+            fireEvent.click(create);
+            const editor = within(await screen.findByRole("region", { name: "新建里程碑" }));
+            fireEvent.change(editor.getByRole("textbox", { name: "里程碑名称" }), { target: { value: "归档外不应新增" } });
+            fireEvent.click(editor.getByRole("button", { name: "创建" }));
+          }
+        } else if (extra === "milestone-edit" || extra === "milestone-edit-archive") {
+          const edit = within(timeline).queryByRole("button", { name: `编辑计划节点 ${oldMilestone.name}` });
+          if (edit && !(edit as HTMLButtonElement).disabled) {
+            fireEvent.click(edit);
+            const editor = within(await screen.findByRole("region", { name: "编辑计划节点" }));
+            const name = editor.getByRole("textbox", { name: "节点名称" });
+            fireEvent.change(name, { target: { value: "先前输入的节点草稿" } });
+            if (extra === "milestone-edit-archive") {
+              // 非激活历史计划初始可写，在编辑中另一个窗口完成归档。
+              act(() => usePlanningStore.setState(state => ({ plans: state.plans.map(plan => plan.id === planId ? { ...plan, archived: true } : plan) })));
+              expect(name).toHaveProperty("value", "先前输入的节点草稿");
+            }
+            const save = editor.getByRole("button", { name: "保存" });
+            fireEvent.click(save); fireEvent.keyDown(save, { key: "Enter" });
+            if (extra === "milestone-edit-archive") {
+              expect(blockedWrite).not.toHaveBeenCalled();
+              expect(save).toHaveProperty("disabled", true);
+              expect(editor.getByText(/草稿仍保留，暂不能保存/)).toBeTruthy();
+            }
+          }
+        } else if (extra === "milestone-delete" || extra === "milestone-delete-archive") {
+          const remove = within(timeline).queryByRole("button", { name: `删除计划节点 ${oldMilestone.name}` });
+          if (remove && !(remove as HTMLButtonElement).disabled) {
+            fireEvent.click(remove);
+            const dialog = within(await screen.findByRole("dialog", { name: "删除计划节点" }));
+            if (extra === "milestone-delete-archive") act(() => usePlanningStore.setState(state => ({ plans: state.plans.map(plan => plan.id === planId ? { ...plan, archived: true } : plan) })));
+            const confirm = dialog.queryByRole("button", { name: "删除计划节点" });
+            if (confirm) fireEvent.click(confirm);
+            if (extra === "milestone-delete-archive") {
+              expect(screen.queryByRole("dialog", { name: "删除计划节点" })).toBeNull();
+              act(() => usePlanningStore.setState(state => ({ plans: state.plans.map(plan => plan.id === planId ? { ...plan, archived: false } : plan) })));
+              expect(screen.queryByRole("dialog", { name: "删除计划节点" })).toBeNull();
+            }
+          }
+        }
+        expect(blockedWrite).not.toHaveBeenCalled();
+        if (archived) {
+          expect(screen.queryByRole("button", { name: "新建里程碑" })).toBeNull();
+          expect(within(timeline).queryByRole("button", { name: `编辑计划节点 ${oldMilestone.name}` })).toBeNull();
+          expect(within(timeline).queryByRole("button", { name: `删除计划节点 ${oldMilestone.name}` })).toBeNull();
+          fireEvent.click(within(timeline).getByRole("button", { name: "查看关联功能" }));
+          expect((await screen.findByRole("tab", { name: "功能列表" })).getAttribute("aria-selected")).toBe("true");
+        }
+      }
+      if (extra.startsWith("overview-")) {
+        fireEvent.click(screen.getByRole("tab", { name: "项目总览" }));
+        expect(await screen.findByRole("heading", { name: /构建关联历史计划/, level: 3 })).toBeTruthy();
+        const attempt = (button: HTMLElement) => {
+          fireEvent.click(button);
+          fireEvent.keyDown(button, { key: "Enter" });
+        };
+        if (extra === "overview-edit") {
+          const edit = screen.getByRole("button", { name: "编辑计划" });
+          if (!(edit as HTMLButtonElement).disabled) {
+            fireEvent.click(edit);
+            const editor = within(await screen.findByRole("region", { name: "编辑计划" }));
+            fireEvent.click(editor.getByRole("combobox", { name: "计划执行状态" }));
+            fireEvent.click(await screen.findByRole("option", { name: "已完成" }));
+            fireEvent.click(editor.getByRole("button", { name: "保存" }));
+          } else {
+            attempt(edit);
+            expect(screen.queryByRole("region", { name: "编辑计划" })).toBeNull();
+          }
+          expect(blockedWrite).not.toHaveBeenCalled();
+          expect(edit).toHaveProperty("disabled", true);
+        } else if (extra === "overview-edit-archive" || extra === "overview-save-in-flight-archive") {
+          const inFlight = extra === "overview-save-in-flight-archive";
+          let rejectSave: (error: Error) => void = () => { throw new Error("保存未发起"); };
+          const saveStarted = vi.fn<typeof store.updatePlan>(() => new Promise((_resolve, reject) => { rejectSave = reject; }));
+          if (inFlight) usePlanningStore.setState({ updatePlan: saveStarted });
+          fireEvent.click(screen.getByRole("button", { name: "编辑计划" }));
+          const editor = within(await screen.findByRole("region", { name: "编辑计划" }));
+          const status = editor.getByRole("combobox", { name: "计划执行状态" });
+          fireEvent.click(status);
+          fireEvent.click(await screen.findByRole("option", { name: "已完成" }));
+          const save = editor.getByRole("button", { name: "保存" });
+          if (inFlight) {
+            fireEvent.click(save);
+            expect(saveStarted).toHaveBeenCalledWith(planId, { status: "completed", expected_revision: 3 });
+          }
+          act(() => setScopeArchived(true));
+          if (inFlight) await act(async () => rejectSave(new Error("项目已归档")));
+          expect(status.textContent).toContain("已完成");
+          fireEvent.click(save);
+          fireEvent.keyDown(save, { key: "Enter" });
+          expect(blockedWrite).not.toHaveBeenCalled();
+          expect(saveStarted).toHaveBeenCalledTimes(inFlight ? 1 : 0);
+          expect(save).toHaveProperty("disabled", true);
+          expect(status).toHaveProperty("disabled", true);
+          expect(editor.getByText(/草稿仍保留，暂不能保存/)).toBeTruthy();
+          if (inFlight) expect(editor.getByText(/保存失败：.*项目已归档/)).toBeTruthy();
+          act(() => setScopeArchived(false));
+          expect(save).toHaveProperty("disabled", false);
+          expect(status.textContent).toContain("已完成");
+          expect(blockedWrite).not.toHaveBeenCalled();
+          expect(saveStarted).toHaveBeenCalledTimes(inFlight ? 1 : 0);
+          if (inFlight) {
+            saveStarted.mockResolvedValueOnce({ ...oldPlan, status: "completed", revision: 4 });
+            fireEvent.click(save);
+            await waitFor(() => expect(screen.queryByRole("region", { name: "编辑计划" })).toBeNull());
+            expect(saveStarted).toHaveBeenCalledTimes(2);
+            expect(saveStarted).toHaveBeenLastCalledWith(planId, { status: "completed", expected_revision: 3 });
+          }
+        } else if (extra === "overview-delete" || extra === "overview-delete-archive" || extra === "overview-delete-allowed") {
+          const allowed = extra === "overview-delete-allowed";
+          const previewHash = "a".repeat(64);
+          // Actual R40 preview schema: complete impact records, historical target
+          // is not the active backend plan, so it cannot select a successor.
+          const impactKeys = [
+            "milestonesDeleted", "featuresDeleted", "stepsDeleted", "activityDeleted", "issuesDeleted",
+            "evidenceDeleted", "collabPlansDeleted", "visualDocsDeleted", "visualAssetsDeleted", "aiJobsDeleted",
+            "issueLinksDeleted", "collabPlanLinksDeleted", "visualVersionsDeleted", "visualLinksDeleted",
+            "issueFeatureLinksDeleted", "issueTaskLinksDeleted", "issueItemLinksDeleted", "issueCapabilityLinksDeleted",
+            "importRecordsDeleted", "collabPlansDetached", "visualDocsDetached", "visualAssetsDetached",
+            "aiJobsDetached", "releaseRetrosDetached", "taskScheduleLinksDeleted", "planDependenciesDeleted",
+            "capabilityRequirementsDetached", "deliverablesDetached", "planVersionsPreserved",
+            "tasksPreserved", "workspaceTaskMembershipsAdded",
+          ];
+          const impact = impactKeys.map((key, index) => ({
+            key, count: ["milestonesDeleted", "featuresDeleted", "stepsDeleted"].includes(key) ? 1 : 0,
+            requiresChecked: index >= 4 && index <= 23,
+          }));
+          const confirmation = { projectId: root.id, planId, expectedPlanRevision: oldPlan.revision,
+            expectedRootRevision: oldPlan.project_revision, previewHash, confirm: true } as const;
+          if (allowed) bridge.planningDeletePlanChecked.mockImplementationOnce(async () => {
+            // Simulated committed backend: authoritative reload excludes the
+            // deleted historical plan and preserves the actual current plan.
+            bridge.planningListProjects.mockResolvedValue([activePlan]);
+            return { projectId: root.id, planId, deleted: true, impact, successorId: null };
+          });
+          const button = screen.getByRole("button", { name: "删除计划" });
+          if (!(button as HTMLButtonElement).disabled) {
+            bridge.planningPreviewPlanDelete.mockResolvedValueOnce({
+              projectId: root.id, planId, planRevision: oldPlan.revision, rootRevision: oldPlan.project_revision,
+              title: oldPlan.name, archived: oldPlan.archived, isActive: false, successorId: null,
+              blocked: null, impact, requiresChecked: false, previewHash,
+            });
+            fireEvent.click(button);
+            const dialog = within(await screen.findByRole("dialog", { name: "删除计划" }));
+            // Confirm must actually be enabled after the asynchronous preview.
+            const loadedConfirm = dialog.getByRole("button", { name: "删除计划" });
+            await waitFor(() => expect(loadedConfirm).toHaveProperty("disabled", false));
+            expect(bridge.planningPreviewPlanDelete).toHaveBeenCalledExactlyOnceWith(root.id, planId);
+            if (extra === "overview-delete-archive") act(() => setScopeArchived(true));
+            const confirm = dialog.queryByRole("button", { name: "删除计划" });
+            if (confirm) attempt(confirm);
+          } else {
+            attempt(button);
+          }
+          if (allowed) {
+            await waitFor(() => expect(usePlanningStore.getState().plans.some(plan => plan.id === planId)).toBe(false));
+            expect(bridge.planningDeletePlanChecked).toHaveBeenCalledExactlyOnceWith(confirmation);
+            expect(bridge.planningDeleteProject).not.toHaveBeenCalled();
+            expect(usePlanningStore.getState().plans.some(plan => plan.id === activePlan.id)).toBe(true);
+          } else {
+            expect(blockedWrite).not.toHaveBeenCalled();
+            expect(bridge.planningDeletePlanChecked).not.toHaveBeenCalled();
+            expect(bridge.planningDeleteProject).not.toHaveBeenCalled();
+            expect(screen.queryByRole("dialog", { name: "删除计划" })).toBeNull();
+            expect(button).toHaveProperty("disabled", true);
+            if (extra === "overview-delete-archive") {
+              act(() => setScopeArchived(false));
+              expect(button).toHaveProperty("disabled", false);
+              expect(screen.queryByRole("dialog", { name: "删除计划" })).toBeNull();
+              expect(blockedWrite).not.toHaveBeenCalled();
+            }
+          }
+        } else if (extra === "overview-archive-in-flight-archive") {
+          // 真实 store → bridge：归档请求已提交时，不伪装取消，也不允许第二次归档、编辑或删除。
+          let finishArchive: () => void = () => { throw new Error("归档未发起"); };
+          const archivedPlan = { ...oldPlan, archived: true, revision: 4 };
+          bridge.planningArchiveProject.mockImplementationOnce(() => new Promise(resolve => {
+            finishArchive = () => resolve(archivedPlan);
+          }));
+          const archive = screen.getByRole("button", { name: "归档计划" });
+          const edit = screen.getByRole("button", { name: "编辑计划" });
+          const remove = screen.getByRole("button", { name: "删除计划" });
+          attempt(archive);
+          expect(bridge.planningArchiveProject).toHaveBeenCalledExactlyOnceWith(planId, true);
+          for (const button of [archive, edit, remove]) {
+            expect(button).toHaveProperty("disabled", true);
+            attempt(button);
+          }
+          act(() => setScopeArchived(true));
+          await act(async () => finishArchive());
+          const restore = screen.getByRole("button", { name: "恢复计划" });
+          expect(restore).toHaveProperty("disabled", true);
+          attempt(restore);
+          expect(bridge.planningArchiveProject).toHaveBeenCalledExactlyOnceWith(planId, true);
+          expect(blockedWrite).not.toHaveBeenCalled();
+          expect(screen.queryByRole("dialog", { name: "删除计划" })).toBeNull();
+          expect(screen.queryByRole("region", { name: "编辑计划" })).toBeNull();
+          act(() => setScopeArchived(false));
+          expect(restore).toHaveProperty("disabled", false);
+          expect(bridge.planningArchiveProject).toHaveBeenCalledExactlyOnceWith(planId, true);
+        } else {
+          const allowed = extra === "overview-restore-allowed";
+          if (allowed) bridge.planningArchiveProject.mockResolvedValue({ ...oldPlan, archived: false, revision: 4 });
+          const button = screen.getByRole("button", { name: planArchived ? "恢复计划" : "归档计划" });
+          attempt(button);
+          if (allowed) {
+            await waitFor(() => expect(usePlanningStore.getState().plans.find(plan => plan.id === planId)?.archived).toBe(false));
+            expect(bridge.planningArchiveProject).toHaveBeenCalledExactlyOnceWith(planId, false);
+            expect(screen.getByRole("button", { name: "编辑计划" })).toHaveProperty("disabled", false);
+          } else {
+            expect(blockedWrite).not.toHaveBeenCalled();
+            expect(bridge.planningArchiveProject).not.toHaveBeenCalled();
+            expect(button).toHaveProperty("disabled", true);
+          }
+        }
+        expect(bridge.projectHubPlanActivate).not.toHaveBeenCalled();
+      }
+      expect(selectProject).not.toHaveBeenCalled();
+      expect(localStorage.getItem(key)).toBe("workItems");
+    } finally {
+      view.unmount();
+      if (probeLocked) usePlanningStore.setState(writes);
+      if (previousMilestones) bridge.planningListMilestones.mockImplementation(previousMilestones);
+      localStorage.removeItem(key);
+      useUiStore.setState({ roadmapFocusRequest: null });
+      buildReviewNav.enabled = false;
+    }
+  }, 20_000);
+
   it("概览的流程入口切到研发管理并定位对应视图", async () => {
     renderPanel({ kind: "development", layout: devLayout("overview") });
     const flow = await screen.findByRole("group", { name: "研发管理流程入口" });
@@ -1485,6 +1878,92 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true"),
     );
+  });
+
+  it("概览临时打开版本页后，主动选择计划并离开研发管理，普通返回不重播旧深链", async () => {
+    const preferenceKey = "task-dock:lifecycle:p1:managementView";
+    localStorage.setItem(preferenceKey, "workItems");
+    const panel = renderPanel({ kind: "development", layout: devLayout("overview") });
+    try {
+      const flow = await screen.findByRole("group", { name: "研发管理流程入口" });
+      fireEvent.click(within(flow).getByRole("button", { name: "版本与发布" }));
+      await waitFor(() => expect(screen.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("true"));
+      expect(localStorage.getItem(preferenceKey)).toBe("workItems");
+
+      fireEvent.click(screen.getByRole("tab", { name: "计划与资源" }));
+      await waitFor(() => expect(screen.getByRole("tab", { name: "计划与资源" }).getAttribute("aria-selected")).toBe("true"));
+      expect(localStorage.getItem(preferenceKey)).toBe("plan");
+
+      fireEvent.click(within(primaryNav()).getByRole("button", { name: "概览" }));
+      await waitFor(() => expect(activeModule()).toBe("overview"));
+      expect(screen.queryByRole("tablist", { name: "研发管理视图" })).toBeNull();
+      fireEvent.click(within(primaryNav()).getByRole("button", { name: "研发管理" }));
+      await waitFor(() => expect(screen.getByRole("tab", { name: "计划与资源" }).getAttribute("aria-selected")).toBe("true"));
+      expect(screen.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("false");
+      expect(localStorage.getItem(preferenceKey)).toBe("plan");
+    } finally {
+      panel.unmount();
+      localStorage.removeItem(preferenceKey);
+    }
+  });
+
+  it("慢布局保存期间 A→B→新A 后，旧版本深链不能在普通进入研发管理时复活", async () => {
+    const preferenceKey = "task-dock:lifecycle:p1:managementView";
+    localStorage.setItem(preferenceKey, "workItems");
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    saveGate.blockModule = "projectManagement";
+    saveGate.pending = pending;
+    const panel = renderPanel({ kind: "development", layout: devLayout("overview") });
+    const renderProject = (id: string) => {
+      // useWorkspaceProjectContext 的实际 generation 在每次项目访问变化时递增。
+      saveGate.projectGeneration += 1;
+      resetContext(devLayout("overview"), { projectId: id });
+      panel.rerender(<ProjectWorkspacePanel
+        project={{ ...project("development"), id }}
+        devProjects={[]}
+        onProjectsChanged={async () => []}
+        onSelectProject={() => undefined}
+        onRefreshDevProjects={async () => undefined}
+        onNavigateWorkbench={() => "pending"}
+        onOpenDevWorkbench={() => undefined}
+        onCreateProject={() => undefined}
+        onNotice={() => undefined}
+      />);
+    };
+    try {
+      const flow = await screen.findByRole("group", { name: "研发管理流程入口" });
+      fireEvent.click(within(flow).getByRole("button", { name: "版本与发布" }));
+      await waitFor(() => expect(moduleApi.saveModule).toHaveBeenCalledWith("projectManagement"));
+      expect(saveGate.staleCount).toBe(0);
+      renderProject("p2");
+      await screen.findByRole("group", { name: "研发管理流程入口" });
+      renderProject("p1");
+      await screen.findByRole("group", { name: "研发管理流程入口" });
+
+      // 旧 A 布局写入迟到，实际 context 契约为 stale，且不写入新 A 布局。
+      saveGate.blockModule = null;
+      await act(async () => { release(); await pending; });
+      expect(saveGate.staleCount).toBe(1);
+      expect(activeModule()).toBe("overview");
+      fireEvent.click(within(primaryNav()).getByRole("button", { name: "研发管理" }));
+      await waitFor(() => expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true"));
+      expect(screen.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("false");
+      expect(localStorage.getItem(preferenceKey)).toBe("workItems");
+
+      // 新 A 的主动选择仍持久化，新发临时定位仍有效，不能一律屏蔽 A 的后续请求。
+      fireEvent.click(screen.getByRole("tab", { name: "计划与资源" }));
+      await waitFor(() => expect(localStorage.getItem(preferenceKey)).toBe("plan"));
+      fireEvent.click(within(primaryNav()).getByRole("button", { name: "概览" }));
+      const currentFlow = await screen.findByRole("group", { name: "研发管理流程入口" });
+      fireEvent.click(within(currentFlow).getByRole("button", { name: "版本与发布" }));
+      await waitFor(() => expect(screen.getByRole("tab", { name: "版本与发布" }).getAttribute("aria-selected")).toBe("true"));
+      expect(localStorage.getItem(preferenceKey)).toBe("plan");
+    } finally {
+      release();
+      panel.unmount();
+      localStorage.removeItem(preferenceKey);
+    }
   });
 
   it("开发概览 loading 时统计显示占位，事项与接续卡不落空态", async () => {
@@ -1498,9 +1977,37 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     const itemsCard = screen.getByLabelText("最近开发事项");
     const agentCard = screen.getByLabelText("Agent 接续");
     expect(within(itemsCard).getByText(/正在加载开发事项/)).toBeTruthy();
+    // 加载占位放在预留三行高度的表体容器内居中，不能直接顶在表头左下角。
+    expect(itemsCard.querySelector(".d1-overview-items-loading .ui-loading")).toBeTruthy();
+    expect(itemsCard.querySelector(".d1-table > .ui-loading")).toBeNull();
     expect(within(agentCard).getByText(/正在加载关联任务/)).toBeTruthy();
     expect(within(itemsCard).queryByText(/还没有开发事项/)).toBeNull();
     expect(within(agentCard).queryByText(/还没有关联任务/)).toBeNull();
+    // 加载态表体整块可点击，与加载后的行保持同一跳转语义。
+    fireEvent.click(within(itemsCard).getByRole("button", { name: "查看全部开发事项" }));
+    await waitFor(() => expect(activeModule()).toBe("items"));
+  });
+
+  it("关联任务通道慢时不拖住开发事项与统计，只占位自身", async () => {
+    renderPanel({
+      kind: "development",
+      context: {
+        status: "loading",
+        error: null,
+        itemsStatus: "ready",
+        linksStatus: "loading",
+        items: [item],
+        links: [],
+      },
+    });
+    const stats = await screen.findByLabelText("开发统计");
+    expect(within(stats).getAllByText("—")).toHaveLength(1);
+    expect(within(stats).getAllByText("1").length).toBeGreaterThan(0);
+    const itemsCard = screen.getByLabelText("最近开发事项");
+    expect(within(itemsCard).getByText("第一章推进")).toBeTruthy();
+    expect(itemsCard.querySelector(".d1-overview-items-loading")).toBeNull();
+    const agentCard = screen.getByLabelText("Agent 接续");
+    expect(within(agentCard).getByText(/正在加载关联任务/)).toBeTruthy();
   });
 
   it("开发概览 error 时统计仍为占位，并明确提示读取失败", async () => {
@@ -1541,6 +2048,10 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
         ...ctxStore.get(),
         status: "ready",
         error: null,
+        itemsStatus: "ready",
+        linksStatus: "ready",
+        itemsError: null,
+        linksError: null,
         items: [item],
         links: [link],
       });
@@ -1574,6 +2085,10 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
         ...ctxStore.get(),
         status: "error",
         error: "refresh failed",
+        itemsStatus: "error",
+        linksStatus: "error",
+        itemsError: "refresh failed",
+        linksError: "refresh failed",
       });
     });
 
@@ -1700,7 +2215,7 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     expect(screen.getByText("A 重新加载的计划任务")).toBeTruthy();
   });
 
-  it("开发任务关联页使用开发统计卡，不出现写作空提示", async () => {
+  it("开发任务关联页渲染双任务卡，不出现写作空提示", async () => {
     renderPanel({
       kind: "development",
       layout: devLayout("links"),
@@ -2647,4 +3162,85 @@ describe("可视化关联功能：真实 WorkbenchHost 导航", () => {
     expect(activeModule()).toBe("visuals");
     expect(selectProject).not.toHaveBeenCalled();
   });
+});
+
+// ── M-3：小说「推进」组页头只在沉浸态隐藏，Global 非沉浸保留页头与旧布局 ─────
+describe("小说「推进」组页头：仅沉浸态隐藏（M-3）", () => {
+  const novelLayout = (activeModule: WorkspaceLayoutConfig["activeModule"]) => ({
+    ...defaultLayout(WORKSPACE_PROFILES.novel),
+    activeModule,
+  });
+
+  it("沉浸态 novel items / links 隐藏项目页头并挂 wb-project-novel-progress；其他模块保留页头", async () => {
+    const itemsView = renderPanel({ immersiveMode: true, layout: novelLayout("items") });
+    await waitFor(() =>
+      expect(itemsView.container.querySelector(".wb-project.wb-project-novel-progress")).toBeTruthy(),
+    );
+    expect(itemsView.container.querySelector(".wb-page-header")).toBeNull();
+    itemsView.unmount();
+
+    const linksView = renderPanel({ immersiveMode: true, layout: novelLayout("links") });
+    await waitFor(() =>
+      expect(linksView.container.querySelector(".wb-project.wb-project-novel-progress")).toBeTruthy(),
+    );
+    expect(linksView.container.querySelector(".wb-page-header")).toBeNull();
+    linksView.unmount();
+
+    const otherView = renderPanel({
+      immersiveMode: true,
+      layout: novelLayout("worldview"),
+    });
+    await waitFor(() => expect(otherView.container.querySelector(".wb-page-header")).toBeTruthy());
+    expect(otherView.container.querySelector(".wb-project-novel-progress")).toBeNull();
+    otherView.unmount();
+  });
+
+  it("Global 非沉浸模式保留页头与旧布局：不隐藏页头，也不挂 wb-project-novel-progress", async () => {
+    const view = renderPanel({ immersiveMode: false, layout: novelLayout("items") });
+    await waitFor(() => expect(view.container.querySelector(".wb-page-header")).toBeTruthy());
+    const root = view.container.querySelector(".wb-project");
+    expect(root).toBeTruthy();
+    expect(root?.className).not.toContain("wb-project-novel-progress");
+  });
+});
+
+it("世界观与场景的往返只切当前显示，不改变已保存模块；主动点击仍保存", async () => {
+  renderPanel({ immersiveMode: true, layout: { ...defaultLayout(WORKSPACE_PROFILES.novel), activeModule: "worldview" } });
+  await waitFor(() => expect(activeModule()).toBe("worldview"));
+  const source = { moduleId: "worldview" as const, entryId: "setting-1",
+    sceneReturn: { projectId: "p1", sceneId: "scene-2", kindFilter: "location" as const, search: "渡口", referenceOffset: 25 } };
+  act(() => creativeHost.props?.navigateTo?.({ moduleId: "scenePlanning", sceneId: "scene-2", returnTo: source }));
+  await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("scenePlanning"));
+  expect(activeModule()).toBe("worldview");
+  expect(moduleApi.saveModule).not.toHaveBeenCalled();
+  act(() => creativeHost.props?.navigateTo?.(source));
+  await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("worldview"));
+  expect(activeModule()).toBe("worldview");
+  expect(creativeHost.props?.navigationRequest?.target).toEqual(source);
+  expect(moduleApi.saveModule).not.toHaveBeenCalled();
+  const sub = await screen.findByRole("navigation", { name: "人物与世界观子模块" });
+  fireEvent.click(within(sub).getByRole("button", { name: "人物" }));
+  await waitFor(() => expect(activeModule()).toBe("characters"));
+  expect(moduleApi.saveModule).toHaveBeenCalledWith("characters");
+});
+
+it("小说非沉浸二级导航溢出时滚轮只横滚、不切路由，抵达边缘后恢复原生滚动", async () => {
+  renderPanel({ layout: { ...defaultLayout(WORKSPACE_PROFILES.novel), activeModule: "worldview" } });
+  const sub = await screen.findByRole("navigation", { name: "人物与世界观子模块" });
+  expect(currentOf(sub)).toEqual(["世界观资料"]);
+  Object.defineProperties(sub, {
+    clientWidth: { value: 120, configurable: true },
+    scrollWidth: { value: 240, configurable: true },
+  });
+  sub.scrollLeft = 0;
+  expect(fireEvent.wheel(sub, { deltaY: 40, cancelable: true })).toBe(false);
+  expect(sub.scrollLeft).toBe(40);
+  expect(fireEvent.wheel(sub, { deltaY: 120, cancelable: true })).toBe(false);
+  expect(sub.scrollLeft).toBe(120);
+  expect(fireEvent.wheel(sub, { deltaY: 40, cancelable: true })).toBe(true);
+  expect(fireEvent.wheel(sub, { deltaY: -20, ctrlKey: true, cancelable: true })).toBe(true);
+  expect(sub.scrollLeft).toBe(120);
+  expect(currentOf(sub)).toEqual(["世界观资料"]);
+  expect(activeModule()).toBe("worldview");
+  expect(moduleApi.saveModule).not.toHaveBeenCalled();
 });

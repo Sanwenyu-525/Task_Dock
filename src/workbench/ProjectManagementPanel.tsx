@@ -64,6 +64,22 @@ const LifecycleReleasesPage = lazy(() => import("./creative/development/lifecycl
 export type ProjectManagementView = "workItems" | "plan" | "capability" | "delivery" | "quality" | "releases";
 export type ProjectManagementNoticeKind = "ok" | "error" | "info";
 
+/** 外围入口一次性定位的来源项目与请求代际，不能由接收页猜测。 */
+export interface ProjectManagementViewRequest {
+  projectId: string;
+  token: number;
+  view: ProjectManagementView;
+  /** 兼容历史仅 ID 的定位。构建反查提供完整的项目 / 计划 / 功能引用。 */
+  qualityFeatureId?: string;
+  qualityFeatureRef?: EntityRef;
+}
+export type ProjectManagementViewAck = Pick<ProjectManagementViewRequest, "projectId" | "token">;
+
+/** 迟到的确认不能清除另一个项目或后发的定位请求。 */
+export function consumeManagementViewRequest(current: ProjectManagementViewRequest | null, ack: ProjectManagementViewAck): ProjectManagementViewRequest | null {
+  return current?.projectId === ack.projectId && current.token === ack.token ? null : current;
+}
+
 /** 快照加载阶段：首次在途 / 就绪 / 首次失败。后台刷新不经过这三个状态。 */
 type SnapshotPhase = "loading" | "ready" | "error";
 
@@ -180,7 +196,8 @@ export interface ProjectManagementPanelProps {
   onLifecycleFocusConsumed?: (token: number) => void;
   visible?: boolean;
   /** 外部一次性定位：token 变化时切到指定子视图；qualityFeatureId 为要打开的功能。 */
-  viewRequest?: { token: number; view: ProjectManagementView; qualityFeatureId?: string } | null;
+  viewRequest?: ProjectManagementViewRequest | null;
+  onViewRequestConsumed?: (ack: ProjectManagementViewAck) => void;
 }
 
 export default function ProjectManagementPanel({
@@ -193,6 +210,7 @@ export default function ProjectManagementPanel({
   onLifecycleFocusConsumed,
   visible = true,
   viewRequest = null,
+  onViewRequestConsumed,
 }: ProjectManagementPanelProps) {
   const projectId = project.id;
   const isDevelopment = project.kind === "development";
@@ -210,6 +228,8 @@ export default function ProjectManagementPanel({
   const activeGroup = groupForView(view);
   const [visitedGroups, setVisitedGroups] = useState<ReadonlySet<ManagementGroupKey>>(() => new Set(["workItems"]));
   const [scrollNonce, setScrollNonce] = useState(0);
+  const [appliedRequestToken, setAppliedRequestToken] = useState(0);
+  const lastConsumedViewRequest = useRef<ProjectManagementViewAck | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const lastAnchorScrollRef = useRef<string | null>(null);
   const [qualityTarget, setQualityTarget] = useState<EntityRef | null>(null);
@@ -294,6 +314,8 @@ export default function ProjectManagementPanel({
     setView(isDevelopment ? readDevelopmentView(projectId) : "plan");
     setVisitedGroups(new Set(["workItems"]));
     lastAnchorScrollRef.current = null;
+    lastConsumedViewRequest.current = null;
+    setAppliedRequestToken(0);
     setPlanMode("summary");
     setPlanningOrigin(null);
     setPlanningReturn(null);
@@ -313,21 +335,46 @@ export default function ProjectManagementPanel({
     };
   }, [projectId, reloadToken, reload]);
 
-  // 外部定位请求：token 变化时切视图；只消费 token，不重复执行。
-  const requestToken = viewRequest?.token ?? 0;
-  const requestView = viewRequest?.view;
-  const requestFeatureId = viewRequest?.qualityFeatureId;
+  // 外部定位请求：首帧也要先验证来源项目。确认消费后壳层清除一次性请求，
+  // 正常离开/再进入时应恢复用户主动保存的偏好，而不是重播旧深链。
+  const scopedRequest = viewRequest?.projectId === projectId ? viewRequest : null;
+  const requestToken = scopedRequest?.token ?? 0;
+  const requestView = scopedRequest?.view;
+  const requestFeatureId = scopedRequest?.qualityFeatureId;
+  const requestFeatureRef = scopedRequest?.qualityFeatureRef;
+  const anchorRequestToken = scopedRequest?.token ?? appliedRequestToken;
   useEffect(() => {
     if (!requestView || (isDevelopmentOnly(requestView) && !isDevelopment)) return;
+    if (lastConsumedViewRequest.current?.projectId === projectId && lastConsumedViewRequest.current.token === requestToken) return;
+    const ack = { projectId, token: requestToken };
+    lastConsumedViewRequest.current = ack;
+    if (requestFeatureRef && (requestView !== "quality" || requestFeatureRef.workspaceProjectId !== projectId
+      || requestFeatureRef.kind !== "feature" || !requestFeatureRef.id || !requestFeatureRef.planningProjectId)) {
+      onNotice("error", "无法确认该功能属于当前项目及计划，已取消定位。");
+      onViewRequestConsumed?.(ack);
+      return;
+    }
+    setAppliedRequestToken(requestToken);
+    // New external intent is independent of a previous exact version/requirement
+    // return route. Clear those handles; do not persist this temporary navigation.
+    setPlanningOrigin(null);
+    setPlanningReturn(null);
+    setReleaseOrigin(null);
+    setReleaseReturn(null);
+    setReleaseDraft(null);
+    setFeedbackTarget(null);
     setView(requestView);
-    // 构建页只知道功能 ID：这里补上当前项目与规划计划，只定位到质量页的那条功能。
-    if (requestView === "quality" && requestFeatureId) {
+    // 构建反查的真实 EntityRef 要完整保留，不能用当前激活计划或空计划替代历史功能的归属。
+    if (requestView === "quality" && requestFeatureRef) {
+      setQualityTarget(requestFeatureRef);
+    } else if (requestView === "quality" && requestFeatureId) {
       setQualityTarget({ workspaceProjectId: projectId, kind: "feature", id: requestFeatureId, planningProjectId: null });
-    } else if (requestView === "quality") {
-      // 只要求进入质量页（如概览入口）：清掉上一次的定位，回到待办队列。
+    } else {
+      // 无精确功能定位（如概览通用入口）时不继承旧质量详情。
       setQualityTarget(null);
     }
-  }, [requestToken, requestView, requestFeatureId, isDevelopment, projectId]);
+    onViewRequestConsumed?.(ack);
+  }, [requestToken, requestView, requestFeatureId, requestFeatureRef, isDevelopment, projectId, onViewRequestConsumed, onNotice]);
 
   /**
    * 旧 roadmap 深链仍用 `roadmapFocusRequest` 携带功能/里程碑定位：
@@ -354,7 +401,10 @@ export default function ProjectManagementPanel({
     setView("plan");
   };
   const openFeature = (ref: EntityRef, source?: EntityRef) => {
-    if (ref.workspaceProjectId !== projectId || !ref.planningProjectId) return;
+    if (ref.workspaceProjectId !== projectId || ref.kind !== "feature") return;
+    if (!ref.planningProjectId) {
+      onNotice("info", "功能所属计划未确认，请从验收待办重新打开功能，不能猜测计划进行定位。"); return;
+    }
     void openPlanningFeature({ workspaceProjectId: projectId, featureId: ref.id, planId: ref.planningProjectId },
       undefined, () => {
         if (mountedRef.current && projectIdRef.current === projectId) {
@@ -386,7 +436,7 @@ export default function ProjectManagementPanel({
   // 合并页锚点定位：只在 view / 定位 token / 手动点击分组变化时定位一次，不随快照刷新或输入滚动。
   useEffect(() => {
     if (!isDevelopment) return;
-    const scrollKey = `${projectId}:${view}:${requestToken}:${scrollNonce}`;
+    const scrollKey = `${projectId}:${view}:${anchorRequestToken}:${scrollNonce}`;
     if (lastAnchorScrollRef.current === scrollKey) return;
     const prevParts = lastAnchorScrollRef.current?.split(":") ?? null;
     const nonceChanged = prevParts !== null && prevParts[prevParts.length - 1] !== String(scrollNonce);
@@ -405,7 +455,7 @@ export default function ProjectManagementPanel({
       : 0;
     if (typeof scroller.scrollTo === "function") scroller.scrollTo({ top, behavior: "auto" });
     else scroller.scrollTop = top;
-  }, [isDevelopment, projectId, view, requestToken, scrollNonce]);
+  }, [isDevelopment, projectId, view, anchorRequestToken, scrollNonce]);
 
   // 快照归属二次校验：只有 project.id 与当前 projectId 一致才允许渲染。
   const active = snapshot?.project.id === projectId ? snapshot : null;

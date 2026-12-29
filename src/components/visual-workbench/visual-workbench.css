@@ -290,6 +290,23 @@
   font-size: var(--font-size-caption);
 }
 
+/* Evidence uses the existing inspector scroll, not a modal or an inner scroll area. */
+.vwb-link:has(.vwb-link-evidence) { flex-wrap: wrap; align-items: flex-start; }
+.vwb-link-evidence { flex: 0 0 100%; min-width: 0; }
+.vwb-task-evidence { min-width: 0; margin-block-start: var(--space-2); overflow-wrap: anywhere; }
+.vwb-task-evidence button { max-inline-size: 100%; white-space: normal; }
+.vwb-task-evidence .lifecycle-records { min-width: 0; padding: 0; list-style: none; }
+.vwb-evidence-heading, .vwb-evidence-candidate { display: grid; gap: var(--space-1); min-width: 0; }
+.vwb-evidence-heading > strong { font-size: var(--font-size-card-title); }
+.vwb-evidence-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1); color: var(--text-secondary); font-size: var(--font-size-caption); }
+.vwb-evidence-notice { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1); color: var(--text-secondary); font-size: var(--font-size-caption); }
+.vwb-evidence-notice > svg { flex: none; margin-block-start: 2px; }
+.vwb-evidence-notice > span:not(.ui-status-badge) { flex-basis: 100%; }
+.vwb-task-evidence .vwb-evidence-link { display: flex; width: 100%; justify-content: space-between; text-align: start; font-weight: 600; }
+.vwb-evidence-link > span { min-width: 0; overflow-wrap: anywhere; }
+.vwb-evidence-link > svg { flex: none; }
+.vwb-task-evidence h4 { margin-block: 0 var(--space-1); }
+
 .vwb-link-target {
   color: var(--text-secondary);
   overflow: hidden;

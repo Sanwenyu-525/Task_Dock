@@ -258,7 +258,7 @@ describe("NovelManuscriptPanel · 布局契约", () => {
         sortOrder: null,
       }),
     );
-    await waitFor(() => expect(api.novelChapterGet).toHaveBeenCalledWith("c-new"));
+    await waitFor(() => expect(api.novelChapterGet).toHaveBeenCalledWith("c-new", "p1"));
     expect(await screen.findByRole("heading", { level: 2, name: "新章节" })).toBeTruthy();
   });
 

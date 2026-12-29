@@ -997,8 +997,8 @@ export function CaptureStashScreen({ nav }: { nav: Nav }) {
             title={assets.length === 0 ? "还没有本机采集素材" : "没有符合筛选的素材"}
             hint={
               assets.length === 0
-                ? "拍照或从相册/文件导入后会出现在这里；没有电脑时也可以先保存到本机。"
-                : "切换类型筛选或搜索关键词，或回到采集中心继续采集。"
+                ? "拍照或导入后会保存在这里。"
+                : "换个筛选条件或关键词试试。"
             }
             actionLabel={assets.length === 0 ? "去采集" : undefined}
             onAction={assets.length === 0 ? () => nav.push("capture_home") : undefined}
@@ -1098,7 +1098,7 @@ export function CaptureStashScreen({ nav }: { nav: Nav }) {
             );
           })}
           <Text style={[styles.boundary, { color: tokens.faint }]}>
-            素材保存在本机应用私有目录，卸载应用会被系统清理；不等于系统相册，也不等于电脑上的桌面暂存架。
+            本机素材仅存应用内，删除不影响相册或电脑副本。
           </Text>
         </ScrollView>
       )}
@@ -1156,7 +1156,7 @@ export function CaptureStashScreen({ nav }: { nav: Nav }) {
           {confirmIds && confirmIds.length > 0 ? `删除 ${confirmIds.length} 个本机素材？` : "删除本机素材？"}
         </Text>
         <Text numberOfLines={3} style={[styles.confirmHint, { color: tokens.muted }]}>
-          只删除 TaskDock 本机副本与记录；系统相册里的照片、电脑上已接收的文件和暂存架托管副本都不会被删除。
+          只删除本机副本，不影响相册或电脑副本。
         </Text>
         <View style={styles.confirmActions}>
           <Pressable

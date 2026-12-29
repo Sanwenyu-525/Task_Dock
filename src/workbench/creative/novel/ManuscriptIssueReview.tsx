@@ -46,7 +46,7 @@ export function ManuscriptIssueReview({ issue, chapterTitle, draft, flush, archi
         throw new Error("正文尚未保存，请返回正文处理保存失败或冲突。");
       }
       if (!current) return;
-      const { chapter } = await novelChapterGet(chapterId);
+      const { chapter } = await novelChapterGet(chapterId, projectId);
       if (!current) return;
       if (chapter.projectId !== projectId || chapter.id !== chapterId || !chapter.contentSha256 ||
           chapter.content.replace(/\r\n?/g, "\n") !== body) {

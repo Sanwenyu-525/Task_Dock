@@ -61,10 +61,18 @@ export const queryItemIssueLinks = (workspaceProjectId: string, itemId: string, 
   invokeCommand<{ links: ItemIssueLink[]; truncated: boolean }>("development_lifecycle_item_links", {
     request: { workspaceProjectId, itemId, limit },
   });
-export const createLifecycleFeature = (request: {
+export interface CreateFeatureRequest {
   workspaceProjectId: string; issueId: string; planningProjectId: string; expectedIssueRevision: number; operationId: string;
   title: string; description?: string; acceptanceCriteria?: string; priority: "P0" | "P1" | "P2";
-}) => invokeCommand<{ featureId: string; link: LifecycleLink; replayed: boolean }>("development_lifecycle_create_feature", { request });
+}
+export interface HistoricalCreateFeatureReceipt { featureId: string; linkId: string; }
+export type CreateFeatureReceipt = { state: "notObserved" }
+  | { state: "committed"; historicalReceipt: HistoricalCreateFeatureReceipt };
+export const createLifecycleFeature = (request: CreateFeatureRequest) =>
+  invokeCommand<{ featureId: string; link: LifecycleLink; replayed: boolean }>("development_lifecycle_create_feature", { request });
+/** Read only the exact original operation, including archived roots. Absence is not a failed write. */
+export const queryLifecycleFeatureCreationReceipt = (original: Readonly<CreateFeatureRequest>) =>
+  invokeCommand<CreateFeatureReceipt>("development_lifecycle_create_feature_receipt", { original });
 export const writeLifecycleFeatureTask = (request: {
   workspaceProjectId: string; featureId: string; taskId: string; relation: "implements" | "tests" | "supports";
   expectedFeatureRevision: number; expectedTaskRevision: string; operationId: string; removeLinkId?: string | null;
@@ -76,6 +84,7 @@ export const LIFECYCLE_RELATION_LABELS: Record<string, string> = {
   plan_issue: "来源需求", plan_task: "拆解任务", task_plan: "来源方案", feature_task: "关联任务",
   task_feature: "关联功能", related: "相关", duplicate: "重复", blocks: "阻塞", caused_by: "由此引起",
   tracked_by: "跟进需求/Bug", "reverse:tracked_by": "跟进事项",
+  "reverse:duplicate": "重复来源", "reverse:related": "相关", "reverse:blocks": "受其阻塞", "reverse:caused_by": "由此引起的工作项",
   sourced_from: "源自能力需求",
   "reverse:implemented_by": "来源需求", "reverse:affects": "受影响 Bug", "reverse:fixed_by": "修复的 Bug", "reverse:handled_by": "处理的需求",
 };

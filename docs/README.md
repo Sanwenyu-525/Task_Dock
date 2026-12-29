@@ -52,7 +52,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 前端加载、UI 与样式约束 | [前端架构](architecture/FRONTEND_ARCHITECTURE.md) 对应章节，UI 规则见 §5；响应式验收口径见 [布局规范 §7](ui-responsive-layout.md#7-验证方式) |
 | 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)：先读 [16 总览](ui-themes/16-style-and-component-inventory.md)，当前工程实现规范为 17–22；01/08/09/14/15 为设计意图、历史 API 与辅助规范，历史版本见目录索引的归档段 |
 | 组件库可视化与管理 | [专题索引](component-library/README.md)涵盖桌面资产检索、React Web 项目接入、真实预览和逐条 AI 提示词。[自动发现规范](component-library/10-组件资产自动发现与索引规范.md)说明索引与快照维护方式，[工作台交互规范](component-library/11-组件库工作台交互与体验规范.md)说明预览、筛选与键盘交互。公共组件 Props 见 [ui-themes/19](ui-themes/19-ui-component-library.md)。 |
-| 页面产品化治理 | [全局页面普查与整改顺序](ui-governance/GLOBAL_PAGE_AUDIT.md)、[页面 UI 验收清单](ui-governance/PAGE_UI_CHECKLIST.md)；首个样板为开发空间「工作项 → 质量与验收」 |
+| 页面产品化治理 | [全局页面普查与整改顺序](ui-governance/GLOBAL_PAGE_AUDIT.md)、[页面 UI 验收清单](ui-governance/PAGE_UI_CHECKLIST.md)、[页面精简与版式统一规范](ui-governance/UI_REFINEMENT_RULES.md)；首个样板为开发空间「工作项 → 质量与验收」 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |
 | 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[测试](testing/files-workspace.md)、[Windows 系统能力集成规范](files-workspace/windows-integration/README.md)、[Windows 原生操作体验专项](files-workspace/windows-native-operations/README.md)、[2026-12-01 专项修复记录](files-workspace/remediation-2026-12-01/README.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |

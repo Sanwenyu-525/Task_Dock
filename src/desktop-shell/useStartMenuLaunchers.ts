@@ -1,16 +1,13 @@
 //! 开始菜单应用与搜索内容结果的执行动作。
 
 import { useCallback } from "react";
-import {
-  desktopShellCloseMenu,
-  desktopShellLaunch,
-  type DesktopShellApp,
-} from "../lib/bridge";
+import type { DesktopShellApp } from "../lib/bridge";
 import { desktopLayerOpenInWorkbench } from "../lib/bridge/desktopLayer";
 import { errorMessage } from "../lib/errors";
 import type { GlobalSearchResult } from "../lib/globalSearchBridge";
 import { planSearchOpen } from "../services/searchOpenPlan";
 import type { useLocale } from "../hooks/useLocale";
+import type { usePanelActionGuard } from "./usePanelActionGuard";
 import {
   contentBusyKey,
   nextWorkbenchRequestId,
@@ -18,8 +15,7 @@ import {
 } from "./startMenuSearchModel";
 
 interface Options {
-  busyId: string | null;
-  setBusyId: (id: string | null) => void;
+  actions: ReturnType<typeof usePanelActionGuard>;
   setLaunchError: (message: string | null) => void;
   keyword: string;
   t: ReturnType<typeof useLocale>["t"];
@@ -28,8 +24,7 @@ interface Options {
 }
 
 export function useStartMenuLaunchers({
-  busyId,
-  setBusyId,
+  actions,
   setLaunchError,
   keyword,
   t,
@@ -38,40 +33,41 @@ export function useStartMenuLaunchers({
   const hasKeyword = keyword.trim().length > 0;
   const launch = useCallback(
     async (app: DesktopShellApp) => {
-      if (busyId) return;
-      setBusyId(app.target_id);
+      const ticket = actions.begin(app.target_id);
+      if (!ticket) return;
       setLaunchError(null);
       try {
-        const result = await desktopShellLaunch(app.target_id);
+        const result = await ticket.launch(app.target_id);
         if (!result.success) {
-          setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
+          if (ticket.isCurrent()) setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
         } else if (hasKeyword) {
           onSearchUsed?.(keyword);
         }
       } catch (cause) {
-        setLaunchError(t("desktopShell.launchFailed", { reason: errorMessage(cause) }));
+        if (ticket.isCurrent()) setLaunchError(t("desktopShell.launchFailed", { reason: errorMessage(cause) }));
       } finally {
-        setBusyId(null);
+        ticket.finish();
       }
     },
-    [busyId, hasKeyword, keyword, onSearchUsed, setBusyId, setLaunchError, t],
+    [actions, hasKeyword, keyword, onSearchUsed, setLaunchError, t],
   );
 
   const openContentResult = useCallback(
     async (item: GlobalSearchResult) => {
-      if (busyId) return;
+      if (!actions.canStart()) return;
       const plan = planSearchOpen(item, keyword);
       if (plan.kind === "unsupported") {
         setLaunchError(t("desktopShell.searchUnsupported"));
         return;
       }
-      setBusyId(contentBusyKey(item));
+      const ticket = actions.begin(contentBusyKey(item));
+      if (!ticket) return;
       setLaunchError(null);
       try {
         if (plan.kind === "app") {
-          const result = await desktopShellLaunch(plan.targetId);
+          const result = await ticket.launch(plan.targetId);
           if (!result.success) {
-            setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
+            if (ticket.isCurrent()) setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
           } else if (hasKeyword) {
             onSearchUsed?.(keyword);
           }
@@ -79,14 +75,14 @@ export function useStartMenuLaunchers({
         }
         await desktopLayerOpenInWorkbench(plan.target, nextWorkbenchRequestId());
         if (hasKeyword) onSearchUsed?.(keyword);
-        await desktopShellCloseMenu().catch(() => {});
+        await ticket.closeAfterSuccess();
       } catch (cause) {
-        setLaunchError(t("desktopShell.searchOpenFailed", { reason: errorMessage(cause) }));
+        if (ticket.isCurrent()) setLaunchError(t("desktopShell.searchOpenFailed", { reason: errorMessage(cause) }));
       } finally {
-        setBusyId(null);
+        ticket.finish();
       }
     },
-    [busyId, hasKeyword, keyword, onSearchUsed, setBusyId, setLaunchError, t],
+    [actions, hasKeyword, keyword, onSearchUsed, setLaunchError, t],
   );
 
   const activateRow = useCallback(

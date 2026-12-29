@@ -2,20 +2,6 @@
 @layer base {
 /* 文件互传（v1）：方向、大小、状态与逐条操作。
    文件名必须可截断，长中文名不能撑破设置面板。 */
-/* 工具栏：窄窗下按钮整组换行，标题保持单行，避免「文件互/传」断字。 */
-.mobile-file-toolbar {
-  flex-wrap: wrap;
-  row-gap: var(--space-1-5);
-}
-
-.mobile-file-toolbar > span:first-child {
-  white-space: nowrap;
-}
-
-.mobile-file-toolbar .btn-row {
-  margin-left: auto;
-}
-
 .mobile-file-groups {
   display: flex;
   flex-direction: column;

@@ -65,3 +65,14 @@
   outline: 2px solid var(--color-border-focus);
   outline-offset: -2px;
 }
+
+/* Keep receipt state and actions on one row where space permits; technical
+ * identifiers remain in the same context under the shared disclosure control. */
+.task-execution-receipt { display: grid; gap: var(--space-2); min-inline-size: 0; }
+.task-execution-receipt-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.task-execution-receipt-status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1-5); min-inline-size: 0; flex: 1 1 12rem; }
+.task-execution-receipt-actions { justify-content: flex-end; margin-inline-start: auto; }
+.task-execution-receipt-warning { color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
+.task-execution-receipt-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-2); font-size: var(--font-size-secondary); }
+.task-execution-receipt-facts dt { color: var(--color-text-secondary); }
+.task-execution-receipt-facts dd { margin: 0; overflow-wrap: anywhere; }

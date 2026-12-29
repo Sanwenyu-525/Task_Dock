@@ -5,10 +5,12 @@ import { errorMessage } from "../../../../lib/errors";
 import { formatLocalizedDateTime } from "../../../../i18n/format";
 import { WorkbenchDetailFacts } from "../../../pageDetail";
 import { lifecyclePlanLabel } from "./lifecyclePlanLabel";
+import { DraftNotice, isRecord, isRevision, issueDraftKey, useAutosave, useDraftSlot } from "./issueDraftStorage";
 import "./lifecycleTriage.css";
 
 const priorities = ["P0", "P1", "P2", "P3"] as const;
 type Priority = typeof priorities[number];
+type TriageDraft = { priority: Priority | ""; impact: string; reason: string; revision: number };
 const historyLabels = { triage: "采纳并分诊", reject: "拒绝", duplicate: "标记重复", reopen: "重新打开" };
 
 export function canRecordTriage(item: WorkItem) {
@@ -49,10 +51,18 @@ export function LifecycleTriageDialog({ detail, plans = [], workspaceProjectTitl
   const plan = plans.find(entry => entry.id === snapshotItem.ref.planningProjectId);
   const originalImpact = snapshot.triageContext?.impact?.trim();
   const impactField = useRef<HTMLTextAreaElement>(null);
-  const [priority, setPriority] = useState<Priority | "">(() => priorities.find((value) => value === item.priority?.raw) ?? "");
-  const [impact, setImpact] = useState("");
-  const [reason, setReason] = useState("");
-  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const slot = useDraftSlot(issueDraftKey(item.ref, "triage"), (v): v is TriageDraft =>
+    isRecord(v) && isRevision(v.revision) && typeof v.impact === "string" && typeof v.reason === "string" &&
+    (v.priority === "" || priorities.some(p => p === v.priority)));
+  const originalPriority = priorities.find(value => value === item.priority?.raw) ?? "";
+  const [priority, setPriority] = useState<Priority | "">(slot.initial?.priority ?? originalPriority);
+  const [impact, setImpact] = useState(slot.initial?.impact ?? "");
+  const [reason, setReason] = useState(slot.initial?.reason ?? "");
+  const [needsRefresh, setNeedsRefresh] = useState(!!slot.initial && slot.initial.revision !== item.nativeRevision);
+  const [draftRevision, setDraftRevision] = useState(slot.initial?.revision ?? item.nativeRevision);
+  const recovery = typeof draftRevision === "number" && (impact || reason || priority !== originalPriority)
+    ? {priority, impact, reason, revision: draftRevision} : null;
+  useAutosave(slot, recovery);
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,8 +88,10 @@ export function LifecycleTriageDialog({ detail, plans = [], workspaceProjectTitl
     setBusy(true);
     setFailure(null);
     setNotice(null);
+    const clear = slot.receipt();
     try {
       await writeLifecycleIssue(item.ref, snapshotItem.nativeRevision, { kind: "recordTriage", priority, impact: impact.trim(), reason: reason.trim() });
+      clear();
       if (mounted.current) onChanged();
     } catch (cause) {
       if (!mounted.current) return;
@@ -106,6 +118,7 @@ export function LifecycleTriageDialog({ detail, plans = [], workspaceProjectTitl
       setSnapshot(latest);
       if (!canRecordTriage(latest.item)) throw new Error("工作项当前状态已不允许采纳分诊");
       if (!canRecordTriage(currentItem.current)) throw new Error("工作项已不可采纳，请返回详情核对");
+      setDraftRevision(latest.item.nativeRevision);
       setNeedsRefresh(false);
       setNotice("已读取原项目和计划内的最新版本。输入已保留，请核对当前正文、原影响、验收要求和优先级后重新确认采纳。");
     } catch (cause) {
@@ -128,6 +141,8 @@ export function LifecycleTriageDialog({ detail, plans = [], workspaceProjectTitl
       onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       {failure && <p ref={failureTarget} tabIndex={-1} role="alert">{failure}</p>}
       <p className="lifecycle-prose">{snapshotItem.title}</p>
+      <DraftNotice slot={slot} value={recovery} busy={busy} />
+      {needsRefresh && !failure && <p role="status">分诊草稿对应旧版本，读取最新内容后才能采纳。</p>}
       <WorkbenchDetailFacts rows={[
         { label: "所属项目", value: workspaceProjectTitle || item.ref.workspaceProjectId },
         { label: "所属计划", value: plan ? lifecyclePlanLabel(plan, plans) : snapshotItem.planningProjectTitle || item.ref.planningProjectId || "未指定计划" },

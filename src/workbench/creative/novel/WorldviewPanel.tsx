@@ -21,7 +21,7 @@ import {
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { useFactionMembers } from "./useFactionMembers";
 import WorkspaceSplit from "../../WorkspaceSplit";
-import type { CreativeModuleProps } from "../types";
+import type { CreativeModuleProps, WorldviewSceneContext, WorldviewSceneReturnTarget } from "../types";
 import {
   novelWorldviewList,
 } from "./ipc";
@@ -366,6 +366,12 @@ export function WorldviewPanel({
   );
   const effectiveKind: KindFilter = fixedKind ?? kindFilter;
   const worldviewDirty = editor.dirty;
+  function validSceneContext(context?: WorldviewSceneContext) {
+    return context?.projectId === projectId && typeof context.search === "string" &&
+      KIND_FILTERS.some(filter => filter.value === context.kindFilter) &&
+      Number.isSafeInteger(context.referenceOffset) && context.referenceOffset >= 0 && context.sceneId
+      ? context : undefined;
+  }
   const navigation = useNovelEntityNavigation({
     projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice, selectedId,
     moduleId: "worldview", recordId: navigationRequest?.target.moduleId === "worldview" ? navigationRequest.target.entryId : undefined,
@@ -374,11 +380,28 @@ export function WorldviewPanel({
     select: editor.select,
     reveal: entry => {
       setEntries(old => [...old.filter(row => row.id !== entry.id), entry]);
-      setSearch("");
-      if (!fixedKind) setKindFilter(entry.kind);
+      const origin = navigationRequest?.target.moduleId === "worldview" && navigationRequest.target.entryId === entry.id
+        ? validSceneContext(navigationRequest.target.sceneReturn) : undefined;
+      setSearch(origin?.search ?? "");
+      if (!fixedKind) setKindFilter(origin?.kindFilter ?? entry.kind);
       setEditing(false);
     },
   });
+  const activeWorldview = navigation.activeLocation?.target.moduleId === "worldview"
+    ? navigation.activeLocation.target : undefined;
+  const restoredScene = activeWorldview && detailEntry?.id === activeWorldview.entryId
+    ? validSceneContext(activeWorldview.sceneReturn) : undefined;
+  function openReferencedScene(sceneId: string, referenceOffset: number) {
+    if (!detailEntry || !detailOpen || detailEntry.projectId !== projectId || navigation.blocked || !navigateTo) return;
+    const source: WorldviewSceneReturnTarget = {
+      moduleId: "worldview", entryId: detailEntry.id,
+      ...(activeWorldview?.entryId === detailEntry.id ? {
+        returnTo: activeWorldview.returnTo, fromChapterId: activeWorldview.fromChapterId,
+      } : {}),
+      sceneReturn: { projectId, sceneId, kindFilter: effectiveKind, search, referenceOffset },
+    };
+    navigateTo({ moduleId: "scenePlanning", sceneId, returnTo: source });
+  }
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
     void loadEntries(); void loadCounts();
     setDetailReloadKey((value) => value + 1);
@@ -1011,7 +1034,10 @@ export function WorldviewPanel({
           targetTitle={detailEntry.name} disabled={archived || saving} onNotice={onNotice} />}
         {renderDetailBody()}
         {detailOpen && detailEntry && <WorldviewSceneReferences projectId={projectId} worldviewId={detailEntry.id}
-          revision={detailEntry.revision} onOpenScene={navigateTo ? sceneId => navigateTo({ moduleId: "scenePlanning", sceneId }) : undefined} />}
+          revision={detailEntry.revision} onOpenScene={navigateTo ? openReferencedScene : undefined}
+          blockedReason={navigation.blocked ? "请先处理当前修改再打开关联场景。" : undefined}
+          restore={restoredScene && navigation.activeLocation ? { requestId: navigation.activeLocation.requestId,
+            offset: restoredScene.referenceOffset, sceneId: restoredScene.sceneId } : undefined} />}
 
         {editorOpen && (
           <>

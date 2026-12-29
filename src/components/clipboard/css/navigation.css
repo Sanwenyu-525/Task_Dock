@@ -50,8 +50,15 @@
   color: var(--text-primary);
 }
 
-.clip-side-sections button span {
-  flex: 1 1 auto;
+.clip-side-sections button .ui-horizontal-tab-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  --ui-horizontal-tab-label-bottom: -1px;
+}
+
+.clip-side-sections button .clip-side-tab-text {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

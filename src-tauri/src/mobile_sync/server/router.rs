@@ -59,12 +59,25 @@ pub(crate) async fn route(
         ("POST", "/v1/pair") => handle_pair(req, ctx, peer).await,
         ("GET", "/v1/ping") => handle_ping(req, ctx, peer).await,
         ("GET", "/v1/changes") => handle_changes(req, ctx, peer).await,
+        ("GET", "/v1/changes/wait") => super::notification_routes::handle_change_wait(req, ctx, peer).await,
+        (_, "/v1/changes/wait") => {
+            let mut resp = api_error(StatusCode::METHOD_NOT_ALLOWED, "method_not_allowed", "方法不允许");
+            resp.headers_mut().insert(ALLOW, hyper::header::HeaderValue::from_static("GET"));
+            resp
+        }
         ("POST", "/v1/ops") => handle_ops(req, ctx, peer).await,
+        // 手机小说批注的处理回执：按本设备提交 id 查询，归属由服务端判定。
+        ("POST", "/v1/novel/receipts") => handle_novel_receipts(req, ctx, peer).await,
         ("GET", "/v1/shelf/groups") => handle_shelf_groups(req, ctx, peer).await,
         ("POST", "/v1/cast/ticket") => handle_cast_ticket(req, ctx, peer).await,
+        ("POST", "/v1/control/session/request") => {
+            handle_control_session_request(req, ctx, peer).await
+        }
+        ("POST", "/v1/control/session/ticket") => handle_control_session_ticket(req, ctx, peer).await,
+        ("POST", "/v1/control/session/cancel") => handle_control_session_cancel(req, ctx, peer).await,
         ("GET", "/v1/catalog") => handle_catalog(req, ctx, peer).await,
         ("POST", "/v1/actions") => handle_action_submit(req, ctx, peer).await,
-        ("GET", "/v1/health" | "/v1/pair" | "/v1/ping" | "/v1/changes" | "/v1/ops" | "/v1/cast/ticket" | "/v1/actions" | "/v1/catalog") => {
+        ("GET", "/v1/health" | "/v1/pair" | "/v1/ping" | "/v1/changes" | "/v1/ops" | "/v1/cast/ticket" | "/v1/actions" | "/v1/catalog" | "/v1/control/session/request" | "/v1/control/session/ticket" | "/v1/control/session/cancel" | "/v1/novel/receipts") => {
             let mut resp = api_error(
                 StatusCode::METHOD_NOT_ALLOWED,
                 "method_not_allowed",

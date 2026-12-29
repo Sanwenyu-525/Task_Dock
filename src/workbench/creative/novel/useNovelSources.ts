@@ -9,7 +9,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { errorMessage } from "../../../lib/errors";
 import {
-  novelImportApply, novelImportPreview, novelSourceFileList, novelSourceRootDelete,
+  novelImportApply, novelImportPreview, novelSourceFileList, novelSourceRootDelete, type NovelImportConflictDecision,
   novelSourceRootList, novelSourceRootSave,
 } from "../../../lib/novelSources";
 import type {
@@ -29,6 +29,7 @@ import { canChooseSourceFile, scanLabel } from "./novelSourcesShared";
 import { findWorkspaceRoot, preferredRootId, useNovelWorkspaceRootSync, workspaceRootKey } from "./useNovelWorkspaceRoot";
 import { useNovelSourceScan } from "./useNovelSourceScan";
 import { useNovelSourceAutoSelect } from "./useNovelSourceAutoSelect";
+import { useNovelSourceAutoRefresh } from "./useNovelSourceAutoRefresh";
 import { useNovelSourceConflicts } from "./useNovelSourceConflicts";
 import { useNovelSourcePreview } from "./useNovelSourcePreview";
 import { useNovelSourceFileSelection } from "./useNovelSourceFileSelection";
@@ -45,7 +46,7 @@ export interface UseNovelSourcesOptions {
   archived: boolean;
   onNotice: (tone: NoticeTone, message: string) => void;
   onImported?: () => void;
-  /** 项目设置里绑定的工作目录；存在且可访问时自动登记为默认来源目录（不自动扫描）。 */
+  /** 项目设置里绑定的工作目录；存在且可访问时自动登记为默认来源目录（进入空间后由自动扫描刷新缓存）。 */
   workspaceRootPath?: string | null;
   workspaceRootExists?: boolean;
 }
@@ -78,19 +79,28 @@ export interface NovelSourcesController {
   toggleAllFiles: () => void;
   preview: NovelSourceFilePreview | null;
   previewBusy: boolean;
+  previewError: string | null;
+  retryPreview: () => void;
   scan: NovelSourceScanRun | null;
   scanning: boolean;
   scanBusy: boolean;
   loadingFiles: boolean;
   plan: NovelImportPlan | null;
   planBusy: boolean;
+  planError: string | null;
+  planOutcomeUnknown: boolean;
+  previousOutcomeUnknown: boolean;
   applyBusy: boolean;
   conflicts: NovelImportConflict[];
   conflictTotal: number;
+  conflictStatus: import("./useNovelSourceConflicts").ConflictListStatus;
+  conflictError: string | null;
+  staleConflicts: readonly NovelImportConflict[];
   resolveBusy: string | null;
   error: string | null;
   setError: (value: string | null) => void;
   rootToDelete: NovelSourceRoot | null;
+  deleteRootBusy: boolean;
   setRootToDelete: (root: NovelSourceRoot | null) => void;
   addBusy: boolean;
   canImport: boolean;
@@ -102,7 +112,7 @@ export interface NovelSourcesController {
   applyPlan: () => Promise<void>;
   resolveConflict: (
     conflict: NovelImportConflict,
-    resolution: "keep_local" | "use_source" | "unlink",
+    resolution: NovelImportConflictDecision,
   ) => Promise<void>;
   deleteRoot: () => Promise<void>;
   closePlan: () => void;
@@ -132,9 +142,15 @@ export function useNovelSources({
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [plan, setPlan] = useState<NovelImportPlan | null>(null);
   const [planBusy, setPlanBusy] = useState(false);
+  const [planFailure, setPlanFailure] = useState<{plan:NovelImportPlan;kind:"invalid"|"unknown";message:string} | null>(null);
+  const unknownPlan = planFailure?.kind === "unknown" && planFailure.plan.projectId === projectId ? planFailure.plan : null;
+  const outcomeUnknown = !!plan && unknownPlan?.planId === plan.planId;
   const [applyBusy, setApplyBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rootToDelete, setRootToDelete] = useState<NovelSourceRoot | null>(null);
+  const [deleteRootBusy, setDeleteRootBusy] = useState(false);
+  const deleteRootLock=useRef(false);
+  useEffect(() => { setRootToDelete(null); }, [open,projectId,archived]);
   const [addBusy, setAddBusy] = useState(false);
   const addLock = useRef(false);
   const applyInFlight = useRef(false);
@@ -156,8 +172,8 @@ export function useNovelSources({
   const sectionSelection = useSourceSectionSelection();
   const selection = useNovelSourceFileSelection(projectId, activeRootId, importMode, sectionSelection.clearFile, setError);
   const { selectedFiles, selectedFileIds, reconcileFiles, clear: clearSelection } = selection;
-  const planScope = JSON.stringify([projectId, activeRootId, importMode, targetVolumeId, open,
-    selectedFiles.map(file => [file.id, file.contentHash, sectionSelection.keysFor(file.id)])]);
+  const planScope = JSON.stringify([projectId, activeRootId, importMode, targetVolumeId, open, archived,
+    selectedFiles.map(file => [file.id, file.contentHash, file.materialKind, file.manualKind, sectionSelection.keysFor(file.id), sectionSelection.hasExplicit(file.id)])]);
   const planScopeRef = useRef({ key: planScope, version: 0 });
   if (planScopeRef.current.key !== planScope) planScopeRef.current = { key: planScope, version: planScopeRef.current.version + 1 };
   const planRequest = useRef(0);
@@ -165,6 +181,7 @@ export function useNovelSources({
   useEffect(() => {
     planRequest.current += 1; planLock.current = false;
     setPlanBusy(false); setPlan(null);
+    setPlanFailure(previous => previous?.kind === "unknown" ? previous : null);
     return () => { planRequest.current += 1; planLock.current = false; };
   }, [planScope]);
 
@@ -212,8 +229,8 @@ export function useNovelSources({
       if (!isCurrent()) return;
       setFiles(result.items);
       setFileTotal(result.total);
-      reconcileFiles(result.items, !statusFilter && !kindFilter && !debouncedQuery && !result.truncated);
-      setError(null);
+      const changed = reconcileFiles(result.items, !statusFilter && !kindFilter && !debouncedQuery && !result.truncated);
+      setError(changed.length ? `${changed.length} 个已选文件的原文已变化，旧选择已取消；请重新查看后选择。` : null);
     } catch (err) {
       if (isCurrent()) setError(errorMessage(err));
     } finally {
@@ -223,7 +240,7 @@ export function useNovelSources({
 
   const kindSyncRef = useRef<((value: NovelSourceFilePreview) => void) | null>(null);
   const previewState = useNovelSourcePreview({
-    open, projectId, activeRootId, files, setError,
+    open, projectId, activeRootId, files,
     onLoaded: (value) => kindSyncRef.current?.(value),
   });
   const kindController = useNovelSourceKindController({
@@ -234,8 +251,8 @@ export function useNovelSources({
     reloadFiles: () => { void loadFiles(); }, setError,
   });
   kindSyncRef.current = kindController.syncPreviewDefaults;
-  const { conflicts, conflictTotal, resolveBusy, loadConflicts, resolveConflict } = useNovelSourceConflicts({
-    open, projectId, archived, setError, onNotice, onImported,
+  const { conflicts, conflictTotal, conflictStatus, conflictError, staleRecords: staleConflicts, resolveBusy, loadConflicts, resolveConflict } = useNovelSourceConflicts({
+    open, projectId, archived, onNotice, onImported,
   });
   const { openPreview } = previewState;
 
@@ -267,7 +284,7 @@ export function useNovelSources({
     const timer = window.setTimeout(() => setDebouncedQuery(fileQuery.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [fileQuery, open]);
-
+  const onAutoSettled = useNovelSourceAutoRefresh({ open, blocked: Boolean(plan) || Boolean(previewState.preview), loadRoots, loadFiles, loadConflicts });
   const { scan, scanBusy, scanning, startScan, cancelScan, refreshScan } = useNovelSourceScan({
     projectId, rootId: activeRootId, open, archived, onError: setError,
     onStarted: () => onNotice("info", "开始扫描来源目录"),
@@ -281,6 +298,7 @@ export function useNovelSources({
         onNotice("info", scanLabel(value));
       }
     },
+    onAutoSettled,
   });
   useProjectOperationRefresh(projectId, SOURCE_OPERATIONS, () => {
     void loadRoots();
@@ -322,7 +340,7 @@ export function useNovelSources({
       await loadRoots();
       if (!isCurrent()) return;
       setActiveRootId(saved.id);
-      onNotice("ok", "来源目录已登记，请扫描");
+      onNotice("ok", "来源目录已登记");
     } catch (err) {
       if (isCurrent()) setError(errorMessage(err));
     } finally {
@@ -351,7 +369,14 @@ export function useNovelSources({
   };
 
   const buildPlan = async () => {
-    if (!canImport || planLock.current) return;
+    // An earlier unknown apply always takes precedence over making a new plan.
+    // Reopen its exact ID and let the backend replay the receipt (or make the
+    // original, still-valid operation); never silently create another plan.
+    if (unknownPlan && open && !archived && !applyInFlight.current) {
+      setPlan(unknownPlan);
+      return;
+    }
+    if (!canImport || planLock.current || unknownPlan) return;
     const request = ++planRequest.current;
     const scope = planScopeRef.current.version;
     const isCurrent = () => openRef.current && planScopeRef.current.version === scope && planRequest.current === request;
@@ -362,7 +387,7 @@ export function useNovelSources({
       const currentFiles = await selection.readCurrentSelection(isCurrent);
       if (!currentFiles || !isCurrent()) return;
       if (currentFiles.length !== selectedFiles.length) {
-        setError("部分已选文件已不可用，已从选择中移除；请确认已选总数后重新预览。");
+        setError("部分已选文件已变化或不可用，旧选择已移除；请核对文件后重新选择并预览。");
         return;
       }
       let selections;
@@ -379,6 +404,10 @@ export function useNovelSources({
         selections,
       });
       if (!isCurrent()) return;
+      if (value.projectId !== projectId || value.mode !== importMode || value.targetVolumeId !== (targetVolumeId || null) || !value.planId || !value.planHash) {
+        throw new Error("返回的导入计划和当前作品、建章方式或目标卷不一致，请重新预览。");
+      }
+      setPlanFailure(null);
       setPlan(value);
       if (value.summary.create + value.summary.update + value.summary.link + value.summary.conflict === 0) {
         onNotice("info", `所选${importMode === "chapter_files" ? "文件" : "分节"}未发现可导入项，请查看跳过原因`);
@@ -391,23 +420,40 @@ export function useNovelSources({
   };
 
   const applyPlan = async () => {
-    if (!open || archived || !plan || applyInFlight.current) return;
+    if (!open || archived || !plan || plan.projectId !== projectId || applyInFlight.current ||
+      (unknownPlan && !outcomeUnknown) || (planFailure?.kind === "invalid" && planFailure.plan.planId === plan.planId)) return;
+    const expiry = Date.parse(plan.expiresAt);
+    // The backend checks committed receipts *before* pending-plan expiry.
+    // After an unknown result the exact old ID is still useful for readback;
+    // if it was never committed, the expired pending operation is rejected.
+    if (!outcomeUnknown && Number.isFinite(expiry) && Date.now() >= expiry) {
+      setPlanFailure({plan,kind:"invalid",message:"导入计划已过期，请返回选择后重新预览。"});
+      return;
+    }
     const scope = dialogScopeRef.current;
     const isCurrent = () => dialogMounted.current && dialogScopeRef.current === scope;
     // 已提交的写入不随弹窗关闭而取消；等它结束才允许下一次提交。
     applyInFlight.current = true;
     setApplyBusy(true);
     setError(null);
+    let receiptConfirmed = false;
     try {
       const result = await novelImportApply(projectId, plan.planId);
+      if (result.planId !== plan.planId) throw new Error("未取得此导入计划的完整应用回执。");
+      receiptConfirmed = true;
+      // A confirmed old receipt can clear only its matching pending record.
+      // It must not close a newly opened preview or notify the wrong project.
+      if (dialogMounted.current) setPlanFailure(previous => previous?.plan.planId === plan.planId &&
+        previous.plan.projectId === projectId ? null : previous);
       if (!isCurrent()) return;
       if (result.conflicts > 0 && result.created + result.updated + result.linked === 0) {
-        onNotice("info", `已登记 ${result.conflicts} 个冲突，正文保留`);
+        onNotice("info", `本轮有 ${result.conflicts} 个来源冲突待处理，正文保留`);
       } else {
-        onNotice("ok", `导入完成：新建 ${result.created}，更新 ${result.updated}，关联 ${result.linked}，冲突 ${result.conflicts}`);
+        onNotice("ok", `导入完成：新建 ${result.created}，更新 ${result.updated}，关联 ${result.linked}，待处理冲突 ${result.conflicts}`);
       }
       setPlan(null);
-      clearSelection();
+      if (!outcomeUnknown || (selectedFiles.length === plan.files.length && selectedFiles.every(file =>
+        plan.files.some(item => item.fileId === file.id && item.contentHash === file.contentHash)))) clearSelection();
       await loadFiles(isCurrent);
       if (!isCurrent()) return;
       await loadRoots(isCurrent);
@@ -415,7 +461,23 @@ export function useNovelSources({
       await loadConflicts(isCurrent);
       if (isCurrent()) onImported?.();
     } catch (err) {
-      if (isCurrent()) setError(errorMessage(err));
+      const message = errorMessage(err);
+      if (receiptConfirmed) {
+        if (isCurrent()) setError(`导入已确认，刷新结果失败：${message}`);
+        return;
+      }
+      const invalid = /import_plan_(?:stale|expired|invalid)|导入计划不存在或已过期|导入计划不属于当前项目|目标卷不存在或不属于当前项目/.test(message);
+      if (dialogMounted.current && projectRef.current === projectId && (isCurrent() || !invalid)) {
+        // Invalidate a concurrently preparing new plan if the earlier write
+        // is still uncertain. Its exact original plan is the only safe retry.
+        if (!invalid) {
+          planRequest.current += 1;
+          planLock.current = false; setPlanBusy(false);
+        }
+        setPlanFailure({plan,kind:invalid ? "invalid" : "unknown",message:invalid
+          ? `${message}。请核对当前状态后重新预览。`
+          : `${message}。本次提交结果尚未确认，请核对同一个导入计划，不要另建计划重复导入。`});
+      }
     } finally {
       applyInFlight.current = false;
       if (dialogMounted.current) setApplyBusy(false);
@@ -423,21 +485,34 @@ export function useNovelSources({
   };
 
   const deleteRoot = async () => {
-    if (!rootToDelete || archived || (workspaceKey && findWorkspaceRoot([rootToDelete], workspaceKey))) return;
+    const target=rootToDelete;
+    const scope=dialogScopeRef.current;
+    if (!open || !target || target.projectId !== projectId || archived || deleteRootLock.current ||
+        (workspaceKey && findWorkspaceRoot([target], workspaceKey))) return;
+    const isCurrent=()=>dialogMounted.current && dialogScopeRef.current===scope;
+    deleteRootLock.current=true; setDeleteRootBusy(true);
+    setError(null);
     try {
-      await novelSourceRootDelete(projectId, rootToDelete.id);
-      if (!openRef.current) return;
+      const removed=await novelSourceRootDelete(projectId, target.id);
+      if (!isCurrent()) {
+        if (removed === true && dialogMounted.current && openRef.current && projectRef.current===projectId) await loadRoots();
+        return;
+      }
+      if (removed !== true) throw new Error("未确认解除该目录登记，请刷新后核对。");
       setRootToDelete(null);
-      setActiveRootId(null);
-      await loadRoots();
-      onNotice("info", "来源目录已解除登记，已导入章节不受影响");
+      setActiveRootId(current=>current===target.id ? null : current);
+      await loadRoots(isCurrent);
+      if (isCurrent()) onNotice("info", "来源目录已解除登记，已导入章节不受影响");
     } catch (err) {
-      if (openRef.current) setError(errorMessage(err));
+      if (isCurrent()) setError(errorMessage(err));
+    } finally {
+      deleteRootLock.current=false;
+      if (dialogMounted.current) setDeleteRootBusy(false);
     }
   };
 
   const hasEmptySelection = importMode === "new_chapters" && selectedFiles.some((file) => sectionSelection.isEmpty(file.id));
-  const canImport = selectedFiles.length > 0 && !archived && !scanning && !scanBusy && !changingFiles && !hasEmptySelection;
+  const canImport = selectedFiles.length > 0 && !archived && !scanning && !scanBusy && !changingFiles && !hasEmptySelection && kindController.kindBusy === null;
 
   return {
     roots,
@@ -467,19 +542,29 @@ export function useNovelSources({
     toggleAllFiles,
     preview: previewState.preview,
     previewBusy: previewState.previewBusy,
+    previewError: previewState.previewError,
+    retryPreview: previewState.reloadPreview,
     scan,
     scanning,
     scanBusy,
     loadingFiles,
     plan,
     planBusy,
+    planError: plan && planFailure?.plan.planId === plan.planId ? planFailure.message
+      : plan && unknownPlan ? "之前的导入结果未确认，请返回核对原计划。" : null,
+    planOutcomeUnknown: outcomeUnknown,
+    previousOutcomeUnknown: Boolean(unknownPlan),
     applyBusy,
     conflicts,
     conflictTotal,
+    conflictStatus,
+    conflictError,
+    staleConflicts,
     resolveBusy,
     error,
     setError,
     rootToDelete,
+    deleteRootBusy,
     setRootToDelete,
     addBusy,
     canImport,
@@ -491,7 +576,10 @@ export function useNovelSources({
     applyPlan,
     resolveConflict,
     deleteRoot,
-    closePlan: () => { if (!applyBusy) setPlan(null); },
+    closePlan: () => { if (!applyBusy) {
+      setPlan(null);
+      setPlanFailure(previous => previous?.kind === "unknown" ? previous : null);
+    } },
     reloadConflicts: loadConflicts,
   };
 }

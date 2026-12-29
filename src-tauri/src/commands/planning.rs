@@ -160,9 +160,44 @@ pub fn planning_archive_project(
     archive_project_impl(&db, id, archived)
 }
 
+// Sensitive plan deletion uses the same actual Workbench WebView/origin gate
+// as existing destructive/receipt UI boundaries, including embedded children.
+fn require_plan_delete_webview<R: tauri::Runtime>(webview: &tauri::Webview<R>) -> AppResult<()> {
+    crate::development_lifecycle::links::require_receipt_webview(webview, "计划删除")
+        .map_err(|_| AppError::Forbidden("计划删除仅允许可信本机工作台来源".into()))
+}
+
 #[tauri::command]
-pub fn planning_delete_project(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
+pub fn planning_delete_project<R: tauri::Runtime>(
+    webview: tauri::Webview<R>, db: State<'_, Arc<Db>>, id: String,
+) -> AppResult<()> {
+    require_plan_delete_webview(&webview)?;
     delete_project_impl(&db, id)
+}
+
+#[tauri::command]
+pub async fn planning_preview_plan_delete<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    plan_id: String,
+) -> AppResult<crate::project_hub::service::PlanDeletePreview> {
+    require_plan_delete_webview(&webview)?;
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || preview_plan_delete_impl(&db, &project_id, &plan_id))
+        .await.map_err(|error| AppError::Unavailable(format!("读取删除计划影响失败：{error}")))?
+}
+
+#[tauri::command]
+pub async fn planning_delete_plan_checked<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    db: State<'_, Arc<Db>>,
+    confirmation: crate::project_hub::service::PlanDeleteConfirmation,
+) -> AppResult<crate::project_hub::service::PlanDeleteResult> {
+    require_plan_delete_webview(&webview)?;
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || delete_plan_checked_impl(&db, &confirmation))
+        .await.map_err(|error| AppError::Unavailable(format!("删除计划失败：{error}")))?
 }
 
 #[tauri::command]

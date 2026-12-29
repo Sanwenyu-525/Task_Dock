@@ -26,23 +26,35 @@ function applyShellTheme(theme: string | undefined | null, preset?: string | nul
 export function useShellTheme(): void {
   useEffect(() => {
     let alive = true;
+    let refreshEpoch = 0;
+    let received = false;
     let unlisten: UnlistenFn | undefined;
     const refresh = async () => {
+      const epoch = ++refreshEpoch;
       try {
         const settings = await getSettings();
-        if (alive) applyShellTheme(settings.theme, settings.visual_preset);
+        // 主题通知只包含键名，快速切换时可能有多个回读。最新请求才可更新壳层。
+        if (alive && epoch === refreshEpoch) applyShellTheme(settings.theme, settings.visual_preset);
       } catch {
         // 设置读取失败：沿用 HTML 默认 data-theme，不影响壳层可用性。
       }
     };
-    void refresh();
+    // 先建立监听，再读权威设置，避免独立窗口启动时错过主窗口切换通知。
     void onSettingsChanged((payload) => {
-      if (payload.keys.some((key) => key === "theme" || key === "visual_preset")) {
+      if (alive && payload.keys.some((key) => key === "theme" || key === "visual_preset")) {
+        received = true;
         void refresh();
       }
     }).then((fn) => {
-      if (alive) unlisten = fn;
-      else fn();
+      if (!alive) {
+        fn();
+        return;
+      }
+      unlisten = fn;
+      if (!received) void refresh();
+    }).catch(() => {
+      // 监听不可用时仍能回读一次设置，不永久停留在默认主题。
+      if (alive && !received) void refresh();
     });
     const media = typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-color-scheme: dark)")

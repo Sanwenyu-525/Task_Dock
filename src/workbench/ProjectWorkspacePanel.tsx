@@ -20,10 +20,12 @@ import Spinner from "../components/ui/Spinner";
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 // 小说专属概览摘要（第三轮）：仅 novel 项目渲染，通用项目概览不受影响。
 import { NovelOverviewSummary } from "./creative/novel/NovelOverviewSummary";
+import { NovelWorkspaceAutoScan } from "./creative/novel/NovelWorkspaceAutoScan";
 import { novelOverviewStats } from "./creative/novel/ipc";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import CreativeModuleHost from "./creative/CreativeModuleHost";
-import ProjectManagementPanel, { type ProjectManagementView } from "./ProjectManagementPanel";
+import ProjectManagementPanel, { consumeManagementViewRequest, type ProjectManagementView, type ProjectManagementViewAck,
+  type ProjectManagementViewRequest } from "./ProjectManagementPanel";
 // 通用项目沿用跨领域摘要，专业概览各自读取所属领域数据。
 import ProjectHubDomainSummary from "../components/roadmap/ProjectHubDomainSummary";
 import OverviewPanel from "./creative/development/OverviewPanel";
@@ -247,11 +249,12 @@ export default function ProjectWorkspacePanel({
   } | null>(null);
   const lifecycleFocusToken = useRef(0);
   const [lifecycleReturnProject, setLifecycleReturnProject] = useState<string | null>(null);
-  /** 外围页面（概览、构建与验收等）进入研发管理时的一次性定位；由壳层持有，切项目即清空。 */
-  const [managementViewRequest, setManagementViewRequest] = useState<{
-    token: number; view: ProjectManagementView; qualityFeatureId?: string;
-  } | null>(null);
+  /** 外围页面一次性定位；项目身份防止切项目首帧串入旧请求。 */
+  const [managementViewRequest, setManagementViewRequest] = useState<ProjectManagementViewRequest | null>(null);
   const managementViewToken = useRef(0);
+  const onManagementViewConsumed = useCallback((ack: ProjectManagementViewAck) => {
+    setManagementViewRequest((current) => consumeManagementViewRequest(current, ack));
+  }, []);
   useEffect(() => {
     setCreateItemRequest(null);
     setLinkDevProjectId(null);
@@ -316,6 +319,9 @@ export default function ProjectWorkspacePanel({
 
   const mountedRef = useRef(true);
   const selectedIdRef = useRef<string | null>(selectedId);
+  /** 项目访问代次：A→B→A 后，前一次 A 的在途导航也已失效。 */
+  const projectVisitRef = useRef(0);
+  if (selectedIdRef.current !== selectedId) projectVisitRef.current += 1;
   selectedIdRef.current = selectedId;
   /** 模块点击序号：异步保存完成后只让最后一次点击更新本地状态。 */
   const moduleClickSeqRef = useRef(0);
@@ -572,13 +578,19 @@ export default function ProjectWorkspacePanel({
    * 导航展开都回到最近确认的模块。
    */
   const switchModule = useCallback(
-    async (m: WorkspaceModuleId, stillCurrent?: () => boolean, settingsSection?: "devProject"): Promise<boolean> => {
+    async (m: WorkspaceModuleId, stillCurrent?: () => boolean, settingsSection?: "devProject", persist = true): Promise<boolean> => {
+      const visit = projectVisitRef.current;
+      const isCurrentVisit = () => mountedRef.current && projectVisitRef.current === visit;
       let optimistic = false;
       let seq = -1;
       try {
+        if (!persist && !modules.some(module => module.id === m)) {
+          onNotice("info", "目标模块已隐藏，请先恢复该入口。");
+          return false;
+        }
         if (m !== activeModule) {
           // 非正文模块的显式保存表单：切走会卸载内容区，脏数据必须先确认放弃。
-          if (!(await confirmModuleLeave())) return false;
+          if (!(await confirmModuleLeave()) || !isCurrentVisit()) return false;
           // 离开正文模块前必须先完成正文落盘；失败则不切换，保留原页面与草稿。
           if (activeModule === "manuscript") {
             const flush = manuscriptFlushRef.current;
@@ -586,15 +598,20 @@ export default function ProjectWorkspacePanel({
           }
         }
         // 等待守卫期间，来源还可能关闭详情、切项目或请求另一张画布。
-        if (!mountedRef.current || (stillCurrent && !stillCurrent())) return false;
+        if (!isCurrentVisit() || (stillCurrent && !stillCurrent())) return false;
         seq = moduleClickSeqRef.current + 1;
         moduleClickSeqRef.current = seq;
         setLinkDevProjectId(settingsSection === "devProject" ? selectedIdRef.current : null);
         if (m !== "items") setCreateItemRequest(null);
         setLocalModule(m);
         optimistic = true;
+        // 仅临时的世界观反查与返回来源不写布局；保留原来的主动导航与守卫语义。
+        if (!persist) {
+          if (m !== "manuscript") clearManuscriptOrigin();
+          return true;
+        }
         const result = await context.saveModule(m);
-        if (!mountedRef.current) return false;
+        if (!isCurrentVisit()) return false;
         if (moduleClickSeqRef.current !== seq) return false;
         if (m !== "manuscript") clearManuscriptOrigin();
         if (result === "failed") {
@@ -609,7 +626,7 @@ export default function ProjectWorkspacePanel({
         return true;
       } catch (e) {
         // 卸载后不得继续 setState / 提示；后发点击已接管时不回滚最新界面。
-        if (!mountedRef.current) return false;
+        if (!isCurrentVisit()) return false;
         if (optimistic && seq === moduleClickSeqRef.current) {
           setLocalModule(null);
           setModuleSaveFailed(false);
@@ -618,7 +635,7 @@ export default function ProjectWorkspacePanel({
         return false;
       }
     },
-    [activeModule, confirmModuleLeave, context, onNotice, clearManuscriptOrigin],
+    [activeModule, confirmModuleLeave, context, onNotice, clearManuscriptOrigin, modules],
   );
 
   const onLinkDevProject = () => {
@@ -791,11 +808,16 @@ export default function ProjectWorkspacePanel({
    * 外围页面进入研发管理的指定子视图：先走统一模块切换事务（含守卫与布局保存），
    * 成功后再下发一次性 viewRequest，避免切模块失败时残留错误的视图定位。
    */
-  const openManagementView = useCallback((view: ProjectManagementView, qualityFeatureId?: string) => {
+  const openManagementView = useCallback((view: ProjectManagementView, qualityFeatureRef?: import("../lib/developmentLifecycle").EntityRef) => {
     const projectId = selectedIdRef.current;
-    void switchModule("projectManagement", () => selectedIdRef.current === projectId).then((opened) => {
-      if (!opened || selectedIdRef.current !== projectId) return;
-      setManagementViewRequest({ token: ++managementViewToken.current, view, qualityFeatureId });
+    if (!projectId) return;
+    if (qualityFeatureRef && (view !== "quality" || qualityFeatureRef.workspaceProjectId !== projectId
+      || qualityFeatureRef.kind !== "feature" || !qualityFeatureRef.id || !qualityFeatureRef.planningProjectId)) return;
+    const visit = projectVisitRef.current;
+    const isCurrentVisit = () => mountedRef.current && selectedIdRef.current === projectId && projectVisitRef.current === visit;
+    void switchModule("projectManagement", isCurrentVisit).then((opened) => {
+      if (!opened || !isCurrentVisit()) return;
+      setManagementViewRequest({ projectId, token: ++managementViewToken.current, view, qualityFeatureRef });
     });
   }, [switchModule]);
 
@@ -1016,6 +1038,10 @@ export default function ProjectWorkspacePanel({
     links: ctx.links,
     loadStatus: ctx.status || "idle",
     loadError: ctx.error,
+    itemsStatus: ctx.itemsStatus,
+    itemsError: ctx.itemsError,
+    linksStatus: ctx.linksStatus,
+    linksError: ctx.linksError,
     reload: ctx.reload,
     devProject: devContext.devProject,
     devProbe: devContext.probe,
@@ -1052,9 +1078,17 @@ export default function ProjectWorkspacePanel({
         WORKSPACE_NAV_WIDTH_EXPANDED,
       );
 
+  // 小说项目「推进」组（写作事项 / 任务关联）按统一原型（round37/round38）呈现：
+  // 沉浸态下这两页没有项目页头，内容区直接从页卡开始（归档提示改在页内渲染同款黄色条）。
+  // 只限沉浸态 + 小说项目这两页；Global 非沉浸模式保留页头与旧布局，其他 kind / 模块不变。
+  const novelProgressFlatPage =
+    immersiveMode
+    && profile.kind === "novel"
+    && (activeModule === "items" || activeModule === "links");
+
   return (
     <section
-      className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}${profile.kind === "development" ? " wb-project-dev" : ""}${profile.kind === "novel" ? " wb-project-novel" : ""}${novelWritingGroup ? " wb-project-novel-writing" : ""}${immersiveMode && profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-focus-novel" : ""}`}
+      className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}${profile.kind === "development" ? " wb-project-dev" : ""}${profile.kind === "novel" ? " wb-project-novel" : ""}${novelWritingGroup ? " wb-project-novel-writing" : ""}${immersiveMode && profile.kind === "novel" && activeModule === "manuscript" ? " wb-project-focus-novel" : ""}${immersiveMode && profile.kind === "novel" && activeModule === "scenePlanning" ? " wb-project-focus-novel-scene" : ""}${novelProgressFlatPage ? " wb-project-novel-progress" : ""}`}
       aria-label="项目工作空间"
       aria-busy={ctx.status === "loading"}
       style={
@@ -1065,6 +1099,7 @@ export default function ProjectWorkspacePanel({
           : undefined
       }
     >
+      <NovelWorkspaceAutoScan active={Boolean(project) && profile.kind === "novel"} projectId={project?.id} archived={archived} workspaceRootPath={project?.rootPath ?? null} />
       {/* 沉浸模式的专属侧栏：只换导航呈现，内容区仍是同一套业务分支。 */}
       {immersiveMode && (
         <WorkspaceNavigation
@@ -1100,6 +1135,7 @@ export default function ProjectWorkspacePanel({
         />
       )}
       <div className="wb-project-main" ref={mainRef}>
+      {!novelProgressFlatPage && (
       <ProjectWorkspaceHeader
         project={project}
         profile={profile}
@@ -1120,6 +1156,7 @@ export default function ProjectWorkspacePanel({
             : undefined
         }
       />
+      )}
 
       {/* 导航语义：一级是分组（或平铺模块）入口，二级是组内模块入口，选中态用
           aria-current="page"；布局按钮是普通操作，独立于导航容器。导航项来自
@@ -1193,6 +1230,7 @@ export default function ProjectWorkspacePanel({
               onSelect={(id) => void switchModule(id as WorkspaceModuleId)}
               aria-label={`${activeGroup.label}子模块`}
               className={novelWritingGroup ? "ws-novel-writing-subnav" : undefined}
+              wheelScroll={novelNav}
               size="sm"
             />
           )}
@@ -1356,7 +1394,8 @@ export default function ProjectWorkspacePanel({
           visible={!graphCanvasOpen}
           focusLifecycleObject={lifecycleObjectFocus}
           onLifecycleFocusConsumed={(token) => setLifecycleObjectFocus((current) => current?.token === token ? null : current)}
-          viewRequest={managementViewRequest}
+          viewRequest={managementViewRequest?.projectId === project.id ? managementViewRequest : null}
+          onViewRequestConsumed={onManagementViewConsumed}
           onOpenVisual={(ref) => {
             if (ref.workspaceProjectId !== project.id || ref.kind !== "visual") return;
             setGraphReturnProject(project.id);
@@ -1481,7 +1520,7 @@ export default function ProjectWorkspacePanel({
           {...(profile.kind === "development" && (activeModule === "git" || activeModule === "builds") ? { onLinkDevProject } : {})}
           // 构建与验收 → 质量与验收：只带功能 ID，由研发管理按项目门禁解析引用。
           {...(profile.kind === "development" && activeModule === "builds"
-            ? { onOpenQualityFeature: (featureId: string) => openManagementView("quality", featureId) }
+            ? { onOpenQualityFeature: (ref: import("../lib/developmentLifecycle").EntityRef) => openManagementView("quality", ref) }
             : {})}
           // 仅运行时透传的专业模块扩展（不进入 CreativeModuleProps 公共契约）：
           // 出版页「正文预览 / 新建」需要跳正文并定位章节。
@@ -1541,6 +1580,7 @@ export default function ProjectWorkspacePanel({
           onNotice={onNotice}
           onProjectsChanged={onProjectsChanged}
           onSelectProject={onSelectProject}
+          beforeDelete={confirmModuleLeave}
           onRefreshDevProjects={onRefreshDevProjects}
           onReloadContext={() => context.reload()}
           isCurrentProject={() => selectedIdRef.current === project.id}

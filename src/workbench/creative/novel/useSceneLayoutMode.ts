@@ -13,15 +13,17 @@ import { useEffect, useRef, useState } from "react";
 export type SceneLayoutMode = "wide" | "ctxDrawer" | "dualDrawer" | "single";
 
 /**
- * 根宽阈值（生产外壳实测 root = 视口 − 242；与原型视口分档换算对齐）。
- * wide ≥1078；ctxDrawer 858–1077；dualDrawer 520–857；<520 single。
+ * 旧项目页框实测 root = 视口 − 242；沉浸场景精修移除共享主区 40px
+ * 水平留白后 root = 视口 − 202。仅在新沉浸场景 scope 提升三栏门槛，
+ * 对应原型视口 1320，普通页面与更窄的两个档位不变。
  */
 const WIDE_MIN = 1078;
+const IMMERSIVE_WIDE_MIN = WIDE_MIN + 40;
 const CTX_DRAWER_MIN = 858;
 const DUAL_DRAWER_MIN = 520;
 
-function modeFromWidth(width: number): SceneLayoutMode {
-  if (width >= WIDE_MIN) return "wide";
+export function sceneLayoutModeFromWidth(width: number, immersiveScene = false): SceneLayoutMode {
+  if (width >= (immersiveScene ? IMMERSIVE_WIDE_MIN : WIDE_MIN)) return "wide";
   if (width >= CTX_DRAWER_MIN) return "ctxDrawer";
   if (width >= DUAL_DRAWER_MIN) return "dualDrawer";
   return "single";
@@ -36,7 +38,10 @@ export function useSceneLayoutMode<T extends HTMLElement>() {
     if (!root || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       const width = root.getBoundingClientRect().width;
-      if (Number.isFinite(width) && width > 0) setMode(modeFromWidth(width));
+      if (Number.isFinite(width) && width > 0) {
+        const immersiveScene = root.closest(".wb-project-focus-novel-scene") !== null;
+        setMode(sceneLayoutModeFromWidth(width, immersiveScene));
+      }
     };
     measure();
     const observer = new ResizeObserver(measure);

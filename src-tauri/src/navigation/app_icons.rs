@@ -30,8 +30,8 @@ use windows::Win32::UI::Shell::{
 
 #[cfg(windows)]
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC,
-    SelectObject, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC,
+    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC,
     HGDIOBJ,
 };
 #[cfg(windows)]
@@ -365,7 +365,7 @@ fn wide(src: &str) -> Vec<u16> {
 unsafe fn png_from_exe(exe: &str) -> Option<AppIconData> {
     // 优先让 Shell 直接按 48px 取图标（保留 alpha、适配 HiDPI）；
     // 失败再回退到 SHGetFileInfoW / PE 资源图标。
-    if let Some(png) = png_from_shell_item(exe, 48) {
+    if let Some(png) = png_from_shell_item_with_alpha_policy(exe, 48, true) {
         return Some(png);
     }
     let w = wide(exe);
@@ -407,7 +407,7 @@ unsafe fn hicon_to_png(hicon: HICON) -> Option<AppIconData> {
     if GetIconInfo(hicon, &mut info) == 0 {
         return None;
     }
-    let out = bitmap_to_png(info.hbmColor, info.hbmMask);
+    let out = bitmap_to_png(info.hbmColor, info.hbmMask, false);
     if !info.hbmColor.is_null() {
         DeleteObject(info.hbmColor as HGDIOBJ);
     }
@@ -425,6 +425,13 @@ pub(crate) unsafe fn hicon_png_data_url(hicon: HICON) -> Option<String> {
 /// 用 Shell 的 IShellItemImageFactory 按指定尺寸取图标（exe / UWP 通用）。
 #[cfg(windows)]
 unsafe fn png_from_shell_item(path: &str, size: i32) -> Option<AppIconData> {
+    png_from_shell_item_with_alpha_policy(path, size, false)
+}
+
+#[cfg(windows)]
+unsafe fn png_from_shell_item_with_alpha_policy(
+    path: &str, size: i32, prefer_hicon_for_ambiguous_alpha: bool,
+) -> Option<AppIconData> {
     let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     let hs = HSTRING::from(path);
     let item: IShellItemImageFactory =
@@ -437,7 +444,7 @@ unsafe fn png_from_shell_item(path: &str, size: i32) -> Option<AppIconData> {
         .ok()?;
     // windows crate 的 HBITMAP 是 newtype，内部指针与 windows-sys 句柄一致
     let raw = hbmp.0 as HBITMAP;
-    let out = bitmap_to_png(raw, std::ptr::null_mut());
+    let out = bitmap_to_png(raw, std::ptr::null_mut(), prefer_hicon_for_ambiguous_alpha);
     DeleteObject(raw as HGDIOBJ);
     out
 }
@@ -449,7 +456,9 @@ unsafe fn png_from_aumid(aumid: &str) -> Option<AppIconData> {
 
 /// 把 32bpp 位图转成 PNG data URL；mask 为图标 AND 掩码（普通位图传 null）。
 #[cfg(windows)]
-unsafe fn bitmap_to_png(hbm: HBITMAP, hbm_mask: HBITMAP) -> Option<AppIconData> {
+unsafe fn bitmap_to_png(
+    hbm: HBITMAP, hbm_mask: HBITMAP, prefer_hicon_for_ambiguous_alpha: bool,
+) -> Option<AppIconData> {
     if hbm.is_null() {
         return None;
     }
@@ -468,24 +477,17 @@ unsafe fn bitmap_to_png(hbm: HBITMAP, hbm_mask: HBITMAP) -> Option<AppIconData> 
         return None;
     }
     let mut rgba = read_bgra(hbm, w, h)?;
-    let mut any_alpha = false;
-    for px in rgba.chunks_exact(4) {
-        if px[3] != 0 {
-            any_alpha = true;
-            break;
-        }
-    }
-    if !any_alpha {
-        // 旧式图标没有 alpha 通道：用 AND 掩码恢复透明区域。
-        if let Some(mask) = read_bgra(hbm_mask, w, h) {
-            for i in 0..(w * h) as usize {
-                let transparent = mask[i * 4] != 0 || mask[i * 4 + 1] != 0 || mask[i * 4 + 2] != 0;
-                rgba[i * 4 + 3] = if transparent { 0 } else { 255 };
-            }
-        } else {
-            for px in rgba.chunks_exact_mut(4) {
-                px[3] = 255;
-            }
+    if !rgba.chunks_exact(4).any(|px| px[3] != 0) {
+        // Classic EXE shell images can arrive as 32bpp with an entirely zero
+        // alpha channel and no AND mask. Do not turn unknown corners solid:
+        // let png_from_exe try its HICON path, which supplies the real mask.
+        // Keep the opaque conversion for genuine lower-bpp bitmap sources
+        // and non-EXE callers with no equivalent HICON fallback.
+        let allow_opaque = hbm_mask.is_null()
+            && !(prefer_hicon_for_ambiguous_alpha && bmp.bmBitsPixel == 32);
+        let mask = read_bgra(hbm_mask, w, h);
+        if !recover_bitmap_alpha(&mut rgba, mask.as_deref(), allow_opaque) {
+            return None;
         }
     }
     let url = png_data_url(w as u32, h as u32, &rgba)?;
@@ -493,6 +495,31 @@ unsafe fn bitmap_to_png(hbm: HBITMAP, hbm_mask: HBITMAP) -> Option<AppIconData> 
         url,
         light: is_light_icon(&rgba),
     })
+}
+
+/// Preserve actual alpha (including opaque brand artwork); when the channel
+/// is absent use a real AND mask, never infer transparency from RGB colors.
+#[cfg(any(windows, test))]
+fn recover_bitmap_alpha(rgba: &mut [u8], mask: Option<&[u8]>, allow_opaque: bool) -> bool {
+    if rgba.chunks_exact(4).any(|px| px[3] != 0) {
+        return true;
+    }
+    if let Some(mask) = mask {
+        if mask.len() != rgba.len() {
+            return false;
+        }
+        for (pixel, m) in rgba.chunks_exact_mut(4).zip(mask.chunks_exact(4)) {
+            let transparent = m[..3].iter().any(|value| *value != 0);
+            pixel[3] = if transparent { 0 } else { 255 };
+        }
+    } else if allow_opaque {
+        for pixel in rgba.chunks_exact_mut(4) {
+            pixel[3] = 255;
+        }
+    } else {
+        return false;
+    }
+    true
 }
 
 /// 近白/浅色图标判定：只统计可见像素的平均亮度。
@@ -522,12 +549,8 @@ unsafe fn read_bgra(hbm: HBITMAP, w: i32, h: i32) -> Option<Vec<u8>> {
     if screen.is_null() {
         return None;
     }
-    let mem = CreateCompatibleDC(screen);
-    if mem.is_null() {
-        ReleaseDC(std::ptr::null_mut(), screen);
-        return None;
-    }
-    let old = SelectObject(mem, hbm as HGDIOBJ);
+    // GetDIBits requires the bitmap not be selected into a DC. Use the
+    // screen DC only for color conversion, without selecting the bitmap.
     let mut bi: BITMAPINFO = std::mem::zeroed();
     bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
     bi.bmiHeader.biWidth = w;
@@ -537,7 +560,7 @@ unsafe fn read_bgra(hbm: HBITMAP, w: i32, h: i32) -> Option<Vec<u8>> {
     bi.bmiHeader.biCompression = BI_RGB;
     let mut buf = vec![0u8; (w * h * 4) as usize];
     let got = GetDIBits(
-        mem,
+        screen,
         hbm,
         0,
         h as u32,
@@ -545,10 +568,8 @@ unsafe fn read_bgra(hbm: HBITMAP, w: i32, h: i32) -> Option<Vec<u8>> {
         &mut bi,
         DIB_RGB_COLORS,
     );
-    SelectObject(mem, old);
-    DeleteDC(mem);
     ReleaseDC(std::ptr::null_mut(), screen);
-    if got == 0 {
+    if got != h {
         return None;
     }
     for px in buf.chunks_exact_mut(4) {
@@ -789,6 +810,63 @@ mod tests {
             transparent > 0,
             "真实图标应存在透明像素（否则提取时被错误铺白底）"
         );
+    }
+
+    #[test]
+    fn zero_alpha_without_mask_needs_exe_hicon_fallback() {
+        let mut rgba = [0, 0, 0, 0, 12, 34, 56, 0];
+        let before = rgba;
+        assert!(!recover_bitmap_alpha(&mut rgba, None, false));
+        assert_eq!(rgba, before);
+        assert!(recover_bitmap_alpha(&mut rgba, None, true));
+        assert_eq!(rgba, [0, 0, 0, 255, 12, 34, 56, 255]);
+    }
+
+    #[test]
+    fn legacy_and_mask_restores_transparency_without_rgb_heuristics() {
+        let mut rgba = [0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0];
+        let mask = [255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert!(recover_bitmap_alpha(&mut rgba, Some(&mask), false));
+        assert_eq!(rgba, [0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn existing_alpha_and_opaque_brand_pixels_are_unchanged() {
+        let mut rgba = [0, 0, 0, 255, 255, 255, 255, 128, 255, 255, 255, 0];
+        let before = rgba;
+        assert!(recover_bitmap_alpha(&mut rgba, Some(&[255; 12]), false));
+        assert_eq!(rgba, before);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn gdi_monochrome_and_mask_reads_complete_rows_and_restores_two_pixels() {
+        use windows_sys::Win32::Graphics::Gdi::CreateBitmap;
+        // DWORD color output is requested from a real synthetic 1bpp mask.
+        // CreateBitmap requires each input scan line to be WORD aligned.
+        let bits = [0x80_u8, 0, 0x40, 0];
+        let mask_pixels = unsafe {
+            let mask = CreateBitmap(2, 2, 1, 1, bits.as_ptr().cast());
+            assert!(!mask.is_null());
+            let pixels = read_bgra(mask, 2, 2);
+            DeleteObject(mask as HGDIOBJ);
+            pixels.expect("GDI should return both full mask rows")
+        };
+        assert_eq!(mask_pixels.len(), 16);
+        assert_eq!(mask_pixels.chunks_exact(4).filter(|p| p[..3] == [255, 255, 255]).count(), 2);
+        assert_eq!(mask_pixels.chunks_exact(4).filter(|p| p[..3] == [0, 0, 0]).count(), 2);
+        let mut rgba = [0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 255, 255, 255, 0];
+        assert!(recover_bitmap_alpha(&mut rgba, Some(&mask_pixels), false));
+        assert_eq!(rgba.chunks_exact(4).filter(|p| p[3] == 0).count(), 2);
+        assert_eq!(rgba.chunks_exact(4).filter(|p| p[3] == 255).count(), 2);
+    }
+
+    #[test]
+    fn partial_mask_never_creates_a_fabricated_opaque_icon() {
+        let mut rgba = [0, 0, 0, 0, 12, 34, 56, 0];
+        let before = rgba;
+        assert!(!recover_bitmap_alpha(&mut rgba, Some(&[0; 4]), false));
+        assert_eq!(rgba, before);
     }
 
     /// 白色/浅色 logo（透明背景）必须被识别为需要对比度保障；彩色与全透明图标不误判。

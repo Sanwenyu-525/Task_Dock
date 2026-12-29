@@ -283,3 +283,36 @@ it("返回原大纲节点；正式关联通过各自的节点 ID 打开，草稿
   expect(back.disabled).toBe(true);
   expect(sibling.disabled).toBe(true);
 });
+
+it("由世界观反查打开场景，修改未保存时禁返，放弃后精确返回原设定及筛选", async () => {
+  const origin = { moduleId: "worldview" as const, entryId: "place",
+    sceneReturn: { projectId: "p1", sceneId: target.id, kindFilter: "location" as const, search: "渡口", referenceOffset: 25 } };
+  current = { ...current, scenes: [first, { ...target, locationId: origin.entryId }] };
+  const base = props({ navigationRequest: { id: "world-to-scene", createdAt: Date.now(), target: {
+    moduleId: "scenePlanning", sceneId: target.id, returnTo: origin } } });
+  render(<ScenePlanningPanel {...base} />);
+  const backButton = await screen.findByRole<HTMLButtonElement>("button", { name: "返回世界观条目" });
+  expect(detail().getAttribute("data-scene-id")).toBe(target.id);
+  fireEvent.change(screen.getByRole("textbox", { name: "场景标题" }), { target: { value: "尚未保存场景" } });
+  expect(backButton.disabled).toBe(true);
+  fireEvent.click(backButton);
+  expect(base.navigateTo).not.toHaveBeenCalled();
+  // 保留正常的显式保存/放弃路径，只有处理好草稿才返回。
+  const saved = { ...target, locationId: origin.entryId, title: "尚未保存场景", revision: 2 };
+  api.novelSceneSave.mockImplementationOnce(async () => { current = { ...current, sceneRevision: 2, scenes: [first, saved] }; return { ...saved, links: [] }; });
+  fireEvent.click(screen.getByRole("button", { name: "保存场景" }));
+  await waitFor(() => expect(backButton.disabled).toBe(false));
+  fireEvent.click(backButton);
+  expect(base.navigateTo).toHaveBeenCalledExactlyOnceWith(origin);
+});
+
+it("切换期间世界观关联已解除，则不以同名场景补位或显示旧返回入口", async () => {
+  const origin = { moduleId: "worldview" as const, entryId: "gone",
+    sceneReturn: { projectId: "p1", sceneId: target.id, kindFilter: "all" as const, search: "", referenceOffset: 0 } };
+  const base = props({ navigationRequest: { id: "removed-link", createdAt: Date.now(), target: {
+    moduleId: "scenePlanning", sceneId: target.id, returnTo: origin } } });
+  render(<ScenePlanningPanel {...base} />);
+  await waitFor(() => expect(base.onNotice).toHaveBeenCalledWith("info", "当前项目已找不到这条关联记录。"));
+  expect(screen.queryByRole("button", { name: "返回世界观条目" })).toBeNull();
+  expect(base.onNavigationConsumed).toHaveBeenCalledExactlyOnceWith("removed-link");
+});

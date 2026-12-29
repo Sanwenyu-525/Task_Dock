@@ -3,32 +3,44 @@
 .game-overview {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-3-5);
 }
 
 /* 阶段驾驶舱 */
 .hero-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-card);
-  background: var(--color-bg-surface);
+  border-radius: var(--space-4);
+  background: linear-gradient(112deg, color-mix(in srgb, var(--color-brand) 7%, var(--color-bg-surface)), var(--color-bg-surface) 54%);
   box-shadow: var(--card-shadow);
 }
 
 .hero-top {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
-  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1.34fr) minmax(min(100%, 320px), .86fr);
+  gap: calc(var(--space-5) + var(--space-0-5));
+  padding: var(--space-3-5) calc(var(--space-5) + var(--space-0-5)) calc(var(--space-3) + var(--space-0-25));
   align-items: start;
 }
 
+.hero-top::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--space-4) var(--space-4) 0 0;
+  background-image: radial-gradient(color-mix(in srgb, var(--color-brand) 17%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(90deg, transparent 28%, black);
+  pointer-events: none;
+}
+
 .hero-main {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -38,7 +50,7 @@
   gap: var(--space-1-5);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted);
+  color: var(--color-brand-text);
 }
 
 .live-dot {
@@ -69,7 +81,8 @@
 .hero-title {
   margin: 0;
   font-size: var(--font-size-page-title);
-  line-height: var(--line-height-page-title);
+  line-height: 1.2;
+  letter-spacing: -.024em;
   font-weight: var(--font-weight-page-title);
   color: var(--color-text-primary);
 }
@@ -77,11 +90,11 @@
 .stage-now {
   display: inline-flex;
   align-items: center;
-  height: var(--space-5);
+  height: 22px;
   padding: 0 var(--space-2);
   border: 1px solid var(--color-brand-subtle);
-  border-radius: var(--radius-5);
-  background: var(--color-brand-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
   color: var(--color-brand-text);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
@@ -112,18 +125,21 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2-5);
+  gap: var(--space-1-5);
 }
 
 /* 门禁卡 */
 .gate-panel {
+  position: relative;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2-5);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-surface-secondary);
+  gap: var(--space-1-5);
+  padding: calc(var(--space-3) - var(--space-0-25)) calc(var(--space-3) + var(--space-0-25)) var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: calc(var(--radius-lg) + var(--space-0-25));
+  background: var(--color-bg-surface);
+  box-shadow: var(--card-shadow);
 }
 
 .gate-head {
@@ -177,7 +193,7 @@
 }
 
 .gate-bar {
-  height: var(--space-1-5);
+  height: 5px;
   border-radius: var(--radius-2xl);
   background: var(--color-bg-active);
   overflow: hidden;
@@ -200,7 +216,9 @@
 .gate-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-0-5);
+  max-height: 126px;
+  overflow-y: auto;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -208,10 +226,11 @@
 
 .gate-item {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-2-5);
+  align-items: center;
+  gap: calc(var(--space-2) - var(--space-0-25));
   width: 100%;
-  padding: var(--space-2);
+  min-height: 30px;
+  padding: 0 calc(var(--space-2) - var(--space-0-25));
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
@@ -237,14 +256,15 @@
 
 .gate-item-copy {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 calc(var(--space-2) - var(--space-0-25));
   min-width: 0;
   flex: 1;
 }
 
 .gate-item-copy strong {
-  font-size: var(--font-size-secondary);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
 }
@@ -257,15 +277,14 @@
 
 .gate-chev {
   flex: none;
-  margin-top: var(--space-1);
   color: var(--color-text-muted);
 }
 
 /* 两列卡片网格 */
 .overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  gap: var(--space-3-5);
 }
 
 /* 快捷栏 */
@@ -476,6 +495,12 @@
 }
 
 /* 窄窗适配 */
+@media (max-height: 830px) and (min-width: 1051px) {
+  .hero-top { padding: var(--space-2) var(--space-5) var(--space-2) calc(var(--space-5) + var(--space-0-5)); gap: var(--card-pad-x); }
+  .hero-title { font-size: calc(var(--font-size-page-title) - var(--space-0-5)); }
+  .gate-panel { padding: var(--space-2) var(--space-3) var(--space-1-5); }
+}
+
 @media (max-width: 1050px) {
   .overview-grid {
     grid-template-columns: minmax(0, 1fr);

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   Linking,
   PermissionsAndroid,
   Pressable,
@@ -22,10 +23,12 @@ import {
   cancelSpeechListening,
   getSpeechCapabilities,
   listenOnce,
+  openSpeechServiceSettings,
   stopSpeechListening,
   type SpeechCapabilities,
 } from "../../modules/speech-recognition";
 import {
+  buildListeningDisplay,
   buildVoiceInspirationBody,
   buildVoiceInspirationTitle,
   classifyVoiceError,
@@ -33,6 +36,7 @@ import {
   hasNonCollapsedSelection,
   isVoiceCancellationError,
   normalizeVoiceTranscript,
+  runSegmentedDictation,
   voiceDraftReducer,
   type VoiceDraftState,
   type VoiceInsertMode,
@@ -105,12 +109,20 @@ export function VoiceDraftingSheet({
   );
   const [savingInspiration, setSavingInspiration] = useState(false);
   const generationRef = useRef(0);
+  // 分段连续听写的停止/取消信号：原生 stop/cancel 是异步的，
+  // 用同步 ref 让编排循环在段间重启/延时处立即收敛，避免多开识别会话。
+  const stopRequestedRef = useRef(false);
+  const cancelRequestedRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const selectionRef = useRef(selection);
   const chapterTitleRef = useRef(chapterTitle);
   onCloseRef.current = onClose;
   selectionRef.current = selection;
   chapterTitleRef.current = chapterTitle;
+  // 最近一次能力探测；service_permission 面板需要其中的语音服务包名。
+  const capabilitiesRef = useRef<SpeechCapabilities | null>(null);
+  // 仅在成功拉起语音服务设置页后置位，回到前台时自动复验一次。
+  const serviceSettingsReturnRef = useRef(false);
 
   const waveValues = useRef(
     Array.from({ length: BAR_COUNT }, () => new Animated.Value(0.35)),
@@ -123,6 +135,7 @@ export function VoiceDraftingSheet({
     } catch {
       capabilities = null;
     }
+    capabilitiesRef.current = capabilities;
     if (generation !== generationRef.current) return;
 
     if (!capabilities || !capabilities.available) {
@@ -152,16 +165,46 @@ export function VoiceDraftingSheet({
         });
         return;
       }
+      // 已通过系统弹窗授权：重新读取能力，避免沿用旧的 permission=false，
+      // 把“系统语音服务自身缺权限”误分类成 TaskDock 缺权限。
+      try {
+        const refreshed = await getSpeechCapabilities();
+        if (refreshed) {
+          capabilities = refreshed;
+        } else {
+          capabilities = { ...capabilities, permission: true };
+        }
+      } catch {
+        capabilities = { ...capabilities, permission: true };
+      }
+      capabilitiesRef.current = capabilities;
+      if (generation !== generationRef.current) return;
     }
 
+    stopRequestedRef.current = false;
+    cancelRequestedRef.current = false;
     dispatch({ type: "START" });
     try {
-      const result = await listenOnce({
-        language: "zh-CN",
-        maxDurationMs: 60_000,
+      // 分段连续识别：系统服务不回调 partial 或只在停顿时出结果时，
+      // 一段结束（含静音超时）后自动重启下一段并顺序累积，停止时整体 merge。
+      const result = await runSegmentedDictation({
+        listenSegment: ({ onPartial }) =>
+          listenOnce({
+            language: "zh-CN",
+            maxDurationMs: 60_000,
+            onPartial,
+          }),
+        isStopped: () => stopRequestedRef.current,
+        isCancelled: () => cancelRequestedRef.current,
+        isActive: () => generation === generationRef.current,
         onPartial: (text) => {
           if (generation === generationRef.current) {
             dispatch({ type: "PARTIAL", text });
+          }
+        },
+        onSegment: (segmentText) => {
+          if (generation === generationRef.current) {
+            dispatch({ type: "COMMIT", text: segmentText });
           }
         },
       });
@@ -234,6 +277,8 @@ export function VoiceDraftingSheet({
 
   const close = () => {
     generationRef.current += 1;
+    cancelRequestedRef.current = true;
+    stopRequestedRef.current = false;
     cancelSpeechListening();
     dispatch({ type: "CLOSE" });
     onCloseRef.current();
@@ -241,6 +286,7 @@ export function VoiceDraftingSheet({
 
   const handleStop = () => {
     if (state.phase !== "listening" && state.phase !== "processing") return;
+    stopRequestedRef.current = true;
     dispatch({ type: "STOP" });
     stopSpeechListening();
   };
@@ -250,6 +296,8 @@ export function VoiceDraftingSheet({
     dispatch({ type: "RETRY" });
     void startListening(generation);
   };
+  const handleRetryRef = useRef(handleRetry);
+  handleRetryRef.current = handleRetry;
 
   const handleOpenSettings = async () => {
     try {
@@ -258,6 +306,37 @@ export function VoiceDraftingSheet({
       showToast("无法打开系统设置，请手动开启麦克风权限", "danger");
     }
   };
+
+  // 语音服务自身缺权限：打开该语音服务应用的权限页；没有包名或拉起失败时，
+  // 不跳 TaskDock 自己的应用信息，只保留准确的手动路径提示。
+  const handleOpenServiceSettings = async () => {
+    const packageName = capabilitiesRef.current?.servicePackage ?? null;
+    let opened = false;
+    if (packageName) {
+      opened = await openSpeechServiceSettings(packageName);
+    }
+    if (opened) {
+      serviceSettingsReturnRef.current = true;
+      return;
+    }
+    showToast(
+      "请到系统设置 → 应用管理 → 语音服务中开启麦克风权限",
+      "danger",
+    );
+  };
+
+  // 从语音服务设置页返回前台时，若仍停留在该权限面板则自动复验一次。
+  useEffect(() => {
+    if (!visible) return;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active" || !serviceSettingsReturnRef.current) return;
+      serviceSettingsReturnRef.current = false;
+      if (state.phase === "error" && state.errorCode === "service_permission") {
+        handleRetryRef.current();
+      }
+    });
+    return () => subscription.remove();
+  }, [visible, state.phase, state.errorCode]);
 
   const handleSaveInspiration = async () => {
     const text = normalizeVoiceTranscript(state.transcript);
@@ -286,7 +365,10 @@ export function VoiceDraftingSheet({
   const hasSelection = hasNonCollapsedSelection(state.selection);
   const isListening = state.phase === "listening" || state.phase === "processing";
 
-  const renderListening = () => (
+  const renderListening = () => {
+    // 已定稿的历史段 + 当前段实时中间结果；分段重启时文字不会丢或重复。
+    const listeningText = buildListeningDisplay(state.transcript, state.partial);
+    return (
     <View>
       <View style={styles.titleRow}>
         <AppIcon name="mic" size={18} color={COLORS.ink} />
@@ -313,7 +395,7 @@ export function VoiceDraftingSheet({
 
       <View style={styles.transcriptCard}>
         <Text style={styles.transcriptText}>
-          {state.partial || "正在听，请开始口述…"}
+          {listeningText || "正在聆听，请说话…"}
         </Text>
       </View>
 
@@ -324,7 +406,8 @@ export function VoiceDraftingSheet({
           onPress={close}
           style={({ pressed }) => [styles.secondaryButton, { opacity: pressed ? 0.72 : 1 }]}
         >
-          <Text style={styles.secondaryText}>✕ 取消</Text>
+          <AppIcon name="close" size={16} color={COLORS.soft} />
+          <Text style={styles.secondaryText}>取消</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -336,13 +419,15 @@ export function VoiceDraftingSheet({
             { opacity: state.phase === "processing" ? 0.6 : pressed ? 0.85 : 1 },
           ]}
         >
+          {state.phase !== "processing" ? <View accessible={false} style={styles.stopMark} /> : null}
           <Text style={styles.stopText}>
-            {state.phase === "processing" ? "识别中…" : "■ 停止"}
+            {state.phase === "processing" ? "识别中…" : "停止"}
           </Text>
         </Pressable>
       </View>
     </View>
-  );
+    );
+  };
 
   const renderPreview = () => (
     <View>
@@ -353,8 +438,6 @@ export function VoiceDraftingSheet({
         <Text style={styles.transcriptText}>{state.transcript}</Text>
       </View>
 
-      <Text style={styles.resultMeta}>转写结果 · 确认后写入正文</Text>
-
       {hasSelection ? (
         <View style={styles.selectionHint}>
           <Text style={styles.selectionHintText}>
@@ -362,7 +445,9 @@ export function VoiceDraftingSheet({
           </Text>
           <Text style={styles.selectionHintMuted}>确认后写入正文，可撤销</Text>
         </View>
-      ) : null}
+      ) : (
+        <Text style={styles.resultMeta}>转写结果 · 确认后写入正文</Text>
+      )}
 
       <Pressable
         accessibilityRole="button"
@@ -377,8 +462,9 @@ export function VoiceDraftingSheet({
         }
         style={({ pressed }) => [styles.primaryButton, { opacity: pressed ? 0.86 : 1 }]}
       >
+        <AppIcon name="add" size={16} color="#ffffff" />
         <Text style={styles.primaryText}>
-          ＋ {hasSelection ? "替换所选" : "插入光标处"}
+          {hasSelection ? "替换所选" : "插入光标处"}
         </Text>
       </Pressable>
 
@@ -393,7 +479,8 @@ export function VoiceDraftingSheet({
           }
           style={({ pressed }) => [styles.softButton, { opacity: pressed ? 0.72 : 1 }]}
         >
-          <Text style={styles.softText}>＋ 插入到文末</Text>
+          <AppIcon name="add" size={16} color={COLORS.soft} />
+          <Text style={styles.softText}>插入到文末</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -402,8 +489,9 @@ export function VoiceDraftingSheet({
           disabled={savingInspiration}
           style={({ pressed }) => [styles.softButton, { opacity: savingInspiration ? 0.6 : pressed ? 0.72 : 1 }]}
         >
+          <AppIcon name="note" size={16} color={COLORS.soft} />
           <Text style={styles.softText}>
-            {savingInspiration ? "保存中…" : "▤ 存为灵感"}
+            {savingInspiration ? "保存中…" : "存为灵感"}
           </Text>
         </Pressable>
       </View>
@@ -414,48 +502,63 @@ export function VoiceDraftingSheet({
         onPress={handleRetry}
         style={({ pressed }) => [styles.retryButton, { opacity: pressed ? 0.65 : 1 }]}
       >
-        <Text style={styles.retryText}>↻ 重新听写</Text>
+        <AppIcon name="refresh" size={15} color={COLORS.accentText} />
+        <Text style={styles.retryText}>重新听写</Text>
       </Pressable>
-
-      {state.onDevice ? (
-        <Text style={styles.offlineNote}>已使用本机识别；草稿保存后会在联网时同步。</Text>
-      ) : null}
     </View>
   );
 
   const renderError = () => {
     const isNoMatch = state.errorCode === "no_match" || state.errorCode === "timeout";
-    const title = isNoMatch
-      ? "没听清，再试一次"
-      : state.errorCode === "network"
-        ? "网络连接不可用"
-        : "语音识别失败";
-    const description = isNoMatch
-      ? "没有识别到有效内容，本次不会改动正文。"
-      : state.errorMessage || "请检查麦克风与网络后再试一次；本次不会改动正文。";
+    const isServicePermission = state.errorCode === "service_permission";
+    const title = isServicePermission
+      ? "系统语音服务未获麦克风权限"
+      : isNoMatch
+        ? "没听清，再试一次"
+        : state.errorCode === "network"
+          ? "网络连接不可用"
+          : "语音识别失败";
+    const servicePackage = capabilitiesRef.current?.servicePackage ?? null;
+    const description = isServicePermission
+      ? servicePackage
+        ? "请在系统设置中为语音服务开启麦克风权限。"
+        : "请在系统设置 → 应用管理 → 语音服务中开启麦克风权限。"
+      : isNoMatch
+        ? "没有识别到语音内容，本次不会插入任何文字。"
+        : state.errorMessage || "请检查麦克风与网络后再试一次；本次不会改动正文。";
     return (
       <View>
-        <View style={styles.errorIcon}>
-          <AppIcon name="warning" size={28} color={COLORS.warnText} />
+        <View style={[styles.errorIcon, isServicePermission ? { backgroundColor: COLORS.dangerBg } : null]}>
+          <AppIcon
+            name={isServicePermission ? "mic" : "warning"}
+            size={28}
+            color={isServicePermission ? COLORS.danger : COLORS.warnText}
+          />
         </View>
-        <Text style={styles.titleCenter}>{title}</Text>
-        <Text style={styles.subtitleCenter}>{description}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="再试一次"
-          onPress={handleRetry}
-          style={({ pressed }) => [styles.primaryButton, { opacity: pressed ? 0.86 : 1 }]}
-        >
-          <Text style={styles.primaryText}>再试一次</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="取消口述"
-          onPress={close}
-          style={({ pressed }) => [styles.ghostButton, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text style={styles.ghostText}>取消</Text>
-        </Pressable>
+        <Text style={styles.errorTitle}>{title}</Text>
+        <Text style={styles.errorDesc}>{description}</Text>
+        <View style={styles.errorActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="取消口述"
+            onPress={close}
+            style={({ pressed }) => [styles.errorCancel, { opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Text style={styles.errorCancelText}>取消</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isServicePermission ? "去开启" : "再试一次"}
+            onPress={isServicePermission ? handleOpenServiceSettings : handleRetry}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              styles.errorPrimary,
+              { opacity: pressed ? 0.86 : 1 },
+            ]}
+          >
+            <Text style={styles.primaryText}>{isServicePermission ? "去开启" : "再试一次"}</Text>
+          </Pressable>
+        </View>
       </View>
     );
   };
@@ -465,26 +568,32 @@ export function VoiceDraftingSheet({
       <View style={[styles.errorIcon, { backgroundColor: COLORS.dangerBg }]}>
         <AppIcon name="mic" size={28} color={COLORS.danger} />
       </View>
-      <Text style={styles.titleCenter}>需要麦克风权限才能口述</Text>
-      <Text style={styles.subtitleCenter}>
+      <Text style={styles.errorTitle}>需要麦克风权限才能口述</Text>
+      <Text style={styles.errorDesc}>
         请在系统设置中允许 TaskDock 使用麦克风，然后返回重试。
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="去设置"
-        onPress={handleOpenSettings}
-        style={({ pressed }) => [styles.primaryButton, { opacity: pressed ? 0.86 : 1 }]}
-      >
-        <Text style={styles.primaryText}>去设置</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="取消口述"
-        onPress={close}
-        style={({ pressed }) => [styles.ghostButton, { opacity: pressed ? 0.7 : 1 }]}
-      >
-        <Text style={styles.ghostText}>取消</Text>
-      </Pressable>
+      <View style={styles.errorActions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="取消口述"
+          onPress={close}
+          style={({ pressed }) => [styles.errorCancel, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Text style={styles.errorCancelText}>取消</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="去设置"
+          onPress={handleOpenSettings}
+          style={({ pressed }) => [
+            styles.primaryButton,
+            styles.errorPrimary,
+            { opacity: pressed ? 0.86 : 1 },
+          ]}
+        >
+          <Text style={styles.primaryText}>去设置</Text>
+        </Pressable>
+      </View>
     </View>
   );
 
@@ -493,8 +602,8 @@ export function VoiceDraftingSheet({
       <View style={styles.errorIcon}>
         <AppIcon name="warning" size={28} color={COLORS.warnText} />
       </View>
-      <Text style={styles.titleCenter}>当前设备无法口述</Text>
-      <Text style={styles.subtitleCenter}>{state.errorMessage}</Text>
+      <Text style={styles.errorTitle}>当前设备无法口述</Text>
+      <Text style={styles.errorDesc}>{state.errorMessage}</Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="知道了"
@@ -590,6 +699,44 @@ const styles = StyleSheet.create({
     color: COLORS.muted,
     textAlign: "center",
   },
+  errorTitle: {
+    fontSize: 15.5,
+    lineHeight: 22,
+    fontWeight: "800",
+    color: COLORS.ink,
+    textAlign: "center",
+  },
+  errorDesc: {
+    marginTop: 4,
+    marginBottom: 14,
+    fontSize: 12.5,
+    lineHeight: 22.5,
+    color: COLORS.muted,
+    textAlign: "center",
+  },
+  errorActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 14,
+  },
+  errorPrimary: {
+    flex: 1,
+    marginTop: 0,
+  },
+  errorCancel: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 13,
+    backgroundColor: "#ECE1CB",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+  },
+  errorCancelText: {
+    color: "#7A6644",
+    fontSize: 14,
+    fontWeight: "800",
+  },
   waveRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -652,6 +799,8 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   primaryButton: {
+    flexDirection: "row",
+    gap: 6,
     minHeight: 48,
     borderRadius: 13,
     backgroundColor: COLORS.accent,
@@ -666,6 +815,8 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   secondaryButton: {
+    flexDirection: "row",
+    gap: 6,
     flex: 1,
     minHeight: 48,
     borderRadius: 13,
@@ -679,6 +830,8 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   stopButton: {
+    flexDirection: "row",
+    gap: 6,
     flex: 1,
     minHeight: 48,
     borderRadius: 13,
@@ -686,6 +839,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  stopMark: { width: 11, height: 11, backgroundColor: COLORS.danger, borderRadius: 1.5 },
   stopText: {
     color: COLORS.danger,
     fontSize: 14,
@@ -697,6 +851,8 @@ const styles = StyleSheet.create({
     marginTop: 9,
   },
   softButton: {
+    flexDirection: "row",
+    gap: 6,
     flex: 1,
     minHeight: 46,
     borderRadius: 12,
@@ -711,6 +867,8 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   retryButton: {
+    flexDirection: "row",
+    gap: 6,
     minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
@@ -741,13 +899,6 @@ const styles = StyleSheet.create({
     color: COLORS.muted,
     fontSize: 12,
   },
-  offlineNote: {
-    marginTop: 6,
-    color: COLORS.muted,
-    fontSize: 11,
-    lineHeight: 16,
-    textAlign: "center",
-  },
   errorIcon: {
     width: 60,
     height: 60,
@@ -757,16 +908,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignSelf: "center",
     marginBottom: 12,
-  },
-  ghostButton: {
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ghostText: {
-    color: COLORS.accentText,
-    fontSize: 14,
-    fontWeight: "700",
   },
   checking: {
     minHeight: 150,

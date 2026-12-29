@@ -5,10 +5,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   desktopShellAppAction,
-  desktopShellCloseMenu,
   desktopShellMetrics,
   desktopShellSetMenuHeight,
-  desktopShellSetStartPinnedOrder,
   desktopShellSystemAction,
   onDesktopShellMenuVisibility,
   type DesktopShellApp,
@@ -17,9 +15,10 @@ import {
 } from "../lib/bridge";
 import { useLocale } from "../hooks/useLocale";
 import AllAppsView from "./AllAppsView";
+import InstalledAppsNotice from "./InstalledAppsNotice";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
-import StartMenuContextMenu from "./StartMenuContextMenu";
+import StartMenuContextMenu, { hasCompleteNativePinSnapshot, nativePinIntent, type NativePinPhase } from "./StartMenuContextMenu";
 import StartMenuFooter from "./StartMenuFooter";
 import StartMenuHistory from "./StartMenuHistory";
 import StartMenuSearchResults from "./StartMenuSearchResults";
@@ -28,8 +27,6 @@ import {
   filterApps,
   formatRecentTime,
   mergeInstalledApps,
-  moveSelection,
-  nextSelectionAfterFilter,
   normalizeQuery,
   pickMenuPinned,
   sortAppsAlphabetically,
@@ -40,19 +37,25 @@ import { useInstalledApps } from "./useInstalledApps";
 import { useStartMenuLaunchers } from "./useStartMenuLaunchers";
 import { useStartMenuSearch } from "./useStartMenuSearch";
 import { useShellData } from "./useShellData";
+import { usePinnedOrder } from "./usePinnedOrder";
+import { pinOrderEmptyMessage, pinOrderHint } from "./pinOrderHints";
 import { useShellTheme } from "./useShellTheme";
 import { useStartMenuHistory } from "./useStartMenuHistory";
+import { useSearchResultSelection } from "./useSearchResultSelection";
 import { buildStartMenuSearchRows, resolveSearchFilter, SEARCH_FILTER_ALL } from "./startMenuSearchModel";
+import { newerPanelTransition, panelTransitionSeq, type PanelSessionGuard } from "./panelSession";
+import { usePanelActionGuard } from "./usePanelActionGuard";
 
 interface StartMenuAppProps {
   /** 浮层每次打开都会重新挂载：挂载时直接把焦点放到搜索框。 */
   focusSearchOnMount?: boolean;
+  session?: PanelSessionGuard;
 }
 
 
-export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuAppProps = {}) {
+export default function StartMenuApp({ focusSearchOnMount = true, session }: StartMenuAppProps = {}) {
   const { t, locale } = useLocale();
-  const { data, loading, error, refresh } = useShellData();
+  const { data, loading, error, refresh, refreshSnapshot } = useShellData();
   const {
     apps: installedApps,
     loading: installedLoading,
@@ -62,12 +65,39 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>(SEARCH_FILTER_ALL);
   const [view, setView] = useState<"home" | "all">("home");
-  const [selected, setSelected] = useState(0);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const actions = usePanelActionGuard(session, setBusyId);
+  const [pinPhase, setPinPhase] = useState<NativePinPhase>("idle");
+  const pinPhaseRef = useRef<NativePinPhase>("idle");
+  const nativePinOperation = useRef<symbol | null>(null);
+  const updatePinPhase = useCallback((phase: NativePinPhase) => {
+    pinPhaseRef.current = phase;
+    setPinPhase(phase);
+  }, []);
+  const resetNativePinOperation = useCallback(() => {
+    nativePinOperation.current = null;
+    updatePinPhase("idle");
+  }, [updatePinPhase]);
+  // 同一面板同步占位；新会话/旧回执不能覆盖当前确认状态。
+  const beginNativePinOperation = useCallback((phase: "pending" | "refreshing") => {
+    if (!actions.isCurrent() || nativePinOperation.current
+      || pinPhaseRef.current !== (phase === "pending" ? "idle" : "unconfirmed")) return null;
+    const operation = Symbol();
+    nativePinOperation.current = operation;
+    updatePinPhase(phase);
+    return {
+      isCurrent: () => nativePinOperation.current === operation && actions.isCurrent() && (session?.isCurrent() ?? true),
+      finish: () => {
+        if (nativePinOperation.current === operation) nativePinOperation.current = null;
+      },
+    };
+  }, [actions, session, updatePinPhase]);
   const [userName, setUserName] = useState("本地账户");
   const [powerOpen, setPowerOpen] = useState(false);
-  const [pinnedOrder, setPinnedOrder] = useState<string[] | null>(null);
+  const pinOrder = usePinnedOrder("start", data, refresh, !error);
+  const pinnedOrder = pinOrder.order;
+  const orderHint = pinOrderHint(data, "start", pinOrder.enabled, !error && !pinOrder.readFailed);
   const [contextMenu, setContextMenu] = useState<{
     app: DesktopShellApp;
     x: number;
@@ -77,7 +107,11 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pinnedGridRef = useRef<HTMLDivElement | null>(null);
-  const { history: searchHistory, record: recordSearch, clear: clearSearchHistory } = useStartMenuHistory();
+  const {
+    history: searchHistory, reading: historyReading, readFailed: historyReadFailed, recordFailed: historyRecordFailed,
+    clearing: historyClearing, clearFailed: historyClearFailed, record: recordSearch, clear: clearSearchHistory,
+    retryRead: retryHistoryRead, retryRecord: retryHistoryRecord,
+  } = useStartMenuHistory();
   useShellTheme();
 
   // 账户区显示真实 Windows 用户名；读取失败保留「本地账户」。
@@ -139,28 +173,18 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     [searchRows],
   );
   const sortedAllApps = useMemo(() => sortAppsAlphabetically(allApps), [allApps]);
-  const selectedIndex = nextSelectionAfterFilter(searchRows.length, selected);
+  const { selectedIndex, resetSelection, selectIndex, moveSelected } = useSearchResultSelection(searchRows);
   const basePinned = useMemo(() => (data ? pickMenuPinned(data.pinned) : []), [data]);
   const pinned = useMemo(
     () => applyPinnedOrder(basePinned, pinnedOrder),
     [basePinned, pinnedOrder],
   );
-  const handlePinReorder = useCallback(
-    (nextOrder: string[]) => {
-      const previous = pinnedOrder;
-      setPinnedOrder(nextOrder);
-      setLaunchError(null);
-      void desktopShellSetStartPinnedOrder(nextOrder).catch((cause) => {
-        setPinnedOrder(previous);
-        setLaunchError(`保存开始菜单顺序失败：${String(cause)}`);
-      });
-    },
-    [pinnedOrder],
-  );
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const pinDrag = useStartMenuPinDrag({
     gridRef: pinnedGridRef,
-    onReorder: handlePinReorder,
+    onReorder: pinOrder.submit,
+    disabled: !pinOrder.enabled,
+    scope: pinOrder.scope,
     onDragStart: closeContextMenu,
   });
   const cancelPinDrag = pinDrag.cancel;
@@ -169,25 +193,36 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   const hasApps = allApps.length > 0;
   const searchListRef = useRef<HTMLDivElement | null>(null);
 
-  const close = useCallback(() => {
-    void desktopShellCloseMenu().catch(() => {});
-  }, []);
+  const close = actions.closeManual;
+  const managedByFlyout = session !== undefined;
 
   // 菜单可见性事件：打开时重置并聚焦搜索框；收起时清空查询。
   useEffect(() => {
+    // 正式共享浮层以 panel token 重挂，旧 visibility 事件不能重置新会话。
+    if (managedByFlyout) return;
     let alive = true;
     let unlisten: UnlistenFn | undefined;
     let focusTimer: ReturnType<typeof setTimeout> | undefined;
+    let focusRaf = 0;
+    let transition: string | null = null;
     void onDesktopShellMenuVisibility((payload) => {
+      if (!alive) return;
+      const incoming = panelTransitionSeq(payload.transitionSeq);
+      if (!newerPanelTransition(transition, incoming)) return;
+      transition = incoming;
+      actions.invalidate();
+      resetNativePinOperation();
+      if (focusTimer) clearTimeout(focusTimer);
+      cancelAnimationFrame(focusRaf);
       if (payload.open) {
         setQuery("");
         setCategoryFilter(SEARCH_FILTER_ALL);
         setView("home");
-        setSelected(0);
+        resetSelection();
         setLaunchError(null);
         setPowerOpen(false);
         setContextMenu(null);
-        setPinnedOrder(null);
+        cancelPinDrag();
         // 每次打开菜单重新读取 Windows 任务栏固定项与已安装应用索引，避免列表滞后。
         void refresh();
         void refreshInstalled();
@@ -197,17 +232,17 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
           input.focus({ preventScroll: true });
           input.select();
         };
-        requestAnimationFrame(focus);
+        focusRaf = requestAnimationFrame(focus);
         focusTimer = setTimeout(focus, 60);
       } else {
         setQuery("");
         setCategoryFilter(SEARCH_FILTER_ALL);
         setView("home");
-        setSelected(0);
+        resetSelection();
         setLaunchError(null);
         setPowerOpen(false);
         setContextMenu(null);
-        setPinnedOrder(null);
+        cancelPinDrag();
       }
     }).then((fn) => {
       if (alive) unlisten = fn;
@@ -216,18 +251,33 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     return () => {
       alive = false;
       if (focusTimer) clearTimeout(focusTimer);
+      cancelAnimationFrame(focusRaf);
       unlisten?.();
     };
-  }, [refresh, refreshInstalled]);
+  }, [refresh, refreshInstalled, resetSelection, cancelPinDrag, managedByFlyout, actions, resetNativePinOperation]);
 
-  // 高度上报：菜单外框（含 12px 透明投影内边距）变化时节流一帧通知 Rust，保持底边不动。
+  // 上报期望内容高度，交给原生窗口既有 470 DIP 上限裁剪。
+  // 主页在当前 WebView 内限高滚动，不能把初始较小的视口高度当作自然高度上报。
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
     let raf = 0;
     let last = 0;
     const report = () => {
-      const height = Math.ceil(el.getBoundingClientRect().height);
+      let height = el.getBoundingClientRect().height;
+      const body = el.querySelector<HTMLElement>(".ds-body");
+      if (body) {
+        const left = body.querySelector<HTMLElement>(".ds-left");
+        const grid = left?.querySelector<HTMLElement>(".ds-grid");
+        const right = body.querySelector<HTMLElement>(".ds-right");
+        // 保留固定网格已有 max-height；只补足被当前小视口压缩的部分。
+        const gridMax = grid ? parseFloat(getComputedStyle(grid).maxHeight) : 0;
+        const gridExtra = grid ? Math.max(0, Math.min(grid.scrollHeight, Number.isFinite(gridMax) ? gridMax : grid.scrollHeight) - grid.clientHeight) : 0;
+        const leftExtra = left ? Math.max(0, left.scrollHeight - left.clientHeight) + gridExtra : 0;
+        const rightExtra = right ? Math.max(0, right.scrollHeight - right.clientHeight) : 0;
+        height += Math.max(leftExtra, rightExtra);
+      }
+      height = Math.ceil(height);
       if (height <= 0 || Math.abs(height - last) < 0.5) return;
       last = height;
       void desktopShellSetMenuHeight(height).catch(() => {});
@@ -242,7 +292,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [data, searching, searchRows.length, contentLoading, contentError, launchError, view, allApps.length, installedLoading, installedError, pinnedOrder, pinned.length]);
+  }, [data, searching, searchRows.length, contentLoading, contentError, launchError, view, allApps.length, installedLoading, installedError, pinnedOrder, pinned.length, searchHistory, historyClearFailed, historyReadFailed, historyRecordFailed, pinOrder.failed, pinOrder.enabled, locale]);
 
   // 键盘移动到可视区外时把当前结果行滚入滚动容器（jsdom 无 scrollIntoView 时安全跳过）。
   useEffect(() => {
@@ -252,8 +302,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   }, [searching, selectedIndex, searchRows.length]);
 
   const { launch, openContentResult, activateRow } = useStartMenuLaunchers({
-    busyId,
-    setBusyId,
+    actions,
     setLaunchError,
     keyword: rawQuery,
     t,
@@ -265,7 +314,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
       if (searchRows.length === 0) return;
       event.preventDefault();
       const delta = event.key === "ArrowDown" ? 1 : -1;
-      setSelected((prev) => moveSelection(nextSelectionAfterFilter(searchRows.length, prev), delta, searchRows.length));
+      moveSelected(delta);
     } else if (event.key === "Enter") {
       if (selectedIndex < 0) return;
       event.preventDefault();
@@ -279,7 +328,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
   // 窗口级 Esc：电源菜单打开时先收起电源菜单，再按一次才收起开始菜单；WebView 失焦兜底收起。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         if (contextMenu) {
           setContextMenu(null);
@@ -292,16 +341,14 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
         close();
       }
     };
-    const onBlur = () => {
-      void desktopShellCloseMenu().catch(() => {});
-    };
+    const onBlur = () => close();
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("blur", onBlur);
+    if (!managedByFlyout) window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("blur", onBlur);
+      if (!managedByFlyout) window.removeEventListener("blur", onBlur);
     };
-  }, [close, powerOpen, contextMenu]);
+  }, [close, powerOpen, contextMenu, managedByFlyout]);
 
   const runPower = useCallback(
     (action: DesktopShellSystemAction) => {
@@ -313,23 +360,63 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
     [],
   );
 
+  // 只读回读本次真正被接纳的完整快照才解除未确认锁，绝不自动重发系统动作。
+  const verifyNativePinState = useCallback(async (isCurrent: () => boolean) => {
+    const confirmed = await refreshSnapshot();
+    if (isCurrent()) updatePinPhase(hasCompleteNativePinSnapshot(confirmed) ? "idle" : "unconfirmed");
+  }, [refreshSnapshot, updatePinPhase]);
+
+  const retryNativePinRead = useCallback(async () => {
+    const operation = beginNativePinOperation("refreshing");
+    if (!operation) return;
+    try {
+      await verifyNativePinState(operation.isCurrent);
+    } finally {
+      operation.finish();
+    }
+  }, [beginNativePinOperation, verifyNativePinState]);
+
   const runAppAction = useCallback(
     async (action: DesktopShellAppAction) => {
       const app = contextMenu?.app;
-      setContextMenu(null);
       if (!app) return;
+      if (action === "pin_taskbar" || action === "unpin_taskbar") {
+        // 菜单打开后的来源降级/当前读取失败或身份改变均不允许旧的菜单意图提交。
+        if (nativePinIntent(data, app.target_id, !error && !pinOrder.readFailed) !== action) return;
+        const operation = beginNativePinOperation("pending");
+        if (!operation) return;
+        setContextMenu(null);
+        setLaunchError(null);
+        try {
+          const confirmed = await desktopShellAppAction(app.target_id, action);
+          if (!operation.isCurrent()) return;
+          if (confirmed !== true) {
+            updatePinPhase("unconfirmed");
+            return;
+          }
+          await verifyNativePinState(operation.isCurrent);
+          if (operation.isCurrent()) void refreshInstalled();
+        } catch {
+          if (operation.isCurrent()) updatePinPhase("unconfirmed");
+        } finally {
+          operation.finish();
+        }
+        return;
+      }
+      // 非固定操作保留原有行为及系统二次确认。
+      setContextMenu(null);
       setLaunchError(null);
       try {
         const done = await desktopShellAppAction(app.target_id, action);
-        if (done) {
+        if (done && actions.isCurrent()) {
           void refresh();
           void refreshInstalled();
         }
       } catch (cause) {
-        setLaunchError(`应用操作失败：${String(cause)}`);
+        if (actions.isCurrent()) setLaunchError(`应用操作失败：${String(cause)}`);
       }
     },
-    [contextMenu, refresh, refreshInstalled],
+    [actions, contextMenu, data, error, pinOrder.readFailed, refresh, refreshInstalled, beginNativePinOperation, verifyNativePinState, updatePinPhase],
   );
 
   const openTileContextMenu = useCallback(
@@ -381,7 +468,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
             onChange={(event) => {
               setQuery(event.target.value);
               setCategoryFilter(SEARCH_FILTER_ALL);
-              setSelected(0);
+              resetSelection();
               setLaunchError(null);
               setContextMenu(null);
             }}
@@ -395,6 +482,26 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
             <button type="button" aria-label={t("desktopShell.back")} onClick={() => setLaunchError(null)}>
               ×
             </button>
+          </div>
+        ) : null}
+
+        {pinPhase === "pending" ? (
+          <div className="ds-pin-order-hint ds-native-pin-notice" role="status">
+            {t("desktopShell.nativePinPending")}
+          </div>
+        ) : pinPhase === "unconfirmed" || pinPhase === "refreshing" ? (
+          <div className="ds-search-error ds-native-pin-notice" role="alert">
+            <span>{t(pinPhase === "refreshing" ? "desktopShell.nativePinPending" : "desktopShell.nativePinUnconfirmed")}</span>
+            <button type="button" className="ds-link" disabled={pinPhase === "refreshing"} onClick={() => void retryNativePinRead()}>
+              {t("desktopShell.nativePinRefresh")}
+            </button>
+          </div>
+        ) : null}
+
+        {pinOrder.failed ? (
+          <div className="ds-error" role="alert">
+            <span>{t("desktopShell.pinOrderSaveFailed")}</span>
+            <button type="button" aria-label={t("desktopShell.back")} onClick={pinOrder.dismissError}>×</button>
           </div>
         ) : null}
 
@@ -418,11 +525,13 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
             contentLoading={contentLoading}
             contentError={contentError}
             installedLoading={installedLoading}
+            installedError={installedError}
+            onRetryInstalled={() => void refreshInstalled()}
             listRef={searchListRef}
-            onSelect={setSelected}
+            onSelect={selectIndex}
             onFilterChange={(nextFilter) => {
               setCategoryFilter(nextFilter);
-              setSelected(0);
+              resetSelection();
               setLaunchError(null);
               // 点击筛选标签后把焦点还给搜索框，保证 ↑↓ / Enter 继续作用于结果行。
               inputRef.current?.focus({ preventScroll: true });
@@ -437,6 +546,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
             apps={sortedAllApps}
             loading={installedLoading}
             error={installedError}
+            onRetryInstalled={() => void refreshInstalled()}
             busyId={busyId}
             onBack={() => {
               setView("home");
@@ -446,12 +556,14 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
             onAppContextMenu={openTileContextMenu}
           />
         ) : !hasApps ? (
-          installedLoading ? (
-            <div className="ds-empty">{t("desktopShell.appsIndexing")}</div>
+          installedLoading || installedError ? (
+            <InstalledAppsNotice loading={installedLoading} error={installedError} onRetry={() => void refreshInstalled()} showLoading />
           ) : (
             <div className="ds-empty">
               <strong>{t("desktopShell.emptyTitle")}</strong>
               <span>{t("desktopShell.emptyDesc")}</span>
+              {data ? <span>{t(pinOrderEmptyMessage(data, "start", !error && !pinOrder.readFailed))}</span> : null}
+              {orderHint ? <span>{t(orderHint)}</span> : null}
             </div>
           )
         ) : (
@@ -461,6 +573,16 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                 <span>{t("desktopShell.pinned")}</span>
                 <span>{pinned.length}</span>
               </div>
+              {orderHint ? (
+                <div className="ds-pin-order-hint" role="status">
+                  <span>{t(orderHint)}</span>
+                  {!pinOrder.enabled ? (
+                    <button type="button" className="ds-link" onClick={() => void refresh()}>
+                      {t("desktopShell.retry")}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               {pinned.length > 0 ? (
                 <div
                   ref={pinnedGridRef}
@@ -500,7 +622,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                   ))}
                 </div>
               ) : (
-                <div className="ds-empty ds-empty--inline">{t("desktopShell.pinHint")}</div>
+                <div className="ds-empty ds-empty--inline">{t(pinOrderEmptyMessage(data, "start", !error && !pinOrder.readFailed))}</div>
               )}
               <button
                 type="button"
@@ -509,7 +631,7 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
                   setView("all");
                   setQuery("");
                   setCategoryFilter(SEARCH_FILTER_ALL);
-                  setSelected(0);
+                  resetSelection();
                   setLaunchError(null);
                   setContextMenu(null);
                 }}
@@ -553,10 +675,17 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
               )}
               <StartMenuHistory
                 history={searchHistory}
+                reading={historyReading}
+                readFailed={historyReadFailed}
+                recordFailed={historyRecordFailed}
+                clearing={historyClearing}
+                clearFailed={historyClearFailed}
+                onRetryRead={retryHistoryRead}
+                onRetryRecord={retryHistoryRecord}
                 onPick={(term) => {
                   setQuery(term);
                   setCategoryFilter(SEARCH_FILTER_ALL);
-                  setSelected(0);
+                  resetSelection();
                   setLaunchError(null);
                   inputRef.current?.focus({ preventScroll: true });
                 }}
@@ -593,6 +722,8 @@ export default function StartMenuApp({ focusSearchOnMount = true }: StartMenuApp
             x={contextMenu.x}
             y={contextMenu.y}
             anchorTop={contextMenu.anchorTop}
+            pinIntent={nativePinIntent(data, contextMenu.app.target_id, !error && !pinOrder.readFailed)}
+            pinPhase={pinPhase}
             onAction={(action) => void runAppAction(action)}
             onClose={closeContextMenu}
           />

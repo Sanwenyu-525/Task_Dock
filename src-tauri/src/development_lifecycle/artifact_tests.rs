@@ -1,7 +1,8 @@
 //! 操作者确认已有 Vitest 报告与构建文件的关系。这里不执行清单中的命令。
 pub mod failure_bugs;
+pub mod runner;
 pub mod review;
-mod safe_file;
+pub(super) mod safe_file;
 mod source;
 mod storage;
 mod types;
@@ -68,6 +69,7 @@ pub fn read(db: &Db, t: &Target) -> AppResult<Page> {
     let initial = scope(db, t)?;
     // 文件缺失或被替换不应抹去曾经确认的报告，也不能将其当作当前版本。
     let mut page = Page {
+        latest_local_id: None,
         target: t.clone(),
         read_only: initial.read_only,
         current: None,
@@ -100,6 +102,7 @@ pub fn read(db: &Db, t: &Target) -> AppResult<Page> {
             return Err(stale());
         }
         let mut rows = storage::history(&tx, t)?;
+        page.latest_local_id = runner::latest(&tx, t)?.map(|r| r.operation_id);
         page.history_truncated = rows.len() > 20;
         rows.truncate(20);
         page.failure_bug_counts = failure_bugs::counts(&tx, &t.workspace_project_id, &rows)?;
@@ -224,6 +227,7 @@ pub fn confirm(db: &Db, request: &Confirm) -> AppResult<Run> {
             snapshot,
             target_binding: "operator_declared".into(),
             provenance: "operator_imported_report".into(),
+            retest_of: None,
         };
         storage::record(conn, &run, &digest)?;
         Ok(run)
@@ -233,7 +237,7 @@ pub fn confirm(db: &Db, request: &Confirm) -> AppResult<Run> {
 // 只取窗口 label，必须用 `Window`：内置浏览器会用 `window.add_child` 给工作台窗口挂子 webview，
 // 窗口里一旦有第二个 webview，`WebviewWindow` 参数提取直接失败（Tauri: current webview is not a WebviewWindow），
 // 届时整组验收命令都会以同一条错误不可用。同类命令（transfer / project_hub / 胶囊入口）同此约定。
-pub(super) async fn desktop<R: tauri::Runtime, T: Send + 'static>(
+pub(crate) async fn desktop<R: tauri::Runtime, T: Send + 'static>(
     window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     action: impl FnOnce(&Db) -> AppResult<T> + Send + 'static,

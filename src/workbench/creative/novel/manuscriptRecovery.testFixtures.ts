@@ -8,4 +8,5 @@ export const emptyManuscriptRecoveryApi = {
   writeManuscriptRecovery: vi.fn(async (input: ManuscriptRecoveryWrite) => ({ ...input,
     contentSha256: `recovery-${input.sequence}`, updatedAt: "2026-12-09T10:00:00Z", ownerActive: true })),
   clearManuscriptRecovery: vi.fn(async () => {}),
+  clearSavedManuscriptRecovery: vi.fn(async () => {}),
 };

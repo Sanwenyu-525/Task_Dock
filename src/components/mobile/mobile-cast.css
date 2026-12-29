@@ -98,6 +98,145 @@
   border-color: var(--status-warning-border);
 }
 
+/* 受控画面：外层 inline-flex 与图像同尺寸，覆盖层精确贴合显示区域。 */
+.mobile-control-surface {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.mobile-cast-stage img {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.mobile-control-overlay {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+
+.mobile-control-overlay:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mobile-cast-stage-mode {
+  position: absolute;
+  left: var(--space-2-5);
+  top: var(--space-2-5);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  color: var(--status-ok);
+  background: color-mix(in srgb, var(--surface-raised) 86%, transparent);
+  border: 1px solid var(--border-subtle);
+  pointer-events: none;
+}
+
+/* 受控会话状态与控制条（3B）。 */
+.mobile-cast-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.mobile-cast-control-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mobile-cast-control-title {
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.mobile-cast-control-phase {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-cast-control-phase[data-active="true"] {
+  color: var(--status-ok);
+  font-weight: 600;
+}
+
+.mobile-cast-control-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.mobile-cast-control-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mobile-cast-control-facts dt {
+  font-size: var(--font-size-10-5);
+  color: var(--text-tertiary);
+}
+
+.mobile-cast-control-facts dd {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-cast-control-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.mobile-cast-control-toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mobile-cast-control-disconnect {
+  margin-left: auto;
+}
+
+.mobile-cast-control-note {
+  margin: 0;
+  font-size: var(--font-size-10-5);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 520px) {
+  .mobile-cast-control-disconnect {
+    margin-left: 0;
+  }
+}
+
 .mobile-cast-empty {
   display: flex;
   flex-direction: column;

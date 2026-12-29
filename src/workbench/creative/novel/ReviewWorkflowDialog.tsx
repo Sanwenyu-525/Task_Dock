@@ -5,7 +5,7 @@ import type { ReviewWorkflowOutcome } from "./reviewWorkflowIpc";
 import type { ReviewWorkflowForm } from "./useReviewWorkflow";
 import { ReviewWorkflowObservationPicker } from "./ReviewWorkflowObservationPicker";
 
-export function ReviewWorkflowDialog({ projectId, issueId, hasContinuitySourceMarker, form, busy, checking, blocked, outdated, error, onChange, onClose, onRefresh, onSubmit }: {
+export function ReviewWorkflowDialog({ projectId, issueId, hasContinuitySourceMarker, form, busy, checking, blocked, outdated, lockedFields = false, error, onChange, onClose, onRefresh, onSubmit }: {
   projectId: string;
   issueId: string;
   hasContinuitySourceMarker: boolean;
@@ -14,6 +14,7 @@ export function ReviewWorkflowDialog({ projectId, issueId, hasContinuitySourceMa
   checking: boolean;
   blocked: boolean;
   outdated: boolean;
+  lockedFields?: boolean;
   error: string;
   onChange: (values: Partial<Pick<ReviewWorkflowForm, "reason" | "conclusion" | "outcome" | "assigneeLabel" | "observationId">>) => void;
   onClose: () => void;
@@ -40,30 +41,31 @@ export function ReviewWorkflowDialog({ projectId, issueId, hasContinuitySourceMa
       {form.kind === "reopen" && <p className="novel-meta">保留之前的结论和版本记录，重新打开后需要开始新的修订周期。</p>}
       {review ? <>
         <ReviewWorkflowObservationPicker projectId={projectId} issueId={issueId} hasSourceMarker={hasContinuitySourceMarker}
-          value={form.observationId} disabled={busy || checking || blocked} onChange={observationId => onChange({ observationId })} />
+          value={form.observationId} disabled={busy || checking || blocked || lockedFields} onChange={observationId => onChange({ observationId })} />
         <Field label="复核结果" htmlFor={`${id}-outcome`}>
-          <Select<ReviewWorkflowOutcome> id={`${id}-outcome`} ariaLabel="复核结果" value={form.outcome} block disabled={busy || checking || blocked}
+          <Select<ReviewWorkflowOutcome> id={`${id}-outcome`} ariaLabel="复核结果" value={form.outcome} block disabled={busy || checking || blocked || lockedFields}
             options={[{ value: "passed", label: "通过并关闭问题" }, { value: "failed", label: "未通过，继续修订" }]}
             placeholder="请选择复核结果" onChange={outcome => onChange({ outcome })} />
         </Field>
         <Field label="人工复核结论" htmlFor={`${id}-conclusion`}>
-          <textarea id={`${id}-conclusion`} aria-describedby={`${id}-conclusion-hint`} className="novel-textarea" rows={4} required disabled={busy || checking} readOnly={blocked}
+          <textarea id={`${id}-conclusion`} aria-describedby={`${id}-conclusion-hint`} className="novel-textarea" rows={4} required disabled={busy || checking} readOnly={blocked || lockedFields}
             value={form.conclusion} onChange={event => onChange({ conclusion: event.target.value })} />
         </Field>
         <p id={`${id}-conclusion-hint`} className="novel-meta">写明人工核对了什么，以及通过或未通过的依据。</p>
         <p className="novel-meta">通过后保留修后版本并关闭问题；未通过也保存结论与本次版本，问题继续处于修改中。</p>
       </> : <>
         <Field label="作者记录的处理人称呼（选填）" htmlFor={`${id}-assignee`}>
-          <input id={`${id}-assignee`} aria-describedby={`${id}-assignee-hint`} className="novel-input" value={form.assigneeLabel} disabled={busy || checking} readOnly={blocked}
+          <input id={`${id}-assignee`} aria-describedby={`${id}-assignee-hint`} className="novel-input" value={form.assigneeLabel} disabled={busy || checking} readOnly={blocked || lockedFields}
             onChange={event => onChange({ assigneeLabel: event.target.value })} />
         </Field>
         <p id={`${id}-assignee-hint`} className="novel-meta">仅作项目内记录；实际操作人由系统记录，两者分开保留。</p>
         <Field label={form.kind === "start" ? "修订说明" : "重新打开原因"} htmlFor={`${id}-reason`}>
-          <textarea id={`${id}-reason`} className="novel-textarea" rows={3} required disabled={busy || checking} readOnly={blocked} value={form.reason}
+          <textarea id={`${id}-reason`} className="novel-textarea" rows={3} required disabled={busy || checking} readOnly={blocked || lockedFields} value={form.reason}
             onChange={event => onChange({ reason: event.target.value })} />
         </Field>
       </>}
-      {outdated && <p className="novel-field-error" aria-live="polite">问题已更新，填写内容已保留。重新核对当前版本后才能提交。</p>}
+      {lockedFields && <p role="status" className="novel-meta">提交结果待确认，原填写内容已保留；可原样重试或重新核对。</p>}
+      {outdated && <p className="novel-field-error" aria-live="polite">正文或问题可能已更新，填写内容已保留。重新核对当前版本后才能提交。</p>}
       {error && <p className="novel-field-error" aria-live="polite">{error}</p>}
       <button type="button" className="novel-btn-ghost" disabled={busy || checking} onClick={onRefresh}>重新核对当前版本</button>
     </form>

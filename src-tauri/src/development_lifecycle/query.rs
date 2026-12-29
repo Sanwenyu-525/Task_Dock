@@ -306,7 +306,8 @@ fn filters(request: &LifecycleRequest, mut values: Vec<Value>) -> AppResult<(Str
         values.push(format!("%{literal}%").into());
         let index = values.len();
         where_sql.push_str(&format!(
-            " AND (title LIKE ?{index} ESCAPE '\\' OR description LIKE ?{index} ESCAPE '\\')"
+            " AND (title LIKE ?{index} ESCAPE '\\' OR description LIKE ?{index} ESCAPE '\\'
+              OR id LIKE ?{index} ESCAPE '\\' OR assignee LIKE ?{index} ESCAPE '\\')"
         ));
     }
     for (filter, column) in [

@@ -41,6 +41,7 @@ pub mod item_deletion;
 mod items;
 mod novel;
 mod chapter_directory;
+mod current_chapter;
 mod projects;
 mod types;
 mod validation;
@@ -66,7 +67,7 @@ pub(crate) use novel_delete::{novel_chapter_delete_in_conn, novel_volume_delete_
 
 // ── Tauri 命令 ──────────────────────────────────────────────────────
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_project_list(
     db: State<'_, Arc<Db>>,
     status: Option<String>,
@@ -76,7 +77,7 @@ pub fn workspace_project_list(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_project_get(
     db: State<'_, Arc<Db>>,
     id: String,
@@ -86,7 +87,7 @@ pub fn workspace_project_get(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_project_progress(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -94,7 +95,7 @@ pub fn workspace_project_progress(
     workspace_project_progress_impl(&db, &project_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_project_save(
     db: State<'_, Arc<Db>>,
     id: Option<String>,
@@ -119,7 +120,7 @@ pub fn workspace_project_save(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_project_set_status(
     db: State<'_, Arc<Db>>,
     id: String,
@@ -130,13 +131,13 @@ pub fn workspace_project_set_status(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_project_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<WorkspaceOk> {
     workspace_project_delete_impl(&db, &id)?;
     Ok(WorkspaceOk { ok: true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_set_active_project(
     db: State<'_, Arc<Db>>,
     project_id: Option<String>,
@@ -146,7 +147,7 @@ pub fn workspace_set_active_project(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_instance_get(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -156,7 +157,7 @@ pub fn workspace_instance_get(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_instance_save(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -168,7 +169,7 @@ pub fn workspace_instance_save(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_item_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -178,7 +179,7 @@ pub fn workspace_item_list(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_item_save(
     db: State<'_, Arc<Db>>,
     id: Option<String>,
@@ -207,13 +208,13 @@ pub fn workspace_item_save(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_item_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<WorkspaceOk> {
-    workspace_item_delete_impl(&db, &id)?;
+    workspace_item_delete_legacy_ipc_impl(&db, &id)?;
     Ok(WorkspaceOk { ok: true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_task_link_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -223,7 +224,7 @@ pub fn workspace_task_link_list(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_task_link_add(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -233,7 +234,7 @@ pub fn workspace_task_link_add(
     Ok(WorkspaceOk { ok: true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn workspace_task_unlink(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -245,7 +246,7 @@ pub fn workspace_task_unlink(
 
 // ── 小说卷/章命令（B1，v58）────────────────────────────────────────
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn novel_volume_list(db: State<'_, Arc<Db>>, project_id: String) -> AppResult<NovelVolumeList> {
     Ok(NovelVolumeList {
         volumes: novel_volume_list_impl(&db, &project_id)?,
@@ -253,7 +254,7 @@ pub fn novel_volume_list(db: State<'_, Arc<Db>>, project_id: String) -> AppResul
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn novel_volume_save(
     db: State<'_, Arc<Db>>,
     id: Option<String>,
@@ -266,7 +267,7 @@ pub fn novel_volume_save(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn novel_volume_delete(
     db: State<'_, Arc<Db>>,
     id: String,
@@ -280,7 +281,7 @@ pub fn novel_volume_delete(
     Ok(WorkspaceOk { ok: true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn novel_chapter_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -300,7 +301,7 @@ pub fn novel_chapter_list(
 }
 
 /// 概览轻量入口：按最近更新时间取章节摘要，不读正文。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn novel_chapter_recent_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -309,14 +310,16 @@ pub fn novel_chapter_recent_list(
     novel_chapter_recent_list_impl(&db, &project_id, limit)
 }
 
-#[tauri::command]
-pub fn novel_chapter_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<NovelChapterGot> {
-    Ok(NovelChapterGot {
-        chapter: novel_chapter_get_impl(&db, &id)?,
-    })
+#[tauri::command(async)]
+pub fn novel_chapter_get(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    active_project_id: Option<String>,
+) -> AppResult<NovelChapterGot> {
+    current_chapter::get(&db, &id, active_project_id.as_deref())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn novel_chapter_save(
     db: State<'_, Arc<Db>>,
     id: Option<String>,
@@ -330,19 +333,18 @@ pub fn novel_chapter_save(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn novel_chapter_save_content(
     db: State<'_, Arc<Db>>,
     id: String,
     content: String,
     expected_sha256: Option<String>,
-) -> AppResult<NovelChapterSaved> {
-    Ok(NovelChapterSaved {
-        chapter: novel_chapter_save_content_checked_impl(&db, &id, content, expected_sha256)?,
-    })
+    record_daily_progress: Option<bool>,
+) -> AppResult<NovelChapterContentSaved> {
+    novel_chapter_save_content_with_daily_progress_impl(&db, &id, content, expected_sha256, record_daily_progress.unwrap_or(false))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn novel_chapter_delete(
     db: State<'_, Arc<Db>>,
     id: String,

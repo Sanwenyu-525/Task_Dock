@@ -120,7 +120,7 @@ ph_audit_log
 - `ph_device_keys` **不进备份**（参照现有 `mobile_tls/{cert,key}.pem` 与 `BACKUP_TABLES` 敏感表空 section 策略）。
 - `ph_local_auth_grants` 短时凭证无备份价值，**不进备份**。
 - Android 侧令牌继续用 `expo-secure-store`（Keystore），连接元数据脱敏存 SQLite `kv`。
-- 隐私规则遵循 `AGENTS.md` §7：密钥/令牌/个人路径/本机敏感日志不写可提交文件。
+- 隐私规则：密钥/令牌/个人路径/本机敏感日志不写可提交文件。
 
 ---
 

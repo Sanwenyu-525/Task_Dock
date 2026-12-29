@@ -11,9 +11,9 @@ use crate::agents::now_iso;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
-use super::classify::{classify_section, classify_text};
-use super::gate::ensure_project_readable;
-use super::material_kind::{load_section_manual_kinds, persist_sections};
+use super::classify::{classify_section, classify_text, MaterialCandidate};
+use super::gate::{ensure_project_readable, read_source_snapshot};
+use super::material_kind::{load_section_manual_kinds_in_conn, persist_sections_in_conn};
 use super::read::file_from_row;
 use super::splitter::{parse_source, SectionDraft};
 use super::types::{
@@ -87,7 +87,7 @@ pub fn list_files_kind_impl(
     };
     let limit = limit.unwrap_or(200).clamp(1, 500) as i64;
     let offset = offset.unwrap_or(0) as i64;
-    db.with_read(|conn| {
+    read_source_snapshot(db, |conn| {
         ensure_project_readable(conn, project_id)?;
         let where_sql = "
             WHERE project_id = ?1
@@ -102,7 +102,7 @@ pub fn list_files_kind_impl(
             |row| row.get(0),
         )?;
         let mut stmt = conn.prepare(&format!(
-            "{FILE_SELECT} {where_sql} ORDER BY relative_path COLLATE NOCASE ASC LIMIT ?6 OFFSET ?7"
+            "{FILE_SELECT} {where_sql} ORDER BY relative_path COLLATE NOCASE ASC, root_id ASC, id ASC LIMIT ?6 OFFSET ?7"
         ))?;
         let rows = stmt.query_map(
             params![project_id, root_id, status, query, kind, limit, offset],
@@ -208,7 +208,7 @@ fn preview_file(
     file_id: &str,
     cache_sections: bool,
 ) -> AppResult<NovelSourceFilePreview> {
-    let record = db.with_read(|conn| {
+    let record = read_source_snapshot(db, |conn| {
         ensure_project_readable(conn, project_id)?;
         read_file_record(conn, project_id, file_id)
     })?;
@@ -229,61 +229,14 @@ fn preview_file(
         .iter()
         .map(|section| classify_section(&section.title, &section.content))
         .collect::<Vec<_>>();
-    let manual_sections = load_section_manual_kinds(db, project_id, file_id)?;
-
-    let active = db.with_read(|conn| {
-        conn.query_row(
-            "SELECT status FROM workspace_projects WHERE id = ?1",
-            params![project_id],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()?
-        .map(|status| status == "active")
-        .ok_or_else(|| AppError::NotFound("工作空间项目不存在".into()))
-    })?;
-    let can_write = cache_sections && active;
-    if can_write {
-        if record.file.candidate_kind != file_candidate.kind
-            || record.file.candidate_reason != file_candidate.reason
-        {
-            let now = now_iso();
-            db.with_transaction(|conn| {
-                conn.execute(
-                    "UPDATE novel_source_files
-                     SET candidate_kind = ?3, candidate_reason = ?4, updated_at = ?5
-                     WHERE id = ?1 AND project_id = ?2",
-                    params![file_id, project_id, file_candidate.kind, file_candidate.reason, now],
-                )?;
-                Ok(())
-            })?;
-        }
-        if !parsed.sections.is_empty() {
-            persist_sections(db, project_id, file_id, &parsed.sections, &section_candidates)?;
-        }
-    }
-
-    let mut file = if can_write {
-        db.with_read(|conn| {
-            ensure_project_readable(conn, project_id)?;
-            read_file_record(conn, project_id, file_id).map(|record| record.file)
-        })?
+    // 完成预览时重新核对扫描身份；缓存写与最终返回元数据在同一快照中确定。
+    let finish = |conn: &Connection| finalize_preview_in_conn(
+        conn, project_id, &record, &file_candidate, &parsed.sections, &section_candidates, cache_sections,
+    );
+    let (mut file, manual_sections) = if cache_sections {
+        db.with_transaction(finish)?
     } else {
-        let mut file = record.file.clone();
-        file.candidate_kind = file_candidate.kind.to_string();
-        file.candidate_reason = file_candidate.reason.clone();
-        file.material_kind = file
-            .manual_kind
-            .clone()
-            .unwrap_or_else(|| file_candidate.kind.to_string());
-        file.material_source = if file.manual_kind.is_some() {
-            "manual"
-        } else if file_candidate.kind != "unknown" {
-            "auto"
-        } else {
-            "unknown"
-        }
-        .into();
-        file
+        read_source_snapshot(db, finish)?
     };
     file.section_count = parsed.sections.len() as i64;
     let file_manual = file.manual_kind.clone();
@@ -354,6 +307,67 @@ fn preview_file(
     })
 }
 
+
+/// 来源扫描、归档或手动改判可能发生在磁盘解析期间。只绑定确认过的记录，不把旧分节写入新扫描。
+pub(super) fn finalize_preview_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    original: &FileRecord,
+    file_candidate: &MaterialCandidate,
+    sections: &[SectionDraft],
+    section_candidates: &[MaterialCandidate],
+    cache_sections: bool,
+) -> AppResult<(NovelSourceFile, HashMap<String, String>)> {
+    ensure_project_readable(conn, project_id)?;
+    let file_id = &original.file.id;
+    let current = read_file_record(conn, project_id, file_id)?;
+    if current.absolute_path != original.absolute_path
+        || current.file.root_id != original.file.root_id
+        || current.file.relative_path != original.file.relative_path
+        || current.file.content_hash != original.file.content_hash
+        || current.file.last_scan_id != original.file.last_scan_id
+        || current.file.size_bytes != original.file.size_bytes
+        || current.file.modified_ms != original.file.modified_ms
+        || !matches!(current.file.parse_status.as_str(), "pending" | "parsed" | "duplicate")
+    {
+        return Err(AppError::Conflict("source_file_stale: 预览期间来源扫描已变化，请重新预览".into()));
+    }
+    let active: bool = conn.query_row(
+        "SELECT status='active' FROM workspace_projects WHERE id=?1", [project_id], |row| row.get(0),
+    )?;
+    let can_write = cache_sections && active;
+    let mut file = current.file;
+    if can_write {
+        if conn.is_autocommit() {
+            return Err(AppError::Validation("来源预览缓存必须在事务中保存".into()));
+        }
+        if file.candidate_kind != file_candidate.kind || file.candidate_reason != file_candidate.reason {
+            conn.execute(
+                "UPDATE novel_source_files SET candidate_kind=?3,candidate_reason=?4,updated_at=?5
+                 WHERE id=?1 AND project_id=?2",
+                params![file_id, project_id, file_candidate.kind, file_candidate.reason, now_iso()],
+            )?;
+        }
+        if !sections.is_empty() {
+            persist_sections_in_conn(conn, project_id, file_id, sections, section_candidates)?;
+        }
+        file = read_file_record(conn, project_id, file_id)?.file;
+    } else {
+        // 归档与显式只读预览只投影分类，不写数据库或修改用户手动类型。
+        file.candidate_kind = file_candidate.kind.to_string();
+        file.candidate_reason = file_candidate.reason.clone();
+        file.material_kind = file.manual_kind.clone().unwrap_or_else(|| file_candidate.kind.to_string());
+        file.material_source = if file.manual_kind.is_some() {
+            "manual"
+        } else if file_candidate.kind != "unknown" {
+            "auto"
+        } else {
+            "unknown"
+        }.into();
+    }
+    let manual_sections = load_section_manual_kinds_in_conn(conn, project_id, file_id)?;
+    Ok((file, manual_sections))
+}
 
 pub fn utf16_offsets(text: &str, sections: &[SectionDraft]) -> Vec<(i64, i64)> {
     if sections.is_empty() {

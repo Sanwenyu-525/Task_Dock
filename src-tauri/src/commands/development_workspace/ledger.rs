@@ -111,6 +111,7 @@ pub struct LedgerIssues {
     scanned: usize,
     invalid: usize,
     skipped: usize,
+    scan_failures: usize,
     truncated: bool,
     first_reason: Option<String>,
 }
@@ -130,6 +131,13 @@ impl LedgerIssues {
         }
     }
 
+    fn scan_failure(&mut self, reason: String) {
+        self.scan_failures += 1;
+        if self.first_reason.is_none() {
+            self.first_reason = Some(reason);
+        }
+    }
+
     fn reason(&self) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
         if self.invalid > 0 {
@@ -140,6 +148,9 @@ impl LedgerIssues {
                 "{} 个文件因类型/体积/路径/预算限制被跳过",
                 self.skipped
             ));
+        }
+        if self.scan_failures > 0 {
+            parts.push(format!("{} 处目录枚举失败，结果不完整", self.scan_failures));
         }
         if self.truncated {
             parts.push("记录数超过上限，已截断".to_string());
@@ -228,9 +239,12 @@ pub struct LinkedBuildRecord {
 pub fn valid_linked_build_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
+        // Versioned build IDs may contain dots, but a trailing dot aliases another
+        // directory name on Windows (and also excludes "." and "..").
+        && !id.ends_with('.')
         && id
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
 /// 单个显式关联的构建只读仓库台账元信息。路径、日志和产物内容留在工作台。
@@ -290,54 +304,61 @@ pub fn read_linked_build_record(
     })
 }
 
-/// 枚举目录下的 `.json` 文件（按文件名排序，保证多次读取顺序稳定）。
-pub fn scan_json_files(dir: &Path) -> (Vec<PathBuf>, bool) {
-    let mut files = Vec::new();
-    let mut truncated = false;
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return (files, false);
+// Bound actual directory enumeration, including irrelevant entries and iterator
+// errors. Missing optional category directories are empty; other errors are not.
+fn scan_ledger_dir(
+    dir: &Path,
+    mut include: impl FnMut(&Path, &mut LedgerIssues) -> bool,
+) -> (Vec<PathBuf>, LedgerIssues) {
+    let mut paths = Vec::new();
+    let mut issues = LedgerIssues::default();
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (paths, issues),
+        Err(e) => {
+            issues.scan_failure(format!("无法读取台账目录 {}：{e}", dir.display()));
+            return (paths, issues);
+        }
     };
-    for e in entries.flatten() {
-        if files.len() >= MAX_LEDGER_DIR_ENTRIES {
-            truncated = true;
+    for (index, entry) in entries.enumerate() {
+        if index >= MAX_LEDGER_DIR_ENTRIES {
+            issues.truncated = true;
             break;
         }
-        let p = e.path();
-        let is_json = p
-            .extension()
-            .and_then(|x| x.to_str())
-            .map(|x| x.eq_ignore_ascii_case("json"))
-            .unwrap_or(false);
-        if !is_json {
-            continue;
+        match entry {
+            Ok(entry) => {
+                let path = entry.path();
+                if include(&path, &mut issues) {
+                    paths.push(path);
+                }
+            }
+            Err(e) => {
+                issues.scan_failure(format!("无法枚举台账目录 {}：{e}", dir.display()));
+            }
         }
-        files.push(p);
     }
-    files.sort();
-    (files, truncated)
+    paths.sort();
+    (paths, issues)
+}
+
+/// 枚举目录下的 `.json` 文件（按文件名排序，保证已读条目的顺序稳定）。
+fn scan_json_files(dir: &Path) -> (Vec<PathBuf>, LedgerIssues) {
+    scan_ledger_dir(dir, |path, _| {
+        path.extension()
+            .and_then(|x| x.to_str())
+            .is_some_and(|x| x.eq_ignore_ascii_case("json"))
+    })
 }
 
 /// 枚举 `builds/` 下的构建目录（每个目录内含 `build.json`）。
-pub fn scan_build_dirs(dir: &Path) -> (Vec<PathBuf>, bool) {
-    let mut dirs = Vec::new();
-    let mut truncated = false;
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return (dirs, false);
-    };
-    for e in entries.flatten() {
-        if dirs.len() >= MAX_LEDGER_DIR_ENTRIES {
-            truncated = true;
-            break;
+fn scan_build_dirs(dir: &Path) -> (Vec<PathBuf>, LedgerIssues) {
+    scan_ledger_dir(dir, |path, issues| match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta.file_type().is_dir() && !meta.file_type().is_symlink(),
+        Err(e) => {
+            issues.scan_failure(format!("无法读取台账目录条目 {}：{e}", path.display()));
+            false
         }
-        let p = e.path();
-        // 符号链接目录不跟进：避免把仓库外的目录当成台账内容。
-        match std::fs::symlink_metadata(&p) {
-            Ok(meta) if meta.file_type().is_dir() && !meta.file_type().is_symlink() => dirs.push(p),
-            _ => continue,
-        }
-    }
-    dirs.sort();
-    (dirs, truncated)
+    })
 }
 
 pub fn json_string(v: &serde_json::Value, key: &str) -> Option<String> {
@@ -381,18 +402,10 @@ pub fn parse_ledger_tasks(
     budget: &mut u64,
 ) -> (Vec<DwsLedgerTask>, LedgerIssues) {
     let dir = root.join("tasks");
-    let (files, dir_truncated) = scan_json_files(&dir);
-    let mut issues = LedgerIssues {
-        truncated: dir_truncated,
-        ..Default::default()
-    };
+    let (files, mut issues) = scan_json_files(&dir);
     let mut out = Vec::new();
     for p in files {
         issues.scanned += 1;
-        if out.len() >= MAX_LEDGER_TASKS {
-            issues.truncated = true;
-            break;
-        }
         let v = match read_json_entry(&p, root, budget) {
             Ok(v) => v,
             Err(LedgerReadError::Skipped(r)) => {
@@ -434,7 +447,7 @@ pub fn parse_ledger_tasks(
             repo_root: owner.root.clone(),
         });
     }
-    out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    issues.truncated |= retain_latest_tasks(&mut out);
     (out, issues)
 }
 
@@ -444,18 +457,10 @@ pub fn parse_ledger_snapshots(
     budget: &mut u64,
 ) -> (Vec<DwsLedgerSnapshot>, LedgerIssues) {
     let dir = root.join("snapshots");
-    let (files, dir_truncated) = scan_json_files(&dir);
-    let mut issues = LedgerIssues {
-        truncated: dir_truncated,
-        ..Default::default()
-    };
+    let (files, mut issues) = scan_json_files(&dir);
     let mut out = Vec::new();
     for p in files {
         issues.scanned += 1;
-        if out.len() >= MAX_LEDGER_SNAPSHOTS {
-            issues.truncated = true;
-            break;
-        }
         let v = match read_json_entry(&p, root, budget) {
             Ok(v) => v,
             Err(LedgerReadError::Skipped(r)) => {
@@ -480,7 +485,7 @@ pub fn parse_ledger_snapshots(
         });
     }
     // 前端按 createdAt 倒序展示，后端也统一排序，避免依赖文件系统顺序。
-    out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    issues.truncated |= retain_latest_snapshots(&mut out);
     (out, issues)
 }
 
@@ -490,18 +495,10 @@ pub fn parse_ledger_builds(
     budget: &mut u64,
 ) -> (Vec<DwsLedgerBuild>, LedgerIssues) {
     let dir = root.join("builds");
-    let (dirs, dir_truncated) = scan_build_dirs(&dir);
-    let mut issues = LedgerIssues {
-        truncated: dir_truncated,
-        ..Default::default()
-    };
+    let (dirs, mut issues) = scan_build_dirs(&dir);
     let mut out = Vec::new();
     for d in dirs {
         issues.scanned += 1;
-        if out.len() >= MAX_LEDGER_BUILDS {
-            issues.truncated = true;
-            break;
-        }
         let v = match read_json_entry(&d.join("build.json"), root, budget) {
             Ok(v) => v,
             Err(LedgerReadError::Skipped(r)) => {
@@ -558,28 +555,59 @@ pub fn parse_ledger_builds(
             repo_root: owner.root.clone(),
         });
     }
-    out.sort_by(|a, b| b.started_at.cmp(&a.started_at));
+    issues.truncated |= retain_latest_observed_builds(&mut out, MAX_LEDGER_BUILDS);
     (out, issues)
 }
 
-// Rank the builds actually read. Per-repository file and byte caps may
+// Rank the records actually read. Per-repository file and byte caps may
 // already have omitted other records; this does not expand that read budget.
-fn retain_latest_observed_builds(builds: &mut Vec<DwsLedgerBuild>, limit: usize) -> bool {
-    builds.sort_by_cached_key(|build| {
-        let started = build
-            .started_at
-            .as_deref()
-            .and_then(|at| chrono::DateTime::parse_from_rfc3339(at.trim()).ok());
+fn retain_latest_observed<T>(
+    rows: &mut Vec<T>,
+    limit: usize,
+    fields: impl Fn(&T) -> (Option<&str>, &str, &str, &str),
+) -> bool {
+    rows.sort_by_cached_key(|row| {
+        let (raw_time, repo, id, name) = fields(row);
+        let time =
+            raw_time.and_then(|value| chrono::DateTime::parse_from_rfc3339(value.trim()).ok());
         (
-            std::cmp::Reverse(started),
-            build.repo_root.clone(),
-            build.id.clone(),
-            build.repo_name.clone(),
+            std::cmp::Reverse(time),
+            repo.to_owned(),
+            id.to_owned(),
+            name.to_owned(),
         )
     });
-    let truncated = builds.len() > limit;
-    builds.truncate(limit);
+    let truncated = rows.len() > limit;
+    rows.truncate(limit);
     truncated
+}
+
+fn retain_latest_tasks(tasks: &mut Vec<DwsLedgerTask>) -> bool {
+    retain_latest_observed(tasks, MAX_LEDGER_TASKS, |r| {
+        (
+            Some(r.updated_at.as_str()),
+            r.repo_root.as_str(),
+            r.id.as_str(),
+            r.repo_name.as_str(),
+        )
+    })
+}
+
+fn retain_latest_snapshots(snapshots: &mut Vec<DwsLedgerSnapshot>) -> bool {
+    retain_latest_observed(snapshots, MAX_LEDGER_SNAPSHOTS, |r| {
+        (
+            r.created_at.as_deref(),
+            r.repo_root.as_str(),
+            r.id.as_str(),
+            r.repo_name.as_str(),
+        )
+    })
+}
+
+fn retain_latest_observed_builds(builds: &mut Vec<DwsLedgerBuild>, limit: usize) -> bool {
+    retain_latest_observed(builds, limit, |r| {
+        (r.started_at.as_deref(), &r.repo_root, &r.id, &r.repo_name)
+    })
 }
 
 #[cfg(test)]
@@ -652,27 +680,24 @@ pub fn dws_build_trace_impl(
         links = list_links_impl(conn, project_id, None)?;
         bases = dev_project_bases(conn, project_id)?;
 
+        // Match the same three project-owned sources as task_refs / task_in_project_scope.
+        // The window count precedes LIMIT, so the coverage denominator stays exact.
         let mut stmt = conn.prepare(
-            "SELECT task_id FROM workspace_task_links WHERE project_id = ?1
-             ORDER BY created_at, task_id",
+            "WITH project_tasks AS (
+               SELECT task_id FROM task_plan_links WHERE project_id = ?1 AND task_id <> ''
+               UNION SELECT task_id FROM workspace_task_links WHERE project_id = ?1 AND task_id <> ''
+               UNION SELECT task_id FROM dws_task_links WHERE project_id = ?1 AND task_id <> ''
+             )
+             SELECT task_id, COUNT(*) OVER () FROM project_tasks ORDER BY task_id LIMIT ?2",
         )?;
-        let ws = stmt.query_map(params![project_id], |r| r.get::<_, String>(0))?;
-        for w in ws {
-            let tid = w.map_err(AppError::from)?;
-            if !tid.is_empty() && !trace_task_ids.contains(&tid) {
-                trace_task_ids.push(tid);
-            }
+        let rows = stmt.query_map(params![project_id, TRACE_TASK_CAP as i64], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, usize>(1)?))
+        })?;
+        for row in rows {
+            let (task_id, total) = row?;
+            trace_task_ids.push(task_id);
+            acceptance_tasks_total = total;
         }
-        for l in &links {
-            if !l.task_id.is_empty() && !trace_task_ids.contains(&l.task_id) {
-                trace_task_ids.push(l.task_id.clone());
-            }
-        }
-        // 先按稳定顺序排序再截断：任务上限命中时，「覆盖了哪些任务」不能随
-        // 查询计划或链接创建顺序漂移。total 保留截断前数量，供 UI 显示覆盖比例。
-        trace_task_ids.sort();
-        acceptance_tasks_total = trace_task_ids.len();
-        trace_task_ids.truncate(TRACE_TASK_CAP);
         Ok(())
     })?;
 
@@ -838,21 +863,14 @@ pub fn dws_build_trace_impl(
     }
 
     // 全局上限：多仓库聚合后总量仍需封顶，并如实标记截断。
-    let mut aggregate_truncated = false;
-    if tasks.len() > MAX_LEDGER_TASKS {
-        tasks.truncate(MAX_LEDGER_TASKS);
-        aggregate_truncated = true;
-    }
-    if snapshots.len() > MAX_LEDGER_SNAPSHOTS {
-        snapshots.truncate(MAX_LEDGER_SNAPSHOTS);
-        aggregate_truncated = true;
-    }
+    let mut aggregate_truncated = retain_latest_tasks(&mut tasks);
+    aggregate_truncated |= retain_latest_snapshots(&mut snapshots);
     aggregate_truncated |= retain_latest_observed_builds(&mut builds, MAX_LEDGER_BUILDS);
 
     let ledger_available = out_sources.iter().any(|s| s.available);
     let ledger_reason = if ledger_available {
         if aggregate_truncated {
-            Some("多仓库台账记录超过上限，部分记录未展示；已读取的构建按开始时间排序".to_string())
+            Some("多仓库台账记录超过上限，部分记录未展示；各类已读取记录已按时间排序".to_string())
         } else {
             None
         }

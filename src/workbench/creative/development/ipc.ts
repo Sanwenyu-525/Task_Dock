@@ -11,6 +11,10 @@ import type {
   DwsTaskLink,
 } from "./types";
 
+export const runSnapshotBuild = (input: {
+  projectId: string; devProjectId: string; snapshot: string; commit: string; platform: string;
+}) => creativeInvoke<string>("dws_build_run", { input });
+
 /** E1：开发项目关联摘要（仓库 / 任务 / 只读 Git 摘要）。 */
 export const dwsDevelopmentSummary = (projectId: string) =>
   creativeInvoke<{ summary: DwsDevelopmentSummary }>("dws_development_summary", {

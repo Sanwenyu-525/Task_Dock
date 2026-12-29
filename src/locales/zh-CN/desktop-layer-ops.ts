@@ -1,6 +1,16 @@
 //! 桌面层 · 桌面舱文件操作模块文案（多选 / 右键 / 批量 / 重命名 / 新建 / 拖拽归类）。
 //! 只由「桌面舱文件操作」模块维护；键名沿用 `desktopLayer.*` 前缀。
 export const messages = {
+  "desktopLayer.layout.readUnavailable": "桌面文件读取失败，当前显示的缓存不代表真实目录。请刷新后重试。",
+  "desktopLayer.layout.versionUnavailable": "桌面布局版本暂不可用，请刷新后重试",
+  "desktopLayer.layout.orderIncomplete": "当前桌面文件列表不完整或无法确认，已阻止覆盖排序，请刷新后重试",
+  "desktopLayer.layout.selectionChanged": "桌面文件已变化，请刷新并重新选择",
+  "desktopLayer.layout.undoUnavailable": "本次写入已返回结果，但撤销版本不可用",
+  "desktopLayer.fileJob.partial": "任务未全部完成：成功 {ok}，部分完成 {partial}，失败 {failed}，跳过 {skipped}，未处理 {remaining}。",
+  "desktopLayer.fileJob.cancelled": "任务已取消：成功 {ok}，部分完成 {partial}，失败 {failed}，跳过 {skipped}，未处理 {remaining}。",
+  "desktopLayer.fileJob.failed": "任务失败：成功 {ok}，部分完成 {partial}，失败 {failed}，跳过 {skipped}，未处理 {remaining}。",
+  "desktopLayer.fileJob.unconfirmed": "文件操作结果未确认，请检查任务队列和文件，不要直接重试。",
+  "desktopLayer.fileJob.unconfirmedReason": "文件操作状态未确认（{reason}），请检查任务队列和文件，不要直接重试。",
   "desktopLayer.cabin.opOpen": "打开",
   "desktopLayer.cabin.opShelf": "暂存到 Task Dock",
   "desktopLayer.cabin.opShelfAdded": "已暂存 {count} 项",

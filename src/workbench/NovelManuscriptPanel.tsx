@@ -56,9 +56,21 @@ import {
 } from "./creative/novel/ManuscriptChapterSwitcher";
 import {
   describeReadingWidth,
+  readReadingWidth,
+  writeReadingWidth,
   type ReadingWidth,
 } from "./creative/novel/readingWidth";
+import {
+  formatManuscriptFontSize,
+  MANUSCRIPT_FONT_DEFAULT,
+  MANUSCRIPT_FONT_MAX,
+  MANUSCRIPT_FONT_MIN,
+} from "./creative/novel/manuscriptFontSize";
+import { useManuscriptFontZoom } from "./creative/novel/useManuscriptFontZoom";
 import { ManuscriptSelectionActions } from "./creative/novel/ManuscriptSelectionActions";
+import { ManuscriptAnnotations, captureAnnotation, retainAnnotationCapture, type AnnotationCapture } from "./creative/novel/ManuscriptAnnotations";
+import { ManuscriptSelectionBackdrop, type ManuscriptSavedMark } from "./creative/novel/ManuscriptSelectionBackdrop";
+import { ManuscriptSelectionToolbar } from "./creative/novel/ManuscriptSelectionToolbar";
 import { useManuscriptDirectory } from "./creative/novel/useManuscriptDirectory";
 import { ManuscriptDirectoryPagination } from "./creative/novel/ManuscriptDirectoryPagination";
 import { readNovelDirectory } from "./creative/novel/readNovelDirectory";
@@ -72,7 +84,6 @@ import {
   novelChapterSave,
   novelChapterSaveContent,
   novelDailyGoalGet,
-  novelDailyGoalRecordDesktop,
   novelDailyGoalSet,
   novelDraftInboxList,
   novelHandoffGet,
@@ -95,6 +106,7 @@ import { ChapterResearchHistory, ChapterResearchPanel } from "./creative/novel/C
 import { chapterResearchWriter } from "./creative/novel/chapterResearchManuscript";
 import { useManuscriptWritingFocus } from "./creative/novel/useManuscriptWritingFocus";
 import { ChapterWordGoal } from "./creative/novel/ChapterWordGoal";
+import { handoffIndexAtCaret, handoffParagraphRange } from "./creative/novel/manuscriptHandoffParagraphs";
 import { NovelHandoffStrip } from "./creative/novel/NovelHandoffStrip";
 import { NovelDailyGoalEntry } from "./creative/novel/NovelDailyGoalEntry";
 import { NovelDailyGoalDialog } from "./creative/novel/NovelDailyGoalDialog";
@@ -111,23 +123,65 @@ import {
   type ChapterRefCounts,
 } from "./creative/novel/types";
 import { errorMessage } from "../lib/errors";
+import { copyText } from "../lib/clipboard";
 import { elapsedMs, manuscriptTrace } from "./manuscriptDiagnostics";
 import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
 import { useManuscriptResume } from "./creative/novel/useManuscriptResume";
 import { useManuscriptChapterEntry } from "./creative/novel/useManuscriptChapterEntry";
 import { useManuscriptRecovery } from "./creative/novel/useManuscriptRecovery";
 import { ManuscriptRecovery } from "./creative/novel/ManuscriptRecovery";
+import { RevisionImpactPanel } from "./creative/novel/RevisionImpactPanel";
+import type { RevisionImpactBasis } from "./creative/novel/manuscriptIpc";
 import { useManuscriptConflict } from "./creative/novel/useManuscriptConflict";
+import { annotationApplyReceiptLookup, applyAnnotationRevision, isAnnotationApplyReceipt, readAnnotationApplyReceipt,
+  type AnnotationApplyHandler, type AnnotationApplyReceiptHandler, type AnnotationApplyReceiptLookup,
+  type AnnotationApplyReceipt, type AnnotationApplyOutcome, type AnnotationApplyObservation } from "./creative/novel/annotationRevisionApplyIpc";
 
 const AUTOSAVE_MS = 900;
 /** 「已自动保存」成功提示展示时长；到时自动收起，回到不占位的静默态。 */
 const SAVED_PILL_VISIBLE_MS = 3000;
 const EXTERNAL_KINDS = ["novel.volume", "novel.chapter"];
+
+// In-memory, same-renderer session only. No manuscript or proposal text is
+// retained in uncertain-operation metadata or persisted across restarts.
+const pendingAnnotationApplies = new Map<string, AnnotationApplyReceiptLookup>();
+// A child can unmount while its receipt arrives. Keep bounded metadata for
+// exact read-only checks on return, not the body or receipt itself.
+const observedAnnotationApplies = new Map<string, AnnotationApplyReceiptLookup>();
+const annotationScopeKey = (projectId: string, chapterId: string) => JSON.stringify([projectId, chapterId]);
+const sameAnnotationLookup = (a: AnnotationApplyReceiptLookup, b: AnnotationApplyReceiptLookup) =>
+  (Object.keys(a) as Array<keyof AnnotationApplyReceiptLookup>).every(key => a[key] === b[key]);
+type AnnotationMutationLease = {
+  lookup: AnnotationApplyReceiptLookup;
+  body: string;
+  hash: string;
+  token: number;
+};
+// Only the actual author-apply command uses this classifier. Its Rust guard
+// and transaction return these explicit business errors before commit; commit
+// failures are database errors. Never infer rejection from error text, an
+// adapter Error, a missing receipt, or a normalized legacy/transport error.
+function annotationTransactionRejected(error: unknown): boolean {
+  if (!error || typeof error !== "object" || error instanceof Error || Array.isArray(error)) return false;
+  const e = error as Record<string, unknown>;
+  if (!["code", "category", "severity", "retryable", "message"].every(key => Object.hasOwn(e, key)) ||
+      typeof e.message !== "string" || !e.message.trim()) return false;
+  return (e.code === "VALIDATION_ERROR" && e.category === "validation" && e.severity === "warning" && e.retryable === true)
+    || (e.code === "CONFLICT" && e.category === "conflict" && e.severity === "warning" && e.retryable === false)
+    || (e.code === "NOT_FOUND" && e.category === "not_found" && e.severity === "warning" && e.retryable === false)
+    || (e.code === "PERMISSION_DENIED" && e.category === "permission" && e.severity === "error" && e.retryable === false);
+}
+async function manuscriptSha256(body: string): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error("当前环境无法校验正文指纹");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 const INSPECTOR_MIN_WIDTH = 260;
 const INSPECTOR_MAX_WIDTH = 380;
 const INSPECTOR_DEFAULT_WIDTH = 300;
 /** 正文与资料栏之间的拖拽命中带宽度；宽度预算必须扣除它才是真实正文列。 */
-const INSPECTOR_RESIZER_WIDTH = 6;
+// The prototype gutter is 12px (10px in narrow tiers); reserve the maximum.
+const INSPECTOR_RESIZER_WIDTH = 12;
 const INSPECTOR_BODY_MIN_WIDTH = 520;
 const INSPECTOR_DRAWER_BREAKPOINT = 820.5;
 /** 与 manuscript.css 的 `@container workspace-split (max-width: 820px)` 对齐：窄档目录改为覆盖抽屉。 */
@@ -174,7 +228,8 @@ function persistInspectorWidth(width: number): void {
 
 // 自动保存 / 纯文本说明：不占正文视觉流，收进底部状态条右侧图标的 data-tip。
 const EDITOR_HINT =
-  `停止输入约 ${AUTOSAVE_MS / 1000} 秒后自动写入本地数据库；失焦、切换章节、切换模块与切换项目时立即保存。` +
+  `停止输入约 ${AUTOSAVE_MS / 1000} 秒后自动写入本地数据库；失焦、切换章节、切换模块与切换项目时立即保存；Ctrl+S 立即保存。` +
+  "Ctrl+滚轮或 Ctrl+加减调整字号，Ctrl+0 恢复默认；Alt+↑/↓ 切换上一章/下一章。" +
   "纯文本保存，不解析 Markdown；单章上限 8 MiB。";
 
 type NoticeKind = "ok" | "error" | "info";
@@ -222,12 +277,7 @@ function countWords(text: string): number {
   return count;
 }
 
-/** 与 write-handoff 原型一致：空行分段；光标前的空行段数即当前段落索引。 */
-function paragraphIndexAtCaret(content: string, caret: number): number {
-  const safeCaret = Math.max(0, Math.min(caret, content.length));
-  const before = content.slice(0, safeCaret);
-  return Math.max(0, before.split(/\n\s*\n/).length - 1);
-}
+type PendingHandoffLocate = { projectId: string; chapterId: string; paragraphIndex: number; mode: NovelHandoffMode };
 
 function trimTitle(title: string): string {
   return title.trim();
@@ -264,11 +314,31 @@ export default function NovelManuscriptPanel({
 }: NovelManuscriptPanelProps) {
   const [volumes, setVolumes] = useState<NovelVolume[]>([]);
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
+  const liveDirectory = useRef(chapters);
+  useLayoutEffect(() => { liveDirectory.current = chapters; }, [chapters]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [chapter, setChapter] = useState<NovelChapter | null>(null);
   const [draft, setDraft] = useState("");
+  const [retainedDirectoryDraft, setRetainedDirectoryDraft] = useState<{ projectId: string; chapterId: string; copied: boolean } | null>(null);
+  const retainedDirectoryRef = useRef<typeof retainedDirectoryDraft>(null);
+  const annotationMutationRef = useRef<AnnotationMutationLease | null>(null);
+  const [annotationMutationBusy, setAnnotationMutationBusy] = useState(false);
+  const [, refreshAnnotationReceiptPresence] = useState(0);
+  const annotationReceiptCheckRef = useRef<string | null>(null);
+  const [annotationReceiptChecking, setAnnotationReceiptChecking] = useState(false);
+  const [annotationReceiptObservation, setAnnotationReceiptObservation] = useState<AnnotationApplyObservation>();
+  const [postApplyImpact, setPostApplyImpact] = useState<{
+    projectId: string; chapterId: string; operationId: string; basis: RevisionImpactBasis;
+  } | null>(null);
+  const pendingReceiptLookup = selectedId ? pendingAnnotationApplies.get(annotationScopeKey(projectId, selectedId)) : undefined;
+  const [copyingRetainedDraft, setCopyingRetainedDraft] = useState(false);
+  const copyingRetainedRef = useRef(false);
+  const retainedEditor = retainedDirectoryDraft?.projectId === projectId && retainedDirectoryDraft.chapterId === selectedId;
   const [loading, setLoading] = useState(true);
   const [chapterLoading, setChapterLoading] = useState(false);
+  const [chapterReadAttempt, setChapterReadAttempt] = useState(0);
+  const [chapterReadFault, setChapterReadFault] = useState<{ projectId: string; chapterId: string; message: string } | null>(null);
+  const [bodyRefreshFault, setBodyRefreshFault] = useState<{ projectId: string; chapterId: string; message: string; retrying: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   /** 「已自动保存」短暂确认到时后置为 true；离开 saved 态立即复位。 */
@@ -350,6 +420,15 @@ const [findNonce, setFindNonce] = useState(0);
   const inspectorMaxWidth = inspectorMaxForFrame(frameWidth);
   const narrowLayout = inspectorMaxWidth === null;
   const inspectorOpen = inspectorIntent?.open ?? (!immersiveMode && !narrowLayout);
+  const annotationKey = JSON.stringify([projectId, selectedId]);
+  const [annotationPanel, setAnnotationPanel] = useState<{ key: string; selected: boolean; capture: AnnotationCapture | null } | null>(null);
+  const currentAnnotationPanel = annotationPanel?.key === annotationKey ? annotationPanel : null;
+  const annotationsSelected = !!currentAnnotationPanel?.selected;
+  const [savedAnnotationMarks, setSavedAnnotationMarks] = useState<{ key: string; draft: string; marks: readonly ManuscriptSavedMark[] } | null>(null);
+  const receiveSavedAnnotationMarks = useCallback((body: string, marks: readonly ManuscriptSavedMark[]) => {
+    setSavedAnnotationMarks(previous => previous?.key === annotationKey && previous.draft === body && JSON.stringify(previous.marks) === JSON.stringify(marks) ? previous : { key: annotationKey, draft: body, marks });
+  }, [annotationKey]);
+  useEffect(() => { setAnnotationPanel(null); }, [annotationKey]);
   const drawerActive = narrowLayout && inspectorOpen && Boolean(selectedId) && !chapterLoading;
   const inspectorRef = useRef<HTMLElement>(null);
   const inspectorToggleRef = useRef<HTMLButtonElement>(null);
@@ -368,14 +447,14 @@ const [findNonce, setFindNonce] = useState(0);
     if (drawerActive) {
       const aside = inspectorRef.current;
       if (aside && !aside.contains(document.activeElement)) {
-        (aside.querySelector<HTMLElement>(".chapter-context-title-main") ?? aside)
+        (aside.querySelector<HTMLElement>(".novel-inspector-view:not([hidden]) .chapter-context-title-main") ?? aside)
           .focus({ preventScroll: true });
       }
     } else if (restoreInspectorFocus.current || (previouslyOpen && document.activeElement === document.body)) {
       restoreInspectorFocus.current = false;
       (inspectorToggleRef.current ?? manuscriptEditorRef.current)?.focus({ preventScroll: true });
     }
-  }, [drawerActive]);
+  }, [drawerActive, annotationsSelected]);
 
   const directoryId = useId();
   const editorHintId = useId();
@@ -443,13 +522,18 @@ const [findNonce, setFindNonce] = useState(0);
    * 正文列阅读宽度档位：comfort = 舒适（约 46 汉字/行），wide = 宽屏（占满编辑列）。
    * 只影响正文列最大宽度，不改变编辑器结构与保存状态机。
    */
-  const [readingWidth, setReadingWidth] = useState<ReadingWidth>("comfort");
+  const [readingWidth, setReadingWidth] = useState<ReadingWidth>(
+    () => readReadingWidth() ?? "comfort",
+  );
+  /** 当前正文选区的非空白字数；无选区时为 0，不参与保存与派生统计。 */
+  const [selectedWords, setSelectedWords] = useState(0);
   /**
    * 切换阅读宽度：始终切换选中态与 aria-pressed；按正文列实际宽生成轻提示
    * （不足时给出实际行宽/约字数，正文列未挂载时提示切回正文后生效）。
    */
   const selectReadingWidth = (next: ReadingWidth) => {
     setReadingWidth(next);
+    writeReadingWidth(next);
     // 实测正文列（textarea 铺满居中列）宽；空章态未挂载时 actual 为 0，提示切回正文后生效。
     const rect = textareaRef.current?.getBoundingClientRect();
     const actual = rect ? Math.round(rect.width) : 0;
@@ -463,15 +547,32 @@ const [findNonce, setFindNonce] = useState(0);
   // 空白章节先显示写作引导，主动开始写作才挂载 textarea。
   const [editorEngaged, setEditorEngaged] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const { fontSize, fontStyle, stepFont, resetFont } = useManuscriptFontZoom(
+    rootRef,
+    textareaRef,
+    Boolean(selectedId && !chapterLoading),
+  );
+  const updateSelectionWordCount = (element: HTMLTextAreaElement) => {
+    const { selectionStart, selectionEnd, value } = element;
+    const next =
+      selectionEnd > selectionStart
+        ? countWords(value.slice(selectionStart, selectionEnd))
+        : 0;
+    setSelectedWords((previous) => (previous === next ? previous : next));
+  };
   const { initialFocusRef, selectFromDirectory } = useManuscriptChapterEntry(projectId, {
     initialChapterId, onInitialChapterApplied, issueReturn, onNotice,
   });
   const chapterReady = chapter?.id === selectedId && chapter?.projectId === projectId && !chapterLoading;
+  const selectedReadFault = chapterReadFault?.projectId === projectId && chapterReadFault.chapterId === selectedId ? chapterReadFault : null;
+  const selectedRefreshFault = bodyRefreshFault?.projectId === projectId && bodyRefreshFault.chapterId === selectedId ? bodyRefreshFault : null;
+  const editorBodyAvailable = !!selectedId && !chapterLoading && !selectedReadFault && chapter?.id === selectedId;
   const mentions = useManuscriptMentions(projectId, chapterReady ? selectedId : null, draft);
   const mentionRanges = mentions.activeCategory ? mentions.matches[mentions.activeCategory].ranges : undefined;
   const emptyGuide = draft.length === 0 && !archived && !editorEngaged;
   const rememberPosition = useManuscriptResume(projectId, selectedId, chapterReady, textareaRef, initialFocusRef.current, emptyGuide);
   const treeScrollRef = useRef<HTMLDivElement | null>(null);
+  const pendingDirectoryLocate = useRef<{ projectId: string; chapterId: string } | null>(null);
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
   const [chapterCounts, setChapterCounts] = useState<ChapterRefCounts>(
     EMPTY_CHAPTER_REF_COUNTS,
@@ -487,9 +588,19 @@ const [findNonce, setFindNonce] = useState(0);
   const [dailyGoalState, setDailyGoalState] = useState<NovelDailyGoalState | null>(null);
   const [dailyGoalLoading, setDailyGoalLoading] = useState(false);
   const [dailyGoalError, setDailyGoalError] = useState<string | null>(null);
-  const [goalDialogOpen, setGoalDialogOpen] = useState(false);
+  const [dailySaveUnconfirmed, setDailySaveUnconfirmed] = useState(false);
+  const goalFormId = useRef(0);
+  const goalWriteId = useRef<number | null>(null);
+  const [goalForm, setGoalForm] = useState<(Pick<NovelDailyGoalState, "projectId" | "target" | "restDays"> & { id: number }) | null>(null);
   const [goalSaving, setGoalSaving] = useState(false);
   const [goalSaveError, setGoalSaveError] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    // Invalidate even A → B → A and archive/restore round trips. A previously
+    // submitted write may finish in its own project, never in this form.
+    ++goalFormId.current; goalWriteId.current = null;
+    setGoalForm(null); setGoalSaving(false); setGoalSaveError(null);
+  }, [projectId, archived]);
 
   const handoffRequestSeqRef = useRef(0);
   const dailyRequestSeqRef = useRef(0);
@@ -498,7 +609,7 @@ const [findNonce, setFindNonce] = useState(0);
   const handoffModeRef = useRef<NovelHandoffMode>("edit");
   const lastHandoffSignatureRef = useRef<string | null>(null);
   const handoffFlushRef = useRef<(mode?: NovelHandoffMode) => void>(() => {});
-  const pendingHandoffLocateRef = useRef<{ chapterId: string; paragraphIndex: number } | null>(null);
+  const pendingHandoffLocateRef = useRef<PendingHandoffLocate | null>(null);
 
   const refreshHandoff = useCallback(async () => {
     if (!projectId) return;
@@ -534,35 +645,28 @@ const [findNonce, setFindNonce] = useState(0);
     }
   }, [projectId]);
 
-  const recordDesktopDailyDelta = useCallback(async (chapterId: string, deltaWords: number) => {
-    if (!projectId || !Number.isFinite(deltaWords) || deltaWords <= 0) return;
-    try {
-      const result = await novelDailyGoalRecordDesktop(projectId, deltaWords);
-      if (mountedRef.current && projectRef.current === projectId && selectedRef.current === chapterId) {
-        setDailyGoalState(result);
-        setDailyGoalError(null);
-      }
-    } catch (error) {
-      if (mountedRef.current) setDailyGoalError(errorMessage(error));
-    }
-  }, [projectId]);
+  const refreshDailyGoalRef = useRef(refreshDailyGoal);
+  refreshDailyGoalRef.current = refreshDailyGoal;
 
   const saveComputerHandoff = useCallback(async (mode: NovelHandoffMode = handoffModeRef.current, immediate = false) => {
     const currentProjectId = projectRef.current;
     const currentChapterId = selectedRef.current;
-    if (!currentProjectId || !currentChapterId || archivedRef.current) return;
+    const owner = chapterOwnerRef.current;
+    if (!currentProjectId || !currentChapterId || owner?.projectId !== currentProjectId || owner.chapterId !== currentChapterId ||
+        archivedRef.current || retainedDirectoryRef.current || annotationMutationRef.current) return;
 
     const textarea = textareaRef.current;
     const content = draftRef.current;
-    const caret = textarea?.selectionStart ?? content.length;
-    const paragraphIndex = paragraphIndexAtCaret(content, caret);
+    const editorLength = textarea?.value.length ?? content.replace(/\r\n/g, "\n").length;
+    const caret = textarea?.selectionStart ?? editorLength;
+    const paragraphIndex = handoffIndexAtCaret(content, caret, mode);
     const scrollableDistance = textarea && textarea.scrollHeight > textarea.clientHeight
       ? textarea.scrollHeight - textarea.clientHeight
       : 0;
     const percent = textarea && scrollableDistance > 0
       ? Math.round((textarea.scrollTop / scrollableDistance) * 100)
-      : Math.round((caret / Math.max(1, content.length)) * 100);
-    const signature = `${currentChapterId}:${paragraphIndex}:${mode}:${percent}`;
+      : Math.round((caret / Math.max(1, editorLength)) * 100);
+    const signature = JSON.stringify([currentProjectId, currentChapterId, paragraphIndex, mode, percent]);
     if (!immediate && lastHandoffSignatureRef.current === signature) return;
     lastHandoffSignatureRef.current = signature;
     handoffModeRef.current = mode;
@@ -578,16 +682,19 @@ const [findNonce, setFindNonce] = useState(0);
       });
       if (
         mountedRef.current &&
-        seq === handoffSaveSeqRef.current &&
+        seq === handoffSaveSeqRef.current && result?.projectId === currentProjectId &&
         projectRef.current === currentProjectId &&
         selectedRef.current === currentChapterId
       ) {
         setHandoffState(result);
         setHandoffError(null);
+        // Existing handoff publishes the snapshot. Read back evidence only;
+        // never repeat an additive word-count write or infer phone delivery.
+        if (immediate) void refreshDailyGoalRef.current();
       }
     } catch {
       // 接力位置是辅助同步：失败不打断写作、不弹保存冲突。
-      lastHandoffSignatureRef.current = null;
+      if (seq === handoffSaveSeqRef.current && lastHandoffSignatureRef.current === signature) lastHandoffSignatureRef.current = null;
     }
   }, []);
 
@@ -595,10 +702,16 @@ const [findNonce, setFindNonce] = useState(0);
     if (archivedRef.current) return;
     handoffModeRef.current = mode;
     if (handoffTimerRef.current !== null) window.clearTimeout(handoffTimerRef.current);
-    handoffTimerRef.current = window.setTimeout(() => {
+    // An editor event belongs to the chapter that emitted it, never to a newly
+    // selected chapter that happened to be current when the debounce fired.
+    const project = projectRef.current, chapter = selectedRef.current, selection = chapterSelectionSeqRef.current;
+    const timer = window.setTimeout(() => {
+      if (handoffTimerRef.current !== timer) return;
       handoffTimerRef.current = null;
+      if (projectRef.current !== project || selectedRef.current !== chapter || chapterSelectionSeqRef.current !== selection) return;
       void saveComputerHandoff(mode);
     }, 700);
+    handoffTimerRef.current = timer;
   }, [saveComputerHandoff]);
 
   const flushComputerHandoff = useCallback((mode: NovelHandoffMode = handoffModeRef.current) => {
@@ -609,8 +722,6 @@ const [findNonce, setFindNonce] = useState(0);
     void saveComputerHandoff(mode, true);
   }, [saveComputerHandoff]);
   handoffFlushRef.current = flushComputerHandoff;
-  const recordDesktopDeltaRef = useRef(recordDesktopDailyDelta);
-  recordDesktopDeltaRef.current = recordDesktopDailyDelta;
 
   useEffect(() => {
     const handleOnline = () => setHandoffOffline(false);
@@ -630,6 +741,7 @@ const [findNonce, setFindNonce] = useState(0);
   const chapterSelectionSeqRef = useRef(0);
   const archivedRef = useRef(archived);
   const selectedRef = useRef<string | null>(null);
+  const chapterOwnerRef = useRef<{ projectId: string; chapterId: string } | null>(null);
   const draftRef = useRef("");
   const savedRef = useRef("");
   /** 读取/保存成功后记录的正文哈希基线；保存时作为 expectedSha256 传给后端。 */
@@ -640,7 +752,11 @@ const [findNonce, setFindNonce] = useState(0);
   const savePromiseRef = useRef<Promise<boolean> | null>(null);
   const timerRef = useRef<number | null>(null);
   const loadTokenRef = useRef(0);
+  const directoryReadRef = useRef<{ projectId: string; state: "loading" | "ready" | "error" } | null>(null);
   const chapterTokenRef = useRef(0);
+  // An operation notification may arrive while the initial body fetch or a
+  // local save is in flight. Retain one pending read of that exact chapter.
+  const pendingBodyRefreshRef = useRef<{ projectId: string; chapterId: string } | null>(null);
   const chapterGoalReadWindowRef = useRef<ChapterGoalReadWindow | null>(null);
   const skipRenameBlurRef = useRef(false);
   const deleteBusyRef = useRef(false);
@@ -652,11 +768,14 @@ const [findNonce, setFindNonce] = useState(0);
   onNoticeRef.current = onNotice;
 
   selectedRef.current = selectedId;
+  chapterOwnerRef.current = chapter ? { projectId: chapter.projectId, chapterId: chapter.id } : null;
   draftRef.current = draft;
-  const recovery = useManuscriptRecovery({ projectId, chapterId: selectedId, ready: chapterReady, archived,
+  const recovery = useManuscriptRecovery({ projectId, chapterId: selectedId, ready: chapterReady, archived: archived || retainedEditor || annotationMutationBusy,
     project: projectRef, selected: selectedRef, draft: draftRef, saved: savedRef, sha: shaRef,
     saving: savePromiseRef, flush: flushRef, editor: textareaRef, rememberPosition,
+    canApply: () => !retainedDirectoryRef.current && !annotationMutationRef.current,
     onApply: (content, current) => {
+      if (retainedDirectoryRef.current || annotationMutationRef.current) return;
       chapterTokenRef.current++; setChapter(current); setDraft(content); draftRef.current = content;
       savedRef.current = current.content; shaRef.current = current.contentSha256 ?? null;
       conflictRef.current = false; setConflictOpen(false); setSaveState("pending"); setEditorEngaged(true);
@@ -666,7 +785,19 @@ const [findNonce, setFindNonce] = useState(0);
     projectId, selectedId, chapterReady, issueReturn, drawerActive: narrowLayout && inspectorOpen,
     textarea: textareaRef, currentProject: projectRef, currentChapter: selectedRef,
     draft: draftRef, persisted: savedRef, hash: shaRef, flush: flushRef, mounted: mountedRef,
-    selectChapter: setSelectedId, rememberPosition,
+    navigationGeneration: chapterSelectionSeqRef,
+    selectChapter: (id) => {
+      // Search and research read saved sources asynchronously. Recheck the
+      // *current* directory and writer guards before allowing either jump.
+      if (!mountedRef.current || projectRef.current !== projectId || retainedDirectoryRef.current ||
+          annotationMutationRef.current || savePromiseRef.current || conflictRef.current ||
+          draftRef.current !== savedRef.current ||
+          !liveDirectory.current.some(row => row.projectId === projectId && row.id === id)) return false;
+      pendingHandoffLocateRef.current = null;
+      if (directoryDrawerActiveRef.current) closeDirectoryDrawer(false, true);
+      setSelectedId(id);
+      return true;
+    }, rememberPosition,
     engageEditor: () => {
       if (narrowLayout && inspectorOpen) setInspectorIntent({ open: false, source: "manual" });
       setEditorEngaged(true);
@@ -674,6 +805,20 @@ const [findNonce, setFindNonce] = useState(0);
     onChanged: (message) => onNoticeRef.current("error", message ?? "正文已变化，请重新搜索后再定位。"),
   });
   const resumeWriting = () => requestWritingFocus();
+  const activeImpactChapterIds = useMemo(() => new Set(chapters.filter(row => row.projectId === projectId).map(row => row.id)),
+    [chapters, projectId]);
+  // A successful adoption's evidence belongs to the exact persisted editor
+  // body, never to another chapter, project, unsaved draft or later save.
+  const currentPostApplyImpact = postApplyImpact && postApplyImpact.projectId === projectId &&
+    postApplyImpact.chapterId === selectedId && !!currentAnnotationPanel && chapterReady && !retainedEditor &&
+    !archived && !conflictRef.current && draft === savedRef.current &&
+    shaRef.current === postApplyImpact.basis.to.contentSha256 && activeImpactChapterIds.has(postApplyImpact.chapterId)
+    ? postApplyImpact : null;
+  useEffect(() => {
+    if (postApplyImpact && !currentPostApplyImpact) {
+      setPostApplyImpact(previous => previous === postApplyImpact ? null : previous);
+    }
+  }, [postApplyImpact, currentPostApplyImpact]);
   archivedRef.current = archived;
   deleteTargetRef.current = deleteTarget;
   inspectorWidthRef.current = inspectorWidth;
@@ -824,16 +969,18 @@ const [findNonce, setFindNonce] = useState(0);
    * 切章后自动展开当前章节所在卷（用户手动折叠当前卷时不强行展开，因为
    * selectedId 未变，本 effect 不会重跑），并让当前行滚动到目录可视区。
    */
+  const selectedVolumeId = chapters.find((item) => item.id === selectedId && item.projectId === projectId)?.volumeId;
   useEffect(() => {
-    const volumeId = chapters.find((item) => item.id === selectedId)?.volumeId;
-    if (!volumeId) return;
+    if (!selectedVolumeId) return;
     setCollapsedVolumes((previous) => {
-      if (!previous.has(volumeId)) return previous;
+      if (!previous.has(selectedVolumeId)) return previous;
       const next = new Set(previous);
-      next.delete(volumeId);
+      next.delete(selectedVolumeId);
       return next;
     });
-  }, [selectedId, chapters]);
+    // Content save/word count refresh recreates chapters without changing the
+    // selected volume. Do not override the author's explicit collapse then.
+  }, [projectId, selectedId, selectedVolumeId]);
 
   useEffect(() => {
     if (!selectedId || typeof window.requestAnimationFrame !== "function") return;
@@ -938,63 +1085,356 @@ const [findNonce, setFindNonce] = useState(0);
     }
   }, []);
 
+  const preserveDirectorySelection = useCallback((id: string) => selectedRef.current === id &&
+    chapterOwnerRef.current?.projectId === projectRef.current && chapterOwnerRef.current.chapterId === id && (
+      !!retainedDirectoryRef.current || !!annotationMutationRef.current || draftRef.current !== savedRef.current || !!savePromiseRef.current || conflictRef.current
+    ), []);
+
+  const retainMissingChapter = useCallback((scope: string, id: string) => {
+    if (retainedDirectoryRef.current || projectRef.current !== scope || selectedRef.current !== id ||
+      chapterOwnerRef.current?.projectId !== scope || chapterOwnerRef.current.chapterId !== id) return;
+    const retained = { projectId: scope, chapterId: id, copied: false };
+    retainedDirectoryRef.current = retained;
+    setRetainedDirectoryDraft(retained);
+    clearTimer();
+    chapterTokenRef.current += 1; // invalidate any in-flight external body read
+    chapterSelectionSeqRef.current += 1;
+    if (handoffTimerRef.current !== null) {
+      window.clearTimeout(handoffTimerRef.current);
+      handoffTimerRef.current = null;
+    }
+    setConflictOpen(false);
+    setSaveState("error");
+    setEditorEngaged(true);
+  }, [clearTimer]);
+
   const loadTree = useCallback(async (background = false) => {
+    if (!mountedRef.current || projectRef.current !== projectId) return null;
     const token = loadTokenRef.current + 1;
     loadTokenRef.current = token;
+    directoryReadRef.current = { projectId, state: "loading" };
     if (!background) setLoading(true);
     setError(null);
     try {
       const directory = await readNovelDirectory(projectId, novelChapterList, novelVolumeList,
         () => mountedRef.current && token === loadTokenRef.current && projectRef.current === projectId);
       if (!mountedRef.current || token !== loadTokenRef.current || projectRef.current !== projectId) {
-        return;
+        return null;
       }
+      directoryReadRef.current = { projectId, state: "ready" };
+      const selected = selectedRef.current;
+      if (selected && !directory.chapters.some(row => row.id === selected) && preserveDirectorySelection(selected)) {
+        retainMissingChapter(projectId, selected);
+      }
+      // Keep the real active catalog (never reinsert the missing chapter).
       setVolumes(directory.volumes);
+      liveDirectory.current = directory.chapters; // A pending navigation must see this snapshot before React commits it.
       setChapters(directory.chapters);
-      selectFromDirectory(directory.chapters, selectedRef.current, setSelectedId);
+      if (!retainedDirectoryRef.current) selectFromDirectory(directory.chapters, selected, setSelectedId, preserveDirectorySelection);
+      return directory;
     } catch (e) {
-      if (mountedRef.current && token === loadTokenRef.current) {
+      if (mountedRef.current && token === loadTokenRef.current && projectRef.current === projectId) {
+        directoryReadRef.current = { projectId, state: "error" };
         setError(errorMessage(e));
       }
+      return null;
     } finally {
-      if (mountedRef.current && token === loadTokenRef.current) setLoading(false);
+      if (mountedRef.current && token === loadTokenRef.current && projectRef.current === projectId) setLoading(false);
     }
-  }, [projectId, selectFromDirectory]);
+  }, [projectId, selectFromDirectory, preserveDirectorySelection, retainMissingChapter]);
 
-  const refreshSourceImport = useCallback(() => {
+  // React may defer the selection updater until after a new input event. If
+  // its live guard kept the old selection, keep the editor in the same explicit
+  // retention state when the verified active directory has finished loading.
+  useEffect(() => {
+    if (!loading && chapterReady && selectedId && projectRef.current === projectId &&
+      !chapters.some(row => row.id === selectedId) && preserveDirectorySelection(selectedId)) {
+      retainMissingChapter(projectId, selectedId);
+    }
+  }, [loading, chapterReady, chapters, selectedId, projectId, preserveDirectorySelection, retainMissingChapter]);
+
+  const refreshOperationBody = useCallback(() => {
     if (!mountedRef.current || projectRef.current !== projectId) return;
-    void loadTree(true);
     const id = selectedRef.current;
-    if (!id || chapterLoading || savePromiseRef.current || conflictRef.current ||
-        draftRef.current !== savedRef.current) return;
+    if (!id) return;
+    const scope = { projectId, chapterId: id };
+    const hasLocalWork = () => retainedDirectoryRef.current || annotationMutationRef.current || savePromiseRef.current ||
+      conflictRef.current || draftRef.current !== savedRef.current;
+    if (chapterLoading || hasLocalWork()) {
+      pendingBodyRefreshRef.current = scope;
+      return;
+    }
+    pendingBodyRefreshRef.current = null;
     const token = ++chapterTokenRef.current;
-    void novelChapterGet(id).then((result) => {
+    setBodyRefreshFault(previous => previous?.projectId === projectId && previous.chapterId === id
+      ? { ...previous, retrying: true } : previous);
+    void novelChapterGet(id, projectId).then((result) => {
       // 请求期间可能开始输入或保存；绝不能用外部回读覆盖新草稿。
       if (!mountedRef.current || token !== chapterTokenRef.current ||
-          projectRef.current !== projectId || selectedRef.current !== id ||
-          savePromiseRef.current || conflictRef.current || draftRef.current !== savedRef.current) return;
+          projectRef.current !== projectId || selectedRef.current !== id) return;
+      if (hasLocalWork()) {
+        // A later revert to the clean baseline must still observe the external
+        // operation. The shared notification has already been consumed.
+        pendingBodyRefreshRef.current = scope;
+        setBodyRefreshFault(previous => previous?.projectId === projectId && previous.chapterId === id
+          ? { ...previous, retrying: false } : previous);
+        return;
+      }
+      if (result.chapter?.id !== id || result.chapter.projectId !== projectId) throw new Error("返回的正文不属于当前章节。");
+      setBodyRefreshFault(previous => previous?.projectId === projectId && previous.chapterId === id ? null : previous);
+      setChapterReadFault(null);
       setChapter(result.chapter);
       setDraft(result.chapter.content);
       draftRef.current = result.chapter.content;
       savedRef.current = result.chapter.content;
       shaRef.current = result.chapter.contentSha256 ?? null;
     }).catch((e) => {
-      if (mountedRef.current && token === chapterTokenRef.current && selectedRef.current === id) {
-        setError(errorMessage(e));
+      if (mountedRef.current && token === chapterTokenRef.current && projectRef.current === projectId && selectedRef.current === id) {
+        const message = errorMessage(e);
+        // The directory read is independent. Never replace a successfully
+        // loaded tree or author draft with a misleading directory error.
+        if (chapterOwnerRef.current?.projectId === projectId && chapterOwnerRef.current.chapterId === id) {
+          setBodyRefreshFault({ ...scope, message, retrying: false });
+        } else {
+          setChapterReadFault({ ...scope, message });
+        }
       }
     });
-  }, [chapterLoading, loadTree, projectId]);
+  }, [chapterLoading, projectId]);
 
-  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, refreshSourceImport, draft !== savedRef.current || saveState === "saving" || saveState === "conflict" ||
-    busy || renaming !== null || deleteTarget !== null || directoryAction !== null || newVolumeTitle.trim() !== "");
+  const refreshSourceImport = useCallback(() => {
+    if (!mountedRef.current || projectRef.current !== projectId) return;
+    void loadTree(true);
+    refreshOperationBody();
+  }, [loadTree, projectId, refreshOperationBody]);
+
+  // Directory membership may change while the author's save is pending.
+  // Refresh the real catalog independently; refreshOperationBody still guards
+  // every dirty, in-flight or conflicted manuscript against replacement.
+  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, refreshSourceImport,
+    retainedEditor || annotationMutationBusy || busy || renaming !== null || deleteTarget !== null || directoryAction !== null || newVolumeTitle.trim() !== "");
+
+  useEffect(() => {
+    const pending = pendingBodyRefreshRef.current;
+    if (!pending) return;
+    if (pending.projectId !== projectRef.current || pending.chapterId !== selectedId) {
+      pendingBodyRefreshRef.current = null;
+      return;
+    }
+    // A requested project switch may still be waiting for the old manuscript
+    // to save. Leave its pending read with the live owner until the switch is
+    // committed, or the author returns to that project.
+    if (projectRef.current !== projectId) return;
+    if (chapterLoading || retainedDirectoryRef.current || annotationMutationRef.current || savePromiseRef.current || conflictRef.current ||
+        draftRef.current !== savedRef.current) return;
+    // Only the body was deferred; the directory has already been refreshed.
+    refreshOperationBody();
+  }, [projectId, selectedId, chapterLoading, draft, saveState, retainedEditor, annotationMutationBusy, refreshOperationBody]);
+
+  function editorOwnsAnnotationScope(lookup: AnnotationApplyReceiptLookup) {
+    return mountedRef.current && projectRef.current === lookup.projectId && selectedRef.current === lookup.chapterId &&
+      chapterOwnerRef.current?.projectId === lookup.projectId && chapterOwnerRef.current.chapterId === lookup.chapterId;
+  }
+
+  function beginAnnotationLease(lookup: AnnotationApplyReceiptLookup, body: string): AnnotationMutationLease | null {
+    // This ref is acquired synchronously, before hashing or any command await.
+    if (!editorOwnsAnnotationScope(lookup) || archivedRef.current || retainedDirectoryRef.current || annotationMutationRef.current ||
+      savePromiseRef.current || conflictRef.current || !chapterReady || chapterLoading || recovery.busy || recovery.preview ||
+      !chapters.some(row => row.projectId === lookup.projectId && row.id === lookup.chapterId) ||
+      draftRef.current !== body || savedRef.current !== body || shaRef.current !== lookup.chapterSha256Before ||
+      textareaRef.current?.value !== body.replace(/\r\n?/g, "\n")) return null;
+    clearTimer();
+    if (handoffTimerRef.current !== null) {
+      window.clearTimeout(handoffTimerRef.current);
+      handoffTimerRef.current = null;
+    }
+    const lease = { lookup, body, hash: lookup.chapterSha256Before, token: ++chapterTokenRef.current };
+    annotationMutationRef.current = lease;
+    chapterSelectionSeqRef.current += 1;
+    setAnnotationMutationBusy(true);
+    return lease;
+  }
+
+  function annotationLeaseCurrent(lease: AnnotationMutationLease) {
+    return annotationMutationRef.current === lease && editorOwnsAnnotationScope(lease.lookup) &&
+      chapterTokenRef.current === lease.token && !retainedDirectoryRef.current && !archivedRef.current &&
+      !savePromiseRef.current && !conflictRef.current && draftRef.current === lease.body && savedRef.current === lease.body &&
+      shaRef.current === lease.hash && textareaRef.current?.value === lease.body.replace(/\r\n?/g, "\n");
+  }
+
+  function releaseAnnotationLease(lease: AnnotationMutationLease | null) {
+    if (!lease || annotationMutationRef.current !== lease) return;
+    annotationMutationRef.current = null;
+    if (mountedRef.current) setAnnotationMutationBusy(false);
+  }
+
+  async function acceptAnnotationReceipt(lookup: AnnotationApplyReceiptLookup, receipt: AnnotationApplyReceipt,
+    lease: AnnotationMutationLease | null): Promise<AnnotationApplyOutcome> {
+    if (!isAnnotationApplyReceipt(receipt, lookup)) return { status: "unknown", message: "采纳回执未能核对，不能认定未提交。" };
+    const key = annotationScopeKey(lookup.projectId, lookup.chapterId);
+    const pending = pendingAnnotationApplies.get(key);
+    if (pending && sameAnnotationLookup(pending, lookup)) {
+      pendingAnnotationApplies.delete(key);
+      if (mountedRef.current) refreshAnnotationReceiptPresence(value => value + 1);
+    }
+    observedAnnotationApplies.set(lookup.operationId, lookup);
+    while (observedAnnotationApplies.size > 256) {
+      const oldest = observedAnnotationApplies.keys().next();
+      if (oldest.done) break;
+      observedAnnotationApplies.delete(oldest.value);
+    }
+    // A receipt from a restored epoch or without its pre-apply snapshot is a
+    // historical fact only. Never install it into the current editor.
+    const historical: AnnotationApplyOutcome = { status: "committed", receipt, editorUpdated: false };
+    if (receipt.epochChanged || !receipt.snapshotAvailable || !lease || !annotationLeaseCurrent(lease)) return historical;
+    try {
+      const { chapter: fresh } = await novelChapterGet(lookup.chapterId, lookup.projectId);
+      if (!annotationLeaseCurrent(lease) || fresh.projectId !== lookup.projectId || fresh.id !== lookup.chapterId ||
+        fresh.contentSha256 !== receipt.chapterSha256After || await manuscriptSha256(fresh.content) !== receipt.chapterSha256After ||
+        !annotationLeaseCurrent(lease)) return historical;
+      // Backend already committed the author-approved suggestion. Read back the
+      // exact body: do not save again, credit daily words, or clear recovery copies.
+      setChapter(fresh);
+      draftRef.current = fresh.content; savedRef.current = fresh.content; shaRef.current = fresh.contentSha256;
+      setDraft(fresh.content);
+      setChapters(rows => rows.map(row => row.id === fresh.id && row.projectId === fresh.projectId
+        ? { ...row, wordCount: fresh.wordCount, updatedAt: fresh.updatedAt, contentSha256: fresh.contentSha256 } : row));
+      setSaveState("idle");
+      // The receipt and reread prove the exact committed before/after pair.
+      // Only identity/hashes are retained; no body or AI prompt is copied.
+      setPostApplyImpact({
+        projectId: receipt.projectId, chapterId: receipt.chapterId, operationId: receipt.operationId,
+        basis: {
+          from: { revisionId: receipt.preSnapshotId, contentSha256: receipt.chapterSha256Before },
+          to: { revisionId: null, contentSha256: receipt.chapterSha256After },
+        },
+      });
+      return { status: "committed", receipt, editorUpdated: true };
+    } catch {
+      return historical;
+    }
+  }
+
+  const onApplyAnnotation: AnnotationApplyHandler = async (intent) => {
+    const lookup = annotationApplyReceiptLookup(intent);
+    const key = annotationScopeKey(lookup.projectId, lookup.chapterId);
+    const pending = pendingAnnotationApplies.get(key);
+    if (pending) return sameAnnotationLookup(pending, lookup) ? onCheckAnnotationReceipt(pending)
+      : { status: "rejected", message: "本章已有待核对的采纳回执，请先核对原操作。" };
+    const observed = observedAnnotationApplies.get(lookup.operationId);
+    if (observed && sameAnnotationLookup(observed, lookup)) return onCheckAnnotationReceipt(lookup);
+    if (observed || [...observedAnnotationApplies.values()].some(row => row.projectId === lookup.projectId &&
+      row.chapterId === lookup.chapterId && row.packageId === lookup.packageId)) {
+      return { status: "rejected", message: "此建议已有历史采纳回执，请核对原操作。" };
+    }
+    const { proposal, request } = intent;
+    if (proposal.projectId !== lookup.projectId || proposal.chapterId !== lookup.chapterId ||
+      proposal.annotationId !== lookup.annotationId || proposal.annotationRevision !== lookup.annotationRevision ||
+      proposal.packageId !== lookup.packageId || request.preview.editorChapterSha256 !== lookup.chapterSha256Before ||
+      !Number.isSafeInteger(lookup.chapterRevisionBefore) || lookup.chapterRevisionBefore < 0) {
+      return { status: "rejected", message: "修改建议范围或版本不匹配，请重新核对。" };
+    }
+    const lease = beginAnnotationLease(lookup, intent.capturedDraft);
+    if (!lease) return { status: "rejected", message: "正文当前不可安全采纳，请保留本地稿后重新核对。" };
+    try {
+      try {
+        if (await manuscriptSha256(lease.body) !== lease.hash || !annotationLeaseCurrent(lease)) {
+          return { status: "rejected", message: "本章正文已变化，请重新核对修改建议。" };
+        }
+      } catch {
+        return { status: "rejected", message: "无法校验正文指纹，未提交采纳。" };
+      }
+      pendingAnnotationApplies.set(key, lookup);
+      if (mountedRef.current) refreshAnnotationReceiptPresence(value => value + 1);
+      let receipt: AnnotationApplyReceipt;
+      try {
+        receipt = await applyAnnotationRevision(intent);
+      } catch (cause) {
+        const pendingAfterReply = pendingAnnotationApplies.get(key);
+        if (annotationTransactionRejected(cause) && pendingAfterReply && sameAnnotationLookup(pendingAfterReply, lookup)) {
+          // The structured backend transaction rejection is definitive for THIS
+          // command only; it does not erase prior historical commits.
+          pendingAnnotationApplies.delete(key);
+          if (mountedRef.current) refreshAnnotationReceiptPresence(value => value + 1);
+          return { status: "rejected", message: errorMessage(cause) };
+        }
+        // Lost or ambiguous reply: one exact read-only lookup, never retry the write.
+        try {
+          const observedReceipt = await readAnnotationApplyReceipt(lookup);
+          if (observedReceipt) return await acceptAnnotationReceipt(lookup, observedReceipt, lease);
+        } catch { /* Unknown is not a proof of rejection. */ }
+        return { status: "unknown", message: "采纳结果待核对，请核对原回执，不要重复提交。" };
+      }
+      if (!isAnnotationApplyReceipt(receipt, lookup)) {
+        return { status: "unknown", message: "采纳回执未能核对，不能认定未提交。" };
+      }
+      return await acceptAnnotationReceipt(lookup, receipt, lease);
+    } finally { releaseAnnotationLease(lease); }
+  };
+
+  const onCheckAnnotationReceipt: AnnotationApplyReceiptHandler = async (lookup) => {
+    const key = annotationScopeKey(lookup.projectId, lookup.chapterId);
+    const pending = pendingAnnotationApplies.get(key);
+    const known = pending && sameAnnotationLookup(pending, lookup) ? pending : observedAnnotationApplies.get(lookup.operationId);
+    if (!known || !sameAnnotationLookup(known, lookup) || !editorOwnsAnnotationScope(lookup)) {
+      return { status: "unknown", message: "未能核对当前编辑上下文中的原采纳操作。" };
+    }
+    if (annotationReceiptCheckRef.current || annotationMutationRef.current) {
+      return { status: "unknown", message: "正在核对采纳结果，请稍候。" };
+    }
+    annotationReceiptCheckRef.current = known.operationId;
+    setAnnotationReceiptChecking(true);
+    // A dirty editor may inspect a receipt, but is never eligible for a body replacement.
+    const lease = beginAnnotationLease(known, draftRef.current);
+    try {
+      const receipt = await readAnnotationApplyReceipt(known);
+      return receipt ? await acceptAnnotationReceipt(known, receipt, lease)
+        : { status: "unknown", message: "尚未确认本次采纳回执，不能认定未提交。" };
+    } catch {
+      return { status: "unknown", message: "采纳回执暂不可读取，请稍后核对。" };
+    } finally {
+      releaseAnnotationLease(lease);
+      if (annotationReceiptCheckRef.current === known.operationId) {
+        annotationReceiptCheckRef.current = null;
+        if (mountedRef.current) setAnnotationReceiptChecking(false);
+      }
+    }
+  };
+
+  // The editor owns pending metadata beyond the lifecycle of an individual
+  // annotation row. This button remains available after switching chapters or
+  // deleting a note, without exposing any source content or retrying a write.
+  const checkPendingAnnotationReceipt = async () => {
+    const lookup = pendingReceiptLookup;
+    if (!lookup || !editorOwnsAnnotationScope(lookup) || annotationReceiptCheckRef.current || annotationMutationRef.current) return;
+    const outcome = await onCheckAnnotationReceipt(lookup);
+    if (!editorOwnsAnnotationScope(lookup)) return;
+    if (outcome.status === "committed" && isAnnotationApplyReceipt(outcome.receipt, lookup)) {
+      // Notify a still-mounted inspector even when it was hidden during this lookup.
+      // The child independently checks its exact pending operation; never pass raw proposal/draft.
+      setAnnotationReceiptObservation(outcome);
+    }
+    if (outcome.status !== "committed") {
+      onNoticeRef.current("info", outcome.message);
+    } else if (outcome.receipt.epochChanged) {
+      onNoticeRef.current("info", "这是历史采纳回执，当前正文未更新。");
+    } else if (!outcome.receipt.snapshotAvailable) {
+      onNoticeRef.current("info", "采纳回执已确认，原稿快照待核对。");
+    } else if (outcome.editorUpdated) {
+      onNoticeRef.current("ok", "采纳回执已核对，正文已更新。");
+    } else {
+      onNoticeRef.current("info", "采纳已记录，当前正文未覆盖。");
+    }
+  };
 
   // 项目切换：父级 selectProject 必须先 await flush，但这里仍做最后一道异步防线。
   // 在 flush 成功前保留旧项目的唯一草稿与界面状态；失败则保留原稿并提示，绝不先清空。
   useEffect(() => {
+    // A → B starts a pending flush; a return to A must invalidate that
+    // pending B transition even though A still owns the live editor.
+    const token = ++projectChangeTokenRef.current;
     if (projectRef.current === projectId) return;
     chapterSelectionSeqRef.current += 1;
-    const token = projectChangeTokenRef.current + 1;
-    projectChangeTokenRef.current = token;
     void (async () => {
       const ok = await flushRef.current();
       if (!mountedRef.current || token !== projectChangeTokenRef.current) return;
@@ -1004,6 +1444,7 @@ const [findNonce, setFindNonce] = useState(0);
         return;
       }
       projectRef.current = projectId;
+      pendingHandoffLocateRef.current = null;
       clearTimer();
       savePromiseRef.current = null;
       conflictRef.current = false;
@@ -1012,6 +1453,12 @@ const [findNonce, setFindNonce] = useState(0);
       conflict.close();
       setVolumes([]);
       setChapters([]);
+      // Successful old-project flush ended ownership. New directory results
+      // must never reinterpret its still-rendered selected ID as a missing
+      // chapter of this new project.
+      selectedRef.current = null;
+      chapterOwnerRef.current = null;
+      draftRef.current = "";
       setSelectedId(null);
       setChapter(null);
       setDraft("");
@@ -1035,6 +1482,7 @@ const [findNonce, setFindNonce] = useState(0);
     setHandoffError(null);
     setDailyGoalState(null);
     setDailyGoalError(null);
+    setDailySaveUnconfirmed(false);
     void refreshHandoff();
     void refreshDailyGoal();
   }, [projectId, refreshHandoff, refreshDailyGoal]);
@@ -1060,38 +1508,68 @@ const [findNonce, setFindNonce] = useState(0);
         dirty: true,
         archived: archivedRef.current,
       });
-      const previousContent = savedRef.current;
       if (mountedRef.current) setSaveState("saving");
       try {
         if (!expectedSha) throw new Error("正文版本信息缺失，请重新读取正文后再保存；本地草稿仍保留。");
+        // An external GET issued before this CAS may resolve after this write
+        // completes, when both dirty and in-flight guards are clean again.
+        chapterTokenRef.current += 1;
+        if (mountedRef.current) setBodyRefreshFault(previous => previous?.projectId === targetProject && previous.chapterId === chapterId && previous.retrying
+          ? { ...previous, retrying: false } : previous);
         const result = await novelChapterSaveContent(chapterId, content, expectedSha);
         recovery.saved(targetProject, chapterId, content);
         // 数据已落库：同一项目/同一章内即使组件已卸载，也要更新已保存基线，
         // 否则卸载后的 flush 循环会误判草稿仍脏并无限重复写库。
         if (projectRef.current === targetProject && selectedRef.current === chapterId) {
           savedRef.current = content;
-          // 只统计本次保存相对已保存基线的正向净增；删除/改写导致的减少不倒扣。
-          const positiveDelta = Math.max(0, countWords(content) - countWords(previousContent));
-          if (positiveDelta > 0) {
-            void recordDesktopDeltaRef.current(chapterId, positiveDelta);
+          // The persisted before/after counts are recorded with the body by the
+          // backend. Invalidate older GET responses; do not calculate/retry a delta.
+          if (mountedRef.current) {
+            ++dailyRequestSeqRef.current;
+            setDailyGoalLoading(false);
+            if (result.dailyGoal?.projectId === targetProject) {
+              setDailyGoalState(result.dailyGoal);
+              setDailyGoalError(null);
+              setDailySaveUnconfirmed(false);
+            } else {
+              // An old runtime may ignore the new optional argument. The body
+              // is saved, but a second additive write would not be safe.
+              setDailySaveUnconfirmed(true);
+              void refreshDailyGoalRef.current();
+            }
           }
-          handoffFlushRef.current("edit");
+          if (mountedRef.current && !retainedDirectoryRef.current) handoffFlushRef.current("edit");
           let nextSha = result.chapter.contentSha256 ?? null;
           if (!nextSha && mountedRef.current) {
             // 保存成功后后端必定返回新哈希；旧后端或异常路径缺失时重读一次摘要，
             // 避免下次保存拿旧哈希被误判为冲突；重读也失败则基线下沉为 null，
             // 下次保存明确失败并保留草稿，绝不能退化为无条件覆盖。
+            let formalMoved = false;
             try {
-              const fresh = await novelChapterGet(chapterId);
-              nextSha = fresh.chapter.contentSha256 ?? null;
+              const { chapter: fresh } = await novelChapterGet(chapterId, targetProject);
+              // A hash from another chapter or a newer external write is not a
+              // baseline for *our* draft, even if the save itself succeeded.
+              if (fresh.projectId === targetProject && fresh.id === chapterId) {
+                if (fresh.content === content) nextSha = fresh.contentSha256 ?? null;
+                else formalMoved = true;
+              } else {
+                nextSha = null;
+              }
             } catch {
               nextSha = null;
+            }
+            if (formalMoved && projectRef.current === targetProject && selectedRef.current === chapterId) {
+              shaRef.current = null;
+              throw new Error("content_conflict: 正文保存后已被其他窗口修改，请重新审阅。");
             }
           }
           if (projectRef.current === targetProject && selectedRef.current === chapterId) {
             shaRef.current = nextSha;
             conflictRef.current = false;
             if (mountedRef.current) {
+              // A successful CAS with a confirmed new hash establishes the
+              // fresh saved baseline; there is no unresolved old read to retry.
+              if (nextSha) setBodyRefreshFault(previous => previous?.projectId === targetProject && previous.chapterId === chapterId ? null : previous);
               setConflictOpen(false);
               setChapters((prev) =>
                 prev.map((c) =>
@@ -1137,7 +1615,7 @@ const [findNonce, setFindNonce] = useState(0);
           });
           if (mountedRef.current) {
             setSaveState("conflict");
-            setConflictOpen(true);
+            if (!retainedDirectoryRef.current) setConflictOpen(true);
           }
           onNotice(
             "error",
@@ -1164,10 +1642,11 @@ const [findNonce, setFindNonce] = useState(0);
     mounted: mountedRef, archived: archivedRef,
     onNotice, open: conflictOpen, setOpen: setConflictOpen, review: () => recovery.review(), reviewBusy: recovery.busy,
     onReload: current => {
+      if (retainedDirectoryRef.current || annotationMutationRef.current) return false;
       recovery.discardOwn();
       chapterTokenRef.current++; setChapter(current); setDraft(current.content); draftRef.current = current.content;
       savedRef.current = current.content; shaRef.current = current.contentSha256 ?? null;
-      conflictRef.current = false; setSaveState("idle");
+      conflictRef.current = false; setSaveState("idle"); return true;
     } });
 
   /**
@@ -1209,6 +1688,10 @@ const [findNonce, setFindNonce] = useState(0);
         // 已离开该章节/项目，旧请求不再影响新界面。
         return done(true, "left");
       }
+      // Missing active chapter: keep the author draft in memory and stop
+      // formal writes. The only exit is the explicit retained-draft action.
+      if (retainedDirectoryRef.current) return done(false, "chapter-not-active");
+      if (annotationMutationRef.current) return done(false, "annotation-apply-inflight");
       const inflight = savePromiseRef.current;
       if (inflight) {
         // 草稿可能刚改回旧基线；在途写入仍会改变实际基线，必须先等待。
@@ -1267,7 +1750,7 @@ const [findNonce, setFindNonce] = useState(0);
   // 防抖自动保存：正文变化立即标记 pending；900ms 后走同一个串行 flush。
   useEffect(() => {
     draftRef.current = draft;
-    if (!selectedId || chapterLoading) return;
+    if (!selectedId || chapterLoading || retainedDirectoryRef.current || annotationMutationRef.current) return;
     // 冲突态下禁用自动保存：避免每次输入都失败刷屏，等待用户明确处理。
     if (conflictRef.current) return;
     if (archived) {
@@ -1304,6 +1787,8 @@ const [findNonce, setFindNonce] = useState(0);
 
   // 读取选中章节正文：只接受最新一次请求的结果。
   useEffect(() => {
+    setChapterReadFault(null);
+    setBodyRefreshFault(null);
     if (!selectedId) {
       setChapter(null);
       setDraft("");
@@ -1322,11 +1807,13 @@ const [findNonce, setFindNonce] = useState(0);
     conflictRef.current = false;
     setConflictOpen(false);
     conflict.close();
-    const goalReadWindow = openChapterGoalReadWindow(projectRef.current, selectedId);
+    const bodyProject = projectRef.current;
+    const goalReadWindow = openChapterGoalReadWindow(bodyProject, selectedId);
     chapterGoalReadWindowRef.current = goalReadWindow;
-    novelChapterGet(selectedId)
+    novelChapterGet(selectedId, bodyProject)
       .then((result) => {
-        if (!mountedRef.current || token !== chapterTokenRef.current) return;
+        if (!mountedRef.current || token !== chapterTokenRef.current || selectedRef.current !== selectedId || projectRef.current !== bodyProject) return;
+        if (result.chapter?.id !== selectedId || result.chapter.projectId !== bodyProject) throw new Error("返回的正文不属于当前章节。");
         setChapter(result.chapter);
         setDraft(result.chapter.content);
         if (initialFocusRef.current) setEditorEngaged(true);
@@ -1336,11 +1823,12 @@ const [findNonce, setFindNonce] = useState(0);
       })
       .catch((e) => {
         goalReadWindow.close();
-        if (!mountedRef.current || token !== chapterTokenRef.current) return;
-        setChapter(null);
-        setDraft("");
-        shaRef.current = null;
-        setSaveState("error");
+        if (!mountedRef.current || token !== chapterTokenRef.current || selectedRef.current !== selectedId || projectRef.current !== bodyProject) return;
+        // This target never loaded. Its empty display is not an unsaved draft
+        // and must not inherit the previous chapter's formal baseline.
+        setChapter(null); setDraft(""); draftRef.current = ""; savedRef.current = ""; shaRef.current = null;
+        setSaveState("idle");
+        setChapterReadFault({ projectId: bodyProject, chapterId: selectedId, message: errorMessage(e) });
         onNoticeRef.current("error", `读取章节失败：${errorMessage(e)}`);
       })
       .finally(() => {
@@ -1350,7 +1838,7 @@ const [findNonce, setFindNonce] = useState(0);
       goalReadWindow.close();
       chapterTokenRef.current += 1;
     };
-  }, [selectedId]);
+  }, [selectedId, chapterReadAttempt]);
 
   // 归档时立即关闭所有可写交互；已输入的正文草稿保留在 textarea，恢复后可重试保存。
   useEffect(() => {
@@ -1364,13 +1852,20 @@ const [findNonce, setFindNonce] = useState(0);
   }, [archived]);
 
   const selectChapter = useCallback(
-    async (id: string) => {
+    async (id: string, handoff?: PendingHandoffLocate) => {
+      pendingHandoffLocateRef.current = null;
       // 再点当前章也是明确选择，撤销仍在等待保存的旧跳转。
       const intent = ++chapterSelectionSeqRef.current;
       const fromChapter = selectedRef.current;
       const fromProject = projectRef.current;
       if (id === fromChapter) {
+        pendingHandoffLocateRef.current = handoff ?? null;
         if (directoryDrawerActiveRef.current) closeDirectoryDrawer(true, true);
+        return;
+      }
+      // A retired or deleted chapter cannot be flushed into a successor.
+      if (retainedDirectoryRef.current) {
+        onNoticeRef.current("info", "请先另存已保留的正文，再切换章节。");
         return;
       }
       // 冲突未处理时不切章：切走会用新章节内容覆盖本地未保存草稿，且保存必然失败。
@@ -1378,15 +1873,92 @@ const [findNonce, setFindNonce] = useState(0);
         setConflictOpen(true);
         return;
       }
+      const waitedForWrite = draftRef.current !== savedRef.current || savePromiseRef.current !== null;
+      const ownsIntent = () => mountedRef.current && intent === chapterSelectionSeqRef.current &&
+        fromChapter === selectedRef.current && fromProject === projectRef.current && !retainedDirectoryRef.current;
+      const targetIn = (rows: readonly NovelChapterSummary[]) => rows.some(row => row.projectId === fromProject && row.id === id);
+      const targetRetired = () => onNoticeRef.current("info", "目标章节已不在当前目录，仍停留在原章。");
       // 保存失败时停留在当前章，避免用下一章覆盖未落盘的草稿。
-      if (!(await flushRef.current())) return;
-      if (!mountedRef.current || intent !== chapterSelectionSeqRef.current ||
-          fromChapter !== selectedRef.current || fromProject !== projectRef.current) return;
+      if (!(await flushRef.current()) || !ownsIntent()) return;
+      const directory = directoryReadRef.current;
+      const directoryReady = directory?.projectId === fromProject && directory.state === "ready";
+      if (directoryReady && !targetIn(liveDirectory.current)) { targetRetired(); return; }
+      // A just-completed formal write may have outpaced the debounced
+      // operation notification. The raw chapter GET can read a retired chapter,
+      // so confirm the complete active catalog once before navigating.
+      if (waitedForWrite || !directoryReady) {
+        const confirmed = await loadTree(true);
+        if (!ownsIntent()) return;
+        if (!confirmed || directoryReadRef.current?.projectId !== fromProject || directoryReadRef.current.state !== "ready") {
+          onNoticeRef.current("error", "无法核对目标章节，已保留当前正文，请重新读取目录后再试。");
+          return;
+        }
+        if (!targetIn(confirmed.chapters) || !targetIn(liveDirectory.current)) { targetRetired(); return; }
+      }
+      // The bounded directory check added a new await: an author typing during
+      // it must never have the new draft replaced by the next chapter.
+      if (draftRef.current !== savedRef.current || savePromiseRef.current || conflictRef.current || annotationMutationRef.current) {
+        onNoticeRef.current("info", "核对目录时正文仍有编辑，已保留当前草稿，请再次切章。");
+        return;
+      }
       if (directoryDrawerActiveRef.current) closeDirectoryDrawer(false, true);
+      pendingHandoffLocateRef.current = handoff ?? null;
       setSelectedId(id);
     },
-    [closeDirectoryDrawer],
+    [closeDirectoryDrawer, loadTree],
   );
+
+  const copyRetainedChapter = async () => {
+    const current = retainedDirectoryRef.current;
+    if (!current || copyingRetainedRef.current || annotationMutationRef.current) return;
+    copyingRetainedRef.current = true;
+    setCopyingRetainedDraft(true);
+    try {
+      // A write dispatched before the chapter left the catalog may still resolve.
+      // Waiting is safe; never dispatch a new formal save from this path.
+      const inflight = savePromiseRef.current;
+      if (inflight) await inflight;
+      if (!mountedRef.current || retainedDirectoryRef.current !== current) return;
+      const content = draftRef.current;
+      const copied = await copyText(content);
+      if (!mountedRef.current || retainedDirectoryRef.current !== current || draftRef.current !== content) return;
+      if (!copied) {
+        onNoticeRef.current("error", "复制失败，当前正文仍保留。");
+        return;
+      }
+      const retained = { ...current, copied: true };
+      retainedDirectoryRef.current = retained;
+      setRetainedDirectoryDraft(retained);
+      onNoticeRef.current("info", "已复制正文，请另存后再离开本章。");
+    } catch {
+      if (mountedRef.current && retainedDirectoryRef.current === current) onNoticeRef.current("error", "复制失败，当前正文仍保留。");
+    } finally {
+      copyingRetainedRef.current = false;
+      if (mountedRef.current) setCopyingRetainedDraft(false);
+    }
+  };
+
+  const leaveRetainedChapter = () => {
+    const current = retainedDirectoryRef.current;
+    if (!current || savePromiseRef.current || annotationMutationRef.current || copyingRetainedRef.current ||
+      projectRef.current !== current.projectId || selectedRef.current !== current.chapterId ||
+      (!current.copied && draftRef.current !== savedRef.current)) return;
+    // Author explicitly confirms an external copy was saved. Do not call
+    // recovery.saved/discardOwn or present this as a successful DB save.
+    chapterTokenRef.current += 1;
+    chapterSelectionSeqRef.current += 1;
+    clearTimer();
+    retainedDirectoryRef.current = null;
+    setRetainedDirectoryDraft(null);
+    setChapter(null);
+    chapterOwnerRef.current = null;
+    setDraft(""); draftRef.current = ""; savedRef.current = "";
+    shaRef.current = null; conflictRef.current = false; setConflictOpen(false);
+    setSaveState("idle");
+    const next = chapters.find(row => row.id !== current.chapterId)?.id ?? null;
+    selectedRef.current = next;
+    setSelectedId(next);
+  };
 
   // 章节正文就绪后上报一次当前阅读/编辑位置；实际光标变化由防抖处理器继续上报。
   useEffect(() => {
@@ -1395,72 +1967,82 @@ const [findNonce, setFindNonce] = useState(0);
     return () => window.clearTimeout(timer);
   }, [selectedId, chapterReady, archived, scheduleComputerHandoff]);
 
-  const locateParagraphInEditor = useCallback((paragraphIndex: number) => {
+  const locateParagraphInEditor = useCallback((pending: PendingHandoffLocate) => {
     const textarea = textareaRef.current;
-    if (!textarea) return;
+    if (!textarea || pending.projectId !== projectRef.current || pending.chapterId !== chapterOwnerRef.current?.chapterId) return;
     const content = draftRef.current;
-    const paragraphs = content.split(/\n\s*\n/);
-    const safeIndex = Math.max(0, Math.min(Math.trunc(paragraphIndex), Math.max(0, paragraphs.length - 1)));
-    let start = 0;
-    for (let index = 0; index < safeIndex; index += 1) {
-      start += paragraphs[index].length + 2; // 与 join("\n\n") 的空行分隔一致
+    if (textarea.value !== content.replace(/\r\n?/g, "\n")) return;
+    const range = handoffParagraphRange(content, pending.mode, pending.paragraphIndex);
+    if (!range) {
+      onNoticeRef.current("info", "手机记录的段落已不在当前正文中。");
+      return;
     }
-    const end = start + (paragraphs[safeIndex]?.length ?? 0);
+    const { start, end } = range;
     textarea.focus({ preventScroll: true });
     textarea.setSelectionRange(start, end);
-    // setSelectionRange 通常会把光标滚动到可视区域；再给一帧兜底，避免长段自动换行时停在原滚动位置。
     requestAnimationFrame(() => {
+      if (textareaRef.current !== textarea || selectedRef.current !== pending.chapterId || projectRef.current !== pending.projectId ||
+          textarea.selectionStart !== start || textarea.selectionEnd !== end || draftRef.current !== content) return;
       const style = window.getComputedStyle(textarea);
       const lineHeight = Number.parseFloat(style.lineHeight) || 28;
-      const before = content.slice(0, start);
-      const visualLines = before.split("\n").reduce((sum, line) => {
-        const width = textarea.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-        return sum + Math.max(1, Math.ceil(line.length * (Number.parseFloat(style.fontSize) || 16) / Math.max(1, width)));
-      }, 0);
-      const targetTop = Math.max(0, visualLines * lineHeight - textarea.clientHeight / 3);
-      if (targetTop > textarea.scrollTop) textarea.scrollTop = targetTop;
+      const width = textarea.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0);
+      if (width <= 0) return;
+      const preceding = textarea.value.slice(0, start).split("\n");
+      const fontSize = Number.parseFloat(style.fontSize) || 16;
+      const visualLines = preceding.slice(0, -1).reduce((sum, line) =>
+        sum + Math.max(1, Math.ceil(line.length * fontSize / width)), 0);
+      textarea.scrollTop = Math.max(0, visualLines * lineHeight - textarea.clientHeight / 3);
     });
   }, []);
 
-  const locatePhoneChapter = useCallback(async (chapterId: string, paragraphIndex: number) => {
-    if (!chapterId) return;
-    const existsInHandoff = handoffState?.chapters.some((chapter) => chapter.id === chapterId) ?? false;
-    const existsInTree = chapters.some((chapter) => chapter.id === chapterId);
-    if (!existsInHandoff && !existsInTree) {
-      onNotice("error", "该章节已不存在，无法定位。");
+  const locatePhoneChapter = useCallback((chapterId: string, paragraphIndex: number) => {
+    const phone = handoffState?.phone;
+    if (!phone || phone.chapterId !== chapterId || handoffState?.projectId !== projectId) return;
+    if (!chapters.some((item) => item.id === chapterId && item.projectId === projectId)) {
+      onNotice("error", "该章节已不在当前目录，无法定位。");
       return;
     }
-
-    if (chapterId === selectedRef.current) {
-      locateParagraphInEditor(paragraphIndex);
-      return;
-    }
-
-    pendingHandoffLocateRef.current = { chapterId, paragraphIndex };
-    await selectChapter(chapterId);
-    if (selectedRef.current !== chapterId) {
+    const pending = { projectId, chapterId, paragraphIndex, mode: phone.mode };
+    if (chapterReady && chapterId === selectedRef.current) {
+      ++chapterSelectionSeqRef.current;
       pendingHandoffLocateRef.current = null;
+      locateParagraphInEditor(pending);
+      return;
     }
-  }, [chapters, handoffState, locateParagraphInEditor, onNotice, selectChapter]);
+    void selectChapter(chapterId, pending);
+  }, [chapters, handoffState, projectId, chapterReady, locateParagraphInEditor, onNotice, selectChapter]);
 
   useEffect(() => {
     if (!chapterReady) return;
     const pending = pendingHandoffLocateRef.current;
-    if (!pending || pending.chapterId !== selectedId) return;
+    if (!pending || pending.chapterId !== selectedId || pending.projectId !== projectId) return;
     const frame = requestAnimationFrame(() => {
-      locateParagraphInEditor(pending.paragraphIndex);
+      if (pendingHandoffLocateRef.current !== pending) return;
       pendingHandoffLocateRef.current = null;
+      locateParagraphInEditor(pending);
     });
     return () => cancelAnimationFrame(frame);
-  }, [chapterReady, selectedId, draft, locateParagraphInEditor]);
+  }, [chapterReady, selectedId, projectId, draft, locateParagraphInEditor]);
 
   const { sortedVolumes, unfiledChapters, chaptersOf, chapterIndexes, orderedChapters, bookIndexes,
     orderedIndex, chapterPosition, treeFiltering, treeNoResults, currentTreeTitle, currentTreeHidden,
     pageGroups, page: directoryPage, pageCount: directoryPageCount, selectedPage: selectedDirectoryPage, setPage: setDirectoryPage,
   } = useManuscriptDirectory(projectId, volumes, chapters, selectedId, treeQuery, collapsedVolumes);
+  function scrollToDirectorySelection() {
+    treeScrollRef.current?.querySelector<HTMLElement>(".manuscript-chapter.is-active")?.scrollIntoView?.({ block: "nearest" });
+  }
+  function locateDirectorySelection() {
+    if (!selectedId || selectedDirectoryPage === null) return;
+    if (selectedDirectoryPage === directoryPage) { scrollToDirectorySelection(); return; }
+    pendingDirectoryLocate.current = { projectId, chapterId: selectedId };
+    setDirectoryPage(selectedDirectoryPage);
+  }
   useEffect(() => {
     if (treeScrollRef.current) treeScrollRef.current.scrollTop = 0;
-  }, [directoryPage]);
+    const requested = pendingDirectoryLocate.current;
+    pendingDirectoryLocate.current = null;
+    if (requested?.projectId === projectId && requested.chapterId === selectedRef.current) scrollToDirectorySelection();
+  }, [directoryPage, projectId]);
   const prevChapter = orderedIndex > 0 ? orderedChapters[orderedIndex - 1] : null;
   const nextChapter =
     orderedIndex >= 0 && orderedIndex < orderedChapters.length - 1
@@ -1525,7 +2107,66 @@ const [findNonce, setFindNonce] = useState(0);
   useEffect(() => {
     setChapterCounts(EMPTY_CHAPTER_REF_COUNTS);
     setEditorEngaged(false);
+    setSelectedWords(0);
   }, [selectedId, projectId]);
+
+  /**
+   * 正文区键盘快捷键：只接管编辑区内的按键，弹层与输入框不抢。
+   * - Ctrl/⌘+S 立即保存当前章（不等待 900ms 防抖）
+   * - Ctrl/⌘+加减 调字号、Ctrl/⌘+0 恢复默认
+   * - Alt+↑/↓ 切换上一章/下一章
+   */
+  const handleEditorKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) return;
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key;
+    if (mod && !event.altKey) {
+      if (!event.shiftKey && (event.code === "KeyS" || key.toLowerCase() === "s")) {
+        event.preventDefault();
+        event.stopPropagation();
+        // 章名重命名输入框由 Enter/失焦保存，这里只阻止浏览器保存页面。
+        if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target?.isContentEditable) return;
+        void flushRef.current().then((ok) => {
+          if (ok && mountedRef.current) onNotice("ok", "已保存");
+        });
+        return;
+      }
+      if (event.code === "Equal" || event.code === "NumpadAdd" || key === "=" || key === "+") {
+        event.preventDefault();
+        event.stopPropagation();
+        stepFont(1);
+        return;
+      }
+      if (event.code === "Minus" || event.code === "NumpadSubtract" || key === "-" || key === "_") {
+        event.preventDefault();
+        event.stopPropagation();
+        stepFont(-1);
+        return;
+      }
+      if (!event.shiftKey && (event.code === "Digit0" || event.code === "Numpad0" || key === "0")) {
+        event.preventDefault();
+        event.stopPropagation();
+        resetFont();
+        return;
+      }
+    }
+    if (
+      event.altKey &&
+      !mod &&
+      !event.shiftKey &&
+      (key === "ArrowUp" || key === "ArrowDown")
+    ) {
+      if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target?.isContentEditable) return;
+      const targetId = key === "ArrowUp" ? prevChapter?.id : nextChapter?.id;
+      if (!targetId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void selectChapter(targetId);
+    }
+  };
 
   const runBusy = useCallback(async (action: () => Promise<void>) => {
     setBusy(true);
@@ -1773,15 +2414,21 @@ const [findNonce, setFindNonce] = useState(0);
   }, []);
 
   const toggleInspector = () => {
-    if (inspectorOpen) {
+    if (inspectorOpen && !annotationsSelected) {
       dismissInspector();
       return;
     }
+    setAnnotationPanel(current => current?.key === annotationKey ? { ...current, selected: false } : current);
     // 窄档目录是覆盖抽屉：打开资料抽屉前先收起目录，避免两层遮罩叠在一起。
     if (directoryDrawerActive) closeDirectoryDrawer(false, false);
     setInspectorIntent({ open: true, source: "manual" });
   };
 
+  const openAnnotations = (capture: AnnotationCapture | null) => {
+    if (directoryDrawerActive) closeDirectoryDrawer(false, false);
+    setAnnotationPanel({ key: annotationKey, selected: true, capture });
+    setInspectorIntent({ open: true, source: "manual" });
+  };
   const settleInFlight = useCallback(async () => {
     clearTimer();
     const pending = savePromiseRef.current;
@@ -2210,6 +2857,7 @@ const [findNonce, setFindNonce] = useState(0);
   const showSavedPill = saveState === "saved" && !savedPillHidden;
   const savePill = (() => {
     const label = (() => {
+      if (retainedEditor) return "原章不可用 · 已保留编辑稿";
       if (archived) {
         return draft !== savedRef.current ? "项目已归档，正文未保存" : "项目已归档，只读";
       }
@@ -2221,7 +2869,7 @@ const [findNonce, setFindNonce] = useState(0);
       if (saveState === "pending" || (selectedId && draft !== savedRef.current)) return "待保存";
       return "";
     })();
-    const tone: "muted" | "saved" | "saving" | "pending" | "error" = archived
+    const tone: "muted" | "saved" | "saving" | "pending" | "error" = retainedEditor ? "error" : archived
       ? draft !== savedRef.current
         ? "error"
         : "muted"
@@ -2419,6 +3067,7 @@ const [findNonce, setFindNonce] = useState(0);
   // 资料栏宽度以持久化记忆为准（未拖过即默认 300）；档位宽只作为 CSS 变量兜底，
   // 不覆盖既有记忆与停靠预算夹紧。
   const renderedInspectorWidth = Math.min(inspectorWidth, inspectorMaxWidth ?? INSPECTOR_MAX_WIDTH);
+  const effectiveFontSize = fontSize ?? MANUSCRIPT_FONT_DEFAULT;
   const researchWriter = selectedId && chapterResearchWriter({ projectId, chapterId: selectedId, projectRef, chapterRef: selectedRef,
     current: draftRef, persisted: savedRef, sha: shaRef, editor: textareaRef, flush: flushRef, archived: archivedRef, mounted: mountedRef,
     resume: requestWritingFocus });
@@ -2451,6 +3100,7 @@ const [findNonce, setFindNonce] = useState(0);
       }${immersiveMode ? " is-focus-mode" : ""}`}
       data-reading-width={readingWidth}
       data-directory-layout={narrowDirectory ? "drawer" : "docked"}
+      style={fontStyle}
       onClick={handleRootClick}
     >
       <WorkspaceSplit
@@ -2544,7 +3194,7 @@ const [findNonce, setFindNonce] = useState(0);
               </div>
             )}
             {!loading && !error && <ManuscriptDirectoryPagination page={directoryPage} pageCount={directoryPageCount}
-              selectedPage={selectedDirectoryPage} onChange={setDirectoryPage} disabled={busy || chapterLoading} />}
+              selectedPage={selectedDirectoryPage} onChange={setDirectoryPage} onLocate={locateDirectorySelection} disabled={busy || chapterLoading} />}
             <div className="manuscript-tree-scroll" ref={treeScrollRef}>
               {loading ? (
                 <WorkspaceState
@@ -2644,13 +3294,13 @@ const [findNonce, setFindNonce] = useState(0);
           style={{ "--msx-inspector-w": `${renderedInspectorWidth}px` } as CSSProperties}
         >
         <div className="manuscript-workbench">
-        <section className="manuscript-editor" aria-label="正文编辑器" tabIndex={-1} ref={manuscriptEditorRef}>
+        <section className="manuscript-editor" aria-label="正文编辑器" tabIndex={-1} ref={manuscriptEditorRef} onKeyDown={handleEditorKeyDown}>
           {/* 未选中章节或正在读取正文时没有章节顶栏，目录折叠态在编辑区左上角保留展开把手。 */}
-          {treeCollapsed && !(selectedId && !chapterLoading) && (
+          {treeCollapsed && !editorBodyAvailable && (
             <div className="manuscript-directory-dock">{directoryToggleButton}</div>
           )}
           {!selectedId && !chapterLoading && blankEditor}
-          {selectedId && chapterLoading && (
+          {selectedId && !editorBodyAvailable && !selectedReadFault && (
             <WorkspaceState
               kind="loading"
               density="block"
@@ -2658,16 +3308,21 @@ const [findNonce, setFindNonce] = useState(0);
               title="正在读取正文…"
             />
           )}
-          {selectedId && !chapterLoading && (
+          {selectedReadFault && <WorkspaceState kind="error" density="block" className="manuscript-editor-state"
+            title="正文读取失败" hint={selectedReadFault.message}
+            action={<button type="button" className="ws-btn ws-btn-quiet" onClick={() => setChapterReadAttempt(attempt => attempt + 1)}>重新读取正文</button>} />}
+          {editorBodyAvailable && (
             <>
               <header className="manuscript-editor-head">
                 {directoryToggleButton}
                 <div className="manuscript-editor-position">
                   {chapterReady && chapter && selectedId && (
                     <ManuscriptChapterSwitcher
+                      key={annotationKey}
                       selectedId={selectedId}
                       groups={switcherGroups}
                       triggerLabel={switcherLabel}
+                      disabled={busy || drawerActive || directoryDrawerActive || annotationMutationBusy}
                       onSelect={(id) => void selectChapter(id)}
                     />
                   )}
@@ -2691,8 +3346,9 @@ const [findNonce, setFindNonce] = useState(0);
                     )}
                     {chapterReady && chapter && (
                       <ManuscriptSelectionActions emptyGuide={emptyGuide} key={`${projectId}:${selectedId}`} chapter={{ ...chapter, title: inspectorChapterLabel }}
-                        editor={textareaRef} draft={draft} readOnly={archived} disabled={narrowLayout && inspectorOpen}
+                        editor={textareaRef} draft={draft} readOnly={archived || retainedEditor || annotationMutationBusy} disabled={narrowLayout && inspectorOpen}
                         flush={flushRef} onNotice={onNotice} onResume={requestWritingFocus}
+                        annotationsOpen={inspectorOpen && annotationsSelected} onOpenAnnotations={openAnnotations}
                         onOpenIssue={onOpenReviewIssue} onLocateIssue={onLocateReviewIssue} />
                     )}
                     <ManuscriptCrossModuleActions
@@ -2717,7 +3373,7 @@ const [findNonce, setFindNonce] = useState(0);
                     )}
                     {savePill.label}
                   </span>
-                  {saveState === "conflict" && !conflictOpen && !archived && (
+                  {saveState === "conflict" && !conflictOpen && !archived && !retainedEditor && (
                     <button
                       type="button"
                       className="ws-btn"
@@ -2726,7 +3382,7 @@ const [findNonce, setFindNonce] = useState(0);
                       处理冲突
                     </button>
                   )}
-                  {saveState === "error" && !archived && !conflictRef.current && (
+                  {saveState === "error" && !archived && !retainedEditor && !conflictRef.current && (
                     <button
                       type="button"
                       className="ws-btn"
@@ -2740,12 +3396,12 @@ const [findNonce, setFindNonce] = useState(0);
                     type="button"
                     className="ws-btn manuscript-inspector-toggle"
                     ref={inspectorToggleRef}
-                    aria-expanded={inspectorOpen}
+                    aria-expanded={inspectorOpen && !annotationsSelected}
                     aria-controls="manuscript-chapter-context"
-                    data-tip={inspectorOpen ? "收起本章资料" : "展开本章资料"}
+                    data-tip={inspectorOpen && !annotationsSelected ? "收起本章资料" : "展开本章资料"}
                     onClick={toggleInspector}
                   >
-                    {inspectorOpen ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
+                    {inspectorOpen && !annotationsSelected ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
                     本章资料
                   </button>
                 </div>
@@ -2766,7 +3422,7 @@ const [findNonce, setFindNonce] = useState(0);
                     editor={textareaRef}
                     draft={draft}
                     disabled={busy || (narrowLayout && inspectorOpen)}
-                    readOnly={archived}
+                    readOnly={archived || retainedEditor || annotationMutationBusy}
                     openNonce={findNonce}
                     onRanges={handleFindRanges}
                   />
@@ -2777,9 +3433,40 @@ const [findNonce, setFindNonce] = useState(0);
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
                 </div>
               )}
-              {!archived && conflict.notice(drawerActive)}
+              {chapterReady && pendingReceiptLookup && (
+                <div className="ws-notice" data-tone="info" inert={drawerActive}>
+                  <span role="status">本章有待核对的采纳回执。</span>
+                  <button type="button" className="ws-btn" disabled={annotationMutationBusy || annotationReceiptChecking}
+                    onClick={() => void checkPendingAnnotationReceipt()}>{annotationReceiptChecking ? "核对中…" : "核对采纳回执"}</button>
+                </div>
+              )}
+              {retainedEditor && (
+                <div className="ws-notice" data-tone="error" inert={drawerActive}>
+                  <span role="status">原章节已不在当前目录，编辑稿已保留。请另存后离开。</span>
+                  <div className="ws-resource-toolbar">
+                    <button type="button" className="ws-btn" disabled={copyingRetainedDraft || annotationMutationBusy}
+                      onClick={() => void copyRetainedChapter()}>{retainedDirectoryDraft?.copied ? "再次复制正文" : "复制当前正文"}</button>
+                    <button type="button" className="ws-btn ws-btn-primary" disabled={copyingRetainedDraft || annotationMutationBusy || savePromiseRef.current !== null ||
+                      (!retainedDirectoryDraft?.copied && draft !== savedRef.current)} onClick={leaveRetainedChapter}>
+                      {draft !== savedRef.current ? "已另存，离开本章" : "离开本章"}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {chapterReady && selectedRefreshFault && !retainedEditor && (
+                <div className="ws-notice" data-tone={selectedRefreshFault.retrying ? "info" : "error"} inert={drawerActive}>
+                  <span role="status" data-tip={selectedRefreshFault.retrying ? undefined : selectedRefreshFault.message}>{selectedRefreshFault.retrying
+                    ? "正在更新正文…"
+                    : "正文更新失败，当前正文仍保留。"}</span>
+                  <button type="button" className="ws-btn ws-btn-quiet"
+                    disabled={selectedRefreshFault.retrying || annotationMutationBusy || saveState === "saving" || saveState === "conflict" ||
+                      draft !== savedRef.current || savePromiseRef.current !== null}
+                    onClick={refreshOperationBody}>重试正文更新</button>
+                </div>
+              )}
+              {!archived && !retainedEditor && conflict.notice(drawerActive)}
               {chapterReady && <ManuscriptRecovery key={`recovery:${projectId}:${selectedId}`} recovery={recovery}
-                archived={archived} chapterTitle={chapter?.title ?? "本章"} inert={drawerActive} />}
+                archived={archived || retainedEditor || annotationMutationBusy} chapterTitle={chapter?.title ?? "本章"} inert={drawerActive} />}
               {chapterReady && chapter && (
                 <div className="manuscript-doc-head">
                   <ManuscriptChapterTitle
@@ -2787,7 +3474,7 @@ const [findNonce, setFindNonce] = useState(0);
                     title={chapter?.title ?? "（章节已删除）"}
                     editing={renaming === selectedId}
                     draft={renameDraft}
-                    readOnly={archived}
+                    readOnly={archived || retainedEditor || annotationMutationBusy}
                     onDraftChange={setRenameDraft}
                     onSubmit={() => void submitRename()}
                     onCancel={() => { skipRenameBlurRef.current = true; setRenaming(null); }}
@@ -2818,23 +3505,38 @@ const [findNonce, setFindNonce] = useState(0);
                 <div className="manuscript-textarea-stack">
                   {mentionRanges?.length ? <ManuscriptMentionBackdrop editor={textareaRef} text={draft} ranges={mentionRanges} category={mentions.activeCategory ?? undefined} /> : null}
                   {findRanges.length ? <ManuscriptFindBackdrop editor={textareaRef} text={draft} ranges={findRanges} active={findActive} /> : null}
+                  <ManuscriptSelectionBackdrop editor={textareaRef} text={draft.replace(/\r\n?/g, "\n")}
+                    ranges={savedAnnotationMarks?.key === annotationKey && savedAnnotationMarks.draft === draft ? savedAnnotationMarks.marks : undefined} />
                   <textarea
                     ref={textareaRef}
                     className="manuscript-textarea"
                     inert={drawerActive}
                     value={draft}
-                    readOnly={archived}
+                    readOnly={archived || retainedEditor || annotationMutationBusy}
                     spellCheck={false}
                     placeholder="在这里写正文…"
                     aria-label={`${chapter?.title ?? "章节"}正文`}
                     aria-describedby={editorHintId}
                     onChange={(e) => {
+                      if (retainedDirectoryRef.current || annotationMutationRef.current) return;
+                      draftRef.current = e.target.value;
                       setDraft(e.target.value);
+                      updateSelectionWordCount(e.currentTarget);
                       recovery.capture(e.currentTarget);
                       rememberPosition(e.currentTarget);
                       scheduleComputerHandoff("edit");
                     }}
                     onSelect={(e) => {
+                      // 批注面板未创建时无需在每次拖选事件扫描整章。
+                      if (currentAnnotationPanel) {
+                        const capture = captureAnnotation(e.currentTarget);
+                        setAnnotationPanel(current => {
+                          if (current?.key !== annotationKey) return current;
+                          const next = retainAnnotationCapture(current.capture, capture);
+                          return next === current.capture ? current : { ...current, capture: next };
+                        });
+                      }
+                      updateSelectionWordCount(e.currentTarget);
                       rememberPosition(e.currentTarget);
                       scheduleComputerHandoff("edit");
                     }}
@@ -2848,6 +3550,9 @@ const [findNonce, setFindNonce] = useState(0);
                       if (!archived) void flushRef.current();
                     }}
                   />
+                  <ManuscriptSelectionToolbar editor={textareaRef} scope={annotationKey} draft={draft}
+                    disabled={drawerActive || directoryDrawerActive || !chapterReady} readOnly={archived || retainedEditor || annotationMutationBusy}
+                    onOpenAnnotations={openAnnotations} onNotice={onNotice} />
                 </div>
               )}
               <div className="novel-msx-footer">
@@ -2861,7 +3566,7 @@ const [findNonce, setFindNonce] = useState(0);
                     {chapterReady && chapter ? (
                       <ChapterWordGoal key={`${projectId}:${selectedId}`} variant="footer" chapter={chapter}
                         readWindow={chapterGoalReadWindowRef.current}
-                        wordCount={currentWordCount} archived={archived} disabled={busy || (narrowLayout && inspectorOpen)}
+                        wordCount={currentWordCount} archived={archived || retainedEditor || annotationMutationBusy} disabled={busy || (narrowLayout && inspectorOpen)}
                         onNotice={onNotice}
                         onChanged={result => setChapter(previous => previous?.id === result.id && previous.projectId === result.projectId
                           && (result.goalRevision ?? 0) >= (previous.goalRevision ?? 0)
@@ -2873,6 +3578,14 @@ const [findNonce, setFindNonce] = useState(0);
                     <span aria-hidden="true">·</span>
                     <span>全书 {totalWords} 字</span>
                   </div>
+                  {selectedWords > 0 && (
+                    <span
+                      className="novel-msx-footer-item manuscript-selection-count"
+                      data-testid="manuscript-selection-count"
+                    >
+                      已选 {selectedWords} 字
+                    </span>
+                  )}
                   <ManuscriptMentionControls mentions={mentions} editor={textareaRef} inert={drawerActive} related={chapterCounts} />
                 </div>
                 <div className="novel-msx-footer-group">
@@ -2880,14 +3593,59 @@ const [findNonce, setFindNonce] = useState(0);
                     <NovelDailyGoalEntry
                       state={dailyGoalState}
                       loading={dailyGoalLoading}
-                      error={dailyGoalError}
+                      error={dailySaveUnconfirmed ? "本次字数未确认，请更新桌面运行版本。" : dailyGoalError}
                       onOpenSettings={() => {
+                        if (archived) { onNotice("info", "归档项目的每日目标只读。"); return; }
+                        if (!dailyGoalState || dailyGoalState.projectId !== projectId) {
+                          onNotice("info", "当前项目的每日目标尚未读取。"); return;
+                        }
                         setGoalSaveError(null);
-                        setGoalDialogOpen(true);
+                        const fresh = dailyGoalState.target === null && dailyGoalState.updatedAt === null && dailyGoalState.restDays.length === 0;
+                        setGoalForm({ id: ++goalFormId.current, projectId, target: dailyGoalState.target, restDays: fresh ? [0] : [...dailyGoalState.restDays] });
                       }}
                       onRetry={() => void refreshDailyGoal()}
                     />
                   )}
+                  <div className="novel-msx-font-switch" role="group" aria-label="正文字号">
+                    <button
+                      type="button"
+                      className="novel-msx-font-btn"
+                      aria-label="减小字号"
+                      data-tip="减小字号（Ctrl+−；Ctrl+滚轮也可调节）"
+                      disabled={effectiveFontSize <= MANUSCRIPT_FONT_MIN}
+                      onClick={() => stepFont(-1)}
+                    >
+                      A−
+                    </button>
+                    <button
+                      type="button"
+                      className="novel-msx-font-value"
+                      aria-label={
+                        fontSize === null
+                          ? "默认字号"
+                          : `当前字号 ${formatManuscriptFontSize(fontSize)}px，点击恢复默认`
+                      }
+                      data-tip={
+                        fontSize === null
+                          ? "默认字号；Ctrl+滚轮或 Ctrl+加减调整"
+                          : "恢复默认字号（Ctrl+0）"
+                      }
+                      disabled={fontSize === null}
+                      onClick={resetFont}
+                    >
+                      {fontSize === null ? "默认" : formatManuscriptFontSize(fontSize)}
+                    </button>
+                    <button
+                      type="button"
+                      className="novel-msx-font-btn"
+                      aria-label="增大字号"
+                      data-tip="增大字号（Ctrl+=；Ctrl+滚轮也可调节）"
+                      disabled={effectiveFontSize >= MANUSCRIPT_FONT_MAX}
+                      onClick={() => stepFont(1)}
+                    >
+                      A+
+                    </button>
+                  </div>
                   <div className="novel-msx-width-switch" role="group" aria-label="正文阅读宽度">
                     {(
                       [
@@ -2978,25 +3736,60 @@ const [findNonce, setFindNonce] = useState(0);
             tabIndex={-1}
             className="manuscript-inspector"
             data-drawer={narrowLayout ? "true" : undefined}
-            aria-label="本章资料"
+            aria-label={annotationsSelected ? "本章批注检查器" : "本章资料"}
             hidden={!inspectorOpen || (narrowLayout && chapterLoading)}
             inert={!inspectorOpen || (narrowLayout && chapterLoading)}
           >
+            <div className="novel-inspector-view" hidden={annotationsSelected}>
             <ChapterContextPanel
               projectId={projectId}
               chapterId={selectedId}
               chapterLabel={inspectorChapterLabel}
               onOpenEntity={onOpenEntity} onOpenThreadLink={onOpenThreadLink} onOpenOutlineNode={onOpenOutlineNode}
-              archived={archived}
+              archived={archived || retainedEditor || annotationMutationBusy}
               onNotice={onNotice}
               onCountsChange={setChapterCounts}
               onDismissDrawer={drawerActive ? dismissInspector : undefined}
-              active={inspectorOpen && !(narrowLayout && chapterLoading)}
+              active={inspectorOpen && !annotationsSelected && !(narrowLayout && chapterLoading)}
               onResumeWriting={archived ? undefined : resumeWriting}
               researchSection={inspectorOpen && researchWriter && <ChapterResearchPanel key={JSON.stringify([projectId, selectedId])}
-                projectId={projectId} chapterId={selectedId} writer={researchWriter} canRecord={!archived && !chapterLoading && chapter?.id === selectedId && chapter?.projectId === projectId}
+                projectId={projectId} chapterId={selectedId} writer={researchWriter} canRecord={!archived && !retainedEditor && !annotationMutationBusy && !chapterLoading && chapter?.id === selectedId && chapter?.projectId === projectId}
                 onNotice={onNotice} onResumeWriting={archived ? undefined : resumeWriting} />}
             />
+            </div>
+            {chapterReady && chapter && <div className="novel-inspector-view" hidden={!annotationsSelected}>
+              <ManuscriptAnnotations key={annotationKey} projectId={projectId} chapterId={selectedId}
+                chapterTitle={inspectorChapterLabel} draft={draft} capture={currentAnnotationPanel?.capture ?? null}
+                onSavedMarks={receiveSavedAnnotationMarks}
+                readOnly={archived || retainedEditor} visible={inspectorOpen && annotationsSelected} onClose={dismissInspector}
+                onApply={onApplyAnnotation} onCheckApplyReceipt={onCheckAnnotationReceipt}
+                revisionImpact={currentPostApplyImpact && <RevisionImpactPanel
+                  key={currentPostApplyImpact.operationId} projectId={currentPostApplyImpact.projectId}
+                  chapterId={currentPostApplyImpact.chapterId} diff={currentPostApplyImpact.basis}
+                  autoAnalyze activeChapterIds={activeImpactChapterIds}
+                  onOpenChapter={id => {
+                    if (projectRef.current === projectId && activeImpactChapterIds.has(id)) void selectChapter(id);
+                  }} />}
+                observedReceipt={annotationReceiptObservation?.receipt.projectId === projectId && annotationReceiptObservation.receipt.chapterId === selectedId
+                  ? annotationReceiptObservation : undefined}
+                onShowContext={() => setAnnotationPanel(current => current?.key === annotationKey ? { ...current, selected: false } : current)}
+                onLocate={(anchor, manuscript) => {
+                  const input = textareaRef.current;
+                  if (!input || projectRef.current !== projectId || selectedRef.current !== selectedId ||
+                    draftRef.current !== manuscript || input.value !== manuscript.replace(/\r\n?/g, "\n") ||
+                    input.value.slice(anchor.start, anchor.end) !== anchor.text) {
+                    onNotice("info", "正文已变化，未定位原文。");
+                    return;
+                  }
+                  // Programmatic textarea selection does not reliably emit React onSelect
+                  // until a user interaction. Reuse the verified offset to update the inspector now.
+                  const paragraphIndex = input.value.slice(0, anchor.start).split("\n").slice(0, -1)
+                    .filter(line => line.trim()).length;
+                  setAnnotationPanel(current => current?.key === annotationKey ? { ...current,
+                    capture: { manuscript: input.value, paragraphIndex, excerpt: anchor.text } } : current);
+                  requestWritingFocus(anchor);
+                }} />
+            </div>}
           </aside>
         )}
         </div>
@@ -3051,6 +3844,7 @@ const [findNonce, setFindNonce] = useState(0);
         projectId={projectId}
         onClose={() => setCompanionOpen(false)}
         onNotice={onNotice}
+        onOpenReviewIssue={onOpenReviewIssue}
         onOpenInbox={() => {
           setCompanionOpen(false);
           setInboxOpen(true);
@@ -3058,27 +3852,30 @@ const [findNonce, setFindNonce] = useState(0);
       />
 
       <NovelDailyGoalDialog
-        open={goalDialogOpen}
-        initialTarget={dailyGoalState?.target ?? null}
-        initialRestDays={dailyGoalState?.restDays ?? [0]}
+        open={!!goalForm && goalForm.projectId === projectId && !archived}
+        initialTarget={goalForm?.target ?? null}
+        initialRestDays={goalForm?.restDays ?? []}
         saving={goalSaving}
         error={goalSaveError}
         onClose={() => {
-          if (!goalSaving) setGoalDialogOpen(false);
+          if (!goalSaving) { ++goalFormId.current; setGoalForm(null); }
         }}
         onSave={async (target, restDays) => {
-          if (!projectId) return;
-          setGoalSaving(true);
-          setGoalSaveError(null);
+          if (archived || !goalForm || goalForm.projectId !== projectId || goalForm.id !== goalFormId.current || goalWriteId.current !== null) return;
+          const { id, projectId: owner } = goalForm;
+          const current = () => mountedRef.current && goalFormId.current === id && goalWriteId.current === id;
+          goalWriteId.current = id;
+          setGoalSaving(true); setGoalSaveError(null);
           try {
-            const result = await novelDailyGoalSet(projectId, target, restDays);
-            setDailyGoalState(result);
-            setDailyGoalError(null);
-            setGoalDialogOpen(false);
+            const result = await novelDailyGoalSet(owner, target, restDays);
+            if (!current()) return;
+            if (result?.projectId !== owner) throw new Error("目标保存回执与当前项目不匹配，请重新读取。");
+            ++dailyRequestSeqRef.current; setDailyGoalLoading(false);
+            setDailyGoalState(result); setDailyGoalError(null); setGoalForm(null);
           } catch (error) {
-            setGoalSaveError(`保存每日目标失败：${errorMessage(error)}`);
+            if (current()) setGoalSaveError(`保存每日目标失败：${errorMessage(error)}`);
           } finally {
-            setGoalSaving(false);
+            if (current()) { goalWriteId.current = null; setGoalSaving(false); }
           }
         }}
       />

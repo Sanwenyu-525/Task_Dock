@@ -94,7 +94,7 @@
 
 1. 读本文件 + 主树 `git status`/`git log`（确认是否有并行会话新提交）
 2. 决定 Round 2 工作位置：文件与资源不冲突时直接在主树共享并行；需要独立分支/稳定基线复现
-   时才按 `AGENTS.md` §3.3 创建 Worktree（`node scripts/worktree-guard.mjs create --task <task>`）
+   时才按 `docs/DEVELOPMENT.md` 第八章 创建 Worktree（`node scripts/worktree-guard.mjs create --task <task>`）
 3. 从 R2-1 开始执行（真机验收可用现有隔离实例配方：记忆 task-dock-cdp-instance-isolation）
 4. Round 2 结束时：更新本文件 + ACCEPTANCE.md + tmp/acceptance/<task>/report-round2.md
 5. 全部八功能收尾时才回收 build-guard 缓存与 worktree（cleanup 默认 dry-run）
@@ -166,4 +166,3 @@
   影响并行会话）、2K/4K 逐页视觉/键盘走查、Phase E 游戏/AI 漫剧专业闭环（仍只有事项阶段）；
   迁移前性能基线未测，当前仅有迁移后采样（胶囊隐藏 0.00 CPU-s/10s；工作台空闲
   0.13 CPU-s/10s；开关 3 轮关闭后 845–868MB，未观察到单调增长，不宣称无泄漏）。
-

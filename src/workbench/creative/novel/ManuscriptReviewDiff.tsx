@@ -55,7 +55,7 @@ export function ManuscriptReviewDiff({ projectId, chapterId, chapterTitle, issue
     try {
       // 复核窗口暂停列表刷新；问题可能单独改绑，不能仅凭原章正文未变就跳转。
       const [{ chapter }, workflow] = await Promise.all([
-        novelChapterGet(chapterId), novelReviewWorkflowSnapshot(projectId, issueId),
+        novelChapterGet(chapterId, projectId), novelReviewWorkflowSnapshot(projectId, issueId),
       ]);
       if (!locateRef.current) return;
       if (workflow.projectId !== projectId || workflow.issueId !== issueId || workflow.issueRevision !== issueRevision ||

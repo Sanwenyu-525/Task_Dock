@@ -17,6 +17,52 @@
 
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
+/// 真实固定项读取来源；只有 ShellComplete 可以证明 Windows 固定列表为空。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PinSource {
+    ShellComplete,
+    ShellPartial,
+    DirectoryPartial,
+    LibraryFallback,
+    Unknown,
+}
+
+impl PinSource {
+    /// 任何枚举或展示漏项都会降低完整性，不能把部分数据冒充完整列表。
+    pub fn after_projection(self, expected: usize, actual: usize, unique: bool) -> Self {
+        if self == Self::ShellComplete && (expected != actual || !unique) {
+            Self::ShellPartial
+        } else {
+            self
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TaskbarPinsRead {
+    pub source: PinSource,
+    pub pins: Vec<TaskbarPin>,
+}
+
+/// IEnumFullIDList::Next(1, ...) 只有 S_FALSE + 0 项才是正常结束。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EnumNextOutcome {
+    Item,
+    Complete,
+    Partial,
+}
+
+fn classify_enum_next(hr: i32, fetched: u32, has_pidl: bool) -> EnumNextOutcome {
+    match (hr, fetched, has_pidl) {
+        (0, 1, true) => EnumNextOutcome::Item,
+        (1, 0, false) => EnumNextOutcome::Complete,
+        _ => EnumNextOutcome::Partial,
+    }
+}
+
 /// 任务栏固定项 target id 前缀（未匹配到 Task Dock 应用库目标时使用）。
 pub const WINPIN_TARGET_PREFIX: &str = "winpin:";
 
@@ -205,53 +251,96 @@ fn pin_signature(taskbar_dir: &Path) -> Option<u64> {
     Some(hasher.finish())
 }
 
-/// 进程内缓存：签名未变化时复用上次解析结果，供 Dock 定时刷新低成本调用。
+/// 完整枚举也定期重读来源（Explorer 可重启而目录签名不变）；部分枚举更短期重试。
+fn pin_cache_fresh(source: PinSource, elapsed: std::time::Duration) -> bool {
+    let max_age = if source == PinSource::ShellComplete { 30 } else { 5 };
+    elapsed < std::time::Duration::from_secs(max_age)
+}
+
+/// 进程内缓存携带真实来源。
 #[cfg(windows)]
-static PIN_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<(u64, Vec<TaskbarPin>)>>> =
+struct PinCacheEntry {
+    signature: u64,
+    read_at: std::time::Instant,
+    // 失败也保留本轮时间戳；不能让更早的成功扫描重新填回过时完整列表。
+    result: Option<TaskbarPinsRead>,
+}
+
+#[cfg(windows)]
+static PIN_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<PinCacheEntry>>> =
     std::sync::OnceLock::new();
 
-/// 读取当前用户的 Windows 任务栏固定项（顺序与原生任务栏一致）。
-/// 返回 `None` 表示目录不可用（非 Windows / 无 APPDATA / 读取失败），调用方应回退旧逻辑；
-/// 返回 `Some(vec![])` 表示当前没有任何固定项。
+/// 读取当前用户固定项及来源。排序提交必须强制回读，不能信任此前 UI 的缓存截图。
 #[cfg(windows)]
-pub fn list_taskbar_pins() -> Option<Vec<TaskbarPin>> {
+pub fn read_taskbar_pins(force: bool) -> Option<TaskbarPinsRead> {
     let dir = taskbar_pin_dir()?;
     if !dir.is_dir() {
         return None;
     }
     let signature = pin_signature(&dir)?;
     let cache = PIN_CACHE.get_or_init(|| std::sync::Mutex::new(None));
-    if let Ok(guard) = cache.lock() {
-        if let Some((cached_signature, pins)) = guard.as_ref() {
-            if *cached_signature == signature {
-                return Some(pins.clone());
+    if !force {
+        if let Ok(guard) = cache.lock() {
+            if let Some(entry) = guard.as_ref() {
+                if let Some(result) = entry.result.as_ref() {
+                    if entry.signature == signature
+                        && pin_cache_fresh(result.source, entry.read_at.elapsed())
+                    {
+                        return Some(result.clone());
+                    }
+                }
             }
         }
     }
-    let pins = read_pins_live(&dir)?;
+    let started = std::time::Instant::now();
+    let mut result = read_pins_live(&dir);
+    let stable = pin_signature(&dir) == Some(signature);
+    if !stable {
+        if let Some(read) = result.as_mut() {
+            if read.source == PinSource::ShellComplete {
+                read.source = PinSource::ShellPartial;
+            }
+        }
+    }
+    // 扫描中签名变化/读取失败不能保留旧完整缓存；迟到扫描不覆盖更新的缓存。
     if let Ok(mut guard) = cache.lock() {
-        *guard = Some((signature, pins.clone()));
+        if guard.as_ref().map_or(true, |entry| entry.read_at <= started) {
+            *guard = Some(PinCacheEntry {
+                signature,
+                read_at: started,
+                result: result.as_ref().filter(|_| stable).cloned(),
+            });
+        }
     }
-    Some(pins)
+    result
 }
 
-/// 优先读取 Explorer 真实固定列表；COM 枚举不可用时回退到 TaskBar 目录扫描（仅 .lnk）。
+/// 兼容启动及右键等已有调用；仅排序/展示读取来源，旧调用仍只消费固定项。
+pub fn list_taskbar_pins() -> Option<Vec<TaskbarPin>> {
+    read_taskbar_pins(false).map(|read| read.pins)
+}
+
+/// 优先读取 Explorer；COM 不可用时回退目录，目录结果永远不是完整 Windows 固定列表。
 #[cfg(windows)]
-fn read_pins_live(dir: &Path) -> Option<Vec<TaskbarPin>> {
+fn read_pins_live(dir: &Path) -> Option<TaskbarPinsRead> {
     let root = dir.parent()?;
-    if let Some(pins) = read_pins_from_shell(root) {
-        return Some(pins);
+    if let Some(result) = read_pins_from_shell(root) {
+        return Some(result);
     }
-    read_pins_from_dir(dir)
+    read_pins_from_dir(dir).map(|pins| TaskbarPinsRead {
+        source: PinSource::DirectoryPartial,
+        pins,
+    })
 }
 
 #[cfg(windows)]
-fn read_pins_from_shell(pinned_root: &Path) -> Option<Vec<TaskbarPin>> {
-    let items = win::enumerate_pinned_items()?;
+fn read_pins_from_shell(pinned_root: &Path) -> Option<TaskbarPinsRead> {
+    let raw = win::enumerate_pinned_items()?;
     let canonical_root = std::fs::canonicalize(pinned_root).ok()?;
+    let expected = raw.items.len();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut out = Vec::with_capacity(items.len());
-    for item in items {
+    let mut out = Vec::with_capacity(expected);
+    for item in raw.items {
         let Some(pin) = pin_from_shell_item(item, &canonical_root) else {
             continue;
         };
@@ -259,7 +348,12 @@ fn read_pins_from_shell(pinned_root: &Path) -> Option<Vec<TaskbarPin>> {
             out.push(pin);
         }
     }
-    Some(out)
+    let source = if raw.complete {
+        PinSource::ShellComplete.after_projection(expected, out.len(), true)
+    } else {
+        PinSource::ShellPartial
+    };
+    Some(TaskbarPinsRead { source, pins: out })
 }
 
 /// 去掉 `canonicalize` 产生的 `\\?\` 扩展长度前缀，供 ShellExecute / explorer /select 使用。
@@ -293,6 +387,29 @@ fn pin_from_shell_item(item: win::RawPinnedItem, pinned_root: &Path) -> Option<T
         pin.display_name = display_name;
     }
     Some(pin)
+}
+
+/// 原生固定项动作重新核对受控路径及精确 key，不复用展示层的容错元数据。
+#[cfg(windows)]
+pub(super) fn checked_pin_shortcut(pin: &TaskbarPin) -> Option<String> {
+    let root = std::fs::canonicalize(user_pinned_dir()?).ok()?;
+    let path = std::fs::canonicalize(&pin.shortcut_path).ok()?;
+    let relative = path.strip_prefix(&root).ok()?;
+    let key = shortcut_pin_key(relative)?;
+    if !key.eq_ignore_ascii_case(&pin.key)
+        || !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+        || !path.is_file()
+    {
+        return None;
+    }
+    Some(strip_verbatim_prefix(&path))
+}
+
+#[cfg(not(windows))]
+pub(super) fn checked_pin_shortcut(_pin: &TaskbarPin) -> Option<String> {
+    None
 }
 
 /// 快捷方式固定项 key（入参为相对 `User Pinned` 的路径）：
@@ -455,6 +572,7 @@ fn read_pin(path: &Path, key: &str) -> Option<TaskbarPin> {
 /// Explorer 任务栏固定列表的只读 COM 枚举（`IPinnedList3::EnumObjects`）。
 #[cfg(windows)]
 mod win {
+    use super::{classify_enum_next, EnumNextOutcome};
     use std::ffi::c_void;
 
     use windows::Win32::System::Com::{
@@ -489,6 +607,11 @@ mod win {
         pub parsing_name: String,
     }
 
+    pub(super) struct RawPinnedList {
+        pub items: Vec<RawPinnedItem>,
+        pub complete: bool,
+    }
+
     struct ComRelease(*mut c_void);
 
     impl Drop for ComRelease {
@@ -516,14 +639,14 @@ mod win {
 
     /// 在独立 STA 线程上枚举（TaskbandPin 的 ThreadingModel=Apartment）。
     /// 返回 `None` 表示 COM 不可用或枚举失败，调用方回退目录扫描。
-    pub(super) fn enumerate_pinned_items() -> Option<Vec<RawPinnedItem>> {
+    pub(super) fn enumerate_pinned_items() -> Option<RawPinnedList> {
         std::thread::spawn(enumerate_on_sta_thread)
             .join()
             .ok()
             .flatten()
     }
 
-    fn enumerate_on_sta_thread() -> Option<Vec<RawPinnedItem>> {
+    fn enumerate_on_sta_thread() -> Option<RawPinnedList> {
         let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         let initialized = init.is_ok();
         let items = if initialized {
@@ -537,7 +660,7 @@ mod win {
         items
     }
 
-    unsafe fn enumerate_com() -> Option<Vec<RawPinnedItem>> {
+    unsafe fn enumerate_com() -> Option<RawPinnedList> {
         let clsid = windows_sys::core::GUID::from_u128(CLSID_TASKBAND_PIN);
         let iid = windows_sys::core::GUID::from_u128(IID_IPINNEDLIST3);
         let mut pinned: *mut c_void = std::ptr::null_mut();
@@ -564,19 +687,34 @@ mod win {
         let next: EnumNextFn = std::mem::transmute(vtable_slot(enumerator, ENUM_NEXT_SLOT)?);
 
         let mut items = Vec::new();
+        let mut complete = true;
         loop {
             let mut pidl: *mut c_void = std::ptr::null_mut();
             let mut fetched: u32 = 0;
             let hr = next(enumerator, 1, &mut pidl, &mut fetched);
-            if hr < 0 || fetched == 0 || pidl.is_null() {
+            let stop = match classify_enum_next(hr, fetched, !pidl.is_null()) {
+                EnumNextOutcome::Item => {
+                    if let Some(item) = shell_item_names(pidl as *const ITEMIDLIST) {
+                        items.push(item);
+                    } else {
+                        complete = false;
+                    }
+                    false
+                }
+                EnumNextOutcome::Complete => true,
+                EnumNextOutcome::Partial => {
+                    complete = false;
+                    true
+                }
+            };
+            if !pidl.is_null() {
+                ILFree(Some(pidl as *const ITEMIDLIST));
+            }
+            if stop {
                 break;
             }
-            if let Some(item) = shell_item_names(pidl as *const ITEMIDLIST) {
-                items.push(item);
-            }
-            ILFree(Some(pidl as *const ITEMIDLIST));
         }
-        Some(items)
+        Some(RawPinnedList { items, complete })
     }
 
     unsafe fn shell_item_names(pidl: *const ITEMIDLIST) -> Option<RawPinnedItem> {
@@ -609,7 +747,7 @@ mod win {
 }
 
 #[cfg(not(windows))]
-pub fn list_taskbar_pins() -> Option<Vec<TaskbarPin>> {
+pub fn read_taskbar_pins(_force: bool) -> Option<TaskbarPinsRead> {
     None
 }
 
@@ -687,6 +825,42 @@ pub fn launch_pin_by_key(_key: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_enum_requires_real_exhaustion_not_failure_or_null_item() {
+        assert_eq!(classify_enum_next(0, 1, true), EnumNextOutcome::Item);
+        assert_eq!(classify_enum_next(1, 0, false), EnumNextOutcome::Complete);
+        for (hr, fetched, pidl) in [
+            (-1, 0, false),
+            (0, 0, false),
+            (0, 1, false),
+            (1, 0, true),
+            (1, 1, true),
+            (0, 2, true),
+        ] {
+            assert_eq!(classify_enum_next(hr, fetched, pidl), EnumNextOutcome::Partial);
+        }
+    }
+
+    #[test]
+    fn native_cache_expires_even_when_signature_is_unchanged() {
+        use std::time::Duration;
+        assert!(pin_cache_fresh(PinSource::ShellComplete, Duration::from_secs(29)));
+        assert!(!pin_cache_fresh(PinSource::ShellComplete, Duration::from_secs(30)));
+        for source in [PinSource::ShellPartial, PinSource::DirectoryPartial] {
+            assert!(pin_cache_fresh(source, Duration::from_secs(4)));
+            assert!(!pin_cache_fresh(source, Duration::from_secs(5)));
+        }
+    }
+
+    #[test]
+    fn native_source_downgrades_on_missing_or_duplicate_projection() {
+        assert_eq!(PinSource::ShellComplete.after_projection(0, 0, true), PinSource::ShellComplete);
+        assert_eq!(PinSource::ShellComplete.after_projection(2, 1, true), PinSource::ShellPartial);
+        assert_eq!(PinSource::ShellComplete.after_projection(2, 2, false), PinSource::ShellPartial);
+        assert_eq!(PinSource::DirectoryPartial.after_projection(0, 0, true), PinSource::DirectoryPartial);
+        assert_eq!(PinSource::ShellPartial.after_projection(0, 0, true), PinSource::ShellPartial);
+    }
 
     #[test]
     fn winpin_prefix_roundtrip_and_validation() {

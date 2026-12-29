@@ -15,7 +15,8 @@ pub fn risk_severity_for_code(code: &str) -> &'static str {
         | "git_unavailable"
         | "git_status_timeout"
         | "git_status_unavailable"
-        | "git_status_failed" => "unknown",
+        | "git_status_failed"
+        | "ledger_scope_unverified" => "unknown",
         _ => "unknown",
     }
 }
@@ -79,10 +80,21 @@ pub fn matches_public_file(path: &str) -> bool {
         .any(|pub_path| key == *pub_path || key.starts_with(&format!("{pub_path}/")))
 }
 
+// Renames withdraw the original path and introduce the destination. A copy's
+// source alone is not changed. Either XY column may report a rename.
+fn affected_paths(entry: &git::GitStatusEntry) -> impl Iterator<Item = &str> {
+    let original = entry
+        .orig_path
+        .as_deref()
+        .filter(|_| entry.status.as_bytes().contains(&b'R'));
+    std::iter::once(entry.path.as_str()).chain(original)
+}
+
 /// 台账任务声明路径与当前改动文件的重叠判定（双向前缀匹配）。
 pub fn path_overlaps(declared: &str, changed: &str) -> bool {
-    let d = normalize_path_key(declared);
-    let c = normalize_path_key(changed);
+    let key = |raw: &str| normalize_path_key(raw).trim_end_matches('/').to_string();
+    let d = key(declared);
+    let c = key(changed);
     d == c || c.starts_with(&format!("{d}/")) || d.starts_with(&format!("{c}/"))
 }
 
@@ -204,6 +216,32 @@ pub fn probe_history_impl(
     })
 }
 
+// An explicit ledger has one owner for a risk comparison, never every repository.
+fn resolve_risk_ledger_override(
+    ledger_dir: Option<String>,
+    repositories: &[(String, String)],
+) -> Result<Option<(String, PathBuf)>, String> {
+    let Some(requested) = trim_optional(ledger_dir) else {
+        return Ok(None);
+    };
+    let dir = normalize_explicit_ledger(&requested)?;
+    // A legacy single-repo call can intentionally point to an external ledger.
+    if let [(id, _)] = repositories {
+        return Ok(Some((id.clone(), dir)));
+    }
+    let mut matches = repositories.iter().filter(|(_, root)| {
+        let root = Path::new(root);
+        root.is_absolute() && root.canonicalize().is_ok_and(|root| dir.starts_with(root))
+    });
+    let owner = matches.next();
+    if let Some((id, _)) = owner {
+        if matches.next().is_none() {
+            return Ok(Some((id.clone(), dir)));
+        }
+    }
+    Err("显式台账不能唯一归属到已关联仓库（请指定某个仓库自己的台账目录）".into())
+}
+
 pub fn dws_git_risk_probe_impl(
     db: &Db,
     project_id: &str,
@@ -235,21 +273,38 @@ pub fn dws_git_risk_probe_impl(
         .collect();
     if let Some((name, root_path)) = fallback {
         let root_path = root_path.trim();
-        if let Some(probe) = git::probe_detailed_exact(root_path, CHANGED_FILE_CAP) {
+        if let Some(probe) = git::probe_detailed_exact_fast(root_path, CHANGED_FILE_CAP) {
             bases.push((None, name, root_path.to_string(), Some(probe)));
         }
     }
 
-    // 显式台账目录只作用于本次调用；无效则忽略（记录原因，绝不回退读别的项目台账）。
-    let explicit_dir = trim_optional(ledger_dir).and_then(|d| normalize_explicit_ledger(&d).ok());
+    let repositories: Vec<(String, String)> = bases
+        .iter()
+        .filter_map(|(id, _, root, _)| id.as_ref().map(|id| (id.clone(), root.clone())))
+        .collect();
+    let explicit_dir = resolve_risk_ledger_override(ledger_dir, &repositories);
     let mut ledger_budget = MAX_LEDGER_TOTAL_BYTES;
 
     let mut repos: Vec<DwsRepoRisk> = Vec::new();
     let mut aggregated: Vec<DwsRiskFlag> = Vec::new();
+    let scope_warning = explicit_dir.as_ref().err().map(|reason| {
+        DwsRiskFlag::new(
+            "warn",
+            "ledger_scope_unverified",
+            format!(
+                "{reason}；本次未核对台账任务写入范围，不能据此判断没有重叠。Git 状态独立读取。"
+            ),
+            vec![],
+        )
+    });
+    if bases.is_empty() {
+        aggregated.extend(scope_warning.iter().cloned());
+    }
 
     for (dev_project_id, name, root_path, automatic_probe) in bases {
-        let mut risks: Vec<DwsRiskFlag> = Vec::new();
+        let mut risks: Vec<DwsRiskFlag> = scope_warning.iter().cloned().collect();
         let mut changed_files: Vec<DwsChangedFile> = Vec::new();
+        let mut risk_paths: Vec<String> = Vec::new();
         let mut truncated = false;
         let mut changed_files_known = false;
         let mut info = DevGitInfo {
@@ -275,7 +330,7 @@ pub fn dws_git_risk_probe_impl(
             // 一次探测同时得到 Git 摘要与改动条目：不再重复执行 `git status`，
             // 也避免两次读取之间工作树已变化导致「计数与清单不一致」。
             let probe = automatic_probe
-                .unwrap_or_else(|| git::probe_detailed(&root_path, CHANGED_FILE_CAP));
+                .unwrap_or_else(|| git::probe_detailed_fast(&root_path, CHANGED_FILE_CAP));
             info = probe.info;
             truncated = probe.status_truncated;
             let info = &info;
@@ -327,7 +382,8 @@ pub fn dws_git_risk_probe_impl(
                 ));
             }
 
-            // 改动文件清单：与上面的摘要来自同一次 `status -z -uall` 读取。
+            // 改动文件清单：与上面的摘要来自同一次 `status -z --untracked-files=normal` 读取
+            // （未跟踪目录折叠为目录条目，避免大仓库 `-uall` 输出过大而超时）。
             // 读取失败（超时 / git 缺失 / 退出码异常）必须单独报风险：
             // 「没读到」不等于「没有改动」，不能表现为零改动。
             match probe.status_error {
@@ -343,6 +399,7 @@ pub fn dws_git_risk_probe_impl(
                     if let Some(entries) = &probe.status_entries {
                         changed_files_known = true;
                         for e in entries {
+                            risk_paths.extend(affected_paths(e).map(str::to_owned));
                             changed_files.push(DwsChangedFile {
                                 path: e.path.clone(),
                                 status: e.status.clone(),
@@ -358,7 +415,12 @@ pub fn dws_git_risk_probe_impl(
             let ledger_tasks = dev_project_id
                 .as_ref()
                 .and_then(|id| {
-                    ledger_for_repo(&root_path, explicit_dir.as_deref())
+                    let override_dir = match &explicit_dir {
+                        Err(_) => return None,
+                        Ok(Some((owner, dir))) if owner == id => Some(dir.as_path()),
+                        _ => None,
+                    };
+                    ledger_for_repo(&root_path, override_dir)
                         .dir
                         .map(|dir| (id, dir))
                 })
@@ -373,11 +435,44 @@ pub fn dws_git_risk_probe_impl(
                 .unwrap_or_default();
 
             // 公共文件触碰风险。
-            let public_touched: Vec<String> = changed_files
+            let mut public_touched: Vec<String> = risk_paths
                 .iter()
-                .map(|f| f.path.clone())
-                .filter(|p| matches_public_file(p))
+                .filter(|path| matches_public_file(path))
+                .cloned()
                 .collect();
+            let collapsed: Vec<_> = changed_files
+                .iter()
+                .filter(|f| f.status == "??" && f.path.ends_with('/'))
+                .map(|f| normalize_path_key(&f.path))
+                .collect();
+            let to_verify: Vec<_> = PUBLIC_FILE_PATHS
+                .iter()
+                .copied()
+                .filter(|shared| collapsed.iter().any(|dir| shared.starts_with(dir.as_str())))
+                .collect();
+            if !to_verify.is_empty() {
+                match git::untracked_at_paths(&root_path, &to_verify) {
+                    Ok((paths, cut)) => {
+                        public_touched.extend(paths.into_iter().filter(|p| matches_public_file(p)));
+                        if cut {
+                            risks.push(DwsRiskFlag::new(
+                                "info",
+                                "public_paths_unverified",
+                                "折叠目录中的公共文件检查结果不完整，请人工核对。",
+                                vec![],
+                            ));
+                        }
+                    }
+                    Err(_) => risks.push(DwsRiskFlag::new(
+                        "info",
+                        "public_paths_unverified",
+                        "未能核对折叠目录内的公共文件；其余已读取的改动仍可查看。",
+                        vec![],
+                    )),
+                }
+            }
+            public_touched.sort();
+            public_touched.dedup();
             if !public_touched.is_empty() {
                 risks.push(DwsRiskFlag::new(
                     "warn",
@@ -406,10 +501,10 @@ pub fn dws_git_risk_probe_impl(
             let mut overlap_files: Vec<String> = Vec::new();
             let mut overlap_tasks: Vec<String> = Vec::new();
             for ledger_task in &ledger_tasks {
-                let hit: Vec<String> = changed_files
+                let hit: Vec<String> = risk_paths
                     .iter()
-                    .map(|f| f.path.clone())
                     .filter(|p| ledger_task.paths.iter().any(|decl| path_overlaps(decl, p)))
+                    .cloned()
                     .collect();
                 if !hit.is_empty() {
                     overlap_tasks.push(ledger_task.id.clone());
@@ -465,7 +560,9 @@ pub fn dws_git_risk_probe_impl(
     // `changed_files_json` 存**仓库级快照**（v1：{"version":1,"repos":[...]}），
     // 让多仓库项目也能追溯「这条改动来自哪个仓库」，而不是只留第一仓库的元数据。
     let persisted = if !archived {
-        db.with_conn(|conn| {
+        db.with_transaction(|conn| {
+            // Recheck after the filesystem/Git probe: the project may have been archived meanwhile.
+            ensure_development_project(conn, project_id, true)?;
             let id = uuid::Uuid::new_v4().to_string();
             let payload = DwsProbePayload {
                 version: 1,
@@ -474,18 +571,6 @@ pub fn dws_git_risk_probe_impl(
             let changed_json = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
             let risks_json = serde_json::to_string(&aggregated).unwrap_or_else(|_| "[]".into());
             let first = repos.first();
-            // 回收旧快照：每个项目只保留最近 PROBE_SNAPSHOT_KEEP 条，避免表无界增长。
-            conn.execute(
-                "DELETE FROM dws_workspace_probes
-                 WHERE project_id = ?1
-                   AND id NOT IN (
-                     SELECT id FROM dws_workspace_probes
-                     WHERE project_id = ?1
-                     ORDER BY probed_at DESC, rowid DESC
-                     LIMIT ?2
-                 )",
-                params![project_id, PROBE_SNAPSHOT_KEEP],
-            )?;
             conn.execute(
                 "INSERT INTO dws_workspace_probes
                  (id, project_id, probed_at, git_status, branch, detached, head_sha,
@@ -507,6 +592,18 @@ pub fn dws_git_risk_probe_impl(
                     changed_json,
                     risks_json
                 ],
+            )?;
+            // 回收旧快照：每个项目只保留最近 PROBE_SNAPSHOT_KEEP 条，避免表无界增长。
+            conn.execute(
+                "DELETE FROM dws_workspace_probes
+                 WHERE project_id = ?1
+                   AND id NOT IN (
+                     SELECT id FROM dws_workspace_probes
+                     WHERE project_id = ?1
+                     ORDER BY probed_at DESC, rowid DESC
+                     LIMIT ?2
+                 )",
+                params![project_id, PROBE_SNAPSHOT_KEEP],
             )?;
             Ok::<_, AppError>(())
         })
@@ -536,4 +633,41 @@ pub fn dws_git_risk_probe_impl(
         persisted,
         history,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{affected_paths, path_overlaps};
+    use crate::devwork::git::GitStatusEntry;
+
+    #[test]
+    fn affected_paths_include_rename_source_but_not_copy_source_in_either_column() {
+        let paths = |status: &str| {
+            let entry = GitStatusEntry {
+                status: status.into(),
+                path: "docs/destination.ts".into(),
+                orig_path: Some("src/lib/bridge.ts".into()),
+            };
+            affected_paths(&entry)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        for status in ["R ", " R", "RC", "CR"] {
+            assert_eq!(
+                paths(status),
+                vec!["docs/destination.ts", "src/lib/bridge.ts"]
+            );
+        }
+        for status in ["C ", " C", "MC", "CM", "M "] {
+            assert_eq!(paths(status), vec!["docs/destination.ts"]);
+        }
+    }
+
+    #[test]
+    fn path_overlaps_handles_collapsed_untracked_directories() {
+        assert!(path_overlaps("src/workbench/a.tsx", "src/workbench/"));
+        assert!(path_overlaps("src/workbench/", "src/workbench/a.tsx"));
+        assert!(path_overlaps("src/workbench/a.tsx", "src/workbench/a.tsx"));
+        assert!(!path_overlaps("src/workbench/a.tsx", "src/workbench-other/"));
+    }
 }

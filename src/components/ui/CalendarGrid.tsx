@@ -7,11 +7,21 @@
 
 import { useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { monthGrid, shiftDay, shiftMonth } from "../../lib/datetime";
+import { daysInMonth, monthGrid, pad, shiftDay, shiftMonth } from "../../lib/datetime";
 import { useLocale } from "../../hooks/useLocale";
 import type { LocaleCode } from "../../i18n";
 
 const WEEK_START = new Date(2024, 0, 1); // 2024-01-01 是周一，仅用于取周几文案
+
+/** PageUp / PageDown 的目标焦点日：同一天顺延一个月，目标月没有该日时落到月末。 */
+function shiftFocusMonth(iso: string, delta: number): string {
+  const [year, month, day] = iso.split("-").map(Number) as [number, number, number];
+  const target = new Date(year, month - 1 + delta, 1);
+  const targetYear = target.getFullYear();
+  const targetMonth = target.getMonth() + 1;
+  const targetDay = Math.min(day, daysInMonth(targetYear, targetMonth));
+  return `${pad(targetYear, 4)}-${pad(targetMonth)}-${pad(targetDay)}`;
+}
 
 /** 周标题由 Intl 生成（zh-CN 得到「一…日」，en-US 得到「M…S」），不硬编码。 */
 function weekHeads(locale: LocaleCode): string[] {
@@ -69,14 +79,11 @@ export default function CalendarGrid({
       moveFocusTo(shiftDay(focusIso, steps[e.key]));
       return;
     }
-    if (e.key === "PageUp") {
+    // 翻月同时把焦点日迁到目标月同日（月末钳制）：只切视图不迁焦点时，
+    // 原聚焦日卸载后焦点会掉回 body，后续方向键失效（胶囊 / 双栏 / 双月 / 日期选择器共用）。
+    if (e.key === "PageUp" || e.key === "PageDown") {
       e.preventDefault();
-      onViewYMChange(shiftMonth(viewYM, -1));
-      return;
-    }
-    if (e.key === "PageDown") {
-      e.preventDefault();
-      onViewYMChange(shiftMonth(viewYM, 1));
+      moveFocusTo(shiftFocusMonth(focusIso, e.key === "PageUp" ? -1 : 1));
       return;
     }
     if (e.key === "Home" || e.key === "End") {

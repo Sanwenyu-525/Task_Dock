@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from "react";
 import { isLogged, startOperation } from "../../../lib/diagnostics";
-import { errorMessage } from "../../../lib/errors";
 import { FW_EVENT, type FwEventDetailMap } from "../../../lib/filesWorkspace/events";
 import { finishFileJob, registerFileJob } from "../../../lib/filesWorkspace/fileJobs";
 import { parentOf, samePath } from "../../../lib/filesWorkspace/pathUtils";
@@ -8,7 +7,7 @@ import { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../../store/useUiStore";
 import { fsDeleteJobStart } from "../../../lib/bridge";
 import type { UseLocaleResult } from "../../../hooks/useLocale";
-import { showDeleteJobOutcome } from "../fsOpFeedback";
+import { showDeleteJobOutcome, showFileJobReceiptIssue, type FileJobReceiptPhase } from "../fsOpFeedback";
 import { useUndoFileDelete } from "../useUndoFileDelete";
 import type { PendingOp } from "./paneTypes";
 
@@ -82,16 +81,28 @@ export function usePaneFileDelete({
         component: "文件工作区",
         metadata: { count: paths.length },
       });
+      let phase: FileJobReceiptPhase = "before";
+      const affectedDirs = [...new Set(paths.map((p) => parentOf(p) ?? "").filter(Boolean))];
+      const refreshAffected = () => refreshBoth(affectedDirs);
       try {
         op.stage("job");
         // 删除走统一任务服务：IPC 立即返回任务快照，进度/取消由
         // `OperationQueueBar` 展示；这里等待终态只为刷新缓存与给出一句结果。
+        phase = "start";
         const job = await fsDeleteJobStart(paths, permanent, op.id);
+        phase = "finish";
         registerFileJob(job);
         // 删除任务必须等终态并读取逐项报告：没有报告就无法确认哪些路径真的成功，
         // 因而绝不按「任务结束」清空整个选择集合。
         const { job: final, report } = await finishFileJob(job.id);
-        refreshBoth(paths.map((p) => parentOf(p) ?? "").filter(Boolean));
+        phase = "settled";
+        if (!final) {
+          showFileJobReceiptIssue({ phase: "finish", refresh: refreshAffected, t, showToast });
+          op.fail({ code: "FS_OP_JOB_UNCONFIRMED", message: t("fw.queue.outcomeUnconfirmed") },
+            { stage: "job", severity: "WARN" });
+          return [];
+        }
+        refreshAffected();
         const { outcome, succeeded } = showDeleteJobOutcome({
           effect: permanent ? "deletePermanent" : "deleteRecycle",
           job: final,
@@ -117,7 +128,7 @@ export function usePaneFileDelete({
         return succeeded;
       } catch (e) {
         if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
-        showToast(errorMessage(e), { kind: "error" });
+        showFileJobReceiptIssue({ phase, cause: e, refresh: refreshAffected, t, showToast });
         return [];
       }
     },

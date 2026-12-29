@@ -483,7 +483,21 @@ describe("WorkbenchShell", () => {
     useAgentOperationsStore.setState({ recent: [] });
   });
 
-  it("本窗口创建（origin=workspace）不重复刷新项目列表", async () => {
+  it("同窗口直接 IPC 创建项目后首页重读，无须进入项目或重开窗口", async () => {
+    bridge.workspaceProjectList.mockResolvedValue({ projects: [] });
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    const handler = bridge.onWorkspaceProjectsChanged.mock.calls.at(-1)?.[0];
+    expect(handler).toBeTypeOf("function");
+    bridge.workspaceProjectList.mockResolvedValue({ projects: [{ id: "direct-root", name: "原生同窗新项目", status: "active", kind: "development" }] });
+    await act(async () => handler({ origin: "workspace", createdProjectId: "direct-root" }));
+    expect(await screen.findByRole("button", { name: /原生同窗新项目/ })).toBeTruthy();
+    const reads = bridge.workspaceProjectList.mock.calls.length;
+    await act(async () => handler({ origin: "workspace", createdProjectId: "direct-root" }));
+    expect(bridge.workspaceProjectList.mock.calls.length).toBe(reads);
+  });
+
+  it("本窗口非创建类通知不重复刷新项目列表", async () => {
     render(<WorkbenchShell />);
     expect(await screen.findByRole("heading", { name: "工作台首页", level: 2 })).toBeTruthy();
     const reads = bridge.workspaceProjectList.mock.calls.length;

@@ -92,22 +92,22 @@ function failedThreadRefsHaveData(errors: ThreadRefErrors, data: ThreadDataState
 
 function threadTargetOptions(
   targetType: Exclude<ThreadTargetType, "character">,
+  projectId: string,
   data: ThreadDataState,
 ): Array<{ id: string; name: string }> {
   switch (targetType) {
     case "chapter":
-      return data.chapters.map((item) => ({ id: item.id, name: item.title }));
-    case "scene":
-      return data.scenes.map((item) => ({
-        id: item.id,
-        name: `${item.title}（${
-          data.chapters.find((chapter) => chapter.id === item.chapterId)?.title ?? "未归章"
-        }）`,
+      return data.chapters.filter(item => item.projectId === projectId).map((item) => ({ id: item.id, name: item.title }));
+    case "scene": {
+      const chapters = new Map(data.chapters.filter(item => item.projectId === projectId).map(item => [item.id, item.title]));
+      return data.scenes.filter(item => item.projectId === projectId && chapters.has(item.chapterId)).map((item) => ({
+        id: item.id, name: `${item.title}（${chapters.get(item.chapterId)}）`,
       }));
+    }
     case "plotline":
-      return data.plotlines.map((item) => ({ id: item.id, name: item.name }));
+      return data.plotlines.filter(item => item.projectId === projectId).map((item) => ({ id: item.id, name: item.name }));
     default:
-      return data.events.map((item) => ({ id: item.id, name: item.title }));
+      return data.events.filter(item => item.projectId === projectId).map((item) => ({ id: item.id, name: item.title }));
   }
 }
 
@@ -166,16 +166,20 @@ function useThreadCharacterSearch(projectId: string) {
 
   useEffect(() => {
     const trimmed = keyword.trim();
+    const token = ++seqRef.current;
+    setState((prev) => ({ ...prev, status: "loading", error: null }));
     const timer = setTimeout(async () => {
-      const token = ++seqRef.current;
-      setState((prev) => ({ ...prev, status: "loading", error: null }));
       try {
         // 空关键词取首页一页；有关键词走服务端检索。两者都只取一页，不全量铺开。
         const result = await novelCharacterList(projectId, trimmed || undefined, {
           limit: CHARACTER_CANDIDATE_LIMIT,
         });
         if (!mountedRef.current || token !== seqRef.current) return;
-        const rows = result.characters ?? [];
+        if (!Array.isArray(result?.characters) || result.characters.some(row => row.projectId !== projectId) ||
+            new Set(result.characters.map(row => row.id)).size !== result.characters.length) {
+          throw new Error("人物候选重复或归属不一致，请重新读取");
+        }
+        const rows = result.characters;
         const total = result.total ?? rows.length;
         setState({
           status: "ready",
@@ -196,7 +200,7 @@ function useThreadCharacterSearch(projectId: string) {
         });
       }
     }, trimmed ? SEARCH_DEBOUNCE_MS : 0);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); seqRef.current += 1; };
   }, [keyword, projectId, retryTick]);
 
   return {
@@ -336,6 +340,8 @@ function ThreadLinksEditor({
   onSave: () => void;
 }) {
   const charSearch = useThreadCharacterSearch(projectId);
+  // 草稿已选项必须独立于当前搜索页；按线程/项目隔离名称缓存。
+  const pickedCharacters = useMemo(() => new Map<string, string>(), [projectId, thread?.id]);
 
   function toggle(role: ThreadLinkRole, targetType: ThreadTargetType, targetId: string) {
     const exists = links.some(
@@ -355,6 +361,10 @@ function ThreadLinksEditor({
       );
       return;
     }
+    if (targetType === "character") {
+      const target = charSearch.state.items.find(row => row.id === targetId && row.projectId === projectId);
+      if (target) pickedCharacters.set(targetId, target.name);
+    }
     setLinks([...links, { role, targetType, targetId, note: "" }]);
   }
 
@@ -364,10 +374,12 @@ function ThreadLinksEditor({
 
   // 已选人物按快照 targetName 回显；服务端候选只补未选中的人物，不覆盖已选。
   const selectedCharLinks = data.links.filter(
-    (link) => link.threadId === thread.id && link.targetType === "character",
+    (link) => link.threadId === thread.id && link.projectId === projectId && link.targetType === "character" && !link.invalid,
   );
   // 失效关联（目标章节 / 场景 / 事件 / 剧情线被删除）：快照保留证据行，这里给出显式修复入口。
-  const invalidLinks = data.links.filter((link) => link.threadId === thread.id && link.invalid);
+  const invalidLinks = data.links.filter((link) => link.threadId === thread.id && link.projectId === projectId && link.invalid);
+  const pendingInvalid = invalidLinks.filter(invalid => links.some(link => link.role === invalid.role &&
+    link.targetType === invalid.targetType && link.targetId === invalid.targetId));
   const invalidLabel = (link: NovelStoryThreadSnapshot["links"][number]) =>
     `${THREAD_LINK_ROLE_LABELS[link.role]}·${link.targetName || link.targetId.slice(0, 8)}`;
 
@@ -386,20 +398,18 @@ function ThreadLinksEditor({
     );
   }
 
-  const selectedCharIds = new Set(
-    links.filter((link) => link.targetType === "character").map((link) => link.targetId),
-  );
-  const echoCharOptions = selectedCharLinks.map((link) => ({
-    id: link.targetId,
-    name: link.targetName || link.targetId,
-  }));
-  const echoCharIds = new Set(echoCharOptions.map((option) => option.id));
-  const characterOptions = [
-    ...echoCharOptions,
-    ...charSearch.state.items
-      .filter((item) => !selectedCharIds.has(item.id) && !echoCharIds.has(item.id))
-      .map((item) => ({ id: item.id, name: item.name })),
-  ];
+  const invalidCharIds = new Set(invalidLinks.filter(link => link.targetType === "character").map(link => link.targetId));
+  const byCharacter = new Map<string, string>();
+  for (const link of selectedCharLinks) byCharacter.set(link.targetId, link.targetName || link.targetId);
+  for (const link of links) {
+    if (link.targetType === "character" && !byCharacter.has(link.targetId)) {
+      byCharacter.set(link.targetId, pickedCharacters.get(link.targetId) || link.targetId);
+    }
+  }
+  for (const row of charSearch.state.items) {
+    if (row.projectId === projectId) byCharacter.set(row.id, row.name);
+  }
+  const characterOptions = [...byCharacter].filter(([id]) => !invalidCharIds.has(id)).map(([id, name]) => ({ id, name }));
 
   return (
     <FormSection
@@ -411,8 +421,8 @@ function ThreadLinksEditor({
           kind="stale-error"
           density="inline"
           title={`${invalidLinks.length} 条关联的目标已不存在`}
-          hint={`${invalidLinks.map(invalidLabel).join("、")}。失效行作为证据保留，可从草稿移除后保存。`}
-          action={
+          hint={`${invalidLinks.map(invalidLabel).join("、")}。${pendingInvalid.length ? "失效行作为证据保留，可从草稿移除后保存。" : "已从草稿移除，保存后才生效。"}`}
+          action={pendingInvalid.length > 0 ? (
             <button
               type="button"
               className="novel-btn-ghost"
@@ -421,7 +431,7 @@ function ThreadLinksEditor({
             >
               移除失效关联
             </button>
-          }
+          ) : undefined}
         />
       )}
       <div className="novel-thread-link-groups">
@@ -434,11 +444,16 @@ function ThreadLinksEditor({
                 <em>{selectedCount > 0 ? `已选 ${selectedCount}` : "未选择"}</em>
               </summary>
               {threadTargetTypesForRole(role).map((targetType) => {
-                const options =
-                  targetType === "character"
+                const options = (targetType === "character"
                     ? characterOptions
-                    : threadTargetOptions(targetType, data);
+                    : threadTargetOptions(targetType, projectId, data))
+                  .filter(option => !invalidLinks.some(invalid => invalid.targetType === targetType && invalid.targetId === option.id));
                 const isCharacter = targetType === "character";
+                const candidateUnverified = isCharacter ? charSearch.state.status !== "ready" : data.refsLoading ||
+                  (targetType === "chapter" && Boolean(data.refErrors.chapters)) ||
+                  (targetType === "scene" && Boolean(data.refErrors.chapters || data.refErrors.scenes)) ||
+                  (targetType === "plotline" && Boolean(data.refErrors.storyPlanning)) ||
+                  (targetType === "timeline_event" && Boolean(data.refErrors.timeline));
                 // 辅助组失败且没有任何旧数据：选择器降级为「暂不可用」，不伪装成空集合。
                 const unavailable =
                   !isCharacter &&
@@ -491,6 +506,7 @@ function ThreadLinksEditor({
                       </span>
                     ) : (
                       <div className="novel-thread-options">
+                        {candidateUnverified && !isCharacter && <span className="novel-meta">候选尚未核验，保留已选项但暂不能新增。</span>}
                         {options.map((option) => {
                           const checked = links.some(
                             (link) =>
@@ -503,7 +519,7 @@ function ThreadLinksEditor({
                               <input
                                 type="checkbox"
                                 checked={checked}
-                                disabled={archived || saving}
+                                disabled={archived || saving || (candidateUnverified && !checked)}
                                 onChange={() => toggle(role, targetType, option.id)}
                               />
                               {option.name}
@@ -609,14 +625,14 @@ export function StoryThreadPanel({ projectId, archived, onNotice, navigateTo, na
       const threadId = target.threadLinkId ? link?.threadId : target.threadId;
       const thread = data.threads.find((row) => row.id === threadId && row.projectId === projectId);
       if (!thread) return null;
+      if (!selectThread(thread)) return null;
       setKind("all"); setStatus("all"); setImportance("all"); setQuery("");
-      selectThread(thread);
       return thread.id;
     },
   });
   useProjectOperationRefresh(projectId, THREAD_OPERATION_KINDS, () => { void data.reload(); }, saving || data.loading);
 
-  /** 清除视图筛选条件：条目数据不变，选中项交给自动选择恢复。 */
+  /** 清除视图筛选条件：草稿留在当前详情；干净详情可由自动选择恢复。 */
   function clearFilters() {
     setKind("all");
     setStatus("all");
@@ -839,6 +855,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice, navigateTo, na
                               className={`novel-list-row${isSelected ? " is-active" : ""}`}
                               aria-current={isSelected ? "true" : undefined}
                               aria-pressed={isSelected}
+                              disabled={saving}
                               onClick={() => selectThread(thread)}
                             >
                               <span className="novel-row-main">
@@ -872,10 +889,11 @@ export function StoryThreadPanel({ projectId, archived, onNotice, navigateTo, na
                       })}
                     </ul>
                   )}
-                  {hasFilters && filtered.length > 0 && (
+                  {hasFilters && (filtered.length > 0 || creating) && (
                     <button
                       type="button"
                       className="novel-btn-ghost"
+                      disabled={saving}
                       onClick={clearFilters}
                     >
                       清除筛选（{data.threads.length} 条中的 {filtered.length} 条）
@@ -904,7 +922,12 @@ export function StoryThreadPanel({ projectId, archived, onNotice, navigateTo, na
                         hint="可复制未保存内容；放弃草稿后可重新选择条目。"
                       />
                     )}
-                    {(editor.dirty || saveError || editor.missing) && (
+                    {selectedId && hasFilters && !filtered.some((thread) => thread.id === selectedId) && (
+                      <p className="novel-meta" role="status">
+                        当前条目不在筛选结果中，{editor.dirty ? "未保存草稿仍保留。" : "详情仍保留。"}
+                      </p>
+                    )}
+                    {(editor.dirty || creating || saveError || editor.missing) && (
                       <button
                         type="button"
                         className="novel-btn-ghost"

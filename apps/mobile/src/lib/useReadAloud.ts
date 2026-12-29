@@ -256,7 +256,9 @@ export function useEditorReadAloud(content: string): EditorReadAloudState {
   const currentParagraphText = paragraphs[index]?.text ?? "";
   const pausedHint =
     status === "paused"
-      ? "已暂停 · 继续从当前段朗读"
+      ? pausedByEdit
+        ? `已暂停 · 修改后点继续，从第 ${index + 1} 段开头朗读`
+        : "已暂停"
       : status === "finished"
         ? "本章读完"
         : undefined;

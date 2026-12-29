@@ -50,6 +50,7 @@ pub fn review_bridge_convert_in_conn(
         return Err(AppError::Forbidden("只读主体不能转换连续性发现".into()));
     }
     ensure_project(conn, project, true)?;
+    gate::review_restore_epoch(conn)?;
     let finding_id = gate::id(&input.finding_id)?;
     let round_id = gate::id(&input.review_round_id)?;
     if !input.confirm {

@@ -236,7 +236,7 @@ export const FEATURE_DEFINITIONS = [
   {
     id: "page:component-library",
     label: "组件库",
-    load: () => import("../components/component-library/ComponentLibraryPanel"),
+    load: () => import("../components/component-library/r5/R5ComponentLibraryPanel"),
     tier: "heavy",
     instance: "keep",
     preload: "hover",

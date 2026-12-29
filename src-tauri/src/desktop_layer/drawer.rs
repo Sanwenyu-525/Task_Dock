@@ -119,9 +119,9 @@ pub fn apply_drawer_frame(app: &AppHandle) -> bool {
 }
 
 /// 悬停胶囊时显示快速抽屉并广播分区；桌面层未挂载/隐身/舱打开时静默忽略。
-pub fn show_drawer(app: &AppHandle, zone: &str) -> Result<(), String> {
+pub fn show_drawer(app: &AppHandle, db: &crate::db::Db, zone: &str) -> Result<(), String> {
     if !is_valid_zone(zone) {
-        return Err(format!("未知的快速抽屉分区：{zone}"));
+        super::desktop_files::validate_live_partition(db, zone).map_err(|error| error.to_string())?;
     }
     {
         let state = lock_state();

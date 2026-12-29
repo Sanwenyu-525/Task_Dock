@@ -55,6 +55,27 @@ const PORT_SETTLE_MS = 1_500;
 /** 列表缩略图一次最多请求几张（其余滚动/轮询后补齐）。 */
 const THUMB_BATCH = 12;
 
+/**
+ * 最近一次成功读取的快照（模块级，跨挂载保留）。
+ *
+ * 手机互传页内部按页签切换 pane 时，文件互传面板会卸载再挂载；若每次都从空态
+ * 重新加载，页面会先画「地址未知 / 还没有已配对设备 / 正在读取…」再整体跳成真实内容。
+ * 重新挂载时先用快照同步起画（loading=false），再在后台静默刷新，
+ * 这样加载过程不会引起页面跳动；快照只在本次应用会话内有效。
+ */
+interface MobileSyncSnapshot {
+  status: MobileSyncStatus | null;
+  files: MobileFile[];
+  filesLoaded: boolean;
+}
+
+let lastSnapshot: MobileSyncSnapshot | null = null;
+
+/** 仅测试用：清空快照，避免用例之间互相影响。 */
+export function resetMobileSyncSnapshotCache(): void {
+  lastSnapshot = null;
+}
+
 export interface MobileSyncCoreOptions {
   /**
    * 是否可见并允许轮询。完整页传 `useFullViewVisible()`——设置页在工作台里保活，
@@ -113,15 +134,16 @@ export function useMobileSyncCore({ visible }: MobileSyncCoreOptions): MobileSyn
   const update = useSettingsStore((s) => s.update);
   const showToast = useUiStore((s) => s.showToast);
 
-  const [status, setStatus] = useState<MobileSyncStatus | null>(null);
+  const cached = lastSnapshot;
+  const [status, setStatus] = useState<MobileSyncStatus | null>(cached?.status ?? null);
   /** 在线判定的本地时钟：定时推进，让设备在无请求时也能从「在线」落到「离线」。 */
   const [now, setNow] = useState(() => Date.now());
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cached?.status);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<MobileDevice | null>(null);
   const [revokeBusy, setRevokeBusy] = useState(false);
-  const [files, setFiles] = useState<MobileFile[]>([]);
-  const [filesLoading, setFilesLoading] = useState(true);
+  const [files, setFiles] = useState<MobileFile[]>(cached?.files ?? []);
+  const [filesLoading, setFilesLoading] = useState(!cached?.filesLoaded);
   const [fileBusy, setFileBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MobileFile | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -144,6 +166,11 @@ export function useMobileSyncCore({ visible }: MobileSyncCoreOptions): MobileSyn
     const request = ++requestSeq.current;
     try {
       const next = await mobileSyncStatus();
+      lastSnapshot = {
+        status: next,
+        files: lastSnapshot?.files ?? [],
+        filesLoaded: lastSnapshot?.filesLoaded ?? false,
+      };
       if (!mounted.current || request !== requestSeq.current) return;
       setStatus(next);
       setNow(Date.now());
@@ -161,6 +188,11 @@ export function useMobileSyncCore({ visible }: MobileSyncCoreOptions): MobileSyn
       const request = ++filesRequestSeq.current;
       try {
         const next = await mobileFileList();
+        lastSnapshot = {
+          status: lastSnapshot?.status ?? null,
+          files: next,
+          filesLoaded: true,
+        };
         if (!mounted.current || request !== filesRequestSeq.current) return;
         setFiles(next);
       } catch (reason) {
@@ -351,6 +383,12 @@ export function useMobileSyncCore({ visible }: MobileSyncCoreOptions): MobileSyn
       setShelfBusyId(file.id);
       try {
         const updated = await mobileFileImportShelf(file.id, groupId);
+        if (lastSnapshot) {
+          lastSnapshot = {
+            ...lastSnapshot,
+            files: lastSnapshot.files.map((f) => (f.id === updated.id ? updated : f)),
+          };
+        }
         if (!mounted.current) return;
         setFiles((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
         setShelfFailures((prev) => {

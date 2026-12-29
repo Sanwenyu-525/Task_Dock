@@ -405,19 +405,8 @@ export const overlayDialogScenarios: Record<string, PreviewScenario[]> = {
   ],
   [PREVIEW_COMPONENT_ID.PromptDialog]: [
     {
-      scenarioId: "open",
-      title: "命令输入对话框",
-      description: "图标磁贴 + 标题 + 说明 + 外层聚焦环输入框 + Enter / Esc 快捷键提示；打开即全选默认值。",
-      initialProps: { open: true, title: "重命名工作区", defaultValue: "任务面板", maxLength: 24 },
-      Adapter: PromptDialogAdapter,
-      contextRequirements: [...dialogContext],
-      expectedInteractions: [
-        { id: "submit", label: "输入新名称后按 Enter", kind: "input", observable: "已重命名：设计工作区" },
-        { id: "cancel", label: "按 Escape 或点取消", kind: "keyboard", observable: "已取消" },
-      ],
-      mode: "interactive",
-    },
-    {
+      // 与 Dialog / ConfirmDialog / Popover 一致：默认关闭，卡片缩略图只渲染触发按钮。
+      // 若把 open:true 放第一位，卡片预览会铺出整屏固定的 inert 遮罩，点击会穿透到底层卡片。
       scenarioId: "closed",
       title: "默认关闭",
       description: "等待用户触发后才展示输入对话框。",
@@ -425,6 +414,19 @@ export const overlayDialogScenarios: Record<string, PreviewScenario[]> = {
       Adapter: PromptDialogAdapter,
       contextRequirements: [...dialogContext],
       expectedInteractions: [{ id: "open", label: "点击「重命名工作区」", kind: "click", observable: "输入对话框已打开" }],
+      mode: "interactive",
+    },
+    {
+      scenarioId: "open",
+      title: "命令输入对话框",
+      description: "图标磁贴 + 标题 + 说明 + 外层聚焦环输入框；打开即全选默认值。",
+      initialProps: { open: true, title: "重命名工作区", defaultValue: "任务面板", maxLength: 24 },
+      Adapter: PromptDialogAdapter,
+      contextRequirements: [...dialogContext],
+      expectedInteractions: [
+        { id: "submit", label: "输入新名称后按 Enter", kind: "input", observable: "已重命名：设计工作区" },
+        { id: "cancel", label: "按 Escape 或点取消", kind: "keyboard", observable: "已取消" },
+      ],
       mode: "interactive",
     },
   ],

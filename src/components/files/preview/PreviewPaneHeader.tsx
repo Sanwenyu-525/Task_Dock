@@ -86,7 +86,7 @@ export default function PreviewPaneHeader(props: Props) {
                 className={`fw-preview-pane-tab${tab === "preview" ? " is-active" : ""}`}
                 onClick={() => onSelectTab("preview")}
               >
-                {t("fw.inspector.tabPreview")}
+                <span className="ui-horizontal-tab-label">{t("fw.inspector.tabPreview")}</span>
               </button>
               <button
                 type="button"
@@ -99,7 +99,7 @@ export default function PreviewPaneHeader(props: Props) {
                 className={`fw-preview-pane-tab${tab === "details" ? " is-active" : ""}`}
                 onClick={() => onSelectTab("details")}
               >
-                {t("fw.inspector.tabDetails")}
+                <span className="ui-horizontal-tab-label">{t("fw.inspector.tabDetails")}</span>
               </button>
             </div>
             {/* 文本预览的文档级工具挂在这里（portal）：与 Tab 同排，不再单占一行。 */}

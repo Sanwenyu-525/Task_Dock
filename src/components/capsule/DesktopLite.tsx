@@ -2,7 +2,7 @@
 //! 两个实验开关收进胶囊，随手开关与应急恢复，无需打开完整工作台设置。
 //!
 //! 约束：
-//! - 胶囊被 Win32 区域裁剪，确认启用统一走面板内 `.cap-confirm` 条，不用全局 Dialog；
+//! - 任务栏与桌面层开关直接启停；
 //! - 运行态只读后端 `*_status` 回读（useDesktopPanel），开关值在未回读前才回退设置期望值；
 //! - 布局遵循胶囊面板刻度：PanelHead + .cap-list 卡片 + .cap-foot，
 //!   两行/多段信息用 `.cap-card` 卡片而不是带阴影的自造容器。
@@ -67,20 +67,6 @@ export default function DesktopLite() {
           : "state-running"
         : "state-unknown";
 
-  const confirmTitle =
-    panel.confirm === "shell"
-      ? t("capsule.desktop.confirmShellTitle")
-      : t("capsule.desktop.confirmLayerTitle");
-  const confirmDetail =
-    panel.confirm === "shell"
-      ? t("capsule.desktop.confirmShellDetail")
-      : t("capsule.desktop.confirmLayerDetail");
-  const confirmOk =
-    panel.confirm === "shell"
-      ? t("capsule.desktop.confirmShellOk")
-      : t("capsule.desktop.confirmLayerOk");
-  const confirmBusy = panel.confirm === "shell" ? panel.shellBusy : panel.layerBusy;
-
   return (
     <>
       <PanelHead
@@ -99,42 +85,6 @@ export default function DesktopLite() {
           </button>
         }
       />
-
-      {panel.confirm ? (
-        <div className="cap-desk-bar" role="region" aria-live="polite">
-          <div
-            className="cap-card cap-confirm"
-            role="alertdialog"
-            aria-label={confirmTitle}
-            data-testid="capsule-desktop-confirm"
-          >
-            <p className="cap-confirm-text">
-              {confirmTitle}
-              <span>{confirmDetail}</span>
-            </p>
-            <div className="cap-confirm-actions">
-              <button
-                type="button"
-                className="cap-mini is-primary"
-                data-testid="capsule-desktop-confirm-ok"
-                disabled={confirmBusy}
-                onClick={panel.confirmPending}
-              >
-                {confirmOk}
-              </button>
-              <button
-                type="button"
-                className="cap-mini"
-                data-testid="capsule-desktop-confirm-cancel"
-                disabled={confirmBusy}
-                onClick={panel.cancelConfirm}
-              >
-                {t("capsule.desktop.cancel")}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       <div className="cap-list cap-desk-list">
         {/* ── 桌面壳层：替换 Windows 任务栏 ── */}

@@ -9,6 +9,21 @@ import { invokeCommand as invoke } from "../errors";
 
 export type DesktopLayerScene = "daily" | "coding" | "writing" | "focus";
 
+/** Process-local native open intent persisted in status until the next transition. */
+export interface DesktopLayerCabinIntent {
+  revision: string;
+  open: boolean;
+  focus_search: boolean;
+  zone: string | null;
+  panel: "note" | "shelf" | null;
+}
+
+/** Recovery capabilities, not inferred from generic errors. Tokens contain no paths. */
+export type DesktopIconsRecovery =
+  | { kind: "v2_pending" }
+  | { kind: "legacy_blocked" }
+  | { kind: "legacy_ready"; fingerprint: string };
+
 /** 与 Rust `desktop_layer::DesktopLayerStatus` 对齐。 */
 export interface DesktopLayerStatus {
   supported: boolean;
@@ -27,10 +42,13 @@ export interface DesktopLayerStatus {
   scene: DesktopLayerScene;
   /** 桌面舱当前是否打开。 */
   cabin_open: boolean;
+  /** Older installed runtimes may not provide the revisioned intent. */
+  cabin_intent?: DesktopLayerCabinIntent;
   /** 运行态：原生桌面图标视图是否已由桌面层接管。 */
   take_over_icons: boolean;
   /** 最近一次接管/恢复桌面图标的错误（成功时为 null）。 */
   icons_last_error: string | null;
+  icons_recovery?: DesktopIconsRecovery | null;
   last_error: string | null;
 }
 
@@ -42,8 +60,9 @@ export const desktopLayerSetEnabled = (enabled: boolean) =>
 export const desktopLayerSetHidden = (hidden: boolean) =>
   invoke<DesktopLayerStatus>("desktop_layer_set_hidden", { hidden });
 
-export const desktopLayerSetTakeOverIcons = (enabled: boolean) =>
-  invoke<DesktopLayerStatus>("desktop_layer_set_take_over_icons", { enabled });
+export const desktopLayerSetTakeOverIcons = (enabled: boolean, legacyAcknowledgement?: string) =>
+  invoke<DesktopLayerStatus>("desktop_layer_set_take_over_icons", legacyAcknowledgement === undefined
+    ? { enabled } : { enabled, legacyAcknowledgement });
 
 export const desktopLayerSetScene = (scene: DesktopLayerScene) =>
   invoke<DesktopLayerStatus>("desktop_layer_set_scene", { scene });
@@ -64,8 +83,10 @@ export const desktopLayerOpenCabin = (
     panel: target?.panel ?? null,
   });
 
-export const desktopLayerCloseCabin = () =>
-  invoke<DesktopLayerStatus>("desktop_layer_close_cabin");
+export const desktopLayerCloseCabin = (expectedIntentRevision?: string) =>
+  expectedIntentRevision === undefined
+    ? invoke<DesktopLayerStatus>("desktop_layer_close_cabin")
+    : invoke<DesktopLayerStatus>("desktop_layer_close_cabin", { expectedIntentRevision });
 
 /** 桌面前台 / 离开桌面。由后台事件驱动，不做轮询。 */
 export const onDesktopLayerVisibility = (
@@ -100,6 +121,7 @@ export const onDesktopLayerScene = (cb: (scene: DesktopLayerScene) => void): Pro
   });
 
 export interface DesktopLayerCabinEvent {
+  revision?: string;
   open: boolean;
   reason?: string;
   focusSearch: boolean;
@@ -113,6 +135,7 @@ export const onDesktopLayerCabin = (
   cb: (event: DesktopLayerCabinEvent) => void,
 ): Promise<UnlistenFn> =>
   listen<{
+    revision?: string;
     open?: boolean;
     reason?: string;
     focus_search?: boolean;
@@ -120,6 +143,7 @@ export const onDesktopLayerCabin = (
     panel?: "note" | "shelf" | null;
   }>("desktop-layer://cabin", (event) => {
     cb({
+      revision: event.payload?.revision,
       open: Boolean(event.payload?.open),
       reason: event.payload?.reason,
       focusSearch: Boolean(event.payload?.focus_search),
@@ -130,6 +154,26 @@ export const onDesktopLayerCabin = (
 
 // ── 桌面舱数据（全部读现有模块）────────────────────────────────
 
+export type DesktopBuiltinZone = "dev" | "docs" | "apps" | "inbox";
+export type DesktopPartitionId = DesktopBuiltinZone | `custom-${string}`;
+export interface DesktopPartition {
+  id: DesktopPartitionId;
+  kind: "builtin" | "custom";
+  label_key: string | null;
+  name: string | null;
+  visible_scenes: DesktopLayerScene[];
+}
+export type DesktopPartitionOperation =
+  | { type: "create"; name: string }
+  | { type: "rename"; id: DesktopPartitionId; name: string }
+  | { type: "delete"; id: DesktopPartitionId };
+export interface DesktopPartitionReceipt {
+  files: DesktopFiles;
+  created_id: DesktopPartitionId | null;
+  affected_assignment_count: number;
+  changed: boolean;
+}
+
 export interface DesktopFileItem {
   id: string;
   name: string;
@@ -139,8 +183,8 @@ export interface DesktopFileItem {
   size: number;
   modified_ms: number;
   /** 自动归类（不受手动 override 影响）。 */
-  auto_zone?: "dev" | "docs" | "apps" | "inbox";
-  zone: "dev" | "docs" | "apps" | "inbox";
+  auto_zone?: DesktopBuiltinZone;
+  zone: DesktopPartitionId;
 }
 
 export type DesktopSortBy = "name" | "type" | "date";
@@ -161,7 +205,21 @@ export interface DesktopViewPrefs {
   show_icons: boolean;
 }
 
+/** 新后端每个布局键独立 CAS；null 表示该键无法安全写入，不是 legacy。 */
+export type DesktopLayoutKey = "zone_overrides" | "item_order" | "view_prefs";
+export type DesktopLayoutRevisions = Record<DesktopLayoutKey, string | null>;
+export type DesktopOrderIntent = "reorder" | "restore" | "reset";
+
 export interface DesktopFiles {
+  /** Absent on legacy binaries; explicit malformed/unknown schema is not legacy. */
+  partition_catalog?: DesktopPartition[];
+  zone_schema_version?: 1 | 2 | null;
+  supports_partition_mutation?: boolean;
+  /** 仅旧二进制没有该对象；新二进制允许单键不可写。 */
+  layout_revisions?: DesktopLayoutRevisions;
+  listing_complete?: boolean;
+  listing_truncated?: boolean;
+  listing_read_errors?: number;
   items: DesktopFileItem[];
   user_desktop: string | null;
   public_desktop: string | null;
@@ -176,14 +234,35 @@ export interface DesktopFiles {
 export const desktopLayerDesktopFiles = () =>
   invoke<DesktopFiles>("desktop_layer_desktop_files");
 
-export const desktopLayerZoneOverridesReplace = (overrides: Record<string, string>) =>
-  invoke<DesktopFiles>("desktop_layer_zone_overrides_replace", { overrides });
+export const desktopLayerZoneOverridesReplace = (overrides: Record<string, string>, expectedRevision?: string, contractVersion?: 2) =>
+  invoke<DesktopFiles>("desktop_layer_zone_overrides_replace", {
+    overrides, ...(expectedRevision === undefined ? {} : { expectedRevision }),
+    ...(contractVersion === undefined ? {} : { contractVersion }),
+  });
 
-export const desktopLayerItemOrderReplace = (order: string[]) =>
-  invoke<DesktopFiles>("desktop_layer_item_order_replace", { order });
+export const desktopLayerPartitionMutate = (expectedRevision: string, operation: DesktopPartitionOperation) =>
+  invoke<DesktopPartitionReceipt>("desktop_layer_partition_mutate", { expectedRevision, operation });
 
-export const desktopLayerViewPrefsSet = (prefs: DesktopViewPrefs) =>
-  invoke<DesktopFiles>("desktop_layer_view_prefs_set", { prefs });
+export const desktopLayerItemOrderReplace = (order: string[], expectedRevision?: string, intent?: DesktopOrderIntent,
+  contractVersion?: 2, expectedZoneRevision?: string) =>
+  invoke<DesktopFiles>("desktop_layer_item_order_replace", {
+    order, ...(expectedRevision === undefined ? {} : { expectedRevision, ...(intent ? { intent } : {}) }),
+    ...(contractVersion === undefined ? {} : { contractVersion }),
+    ...(expectedZoneRevision === undefined ? {} : { expectedZoneRevision }),
+  });
+
+export const desktopLayerViewPrefsSet = (prefs: DesktopViewPrefs, expectedRevision?: string) =>
+  invoke<DesktopFiles>("desktop_layer_view_prefs_set", {
+    prefs, ...(expectedRevision === undefined ? {} : { expectedRevision }),
+  });
+
+/** 既有设置事件仅通知具体布局键失效；不把事件当作写指令或新数据。 */
+export const onDesktopLayerLayoutChanged = (cb: (keys: DesktopLayoutKey[]) => void): Promise<UnlistenFn> =>
+  listen<{ keys?: string[] }>("settings-changed", (event) => {
+    const keys: DesktopLayoutKey[] = (["zone_overrides", "item_order", "view_prefs"] as const)
+      .filter((key) => event.payload?.keys?.includes("desktop_layer_" + key));
+    if (keys.length) cb(keys);
+  });
 
 /** 保活桌面目录监听（返回成功监听根目录数）；失败由调用方静默降级。 */
 export const desktopLayerTouchDesktopWatch = () =>

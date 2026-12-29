@@ -3,7 +3,7 @@ import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps } from "../types";
 import { novelOutlineNodeSave, novelOutlineNodeMove, novelOutlineNodeDelete, novelOutlineNodeDeleteImpact, novelOutlineReorder } from "./ipc";
 import { canMoveOutlineNode, validateOutlineNodeDraft, type NovelOutlineNode, type OutlineNodeDraft, type NovelStoryPlanningSnapshot, type FieldErrors } from "./storyPlanning";
-import { novelOutlineChapterCreate, type OutlineDeleteImpact } from "./outlineIpc";
+import { novelOutlineChapterCreate, outlineBriefRemovalCounts, type OutlineDeleteImpact } from "./outlineIpc";
 import { errorText } from "./shared";
 import type { NovelChapterSummary } from "./types";
 
@@ -144,13 +144,17 @@ export function useOutlineEditor({ projectId, snapshot, initialChapter, archived
     await run(async (valid) => {
       const preview = await novelOutlineNodeDeleteImpact(projectId, id);
       if (!valid()) return;
-      if (!preview?.target || preview.target.id !== id || preview.projectId !== projectId || !Number.isSafeInteger(preview.target.revision) || !preview.previewHash || !Array.isArray(preview.nodes)) throw new Error("未取得完整大纲删除预览，请重新读取");
+      if (!preview?.impact || !preview.target || preview.target.id !== id || preview.projectId !== projectId || !Number.isSafeInteger(preview.target.revision) || !preview.previewHash || !Array.isArray(preview.nodes)) throw new Error("未取得完整大纲删除预览，请重新读取");
       setDeleteTarget(preview);
     });
   }
   async function confirmDelete() {
     if (blocked || dirty || !deleteTarget) return;
     const preview = deleteTarget;
+    if (!outlineBriefRemovalCounts(preview.impact).complete) {
+      setSaveError("无法核实企划引用删除影响，请重新取得完整预览或更新桌面端。");
+      return;
+    }
     await run(async (valid) => {
       try {
         await novelOutlineNodeDelete(projectId, preview.target.id, true, preview.target.revision, preview.previewHash);

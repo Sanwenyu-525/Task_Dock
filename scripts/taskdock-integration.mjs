@@ -2412,6 +2412,12 @@ function cmdBuild(argv) {
   }
   const snap = snapRef === "latest" ? latestSnapshot(paths) : readJson(join(paths.snapshots, `${snapRef}.json`));
   if (!snap) throw new Fail(`快照不存在：${snapRef}（先 snapshot create）`, EXIT.usage);
+  if (args.expectedCommit !== undefined && (snap.id !== snapRef || snap.commit !== str(args, "expectedCommit"))) {
+    throw new Fail("快照提交已变化，请刷新台账后重新确认", EXIT.rejected);
+  }
+  const receipt = id => {
+    if (flag(args, "desktopReceipt")) console.log(`TASKDOCK_BUILD_ID=${id}`);
+  };
 
   const platform = str(args, "platform");
   const cfg = PLATFORMS[platform];
@@ -2470,6 +2476,7 @@ function cmdBuild(argv) {
       for (const a of reusable.artifacts) console.log(`  · ${a.name} ${a.kind === "dir" ? `${a.files} 个文件` : `${(a.bytes / 1024 / 1024).toFixed(1)} MB`} sha256=${a.sha256.slice(0, 12)}… ${a.copiedTo}`);
       markSnapshotTasks(paths, snap, reusable.id, "verifying", includedTasksForBuild(paths, reusable));
       recordReuseHit(paths, reusable.id, { snapshot: snap.id, platform, mode });
+      receipt(reusable.id);
       return EXIT.ok;
     }
   }
@@ -2506,6 +2513,7 @@ function cmdBuild(argv) {
         console.log(`复用并发构建的产物 ${again.id}（等待锁后复核，避免重复构建）`);
         markSnapshotTasks(paths, snap, again.id, "verifying", includedTasksForBuild(paths, again));
         recordReuseHit(paths, again.id, { snapshot: snap.id, platform, mode });
+        receipt(again.id);
         return EXIT.ok;
       }
     }
@@ -2662,6 +2670,7 @@ function cmdBuild(argv) {
     console.log(`包含任务（累计）：${ancestry.tasks.map((t) => t.id).join(", ") || "(无)"}`);
     if (record.serviceTasks.length) console.log(`服务需单独验证，当前平台产物不覆盖：${record.serviceTasks.join(", ")}`);
     console.log(`验收记录：npm run integrate -- accept --build ${buildId} --task <任务> --status pass`);
+    receipt(buildId);
     return EXIT.ok;
   } catch (err) {
     if (!record) {

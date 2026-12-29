@@ -3,6 +3,7 @@
 use super::*;
 
 pub(crate) fn build_plan(
+    trusted: &TrustedPlan,
     read: &ReadBackup,
     data_dir: &Path,
     clipboard_dir: &Path,
@@ -24,6 +25,7 @@ pub(crate) fn build_plan(
         if let Some(sub) = rel.strip_prefix("shelf/") {
             let sub = backup::safe_shelf_rel(sub)?;
             push_planned(
+                trusted,
                 &mut plan,
                 &mut seen,
                 "asset",
@@ -35,6 +37,7 @@ pub(crate) fn build_plan(
         } else if let Some(filename) = rel.strip_prefix("voice/") {
             crate::audio::voice_packs::ensure_root(voice_pack_dir)?;
             push_planned(
+                trusted,
                 &mut plan,
                 &mut seen,
                 "asset",
@@ -47,6 +50,7 @@ pub(crate) fn build_plan(
             let destination =
                 backup::capability_assets::ensure_capability_destination(data_dir, &rel)?;
             push_planned(
+                trusted,
                 &mut plan,
                 &mut seen,
                 "asset",
@@ -58,6 +62,7 @@ pub(crate) fn build_plan(
         } else if let Some(sub) = rel.strip_prefix("collab/") {
             // 协作可视化资产：恢复到当前设备数据目录，不沿用旧绝对路径。
             push_planned(
+                trusted,
                 &mut plan,
                 &mut seen,
                 "asset",
@@ -68,6 +73,7 @@ pub(crate) fn build_plan(
             )?;
         } else {
             push_planned(
+                trusted,
                 &mut plan,
                 &mut seen,
                 "asset",
@@ -81,6 +87,7 @@ pub(crate) fn build_plan(
     for archive in &read.archives {
         let name = archive.name.clone();
         push_planned(
+            trusted,
             &mut plan,
             &mut seen,
             "archive",
@@ -184,6 +191,7 @@ pub(crate) fn remap_collab_asset_paths(
 }
 
 pub(crate) fn push_planned(
+    trusted: &TrustedPlan,
     plan: &mut Vec<PlannedFile>,
     seen: &mut HashSet<String>,
     kind: &str,
@@ -199,26 +207,26 @@ pub(crate) fn push_planned(
             rel
         )));
     }
-    let existed = dest.exists();
-    let mut vault_sha256 = None;
-    let mut vault_size = None;
-    if existed {
-        let (size, sha) = backup::sha256_file(&dest)?;
-        vault_sha256 = Some(sha);
-        vault_size = Some(size);
-        backup::preserve_file(&dest, &vault)?;
-    }
-    plan.push(PlannedFile {
+    let mut file = PlannedFile {
         kind: kind.to_string(),
         rel: rel.to_string(),
         staged: staged.staged_path().to_string_lossy().to_string(),
         dest: dest.to_string_lossy().to_string(),
         vault: vault.to_string_lossy().to_string(),
-        existed,
+        existed: false,
         size: staged.staged_size(),
         sha256: staged.staged_sha().to_string(),
-        vault_sha256,
-        vault_size,
-    });
+        vault_sha256: None,
+        vault_size: None,
+    };
+    validate_planned(trusted, &file)?;
+    file.existed = dest.exists();
+    if file.existed {
+        let (size, sha) = backup::sha256_file(&dest)?;
+        file.vault_sha256 = Some(sha);
+        file.vault_size = Some(size);
+        backup::preserve_file(&dest, &vault)?;
+    }
+    plan.push(file);
     Ok(())
 }

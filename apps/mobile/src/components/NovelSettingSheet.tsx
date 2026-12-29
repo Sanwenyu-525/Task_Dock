@@ -25,13 +25,17 @@ import {
   type CompanionEntry,
   type CompanionKind,
 } from "../lib/novelCompanion";
+import { novelCompanionPalette } from "../theme/novelCompanionPalette";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
 
-import { AppIcon } from "./icons/AppIcon";
+import { AppIcon, type IconName } from "./icons/AppIcon";
 import { BottomSheet } from "./BottomSheet";
 
 type TabKey = "all" | CompanionKind;
+const categoryIcon: Record<CompanionKind, IconName> = {
+  character: "users", location: "pin", worldview: "book-open", timeline: "clock",
+};
 
 export interface NovelSettingSheetProps {
   visible: boolean;
@@ -44,6 +48,8 @@ export interface NovelSettingSheetProps {
   data: CompanionData | null;
   generatedAt?: number;
   ackGeneratedAt?: number | null;
+  /** Opaque identity of the captured local snapshot/source; not just its timestamp. */
+  snapshotIdentity?: object | null;
   /** 确认更新只读快照：父组件写 kv ack 并刷新状态 */
   onConfirmAck?: (generatedAt: number) => void;
   /** 阅读模式定位：由父组件关面板、滚动并高亮；未提及由父组件提示 */
@@ -63,17 +69,32 @@ export function NovelSettingSheet({
   data,
   generatedAt = 0,
   ackGeneratedAt = null,
+  snapshotIdentity = null,
   onConfirmAck,
   onLocateEntry,
   onMention,
   onOpenSyncCenter,
 }: NovelSettingSheetProps) {
-  const { tokens } = useTheme();
+  const { tokens: theme, scheme } = useTheme();
+  const tokens = novelCompanionPalette(scheme, theme);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<TabKey>("all");
   const [othersExpanded, setOthersExpanded] = useState(false);
   const [detailStack, setDetailStack] = useState<string[]>([]);
-  const [ackConfirm, setAckConfirm] = useState(false);
+  const [ackIntent, setAckIntent] = useState<{
+    data: CompanionData;
+    generatedAt: number;
+    snapshotIdentity: object | null;
+  } | null>(null);
+  const [confirmationReset, setConfirmationReset] = useState(false);
+  const ackConfirm = !!ackIntent && ackIntent.data === data && ackIntent.generatedAt === generatedAt &&
+    ackIntent.snapshotIdentity === snapshotIdentity;
+  useEffect(() => {
+    if (ackIntent && !ackConfirm) {
+      setAckIntent(null);
+      setConfirmationReset(true);
+    }
+  }, [ackIntent, ackConfirm]);
 
   useEffect(() => {
     if (visible) {
@@ -81,7 +102,8 @@ export function NovelSettingSheet({
       setTab("all");
       setOthersExpanded(false);
       setDetailStack([]);
-      setAckConfirm(false);
+      setAckIntent(null);
+      setConfirmationReset(false);
     }
   }, [visible]);
 
@@ -157,6 +179,16 @@ export function NovelSettingSheet({
         ]}
       >
         <View style={styles.entryHead}>
+          <Text style={[styles.entryName, { color: tokens.text }]} numberOfLines={1}>
+            {entry.name}
+          </Text>
+          {isCurrent ? (
+            <View style={[styles.currentTag, { backgroundColor: tokens.accentWash, borderColor: tokens.cardBorderStrong }]}>
+              <Text style={[styles.currentTagText, { color: tokens.accentText }]}>本章出场</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.entryHead}>
           <View
             style={[
               styles.kindTag,
@@ -167,13 +199,10 @@ export function NovelSettingSheet({
               {COMPANION_KIND_LABEL[entry.kind]}
             </Text>
           </View>
-          <Text style={[styles.entryName, { color: tokens.text }]} numberOfLines={1}>
-            {entry.name}
-          </Text>
-          {isCurrent ? (
-            <View style={[styles.currentTag, { backgroundColor: tokens.okSoft }]}>
-              <Text style={[styles.currentTagText, { color: tokens.ok }]}>本章出场</Text>
-            </View>
+          {entry.faction || entry.timeLabel ? (
+            <Text style={[styles.entryMeta, { color: tokens.muted }]} numberOfLines={1}>
+              {entry.faction || entry.timeLabel}
+            </Text>
           ) : null}
         </View>
         {entry.summary ? (
@@ -194,7 +223,10 @@ export function NovelSettingSheet({
     if (list.length === 0) return null;
     return (
       <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: tokens.textSoft }]}>{title}</Text>
+        <View style={styles.sectionHeading}>
+          <Text style={[styles.sectionTitle, { color: tokens.muted }]} numberOfLines={1}>{title}</Text>
+          <View style={[styles.sectionRule, { backgroundColor: tokens.cardBorder }]} />
+        </View>
         {list.map(renderEntryRow)}
       </View>
     );
@@ -348,6 +380,14 @@ export function NovelSettingSheet({
           </Text>
         </View>
 
+      </View>
+    );
+  };
+
+  const renderDetailFooter = (entry: CompanionEntry) => {
+    if (mode === "reader" && !currentChapter) return null;
+    return (
+      <View style={[styles.detailFooter, { borderTopColor: tokens.separator }]}>
         {mode === "reader" && currentChapter ? (
           <Pressable
             accessibilityRole="button"
@@ -523,21 +563,13 @@ export function NovelSettingSheet({
     );
   };
 
-  const tabs: Array<{ key: TabKey; label: string; count: number }> = [
-    { key: "all", label: "本章总览", count: entries.length },
-    ...COMPANION_KINDS.map((kind) => ({
-      key: kind as TabKey,
-      label: COMPANION_KIND_LABEL[kind],
-      count: counts[kind],
-    })),
-  ];
-
   return (
     <BottomSheet
       visible={visible}
       onRequestClose={onClose}
       accessibilityLabel="设定速查"
-      maxHeightRatio={0.92}
+      maxHeightRatio={0.88}
+      keyboardAware
     >
       <View style={styles.sheetHead}>
         <View style={styles.sheetHeadText}>
@@ -560,11 +592,7 @@ export function NovelSettingSheet({
       </View>
 
       {detailEntry ? (
-        <ScrollView
-          style={styles.detailScroll}
-          contentContainerStyle={styles.detailScrollContent}
-          showsVerticalScrollIndicator={false}
-        >
+        <>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={detailStack.length > 1 ? "返回原条目" : "返回列表"}
@@ -577,8 +605,15 @@ export function NovelSettingSheet({
               {detailStack.length > 1 ? "返回原条目" : "返回列表"}
             </Text>
           </Pressable>
+        <ScrollView
+          style={styles.detailScroll}
+          contentContainerStyle={styles.detailScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
           {renderDetail(detailEntry)}
         </ScrollView>
+        {renderDetailFooter(detailEntry)}
+        </>
       ) : (
         <>
           {data ? (
@@ -604,7 +639,7 @@ export function NovelSettingSheet({
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="取消更新"
-                        onPress={() => setAckConfirm(false)}
+                        onPress={() => setAckIntent(null)}
                         style={({ pressed }) => [
                           styles.ackCancel,
                           { borderColor: tokens.cardBorderStrong, opacity: pressed ? 0.7 : 1 },
@@ -618,8 +653,9 @@ export function NovelSettingSheet({
                         accessibilityRole="button"
                         accessibilityLabel="确认更新快照"
                         onPress={() => {
-                          onConfirmAck?.(generatedAt);
-                          setAckConfirm(false);
+                          if (ackConfirm && ackIntent) onConfirmAck?.(ackIntent.generatedAt);
+                          setAckIntent(null);
+                          setConfirmationReset(false);
                         }}
                         style={({ pressed }) => [
                           styles.ackConfirmButton,
@@ -636,7 +672,10 @@ export function NovelSettingSheet({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`电脑设定有更新${changeCount > 0 ? `，${changeCount} 项` : ""}，点击更新`}
-                    onPress={() => setAckConfirm(true)}
+                    onPress={() => {
+                      if (data) setAckIntent({ data, generatedAt, snapshotIdentity });
+                      setConfirmationReset(false);
+                    }}
                     style={({ pressed }) => [
                       styles.updateBanner,
                       {
@@ -648,8 +687,8 @@ export function NovelSettingSheet({
                   >
                     <AppIcon name="refresh" size={15} color={tokens.warn} />
                     <Text style={[styles.updateText, { color: tokens.warn }]} numberOfLines={1}>
-                      电脑设定有更新
-                      {changeCount > 0 ? `（${changeCount} 项）` : ""}
+                      {confirmationReset ? "快照已变化，请重新确认" : "电脑设定有更新"}
+                      {!confirmationReset && changeCount > 0 ? `（${changeCount} 项）` : ""}
                     </Text>
                     <View style={[styles.updateButton, { backgroundColor: tokens.warn }]}>
                       <Text style={[styles.updateButtonText, { color: tokens.onAccent }]}>
@@ -676,7 +715,7 @@ export function NovelSettingSheet({
           ) : null}
 
           <View
-            style={[styles.searchBox, { backgroundColor: tokens.track, borderColor: tokens.cardBorder }]}
+            style={[styles.searchBox, { backgroundColor: tokens.searchFace, borderColor: tokens.cardBorder }]}
           >
             <AppIcon name="search" size={16} color={tokens.muted} />
             <TextInputShim
@@ -684,50 +723,48 @@ export function NovelSettingSheet({
               onChangeText={setQuery}
               placeholder="搜索名称、别名、简介…"
               placeholderColor={tokens.faint}
+              textColor={tokens.text}
             />
           </View>
 
           <View
-            accessibilityRole="tablist"
             accessibilityLabel="设定分类"
-            style={[styles.tabs, { borderBottomColor: tokens.separator }]}
+            style={styles.tabs}
           >
-            {tabs.map((item) => {
-              const selected = tab === item.key;
+            {COMPANION_KINDS.map((kind) => {
+              const selected = tab === kind;
+              const ink = selected ? tokens.onAccent : tokens.textSoft;
               return (
                 <Pressable
-                  key={item.key}
-                  accessibilityRole="tab"
+                  key={kind}
+                  accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`${item.label}，${item.count} 条`}
+                  accessibilityLabel={`${COMPANION_KIND_LABEL[kind]}，${counts[kind]} 条`}
                   onPress={() => {
-                    setTab(item.key);
+                    setTab(selected ? "all" : kind);
                     setOthersExpanded(false);
                   }}
-                  style={styles.tabButton}
+                  style={({ pressed }) => [styles.tabButton, {
+                    backgroundColor: selected ? tokens.accentFill : tokens.track,
+                    borderColor: selected ? tokens.accentFill : tokens.cardBorder,
+                    opacity: pressed ? 0.78 : 1,
+                  }]}
                 >
-                  <Text
-                    style={[
-                      styles.tabText,
-                      { color: selected ? tokens.accentText : tokens.muted },
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.tabCount,
-                      { color: selected ? tokens.accentText : tokens.faint },
-                    ]}
-                  >
-                    {item.count}
-                  </Text>
-                  {selected ? (
-                    <View style={[styles.tabLine, { backgroundColor: tokens.accentFill }]} />
-                  ) : null}
+                  <AppIcon name={categoryIcon[kind]} size={14} color={ink} />
+                  <Text style={[styles.tabText, { color: ink }]}>{COMPANION_KIND_LABEL[kind]}</Text>
+                  <Text style={[styles.tabCount, { color: ink }]}>{counts[kind]}</Text>
                 </Pressable>
               );
             })}
+            {tab !== "all" ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="返回本章总览"
+                onPress={() => { setTab("all"); setOthersExpanded(false); }}
+                style={({ pressed }) => [styles.tabButton, {
+                  borderColor: tokens.cardBorder, backgroundColor: tokens.track, opacity: pressed ? 0.78 : 1,
+                }]}>
+                <Text style={[styles.tabText, { color: tokens.textSoft }]}>本章总览</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           <ScrollView
@@ -750,11 +787,13 @@ function TextInputShim({
   onChangeText,
   placeholder,
   placeholderColor,
+  textColor,
 }: {
   value: string;
   onChangeText: (text: string) => void;
   placeholder: string;
   placeholderColor: string;
+  textColor: string;
 }) {
   return (
     <RNTextInput
@@ -764,7 +803,7 @@ function TextInputShim({
       placeholderTextColor={placeholderColor}
       accessibilityLabel="搜索设定"
       accessibilityRole="search"
-      style={styles.searchInput}
+      style={[styles.searchInput, { color: textColor }]}
       underlineColorAndroid="transparent"
       returnKeyType="search"
     />
@@ -846,31 +885,35 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, minWidth: 0, fontSize: font.meta, paddingVertical: 8 },
   tabs: {
     flexDirection: "row",
-    alignItems: "stretch",
-    gap: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
     marginBottom: space.sm,
   },
   tabButton: {
     minHeight: 44,
-    paddingHorizontal: 10,
+    paddingHorizontal: 13,
+    borderWidth: 1,
+    borderRadius: radius.chip,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  tabText: { fontSize: font.label, fontWeight: "600" },
-  tabCount: { fontSize: font.label, fontWeight: "700" },
-  tabLine: { position: "absolute", left: 8, right: 8, bottom: -1, height: 2, borderRadius: 2 },
+  tabText: { fontSize: 12, fontWeight: "700" },
+  tabCount: { fontSize: 12, fontWeight: "700", opacity: 0.75 },
 
   listScroll: { maxHeight: 460 },
   listContent: { paddingBottom: space.xl, gap: space.sm },
   listWrap: { gap: space.sm, paddingBottom: space.xl },
   section: { gap: 8, marginTop: space.xs },
-  sectionTitle: { fontSize: font.label, fontWeight: "700", paddingHorizontal: 2, marginBottom: 2 },
+  sectionHeading: { flexDirection: "row", alignItems: "center", gap: 7, marginHorizontal: 2 },
+  sectionTitle: { flexShrink: 1, fontSize: 11.5, fontWeight: "800" },
+  sectionRule: { flex: 1, minWidth: 12, height: StyleSheet.hairlineWidth },
   entryCard: {
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderRadius: radius.row,
-    padding: space.md,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
     gap: 5,
   },
   entryHead: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -881,9 +924,10 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   kindTagText: { fontSize: font.tab, fontWeight: "700" },
-  entryName: { flex: 1, minWidth: 0, fontSize: font.body, fontWeight: "700" },
-  currentTag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.chip },
-  currentTagText: { fontSize: font.tab, fontWeight: "700" },
+  entryName: { flex: 1, minWidth: 0, fontSize: 14, fontWeight: "800" },
+  entryMeta: { flex: 1, fontSize: 11, lineHeight: 17 },
+  currentTag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.chip, borderWidth: 1 },
+  currentTagText: { fontSize: 10, fontWeight: "800" },
   entrySummary: { fontSize: font.meta, lineHeight: 19 },
   entryAliases: { fontSize: font.label, lineHeight: 17 },
 
@@ -929,7 +973,8 @@ const styles = StyleSheet.create({
   secondaryButtonText: { fontSize: font.body, fontWeight: "700" },
   noResult: { fontSize: font.meta, textAlign: "center", paddingVertical: space.xl },
 
-  detailScroll: { maxHeight: 560 },
+  detailScroll: { flexShrink: 1, minHeight: 0 },
+  detailFooter: { flexShrink: 0, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   detailScrollContent: { paddingBottom: space.xl },
   backRow: {
     minHeight: 44,

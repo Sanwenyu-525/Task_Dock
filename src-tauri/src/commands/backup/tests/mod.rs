@@ -15,6 +15,7 @@ mod beta_read;
 mod faction_membership;
 mod chapter_goal;
 mod manuscript_recovery;
+mod mobile_intake;
 mod continuity_review;
 mod migration_158_159;
 mod restore_order;

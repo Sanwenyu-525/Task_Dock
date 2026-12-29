@@ -1,5 +1,14 @@
-use super::{artifact_tests::review, item_quality, projection, scope, EntityRef, LifecycleRequest, NativeStatus};
-use crate::{collab::util::sha256_bytes, db::Db, error::AppResult};
+use super::{
+    artifact_tests::review, item_quality, projection, scope, EntityRef, LifecycleRequest,
+    NativeStatus,
+};
+use crate::{
+    agent_access::store::effective_revision,
+    collab::util::sha256_bytes,
+    commands::project_workspace::{row_to_item, ITEM_REVISION_KIND},
+    db::Db,
+    error::AppResult,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -18,17 +27,62 @@ pub(super) fn versions(conn: &Connection, root: &str, ids: &[String]) -> AppResu
     let mut hashes = ids
         .iter()
         .cloned()
-        .map(|id| (id, Sha256::new()))
+        .map(|id| {
+            // Scope tokens belong to a particular feature, not merely equal content.
+            // Historic tokens remain readable but require a new explicit review.
+            let mut hash = Sha256::new();
+            for part in ["development.feature.acceptance.v2", root, id.as_str()] {
+                hash.update((part.len() as u64).to_be_bytes());
+                hash.update(part.as_bytes());
+            }
+            (id, hash)
+        })
         .collect::<HashMap<_, _>>();
     let mut stmt=conn.prepare("WITH requested(id) AS (SELECT value FROM json_each(?2))
        SELECT f.id,'feature',f.project_id,json_array(f.title,f.description,f.status,f.priority,f.milestone_id,f.target_date)
        FROM planning_features f JOIN requested q ON q.id=f.id
        UNION ALL SELECT s.feature_id,'step',s.id,json_array(s.title,s.done,s.sort_order)
        FROM planning_feature_steps s JOIN requested q ON q.id=s.feature_id
-       UNION ALL SELECT l.feature_id,'issue',i.id,json_array(i.revision,l.id,l.relation) FROM collab_issue_feature_links l
+       UNION ALL SELECT l.target_id,'design',l.id,json_array(d.id,d.project_id,d.revision,d.version,d.status)
+       FROM collab_visual_links l JOIN requested q ON q.id=l.target_id
+       JOIN collab_visual_docs d ON d.id=l.document_id AND d.workspace_project_id IN ('',?1)
+       JOIN planning_projects dp ON dp.id=d.project_id AND dp.workspace_project_id=?1
+       WHERE l.workspace_project_id=?1 AND l.target_kind='planning_feature' AND l.relation='illustrates'
+       UNION ALL SELECT q.id,'design_review',o.operation_id,o.request_digest
+       FROM development_lifecycle_operations o JOIN requested q ON q.id=json_extract(o.result_json,'$.featureId')
+       WHERE o.workspace_project_id=?1 AND o.action='feature_design_review'
+       -- 正常记录处理结果和关闭只改变流程状态。仅折叠审计完整的连续修订，
+       -- 编辑、拒绝、重开和 Bug 验证仍使用各自的新修订。
+       UNION ALL SELECT l.feature_id,'issue',i.id,json_array(COALESCE((
+         SELECT COALESCE(prior.revision_before,last.revision_before)
+         FROM collab_audit last LEFT JOIN collab_audit prior
+           ON last.action='close' AND prior.project_id=i.project_id AND prior.entity_kind='issue'
+           AND prior.entity_id=i.id AND prior.action='resolve_requirement' AND i.kind<>'bug'
+           AND prior.revision_after=last.revision_before AND prior.revision_before=prior.revision_after-1
+         WHERE last.project_id=i.project_id AND last.entity_kind='issue' AND last.entity_id=i.id
+           AND last.revision_after=i.revision AND last.revision_before=i.revision-1
+           AND ((last.action='close' AND i.status='closed')
+             OR (last.action='resolve_requirement' AND i.kind<>'bug' AND i.status='resolved'))
+         LIMIT 1),i.revision),l.id,l.relation) FROM collab_issue_feature_links l
        JOIN requested q ON q.id=l.feature_id JOIN collab_issues i ON i.id=l.issue_id JOIN planning_projects p ON p.id=i.project_id AND p.workspace_project_id=?1
        WHERE l.workspace_project_id=?1 AND (i.workspace_project_id='' OR i.workspace_project_id=?1)
-       UNION ALL SELECT l.feature_id,'task',l.id,json_array(l.task_id,l.relation) FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id WHERE l.workspace_project_id=?1
+       UNION ALL SELECT l.feature_id,'task',l.id,json_array(l.task_id,l.relation,t.status,t.updated_at)
+       FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id LEFT JOIN tasks t ON t.id=l.task_id WHERE l.workspace_project_id=?1
+       UNION ALL SELECT l.feature_id,o.action,o.operation_id,o.request_digest
+       FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id
+       JOIN development_lifecycle_operations o ON o.workspace_project_id=l.workspace_project_id
+         AND o.action IN ('task_git_review','task_code_decision')
+         AND l.task_id=CASE o.action WHEN 'task_git_review' THEN json_extract(o.result_json,'$.snapshot.target.taskId')
+                    ELSE json_extract(o.result_json,'$.taskId') END
+       WHERE l.workspace_project_id=?1
+       UNION ALL SELECT l.feature_id,'local_test',o.operation_id,o.request_digest
+       FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id
+       JOIN dws_task_links d ON d.project_id=l.workspace_project_id AND d.task_id=l.task_id
+       JOIN development_lifecycle_operations o ON o.workspace_project_id=l.workspace_project_id AND o.action='artifact_test_import'
+         AND json_extract(o.result_json,'$.provenance')='local_vitest'
+         AND d.dev_project_id=json_extract(o.result_json,'$.snapshot.target.devProjectId')
+         AND d.build_id=json_extract(o.result_json,'$.snapshot.target.buildId')
+       WHERE l.workspace_project_id=?1
        UNION SELECT l.feature_id,'build',d.id,json_array(d.task_id,d.dev_project_id,d.build_id) FROM planning_feature_task_links l JOIN requested q ON q.id=l.feature_id
        JOIN dws_task_links d ON d.project_id=?1 AND d.task_id=l.task_id AND d.build_id<>'' WHERE l.workspace_project_id=?1 ORDER BY 1,2,3,4")?;
     let mut rows = stmt.query(params![root, serde_json::to_string(ids)?])?;
@@ -192,7 +246,7 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
     let limit = request.limit.unwrap_or(100).clamp(1, 100);
     let mut stmt=tx.prepare("SELECT f.id,f.project_id,f.title,f.status,f.revision,f.acceptance_criteria,
             r.feature_revision,r.criteria_version,r.scope_version,r.created_at,count(*) OVER(),r.code_snapshot,
-            r.observed_head,json_extract(r.results_json,'$[0].artifact')
+            r.observed_head,json_extract(r.results_json,'$[0].artifact'),r.id
           FROM planning_features f
           LEFT JOIN development_feature_reviews r ON r.id=(SELECT v.id FROM development_feature_reviews v
             WHERE v.feature_id=f.id AND v.workspace_project_id=?1 ORDER BY v.created_at DESC,v.rowid DESC LIMIT 1)
@@ -248,6 +302,7 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
                 target,
             },
             saved,
+            r.get::<_, Option<String>>(14)?,
             r.get::<_, Option<String>>(11)?,
             r.get::<_, Option<String>>(12)?,
             Some(sha256_bytes(r.get::<_, String>(5)?.as_bytes()))
@@ -259,24 +314,37 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
     let versions = versions(&tx, &scope.root, &ids)?;
     let features = entries
         .into_iter()
-        .map(|(mut e, saved, code, observed, criteria_match)| {
-            if let Some(revision) = e.reviewed_revision {
-                e.stale_reason = review::reason(
-                    revision == e.revision,
-                    criteria_match,
-                    versions.hashes.get(&e.r#ref.id) == saved.as_ref() && observed == versions.head,
-                    versions.builds.contains(&e.r#ref.id),
-                    e.target.as_ref(),
-                    code.as_deref(),
-                    versions.head.as_deref(),
-                );
-                if e.stale_reason.is_none() {
-                    e.quality_state = "current";
+        .map(
+            |(mut e, saved, review_id, code, observed, criteria_match)| -> AppResult<_> {
+                if let Some(revision) = e.reviewed_revision {
+                    let current_scope = &versions.hashes[&e.r#ref.id];
+                    let carried = revision == e.revision - 1
+                        && super::completion::carried(
+                            &tx,
+                            &scope.root,
+                            &e.r#ref.id,
+                            e.revision,
+                            review_id.as_deref().unwrap_or_default(),
+                            current_scope,
+                        )?;
+                    e.stale_reason = review::reason(
+                        revision == e.revision || carried,
+                        criteria_match,
+                        (carried || Some(current_scope) == saved.as_ref())
+                            && observed == versions.head,
+                        versions.builds.contains(&e.r#ref.id),
+                        e.target.as_ref(),
+                        code.as_deref(),
+                        versions.head.as_deref(),
+                    );
+                    if e.stale_reason.is_none() {
+                        e.quality_state = "current";
+                    }
                 }
-            }
-            e
-        })
-        .collect::<Vec<_>>();
+                Ok(e)
+            },
+        )
+        .collect::<AppResult<Vec<_>>>()?;
     let statistics = statistics(&tx, &features)?;
     let (items, items_total, items_truncated) = item_entries(&tx, &scope.root, limit as usize)?;
     tx.commit()?;
@@ -302,26 +370,33 @@ fn item_entries(
         |r| r.get(0),
     )?;
     let mut stmt = conn.prepare(
-        "SELECT i.id,i.title,i.stage,i.status,i.updated_at,r.item_revision,r.scope_version,r.created_at
+        "SELECT i.id,i.project_id,i.parent_id,i.title,i.stage,i.status,i.sort_order,
+            i.metadata_json,i.created_at,i.updated_at,
+            COALESCE(vr.revision,0) AS counter_revision,COALESCE(vr.updated_at,'') AS counter_updated_at,
+            r.item_revision AS reviewed_revision,r.scope_version AS reviewed_scope,r.created_at AS reviewed_at
          FROM workspace_items i
+         LEFT JOIN agent_resource_revisions vr ON vr.resource_kind=?3 AND vr.resource_id=i.id
          LEFT JOIN development_item_reviews r ON r.id=(SELECT v.id FROM development_item_reviews v
            WHERE v.item_id=i.id AND v.workspace_project_id=?1 ORDER BY v.created_at DESC,v.rowid DESC LIMIT 1)
          WHERE i.project_id=?1 AND i.status<>'archived'
          ORDER BY (i.status='done') ASC,i.updated_at DESC,i.id LIMIT ?2",
     )?;
-    let mut rows = stmt.query(params![root, limit as i64])?;
+    let mut rows = stmt.query(params![root, limit as i64, ITEM_REVISION_KIND])?;
     let mut items = Vec::new();
     while let Some(r) = rows.next()? {
-        let id: String = r.get(0)?;
-        let title: String = r.get(1)?;
-        let stage: String = r.get(2)?;
-        let status: String = r.get(3)?;
-        let updated_at: String = r.get(4)?;
-        let reviewed_revision: Option<String> = r.get(5)?;
-        let saved_scope: Option<String> = r.get(6)?;
-        let last_at: Option<String> = r.get(7)?;
-        let scope_now = item_quality::scope_version(&title, &stage, &status, &updated_at);
-        let current = reviewed_revision.as_deref() == Some(updated_at.as_str())
+        // Same row mapping and effective revision as the single-item reader,
+        // in this existing bounded query instead of N+1 item/revision reads.
+        let mut item = row_to_item(r)?;
+        item.revision = effective_revision(
+            r.get("counter_revision")?,
+            &r.get::<_, String>("counter_updated_at")?,
+            &item.updated_at,
+        );
+        let reviewed_revision: Option<String> = r.get("reviewed_revision")?;
+        let saved_scope: Option<String> = r.get("reviewed_scope")?;
+        let last_at: Option<String> = r.get("reviewed_at")?;
+        let scope_now = item_quality::scope_version(&item)?;
+        let current = reviewed_revision.as_deref() == Some(item.updated_at.as_str())
             && saved_scope.as_deref() == Some(scope_now.as_str());
         let quality_state = if reviewed_revision.is_none() {
             "unrecorded"
@@ -334,21 +409,21 @@ fn item_entries(
             r#ref: EntityRef {
                 workspace_project_id: root.to_string(),
                 kind: "item".into(),
-                id,
+                id: item.id,
                 planning_project_id: None,
             },
-            title,
+            title: item.title,
             native_status: NativeStatus {
                 namespace: "item".into(),
-                label: item_quality::status_label(&status).into(),
-                value: status,
+                label: item_quality::status_label(&item.status).into(),
+                value: item.status,
             },
             quality_state,
             last_at,
-            revision: updated_at,
+            revision: item.updated_at,
             reviewed_revision,
             stale_reason: if quality_state == "stale" {
-                Some("事项内容或修订已变化，待复验".into())
+                Some("事项内容、修订或核验依据已变化，待复验".into())
             } else {
                 None
             },

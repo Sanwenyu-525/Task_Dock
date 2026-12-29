@@ -8,7 +8,7 @@
 > 最后源码核对：未核对
 > 核对基准：未核对
 > 适用范围：Agent
-> 事实依据：仓库根 `AGENTS.md`；[DOCUMENTATION_GOVERNANCE.md](../engineering/DOCUMENTATION_GOVERNANCE.md) §4/§9.5/§13；当前任务分配单与用户授权
+> 事实依据：[开发规范](../DEVELOPMENT.md)；[DOCUMENTATION_GOVERNANCE.md](../engineering/DOCUMENTATION_GOVERNANCE.md) §4/§9.5/§13；当前任务分配单与用户授权
 > 替代关系：无
 
 ## 执行授权边界（必读）

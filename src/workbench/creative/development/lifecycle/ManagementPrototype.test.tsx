@@ -117,7 +117,7 @@ describe("研发管理原型结构复刻", () => {
   });
 
   it("viewRequest 传 plan / capability 时选中计划与资源并同时挂载两个业务块", async () => {
-    const req = (token: number, view: ProjectManagementView) => ({ token, view });
+    const req = (token: number, view: ProjectManagementView) => ({ projectId: project().id, token, view });
     const view = render(<ProjectManagementPanel project={project()} archived={false} onNotice={vi.fn()} viewRequest={req(1, "plan")} />);
     await waitFor(() => expect(screen.getByRole("tab", { name: "计划与资源" }).getAttribute("aria-selected")).toBe("true"));
     const planBlock = await waitFor(() => document.getElementById("pm-block-plan") as HTMLElement);
@@ -138,7 +138,7 @@ describe("研发管理原型结构复刻", () => {
   });
 
   it("viewRequest 传 delivery / quality 时选中交付与质量并同时挂载两个业务块", async () => {
-    const req = (token: number, view: ProjectManagementView) => ({ token, view });
+    const req = (token: number, view: ProjectManagementView) => ({ projectId: project().id, token, view });
     const view = render(<ProjectManagementPanel project={project()} archived={false} onNotice={vi.fn()} viewRequest={req(1, "delivery")} />);
     await waitFor(() => expect(screen.getByRole("tab", { name: "交付与质量" }).getAttribute("aria-selected")).toBe("true"));
     const deliveryBlock = await waitFor(() => document.getElementById("pm-block-delivery") as HTMLElement);

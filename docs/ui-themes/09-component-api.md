@@ -65,6 +65,13 @@ interface SelectProps<T extends string = string> {
   [../architecture/ui/global-popup-positioning-standard.md](../architecture/ui/global-popup-positioning-standard.md)）。
   `auto` 以 start 为基准，空间不足时由统一引擎切到 end；`menuMinWidth` 与可用宽度冲突时
   以「不越界」优先，最小宽度会被收敛到可用宽度内。
+- **外观变体与样式层（2026-12-26 修正）**：`@layer components`（`styles-components.css`）晚于
+  `@layer ui` 生效，普通声明无视特异性获胜。该层 classic 的 `.ui-select-trigger` /
+  `.ui-select-popover` / `.ui-option` 统一规则已用 `:not(...)` 排除 `appearance-island` /
+  `appearance-chips`（并同步排除 `Combobox appearance-command`、`Popover` 的
+  `--island/--glass`、`DropdownMenu` 的 `appearance-island/grid`），否则变体的高度、圆角、
+  底色与选中态会被压回 classic。新增变体规则留在 `@layer ui`，不要靠追加 `!important`
+  对抗；守卫见 `src/components/ui/Select.appearance.styles.test.ts`。
 
 ## 2. Combobox
 
@@ -248,6 +255,8 @@ interface DateTimePickerProps {
 | 未触碰字段 | 打开日历但没改动的日期字段**保持原值**，不重置为今天 |
 | 提醒与截止 | 两个时间互相独立，改一个不影响另一个 |
 | 校验 | 非法值（如 2 月 30 日、25:00）拒绝提交并给出提示，不写脏数据 |
+| 展示文本同步（2026-12-26） | 浮层展开期间顶部输入框不被外部更新打断；在浮层内选日、改时/分、清空、此刻时，顶部输入框同步刷新为提交值并清除错误提示 |
+| 失焦边界（2026-12-26） | 焦点进入浮层内部（选日 / 时分输入 / 清空 / 此刻）不提交顶部半成品文本，避免非法文本弹出错误行把浮层内容下移、导致正在点的日格落空；失焦到浮层外仍照常提交或提示 |
 
 解析与日历网格的纯函数在 `src/lib/datetime.ts`（`parseLocalInput` / `formatLocalInput` /
 `parseLooseInput` / `monthGrid` / `shiftDay` / `shiftMonth`）。
@@ -303,6 +312,18 @@ interface DatePickerProps {
 `widget-window` 层存在未限定作用域的 `button` 重置，会压过 `@layer ui` 内的按钮样式。
 日期组件因此在 `date-picker.css` 末尾保留一段**非分层**的重置块（仅作用于上述类名），
 后续若把该全局 `button` 重置收敛到 `.widget-window` 作用域内，可删除这段兜底。
+同一非分层区还复位了弹层内 `.ui-dtp-input`（顶部日期时间输入）与 `.ui-dtp-field input`
+（时 / 分数字输入）：`@layer components` 晚于 `@layer ui` 的全局
+`input:not(.input-embedded)…` 规则会把这些自带描边与底色的输入框压成 32px 高、10px 左右
+内边距、8px 圆角、13px 字号，并叠上聚焦光环；两处输入框不能挂 `.input-embedded`
+（会清掉描边与底色），故以无层级规则显式复位并补 `min-height: 0` / `box-shadow: none`。
+
+**键盘焦点与翻月（2026-12-26）**：`DateTimePicker` 与日期时间变体（`DateTimeCapsulePicker` /
+`DateTimeDualPicker` / `DateTimePlannerPicker`）展开后由 `usePanelInitialFocus` 把焦点送入当前
+选中日（`DatePicker` 的日历图标按钮已有同样处理），避免焦点停在触发器、Tab 跳过 portal 弹层；
+`CalendarGrid` 的 PageUp / PageDown 改为调用 `moveFocusTo(目标月同日，月末钳制)`，翻月后焦点
+不落到 body、后续方向键可继续导航。`DateTimeCapsulePicker` 的 `.ui-dtcap` 补 `max-width: 100%`，
+避免 320px 窄窗里因弹层外壳 4px 内边距 + 1px 边框而多出 2px 溢出。
 
 ## 6. NumberInput
 
@@ -331,6 +352,12 @@ interface NumberInputProps {
 - 基于原生 `<input type="number">`，但隐藏了浏览器自带的步进箭头（改用自绘按钮），
   避免出现两套外观。
 - 越界时按 `min`/`max` 夹取后回写，`onChange` 收到的永远是合法值。
+- **层叠边界（2026-12-26 修正）**：`@layer components` 的全局 `input:not(.input-embedded)…`
+  基线规则同时排除 `.ui-number-input`，避免把 default / pill 的输入框撑到 32px、左右内距
+  6→10px、字号 12→13px；`.ui-number-input` 的 5px / 12px / 1.45 紧凑数字密度由
+  `form-controls.css` 负责。悬停 / 聚焦 / 禁用规则仍保留（边框与阴影已被 `!important`
+  复位压住，禁用态字色与光标继续生效）；island 的 24px 大号数值仍保留 `!important` 兜底。
+  守卫见 `src/components/ui/NumberInput.appearance.styles.test.ts`。
 
 ## 7. Dialog / ConfirmDialog
 
@@ -567,6 +594,14 @@ sm 档 12px，改用常规档 `--input-font-size`（13px）+ `--input-line-heigh
 兜底，Notes/Clipboard/AppPicker 等工具栏行高不变。聚焦仍只由容器 `:focus-within`
 表达，内层 `input` 不得出现第二个焦点环。胶囊搜索（`.ui-search--capsule`）高度为
 `--input-height-sm`（30px），字号同样走 compact 全局规则，不单独设值。
+
+**层叠修正（2026-12-26）**：`@layer components` 里 `.ui-search` 的 classic 统一规则晚于
+`@layer ui` 生效，曾把四个变体压回默认 32px 输入框（capsule 在胶囊面板 7 处、compact 在
+约 30 处工具栏实际使用）。现已把 capsule / outline / pill 从 classic 的表面、几何、`size-sm`
+与聚焦环规则中排除；compact 只让出几何尺寸（高度 / 内边距 / `size-sm`），表面、字号与品牌
+聚焦环仍沿用 classic 统一值，避免工具栏底色随主题漂移。四个变体的样式仍留在 `@layer ui`
+的 `form-controls.css`，不要靠追加 `!important` 对抗；守卫见
+`src/components/ui/SearchField.appearance.styles.test.ts`。
 
 ## 14. StatusBadge（状态徽标，2026-11-04）
 

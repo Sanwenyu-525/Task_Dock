@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { ResearchSaveUnconfirmedError } from "./researchSaveReceipt";
 import { ChapterResearchHistory, ChapterResearchPanel } from "./ChapterResearchPanel";
 import { chapterResearchWriter } from "./chapterResearchManuscript";
 import type { ChapterResearchRecord } from "./chapterResearchIpc";
@@ -56,7 +58,7 @@ beforeEach(() => {
   api.workspaceResourceList.mockResolvedValue({ links: [link], limit: 20, offset: 0, total: 1, hasMore: false });
   api.invoke.mockImplementation(async (command) => command === "notes_get" ? note : record);
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it("正文先保存，随后用新 SHA 保存准确 UTF-16 选段，调研记录不提交正文", async () => {
   const { scope, writer, actualAnchor } = editor();
@@ -67,10 +69,12 @@ it("正文先保存，随后用新 SHA 保存准确 UTF-16 选段，调研记录
     scope.sha.current = "sha-after";
     return true;
   });
+  api.invoke.mockResolvedValueOnce({ items: [], hasMore: false }).mockResolvedValueOnce({ ...record, anchor: actualAnchor });
   await writer.save(target, source, actualAnchor);
-  expect(api.invoke).toHaveBeenCalledExactlyOnceWith("novel_chapter_research_save", {
-    projectId: "book", chapterId: "chapter", expectedContentSha256: "sha-after", source, anchor: actualAnchor,
-  });
+  expect(api.invoke.mock.calls).toEqual([
+    ["novel_chapter_research_list", { projectId: "book", chapterId: "chapter", limit: 1, offset: 0 }],
+    ["novel_chapter_research_save", { projectId: "book", chapterId: "chapter", expectedContentSha256: "sha-after", source, anchor: actualAnchor }],
+  ]);
   expect(writer.locate({ ...record, anchor: actualAnchor })).toBe(true);
   expect(scope.resume).toHaveBeenCalledExactlyOnceWith(actualAnchor);
   scope.current.current = body + "未保存";
@@ -90,7 +94,7 @@ it("保存过程中切章或正文冲突时不写来源，也不向新章节提�
 it("保存失败保留调研说明和来源，作者可明确改为关联整章", async () => {
   const writer = {
     capture: vi.fn(() => ({ manuscript: body, anchor })),
-    save: vi.fn().mockRejectedValueOnce(new Error("来源笔记版本已变化")).mockResolvedValueOnce(undefined),
+    save: vi.fn().mockRejectedValueOnce(new Error("当前正文锚点已变化")).mockResolvedValueOnce(undefined),
     locate: vi.fn(),
   };
   render(<ChapterResearchPanel projectId="book" chapterId="chapter" writer={writer} canRecord onNotice={vi.fn()} />);
@@ -109,19 +113,22 @@ it("保存失败保留调研说明和来源，作者可明确改为关联整章"
   save();
   await within(dialog).findByRole("alert");
   expect(conclusion.value).toBe(source.appliedText);
-  expect(writer.save).toHaveBeenNthCalledWith(1, { manuscript: body, anchor }, source, anchor);
+  expect(writer.save).toHaveBeenNthCalledWith(1, { manuscript: body, anchor }, source, anchor, expect.any(Function));
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "关联整章" }));
   save();
   await screen.findByText(/已保存.海潮笔记/);
-  expect(writer.save).toHaveBeenNthCalledWith(2, { manuscript: body, anchor }, source, null);
+  expect(writer.save).toHaveBeenNthCalledWith(2, { manuscript: body, anchor }, source, null, expect.any(Function));
 });
 
-it("整本历史保留已删除章节的选段，禁用失效位置与已解除关联的原笔记", async () => {
-  api.invoke.mockResolvedValue({ items: [{ ...record, chapterAvailable: false, locationCurrent: false, sourceAvailable: false }], hasMore: false });
+it.each([
+  [false, "原章节当前不可用，历史已保留。"], [undefined, "原章节状态未核实，历史已保留。"],
+] as const)("整本历史保留章节状态 %s 的选段，禁用失效或未核实位置及已解除关联的原笔记", async (chapterAvailable, status) => {
+  api.invoke.mockResolvedValue({ items: [{ ...record, chapterAvailable, locationCurrent: false, sourceAvailable: false }], hasMore: false });
   render(<ChapterResearchHistory projectId="book" chapterId={null} chapters={chapters} volumes={volumes} onOpenChapter={vi.fn()} onNotice={vi.fn()} />);
   openHistory();
   fireEvent.click(await screen.findByText("正文选段 · 海潮笔记"));
-  expect(screen.getByText(/章节已删除/)).toBeTruthy();
+  expect(screen.getByText(status)).toBeTruthy();
+  expect(screen.queryByText(/章节已删除/)).toBeNull();
   expect((screen.getByLabelText("登记时的正文选段") as HTMLTextAreaElement).value).toBe(anchor.text);
   expect(screen.queryByRole("button", { name: "定位正文选段" })).toBeNull();
   expect(screen.queryByRole("button", { name: /打开(当前|章节)正文/ })).toBeNull();
@@ -214,4 +221,73 @@ it("归档后仍可从本章调研记录定位已有选段", async () => {
   fireEvent.click(row.getByRole("button", { name: "定位正文选段" }));
   expect(writer.locate).toHaveBeenCalledExactlyOnceWith(record);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("章研究支持请求ID时未知回执只回放冻结正文SHA/选段/来源，不再flush或随新正文改写", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const { scope, writer, actualAnchor } = editor();
+  const target = writer.capture();
+  scope.flush.current.mockImplementationOnce(async () => {
+    scope.persisted.current = body;scope.sha.current = "sha-after";return true;
+  });
+  api.invoke.mockResolvedValueOnce({ items: [], hasMore: false, supportsRequestId: true })
+    .mockRejectedValueOnce({ code: "TIMEOUT", message: "保存回执丢失" })
+    .mockResolvedValueOnce({items:[],hasMore:false,supportsRequestId:true})
+    .mockResolvedValueOnce({ ...record, anchor: actualAnchor, chapterAvailable: false, locationCurrent: false, sourceAvailable: false });
+  const error = await writer.save(target, source, actualAnchor).catch(cause => cause);
+  expect(error).toBeInstanceOf(ResearchSaveUnconfirmedError);
+  const first = api.invoke.mock.calls[1][1];
+  expect(first).toMatchObject({ source, anchor: actualAnchor, expectedContentSha256: "sha-after", requestId: expect.stringMatching(/^[a-f0-9-]{36}$/) });
+  scope.current.current = "其他内容";scope.persisted.current = "其他内容";scope.sha.current = "new-sha";
+  await (error as ResearchSaveUnconfirmedError).retry!();
+  expect(api.invoke.mock.calls).toEqual([
+    ["novel_chapter_research_list", { projectId: "book", chapterId: "chapter", limit: 1, offset: 0 }],
+    ["novel_chapter_research_save", first], ["novel_chapter_research_list", {projectId:"book",chapterId:"chapter",limit:1,offset:0}],
+    ["novel_chapter_research_save", first],
+  ]);
+  expect(scope.flush.current).toHaveBeenCalledTimes(1);
+});
+
+it.each(["chapterId", "contentSha256", "anchor", "noteRevision"] as const)("章研究回执 %s 不一致时不能报告已保存", async field => {
+  const { scope, writer, actualAnchor } = editor();
+  const target = writer.capture();
+  scope.flush.current.mockImplementationOnce(async () => {
+    scope.persisted.current = body;scope.sha.current = "sha-after";return true;
+  });
+  const patches = { chapterId:"other", contentSha256:"wrong", anchor: null, noteRevision:99 };
+  api.invoke.mockResolvedValueOnce({ items:[], hasMore:false }).mockResolvedValueOnce({ ...record, anchor:actualAnchor, [field]:patches[field] });
+  await expect(writer.save(target, source, actualAnchor)).rejects.toThrow(/保存回执与本次提交不一致/);
+  expect(api.invoke.mock.calls.filter(call => call[0] === "novel_chapter_research_save")).toHaveLength(1);
+});
+
+it("旧章调研会话失效后，即使主编辑器切回原章，迟到能力读取也不能首次登记", async () => {
+  const { scope, writer, actualAnchor } = editor();
+  const target = writer.capture();
+  scope.flush.current.mockImplementationOnce(async () => {
+    scope.persisted.current = body;scope.sha.current = "sha-after";return true;
+  });
+  let sessionCurrent = true;
+  let settle!: (value: { items: []; hasMore: boolean; supportsRequestId: boolean }) => void;
+  api.invoke.mockImplementationOnce(() => new Promise(resolve => { settle = resolve; }));
+  const result = writer.save(target, source, actualAnchor, () => sessionCurrent).catch(cause => cause);
+  await waitFor(() => expect(api.invoke).toHaveBeenCalledExactlyOnceWith("novel_chapter_research_list", {
+    projectId: "book", chapterId: "chapter", limit: 1, offset: 0,
+  }));
+  sessionCurrent = false;
+  scope.chapterRef.current = "other";
+  scope.chapterRef.current = "chapter";
+  settle({ items: [], hasMore: false, supportsRequestId: true });
+  expect(await result).toMatchObject({ message: expect.stringContaining("版本已变化") });
+  expect(api.invoke.mock.calls.filter(call => call[0] === "novel_chapter_research_save")).toHaveLength(0);
+});
+
+it("原章仍可用但历史正文位置缺少核验字段，只允许打开章而不推断位置已失效或已一致", async () => {
+  api.invoke.mockResolvedValue({ items: [{ ...record, chapterAvailable:true, locationCurrent:undefined }], hasMore:false });
+  const open = vi.fn().mockResolvedValue(true);
+  render(<ChapterResearchHistory projectId="book" chapterId={null} onOpenChapter={open} onNotice={vi.fn()} />);
+  const row = await expandRecord(openHistory(), /第一章 · 笔记/);
+  expect(row.getByText("正文位置未核实，保留登记时的位置记录。")).toBeTruthy();
+  expect(row.queryByRole("button", { name:"定位正文选段" })).toBeNull();
+  expect(row.getByRole("button", { name:"打开当前正文" })).toBeTruthy();
+  expect(row.getByLabelText("登记时的正文选段")).toHaveProperty("value", anchor.text);
 });

@@ -87,15 +87,15 @@ export default function WorkspaceNavigation({
   // 紧凑态才给提示：展开态名称已完整显示，重复气泡只是噪声。
   const tip = (label: string) => (collapsed ? label : undefined);
 
+  const activeGroupId = activeGroup?.id ?? null;
+  const activeGroupExpandable = (activeGroup?.modules.length ?? 0) > 1;
   const [expandedGroupId, setExpandedGroupId] = useState<string | null>(() =>
-    activeGroup && activeGroup.modules.length > 1 ? activeGroup.id : null,
+    activeGroupExpandable ? activeGroupId : null,
   );
   /** 已确认（页面真实所在）的展开分组；失败回滚只回到这里，不回到中间乐观态。 */
-  const confirmedExpandedRef = useRef<string | null>(
-    activeGroup && activeGroup.modules.length > 1 ? activeGroup.id : null,
-  );
+  const confirmedExpandedRef = useRef<string | null>(activeGroupExpandable ? activeGroupId : null);
   /** 最近一次路由确认的分组，用来判断迟到的切换结果是否仍对应当前页面。 */
-  const activeGroupRef = useRef<string | null>(activeGroup?.id ?? null);
+  const activeGroupRef = useRef<string | null>(activeGroupId);
   /** 分组切换请求序号：迟到的失败/成功不得覆盖后发的切换。 */
   const groupSwitchSeqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -110,14 +110,15 @@ export default function WorkspaceNavigation({
 
   // 路由（含刷新恢复、历史导航、moduleRequest、项目切换）变化时，
   // 把当前分组作为新的确认展开态；保证唯一选中的叶子一定可见。
-  // 用户手动收起当前分组不改变 activeModule，因此不会被这里重新展开。
+  // 用户手动收起当前分组不改变 activeModule，因此不会被无关刷新重新展开。
+  // 但布局显隐可能让当前组在单叶子与多子项之间切换；即使路由 ID 不变，
+  // 也必须重新落实选中入口，否则恢复子模块后当前页会藏在未展开组中。
   useEffect(() => {
-    const next =
-      activeGroup && activeGroup.modules.length > 1 ? activeGroup.id : null;
-    activeGroupRef.current = activeGroup?.id ?? null;
+    const next = activeGroupExpandable ? activeGroupId : null;
+    activeGroupRef.current = activeGroupId;
     confirmedExpandedRef.current = next;
     setExpandedGroupId((current) => (current === next ? current : next));
-  }, [activeGroup?.id, activeModule]);
+  }, [activeGroupId, activeGroupExpandable, activeModule]);
 
   const commitExpanded = (next: string | null) => {
     confirmedExpandedRef.current = next;

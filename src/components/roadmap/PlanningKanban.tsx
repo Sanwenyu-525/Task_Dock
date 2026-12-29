@@ -20,6 +20,7 @@ import { usePlanningStore } from "../../store/usePlanningStore";
 import { useUiStore } from "../../store/useUiStore";
 import { PlanningFeatureStatusBadge, PlanningProgressBar } from "./PlanningBits";
 import { stepProgressText } from "./PlanningFeatureCard";
+import { usePlanningReadOnly } from "./planningAccess";
 
 export interface PlanningKanbanProps {
   onOpenFeature: (featureId: string) => void;
@@ -54,11 +55,13 @@ const COLUMN_LIMIT = 40;
 function KanbanCard({
   feature,
   busy,
+  readOnly,
   onOpen,
   onStatusChange,
 }: {
   feature: PlanningFeature;
   busy: boolean;
+  readOnly: boolean;
   onOpen: () => void;
   onStatusChange: (status: PlanningFeatureStatus) => void;
 }) {
@@ -94,7 +97,7 @@ function KanbanCard({
           size="sm"
           value={feature.status}
           options={STATUS_OPTIONS}
-          disabled={busy}
+          disabled={busy || readOnly}
           ariaLabel={`修改 ${feature.title} 的状态`}
           onChange={onStatusChange}
         />
@@ -115,6 +118,7 @@ export default function PlanningKanban({ onOpenFeature, onOpenFeatureList }: Pla
   const features = usePlanningStore((s) => s.features);
   const milestones = usePlanningStore((s) => s.milestones);
   const activeProjectId = usePlanningStore((s) => s.activePlanId);
+  const readOnly = usePlanningReadOnly();
   const featuresLoading = usePlanningStore((s) => s.featuresLoading);
   const updateFeature = usePlanningStore((s) => s.updateFeature);
   const showToast = useUiStore((s) => s.showToast);
@@ -162,7 +166,7 @@ export default function PlanningKanban({ onOpenFeature, onOpenFeatureList }: Pla
   }, [baseFiltered]);
 
   const changeStatus = async (f: PlanningFeature, next: PlanningFeatureStatus) => {
-    if (next === f.status) return;
+    if (readOnly || f.project_id !== activeProjectId || next === f.status) return;
     setBusyId(f.id);
     try {
       await updateFeature(f.id, { status: next });
@@ -225,6 +229,7 @@ export default function PlanningKanban({ onOpenFeature, onOpenFeatureList }: Pla
           />
         </div>
         <div className="planning-kanban-extra">
+          {readOnly && <span role="status" className="planning-muted">归档只读，可查看功能状态与详情</span>}
           <button
             className={`planning-kanban-alert ${statusFilter === "blocked" ? "is-active" : ""}`}
             onClick={() => setStatusFilter(statusFilter === "blocked" ? "all" : "blocked")}
@@ -254,9 +259,9 @@ export default function PlanningKanban({ onOpenFeature, onOpenFeatureList }: Pla
       ) : features.length === 0 ? (
         <div className="planning-empty-features">
           <h3>尚未添加功能</h3>
-          <p>看板按开发状态分组展示功能。先添加功能后，这里会自动出现卡片。</p>
+          <p>{readOnly ? "当前归档计划没有功能记录。" : "看板按开发状态分组展示功能。先添加功能后，这里会自动出现卡片。"}</p>
           <button className="btn primary" onClick={onOpenFeatureList}>
-            <Plus size={14} aria-hidden="true" /> 去添加功能
+            {!readOnly && <Plus size={14} aria-hidden="true" />} {readOnly ? "查看功能列表" : "去添加功能"}
           </button>
         </div>
       ) : singleColumn ? (
@@ -274,6 +279,7 @@ export default function PlanningKanban({ onOpenFeature, onOpenFeatureList }: Pla
                   key={f.id}
                   feature={f}
                   busy={busyId === f.id}
+                  readOnly={readOnly}
                   onOpen={() => onOpenFeature(f.id)}
                   onStatusChange={(v) => void changeStatus(f, v)}
                 />
@@ -301,6 +307,7 @@ export default function PlanningKanban({ onOpenFeature, onOpenFeatureList }: Pla
                         key={f.id}
                         feature={f}
                         busy={busyId === f.id}
+                        readOnly={readOnly}
                         onOpen={() => onOpenFeature(f.id)}
                         onStatusChange={(v) => void changeStatus(f, v)}
                       />

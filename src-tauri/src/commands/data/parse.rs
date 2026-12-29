@@ -239,6 +239,15 @@ pub(super) fn parse_extended(
         if !src.has_table(table) {
             continue;
         }
+        if matches!(*table, "novel_pending_operations" | "novel_pending_origin") {
+            // These sections may only be empty. Never accept a remote journal or library identity.
+            match &src {
+                SectionSource::Value(data) => if !data.get(*table).and_then(|v|v.as_array()).is_some_and(|v|v.is_empty()){
+                    return Err(AppError::Validation("备份不得包含本机待核对请求或来源身份".into()));
+                },
+                SectionSource::Dir(dir) => crate::commands::backup::for_each_spilled_row(dir,table,|_,_|Err(AppError::Validation("备份不得包含本机待核对请求或来源身份".into())))?,
+            }
+        }
         if crate::commands::backup::is_local_transient_table(table) {
             // 未完成操作日志属于设备本地瞬时状态：旧备份里的行一律忽略，
             // 不使用他机绝对路径执行任何文件操作。
@@ -804,5 +813,22 @@ mod browser_group_import_tests {
             .unwrap()
             .browser_groups
             .is_empty());
+    }
+
+}
+
+#[cfg(test)]
+mod local_novel_pending_import_tests {
+    use super::*;
+    #[test]
+    fn foreign_novel_pending_sections_must_be_empty_not_even_accepted_as_restore_intents(){
+        let db=Db::open_in_memory().unwrap();
+        for name in ["novel_pending_origin","novel_pending_operations"] {
+            let mut data=serde_json::json!({"registry":[],"manifest_version":6});
+            data[name]=serde_json::json!([]);
+            assert!(parse_extended(&db,&data,SectionSource::Value(&data)).is_ok());
+            data[name]=serde_json::json!([{"synthetic":"other-machine"}]);
+            assert!(matches!(parse_extended(&db,&data,SectionSource::Value(&data)),Err(AppError::Validation(_))));
+        }
     }
 }

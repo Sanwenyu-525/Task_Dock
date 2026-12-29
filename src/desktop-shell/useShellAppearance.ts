@@ -20,6 +20,7 @@ import {
 
 let current: ShellAppearance = DEFAULT_APPEARANCE;
 let initialized = false;
+let initEpoch = 0;
 let unlistenEvent: UnlistenFn | undefined;
 const listeners = new Set<(appearance: ShellAppearance) => void>();
 
@@ -53,17 +54,31 @@ function commit(next: ShellAppearance): void {
 export async function initShellAppearance(): Promise<void> {
   if (initialized) return;
   initialized = true;
+  const epoch = ++initEpoch;
   applyToRoot(current);
+  // 先注册广播，避免窗口初始读快照时刚好错过设置页的修改。
+  let received = false;
   try {
-    commit(await desktopShellAppearanceGet());
+    const unlisten = await onDesktopShellAppearance((next) => {
+      if (epoch !== initEpoch) return;
+      received = true;
+      commit(next);
+    });
+    if (epoch !== initEpoch) {
+      unlisten();
+      return;
+    }
+    unlistenEvent = unlisten;
   } catch {
-    // 读取失败：沿用默认外观，不阻塞壳层渲染。
-    commit(DEFAULT_APPEARANCE);
+    // 订阅不可用时仍尝试回读，不阻塞壳层渲染。
   }
+  if (epoch !== initEpoch || received) return;
   try {
-    unlistenEvent = await onDesktopShellAppearance((next) => commit(next));
+    const appearance = await desktopShellAppearanceGet();
+    if (epoch === initEpoch && !received) commit(appearance);
   } catch {
-    // 事件订阅失败不影响已落地的默认外观。
+    // 较晚的读取失败不能把已经收到的外观广播重置成默认值。
+    if (epoch === initEpoch && !received) commit(DEFAULT_APPEARANCE);
   }
 }
 
@@ -91,6 +106,7 @@ export function useShellAppearance(): ShellAppearance {
 
 // 模块卸载时清理事件监听（主要供测试复用场景）。
 export function __resetShellAppearanceForTests(): void {
+  initEpoch++;
   listeners.clear();
   if (unlistenEvent) {
     unlistenEvent();

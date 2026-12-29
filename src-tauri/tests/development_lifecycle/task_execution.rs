@@ -489,3 +489,276 @@ fn only_an_authorized_coordinator_can_cancel_after_the_last_task_source_is_lost(
         "cancelled"
     );
 }
+
+#[test]
+fn pending_design_blocks_new_handoffs_and_claims_but_not_cancellation() {
+    use task_dock_lib::development_lifecycle::feature_design::review;
+    let db = fixture();
+    let scope = json!({"workspaceProjectId":"a","planningProjectId":"current","featureId":"f1"});
+    let change = |action: &str, solution: &str| {
+        let state = review::read(&db, &from_value(scope.clone()).unwrap()).unwrap();
+        review::write(
+            &db,
+            &from_value(json!({
+                "scope":scope,"operationId":uuid::Uuid::new_v4().to_string(),
+                "expectedSequence":state.sequence,"scopeVersion":state.scope_version,
+                "action":action,"solution":solution
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    };
+    change("submit", "接口与故障恢复");
+    assert!(submit(&db, &request(&page(&db), "blocked-design", assign("row"))).is_err());
+    change("approve", "");
+    submit(&db, &request(&page(&db), "approved-design", assign("row"))).unwrap();
+    change("submit", "接口与新的故障恢复策略");
+    let after = page(&db);
+    assert!(submit(
+        &db,
+        &request(&after, "blocked-claim", transition(&after, "accept"))
+    )
+    .is_err());
+    submit(
+        &db,
+        &request(&after, "cancel-design", transition(&after, "cancel")),
+    )
+    .unwrap();
+}
+
+#[test]
+fn lost_report_response_replays_serialized_original_but_new_id_appends() {
+    let db = fixture();
+    submit(&db, &request(&page(&db), "lost-assign", assign("row"))).unwrap();
+    submit(&db, &request(&page(&db), "lost-accept", transition(&page(&db), "accept"))).unwrap();
+    let original = report(&page(&db), "partial");
+    // Client persisted this exact input before dispatch, then lost the response.
+    let serialized = serde_json::to_string(&original).unwrap();
+    let committed = submit(&db, &original).unwrap();
+    let recovered: Value = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(page(&db)["reportTotal"], 1);
+    let replay = submit(&db, &recovered).unwrap();
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["reportId"], committed["reportId"]);
+    let mut changed = recovered.clone();
+    changed["action"]["summary"] = json!("篡改恢复内容");
+    assert!(submit(&db, &changed).is_err());
+    assert_eq!(page(&db)["reportTotal"], 1);
+    // A genuinely new operation is intentionally append-only, even for identical content.
+    // This proves losing the client operation ID is not safe to treat as a new write.
+    let mut fresh = recovered;
+    fresh["operationId"] = json!("new-report-operation");
+    let second = submit(&db, &fresh).unwrap();
+    assert_ne!(second["reportId"], committed["reportId"]);
+    assert_eq!(page(&db)["reportTotal"], 2);
+}
+
+fn historical_receipt(db: &Db, actor: &task_dock_lib::collab::actor::Actor, original: &Value) -> AppResult<Value> {
+    use task_dock_lib::development_lifecycle::task_execution::read_receipt;
+    Ok(to_value(read_receipt(db, actor, &from_value(original.clone()).unwrap())?).unwrap())
+}
+
+fn execution_snapshot(db: &Db) -> Vec<String> {
+    db.with_read(|conn| {
+        // The observation must not add or mutate execution data, events or receipts.
+        [
+            "SELECT json_group_array(json_array(id,project_id,task_id,revision,status,updated_at)) FROM (SELECT * FROM agent_handoffs ORDER BY id)",
+            "SELECT json_group_array(json_array(id,project_id,task_id,handoff_id,summary,result)) FROM (SELECT * FROM agent_work_reports ORDER BY id)",
+            "SELECT json_group_array(json_array(id,kind,payload_json)) FROM (SELECT * FROM project_events ORDER BY id)",
+            "SELECT json_group_array(json_array(id,actor_kind,action,success)) FROM (SELECT * FROM agent_activity_logs ORDER BY id)",
+            "SELECT json_group_array(json_array(workspace_project_id,actor_id,operation_id,action,request_digest,result_json)) FROM (SELECT * FROM development_lifecycle_operations ORDER BY workspace_project_id,actor_id,operation_id)",
+        ].into_iter().map(|statement| Ok(conn.query_row(statement, [], |r| r.get(0))?)).collect()
+    }).unwrap()
+}
+
+#[test]
+fn archived_lost_report_response_has_exact_historical_receipt_without_live_record() {
+    use task_dock_lib::collab::actor::Actor;
+    let db = fixture();
+    submit(&db, &request(&page(&db), "history-assign", assign("row"))).unwrap();
+    submit(&db, &request(&page(&db), "history-accept", transition(&page(&db), "accept"))).unwrap();
+    let original = report(&page(&db), "partial");
+    let serialized = serde_json::to_string(&original).unwrap();
+    let saved = submit(&db, &original).unwrap(); // response is lost
+    let recovered: Value = serde_json::from_str(&serialized).unwrap();
+    sql(&db, "UPDATE workspace_projects SET status='archived' WHERE id='a'; UPDATE tasks SET updated_at='2026-12-28' WHERE id='t1'");
+    assert_eq!(page(&db)["readOnly"], true);
+    let before = execution_snapshot(&db);
+    let expected = json!({"state":"committed","historicalReceipt":{
+        "workspaceProjectId":"a","taskId":"t1","operationId":original["operationId"],
+        "handoffId":saved["handoffId"],"reportId":saved["reportId"]}});
+    assert_eq!(historical_receipt(&db, &Actor::ui(), &recovered).unwrap(), expected);
+    let mut changed = recovered.clone();
+    changed["action"]["summary"] = json!("不是原报告");
+    assert!(historical_receipt(&db, &Actor::ui(), &changed).is_err());
+    changed = recovered.clone(); changed["expectedTaskRevision"] = json!("new-revision");
+    assert!(historical_receipt(&db, &Actor::ui(), &changed).is_err());
+    changed = recovered.clone(); changed["taskId"] = json!("t2");
+    assert!(historical_receipt(&db, &Actor::ui(), &changed).is_err());
+    changed = recovered.clone(); changed["workspaceProjectId"] = json!("b");
+    assert_eq!(historical_receipt(&db, &Actor::ui(), &changed).unwrap(), json!({"state":"notObserved"}));
+    changed = recovered.clone(); changed["operationId"] = json!("not-observed");
+    assert_eq!(historical_receipt(&db, &Actor::ui(), &changed).unwrap(), json!({"state":"notObserved"}));
+    let mut other_actor = Actor::ui(); other_actor.id = "mcp:row".into();
+    assert!(historical_receipt(&db, &other_actor, &recovered).is_err());
+    let mut denied = Actor::ui(); denied.can_read = false;
+    assert!(historical_receipt(&db, &denied, &recovered).is_err());
+    assert_eq!(execution_snapshot(&db), before);
+
+    // A deleted legacy payload is not the current proof. A historical receipt
+    // still identifies the original operation, even when the mutating replay rejects it.
+    db.with_transaction(|conn| {
+        conn.execute("DELETE FROM agent_work_reports WHERE id=?1", [saved["reportId"].as_str().unwrap()])?;
+        Ok(())
+    }).unwrap();
+    let after_delete = execution_snapshot(&db);
+    assert!(submit(&db, &recovered).is_err());
+    assert_eq!(historical_receipt(&db, &Actor::ui(), &recovered).unwrap(), expected);
+    assert_eq!(execution_snapshot(&db), after_delete);
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE development_lifecycle_operations SET result_json=json_set(result_json,'$.taskId','t2') WHERE workspace_project_id='a' AND actor_id='local-user' AND operation_id=?1", [original["operationId"].as_str().unwrap()])?;
+        Ok(())
+    }).unwrap();
+    let corrupt = execution_snapshot(&db);
+    assert!(historical_receipt(&db, &Actor::ui(), &recovered).is_err());
+    assert_eq!(execution_snapshot(&db), corrupt);
+}
+
+#[test]
+fn ipc_task_execution_receipt_rejects_id_only_and_untrusted_origins() {
+    use std::sync::Arc;
+    use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime, INVOKE_KEY};
+    let db=Arc::new(fixture());
+    let original=request(&page(&db), "receipt-origin", assign("row"));
+    let assigned=submit(&db, &original).unwrap();
+    let before=execution_snapshot(&db);
+    let mut context=mock_context::<MockRuntime,_>(noop_assets());
+    context.config_mut().build.dev_url=Some("http://localhost:1420".parse().unwrap());
+    let app=mock_builder().manage(db.clone())
+        .register_uri_scheme_protocol("taskdock-preview", |_,_| tauri::http::Response::new(Vec::<u8>::new()))
+        .invoke_handler(tauri::generate_handler![task_dock_lib::development_lifecycle::task_execution::development_lifecycle_task_execution_receipt])
+        .build(context).unwrap();
+    let main=tauri::WebviewWindowBuilder::new(&app,"main",tauri::WebviewUrl::App("index.html".into())).build().unwrap();
+    let other=tauri::WebviewWindowBuilder::new(&app,"preview-fixture",tauri::WebviewUrl::App("index.html".into())).build().unwrap();
+    let app_url:tauri::Url=if cfg!(any(windows,target_os="android")){"http://tauri.localhost/index.html"}else{"tauri://localhost/index.html"}.parse().unwrap();
+    let call=|window:&tauri::WebviewWindow<MockRuntime>,args:Value,url:tauri::Url| -> Result<Value,Value> {
+        window.navigate(url.clone()).unwrap();
+        assert_eq!(window.url().unwrap(),url);
+        get_ipc_response(window,tauri::webview::InvokeRequest{
+            cmd:"development_lifecycle_task_execution_receipt".into(),callback:tauri::ipc::CallbackFn(0),error:tauri::ipc::CallbackFn(1),
+            url,body:tauri::ipc::InvokeBody::Json(args),headers:Default::default(),invoke_key:INVOKE_KEY.into(),
+        }).map(|body|body.deserialize().unwrap())
+    };
+    let valid=json!({"original":original});
+    assert_eq!(call(&main,valid.clone(),app_url.clone()).unwrap()["historicalReceipt"]["handoffId"],assigned["handoffId"]);
+    assert!(call(&main,json!({"original":{"operationId":"receipt-origin"}}),app_url.clone()).is_err());
+    let mut spoof=valid.clone();spoof["original"]["actorId"]=json!("mcp:row");
+    assert!(call(&main,spoof,app_url.clone()).is_err());
+    assert!(call(&other,valid.clone(),app_url.clone()).is_err());
+    let preview=if cfg!(any(windows,target_os="android")){"http://taskdock-preview.localhost/test-token"}else{"taskdock-preview://localhost/test-token"};
+    assert_eq!(call(&main,valid.clone(),preview.parse().unwrap()).unwrap_err()["code"],"PERMISSION_DENIED");
+    assert!(call(&main,valid.clone(),"http://localhost:1421/index.html".parse().unwrap()).is_err());
+    let dev=call(&main,valid.clone(),"http://localhost:1420/workspace.html".parse().unwrap());
+    if tauri::is_dev(){assert_eq!(dev.unwrap()["historicalReceipt"]["handoffId"],assigned["handoffId"]);}else{assert!(dev.is_err());}
+    assert_eq!(call(&main,valid,app_url).unwrap()["state"],"committed");
+    assert_eq!(execution_snapshot(&db),before);
+}
+
+#[test]
+fn ipc_task_execution_page_and_write_require_trusted_workbench_webview() {
+    use std::sync::Arc;
+    use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime, INVOKE_KEY};
+    use tauri::{LogicalPosition, LogicalSize, WebviewUrl};
+
+    struct ChildView(tauri::Webview<MockRuntime>);
+    impl AsRef<tauri::Webview<MockRuntime>> for ChildView {
+        fn as_ref(&self) -> &tauri::Webview<MockRuntime> {
+            &self.0
+        }
+    }
+
+    fn call<W: AsRef<tauri::Webview<MockRuntime>>>(
+        view: &W, cmd: &str, args: Value, url: tauri::Url,
+    ) -> Result<Value, Value> {
+        let webview = view.as_ref();
+        webview.navigate(url.clone()).unwrap();
+        assert_eq!(webview.url().unwrap(), url);
+        get_ipc_response(view, tauri::webview::InvokeRequest {
+            cmd: cmd.into(), callback: tauri::ipc::CallbackFn(0), error: tauri::ipc::CallbackFn(1),
+            url, body: tauri::ipc::InvokeBody::Json(args), headers: Default::default(),
+            invoke_key: INVOKE_KEY.into(),
+        }).map(|body| body.deserialize().unwrap())
+    }
+
+    const READ: &str = "development_lifecycle_task_execution";
+    const WRITE: &str = "development_lifecycle_write_task_execution";
+    let db = Arc::new(fixture());
+    let original = request(&page(&db), "trusted-origin-assignment", assign("row"));
+    let read_args = json!({"request":{"workspaceProjectId":"a","taskId":"t1"}});
+    let write_args = json!({"request":original});
+    let before = execution_snapshot(&db);
+    let mut context = mock_context::<MockRuntime, _>(noop_assets());
+    context.config_mut().build.dev_url = Some("http://localhost:1420".parse().unwrap());
+    let app = mock_builder().manage(db.clone())
+        .register_uri_scheme_protocol("taskdock-preview", |_, _| tauri::http::Response::new(Vec::<u8>::new()))
+        .invoke_handler(tauri::generate_handler![
+            task_dock_lib::development_lifecycle::task_execution::development_lifecycle_task_execution,
+            task_dock_lib::development_lifecycle::task_execution::development_lifecycle_write_task_execution,
+        ])
+        .build(context).unwrap();
+    let main = tauri::WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into())).build().unwrap();
+    let workspace = tauri::WebviewWindowBuilder::new(&app, "workspace", WebviewUrl::App("workspace.html".into())).build().unwrap();
+    let other = tauri::WebviewWindowBuilder::new(&app, "preview-fixture", WebviewUrl::App("index.html".into())).build().unwrap();
+    let child = ChildView(workspace.as_ref().window().add_child(
+        tauri::WebviewBuilder::new("browser-tab-fixture", WebviewUrl::App("index.html".into())),
+        LogicalPosition::new(0.0, 0.0), LogicalSize::new(100.0, 100.0),
+    ).unwrap());
+    // The child really shares the trusted OS window. Its own WebView label must
+    // nevertheless reject it, even when Tauri considers the URL local.
+    assert_eq!(child.0.window().label(), "workspace");
+    let packaged: tauri::Url = if cfg!(any(windows, target_os = "android")) {
+        "http://tauri.localhost/index.html"
+    } else {
+        "tauri://localhost/index.html"
+    }.parse().unwrap();
+    let preview: tauri::Url = if cfg!(any(windows, target_os = "android")) {
+        "http://taskdock-preview.localhost/test-token"
+    } else {
+        "taskdock-preview://localhost/test-token"
+    }.parse().unwrap();
+
+    for (cmd, args) in [(READ, &read_args), (WRITE, &write_args)] {
+        assert_eq!(call(&main, cmd, args.clone(), preview.clone()).unwrap_err()["code"], "PERMISSION_DENIED");
+        assert_eq!(call(&workspace, cmd, args.clone(), preview.clone()).unwrap_err()["code"], "PERMISSION_DENIED");
+        assert_eq!(call(&other, cmd, args.clone(), packaged.clone()).unwrap_err()["code"], "PERMISSION_DENIED");
+        assert_eq!(call(&child, cmd, args.clone(), packaged.clone()).unwrap_err()["code"], "PERMISSION_DENIED");
+        assert!(call(&main, cmd, args.clone(), "http://localhost:1421/index.html".parse().unwrap()).is_err());
+    }
+    assert_eq!(execution_snapshot(&db), before, "untrusted reads/writes have no side effects");
+
+    // Main and workspace remain legitimate with a real child WebView present.
+    for view in [&main, &workspace] {
+        assert_eq!(call(view, READ, read_args.clone(), packaged.clone()).unwrap()["taskId"], "t1");
+    }
+    let saved = call(&main, WRITE, write_args.clone(), packaged.clone()).unwrap();
+    assert_eq!(saved["replayed"], false);
+    let committed = execution_snapshot(&db);
+    let replay = call(&workspace, WRITE, write_args.clone(), packaged.clone()).unwrap();
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["handoffId"], saved["handoffId"]);
+    assert_eq!(page(&db)["total"], 1);
+
+    let dev: tauri::Url = "http://localhost:1420/workspace.html".parse().unwrap();
+    for view in [&main, &workspace] {
+        let result = call(view, READ, read_args.clone(), dev.clone());
+        let retry = call(view, WRITE, write_args.clone(), dev.clone());
+        if tauri::is_dev() {
+            assert_eq!(result.unwrap()["taskId"], "t1");
+            assert_eq!(retry.unwrap()["handoffId"], saved["handoffId"]);
+        } else {
+            assert!(result.is_err());
+            assert!(retry.is_err());
+        }
+    }
+    assert_eq!(execution_snapshot(&db), committed, "replay does not duplicate the committed assignment");
+}

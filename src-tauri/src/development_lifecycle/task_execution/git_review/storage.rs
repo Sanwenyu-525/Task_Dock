@@ -116,11 +116,20 @@ pub(in crate::development_lifecycle::task_execution) fn counts<'a>(
 pub(super) fn history(
     conn: &Connection,
     target: &GitReviewTarget,
+    before_id: Option<&str>,
 ) -> AppResult<Vec<GitReviewReceipt>> {
+    let cursor = before_id.map(|id| -> AppResult<(String, i64)> {
+        conn.query_row(&format!("SELECT created_at,rowid FROM development_lifecycle_operations
+          WHERE {SCOPE} AND (?5 IS NULL OR (json_extract(result_json,'$.snapshot.target.reportId')=?5
+          AND json_extract(result_json,'$.snapshot.target.handoffId')=?6)) AND operation_id=?7"),
+          params![target.workspace_project_id,Actor::ui().id,ACTION,target.task_id,target.report_id,target.handoff_id,id],
+          |r|Ok((r.get(0)?,r.get(1)?))).optional()?.ok_or_else(stale)
+    }).transpose()?;
     let mut stmt = conn.prepare(&format!(
         "SELECT operation_id,result_json FROM development_lifecycle_operations WHERE {SCOPE}
          AND (?5 IS NULL OR (json_extract(result_json,'$.snapshot.target.reportId')=?5
          AND json_extract(result_json,'$.snapshot.target.handoffId')=?6))
+         AND (?7 IS NULL OR (created_at,rowid)<(?7,?8))
          ORDER BY created_at DESC,rowid DESC LIMIT 21"
     ))?;
     let rows = stmt.query_map(
@@ -130,7 +139,9 @@ pub(super) fn history(
             ACTION,
             target.task_id,
             target.report_id,
-            target.handoff_id
+            target.handoff_id,
+            cursor.as_ref().map(|c| &c.0),
+            cursor.as_ref().map(|c| c.1)
         ],
         |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
     )?;

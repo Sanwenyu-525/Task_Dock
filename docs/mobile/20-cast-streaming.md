@@ -7,11 +7,13 @@
 > 与既有的两条路区分：
 > - [13-android-screen-control.md](13-android-screen-control.md) 是**桌面拉流**（scrcpy + adb，需要 USB/Wi-Fi 调试）；
 > - 本篇是**手机推流**（无需调试，但必须前台服务）；
-> - 「内容投放」（把某张图/文件投到电脑）是另一件事，不在本篇。
+> - 「内容投放」（把某张图/文件投到电脑）是另一件事，不在本篇；
+> - 3B 受控模式（同 Wi-Fi 免 ADB：本机认证 + 触摸/导航键回传，v2 握手）见
+>   [22-android-remote-control.md](22-android-remote-control.md)。本篇的 v1 帧协议与只读投屏保持兼容。
 
 ## 1. 3A 范围
 
-| 做 | 不做（3B 及以后） |
+| 做（3A） | 不做（3B 受控模式另见 22 号文档） |
 |---|---|
 | 屏幕整帧 JPEG 推流，长边 ≤1280、q=70 | H.264 / 硬件编码（需新增依赖，另批评估） |
 | 桌面显示最新帧 + fps/字节/分辨率 | 音频、剪贴板、触摸/按键回传 |
@@ -203,3 +205,10 @@ vivo 30 分钟长连记录 fps/延迟/CPU/流量/发热。
   合并结果里没有；debug 的合并中间产物里还能看到这一行，来源是
   `com.facebook.react:react-android:0.88.1` 的 debug 变体声明（`manifest-merger-debug-report.txt`
   记为 REJECTED），与本次改动无关，仍需在后续 S0 复核时确认为何残留。
+- 2026-12-26 3B 分拆：受控模式（本机认证 + 触摸/导航键回传、v2 握手、控制帧）独立成
+  [22-android-remote-control.md](22-android-remote-control.md)；本篇 v1 只读投屏协议与行为保持不变。
+- 2026-12-26 修复「握手成功后桌面端报 `connection_closed: early eof`」：`CastForegroundService`
+  处理 `ACTION_START` 时误调用 `stopSession(notify = false)`，该函数在 `startForeground` 之后又执行
+  `stopForeground(STOP_FOREGROUND_REMOVE)` + `stopSelf()`，服务立刻 `onDestroy` 并关闭刚建好的
+  TLS 连接（手机端首帧尚未发出）。改为启动新会话时只 `session?.stop()` 清理旧会话，不触碰前台
+  服务生命周期。随 `0.1.32 / versionCode 81` 构建并安装到 vivo V2323A；真机端到端投屏复验待补。

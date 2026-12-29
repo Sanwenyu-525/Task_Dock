@@ -4,7 +4,7 @@
 //! 扩展项 / 属性等）枚举出来交给前端渲染，并在同一 STA 线程执行所选命令；任务自有的
 //! 「暂存到 Task Dock」等便捷项仍由前端菜单提供。只读查询菜单，不写磁盘、不改设置。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
@@ -61,6 +61,7 @@ pub struct ShellMenuListing {
 struct PendingMenu {
     session: String,
     selection: mpsc::SyncSender<u32>,
+    allowed_ids: Option<HashSet<u32>>,
 }
 
 struct PendingLease {
@@ -106,6 +107,7 @@ struct ShellFileMenu {
     _ids: Vec<FolderId>,
     _folder: IShellFolder,
     items: Vec<ShellMenuItem>,
+    allowed_ids: HashSet<u32>,
 }
 
 fn shell_failure(error: windows::core::Error) -> AppError {
@@ -152,6 +154,7 @@ fn collect_items(
     menu: HMENU,
     depth: u32,
     init_index: usize,
+    ancestor_disabled: bool,
 ) -> AppResult<Vec<ShellMenuItem>> {
     let count = unsafe { GetMenuItemCount(Some(menu)) };
     if !(0..=LAST_COMMAND as i32).contains(&count) {
@@ -178,8 +181,11 @@ fn collect_items(
         let length = unsafe { GetMenuStringW(menu, index, Some(&mut name), MF_BYPOSITION) };
         let length = (length.max(0) as usize).min(name.len());
         let label = display_label(&String::from_utf16_lossy(&name[..length]));
-        let disabled = info.fState.0 & MFS_DISABLED.0 != 0;
-        if !info.hSubMenu.0.is_null() && depth < MAX_DEPTH {
+        let disabled = ancestor_disabled || info.fState.0 & MFS_DISABLED.0 != 0;
+        if !info.hSubMenu.0.is_null() {
+            if depth >= MAX_DEPTH {
+                continue;
+            }
             if let Some(handler3) = handler3 {
                 let mut message_result = LRESULT(0);
                 let _ = unsafe {
@@ -196,6 +202,7 @@ fn collect_items(
                 info.hSubMenu,
                 depth + 1,
                 init_index + index as usize + 1,
+                disabled,
             )
             .unwrap_or_default();
             if !label.is_empty() || !children.is_empty() {
@@ -221,10 +228,27 @@ fn collect_items(
     Ok(items)
 }
 
-fn contains_enabled_id(items: &[ShellMenuItem], id: u32) -> bool {
-    items
-        .iter()
-        .any(|item| (item.id == Some(id) && !item.disabled) || contains_enabled_id(&item.children, id))
+fn enabled_command_ids(items: &[ShellMenuItem]) -> HashSet<u32> {
+    fn visit(items: &[ShellMenuItem], ids: &mut HashSet<u32>) {
+        for item in items {
+            if item.disabled {
+                continue;
+            }
+            if item.children.is_empty() {
+                if let Some(id) = item
+                    .id
+                    .filter(|id| (FIRST_COMMAND..=LAST_COMMAND).contains(id))
+                {
+                    ids.insert(id);
+                }
+            } else {
+                visit(&item.children, ids);
+            }
+        }
+    }
+    let mut ids = HashSet::new();
+    visit(items, &mut ids);
+    ids
 }
 
 impl ShellFileMenu {
@@ -302,7 +326,8 @@ impl ShellFileMenu {
                 )
             };
         }
-        let items = collect_items(handler3.as_ref(), popup.0, 0, 0)?;
+        let items = collect_items(handler3.as_ref(), popup.0, 0, 0, false)?;
+        let allowed_ids = enabled_command_ids(&items);
         Ok(Self {
             handler,
             _handler3: handler3,
@@ -310,11 +335,12 @@ impl ShellFileMenu {
             _ids: ids,
             _folder: folder,
             items,
+            allowed_ids,
         })
     }
 
     fn invoke(&self, owner: isize, id: u32) -> AppResult<()> {
-        if !contains_enabled_id(&self.items, id) {
+        if !self.allowed_ids.contains(&id) {
             return Err(AppError::Validation("该 Windows 右键菜单项不可用".into()));
         }
         let command = CMINVOKECOMMANDINFO {
@@ -365,6 +391,7 @@ pub async fn prepare(
             PendingMenu {
                 session: session.clone(),
                 selection: selection_tx,
+                allowed_ids: None,
             },
         );
         permit
@@ -406,7 +433,10 @@ pub async fn prepare(
                     return;
                 }
             };
-            if ready_tx.send(Ok(menu.items.clone())).is_err() {
+            if ready_tx
+                .send(Ok((menu.items.clone(), menu.allowed_ids.clone())))
+                .is_err()
+            {
                 return;
             }
             if let Ok(choice) = selection_rx.recv_timeout(MENU_LIFETIME) {
@@ -430,7 +460,15 @@ pub async fn prepare(
             drop(menu);
         })?;
     match tokio::time::timeout(PREPARE_TIMEOUT, ready_rx).await {
-        Ok(Ok(Ok(items))) => Ok(ShellMenuListing { session, items }),
+        Ok(Ok(Ok((items, allowed_ids)))) => {
+            let mut pending = lock_pending();
+            let menu = pending
+                .get_mut(&window)
+                .filter(|menu| menu.session == session)
+                .ok_or_else(|| AppError::Conflict("Windows 右键菜单已关闭，请重新打开".into()))?;
+            menu.allowed_ids = Some(allowed_ids);
+            Ok(ShellMenuListing { session, items })
+        }
         Ok(Ok(Err(error))) => Err(error),
         _ => {
             dismiss(&window, &session);
@@ -439,18 +477,32 @@ pub async fn prepare(
     }
 }
 
+fn take_pending_selection(
+    menus: &mut HashMap<String, PendingMenu>,
+    window: &str,
+    session: &str,
+    id: u32,
+) -> AppResult<PendingMenu> {
+    let menu = menus
+        .get(window)
+        .filter(|menu| menu.session == session)
+        .ok_or_else(|| AppError::Conflict("Windows 右键菜单已关闭，请重新打开".into()))?;
+    let allowed = menu
+        .allowed_ids
+        .as_ref()
+        .ok_or_else(|| AppError::Conflict("Windows 右键菜单尚未准备好".into()))?;
+    if !allowed.contains(&id) {
+        return Err(AppError::Validation("该 Windows 右键菜单项不可用".into()));
+    }
+    menus
+        .remove(window)
+        .ok_or_else(|| AppError::Conflict("Windows 右键菜单已关闭，请重新打开".into()))
+}
+
 pub async fn activate(window: String, session: String, id: u32) -> AppResult<()> {
     let pending = {
         let mut menus = lock_pending();
-        if !menus
-            .get(&window)
-            .is_some_and(|menu| menu.session == session)
-        {
-            return Err(AppError::Conflict(
-                "Windows 右键菜单已关闭，请重新打开".into(),
-            ));
-        }
-        menus.remove(&window).unwrap()
+        take_pending_selection(&mut menus, &window, &session, id)?
     };
     // 不在 IPC 线程等待 Shell 命令：属性/打开方式等可能弹出模态窗口。
     pending
@@ -487,9 +539,54 @@ mod tests {
                 children: vec![],
             },
         ];
-        assert!(contains_enabled_id(&items, 3));
-        assert!(!contains_enabled_id(&items, 4));
-        assert!(!contains_enabled_id(&items, 9));
+        let allowed = enabled_command_ids(&items);
+        assert!(allowed.contains(&3));
+        assert!(!allowed.contains(&4));
+        assert!(!allowed.contains(&9));
+    }
+
+    #[test]
+    fn disabled_parent_blocks_all_descendants_even_if_child_is_enabled() {
+        let leaf = |id| ShellMenuItem {
+            id: Some(id),
+            label: "child".into(),
+            disabled: false,
+            children: vec![],
+        };
+        let group = |disabled, children| ShellMenuItem {
+            id: None,
+            label: "group".into(),
+            disabled,
+            children,
+        };
+        let items = vec![
+            group(true, vec![leaf(7), group(false, vec![leaf(8)])]),
+            group(false, vec![leaf(3)]),
+            leaf(LAST_COMMAND + 1),
+        ];
+        assert_eq!(enabled_command_ids(&items), HashSet::from([3]));
+    }
+
+    #[test]
+    fn session_selection_requires_ready_allowlist_and_consumes_only_valid_choice() {
+        let (selection, receiver) = mpsc::sync_channel(1);
+        let mut menus = HashMap::from([(
+            "layer".into(),
+            PendingMenu {
+                session: "current".into(),
+                selection,
+                allowed_ids: None,
+            },
+        )]);
+        assert!(take_pending_selection(&mut menus, "layer", "current", 3).is_err());
+        menus.get_mut("layer").unwrap().allowed_ids = Some(HashSet::from([3]));
+        assert!(take_pending_selection(&mut menus, "layer", "old", 3).is_err());
+        assert!(take_pending_selection(&mut menus, "layer", "current", 7).is_err());
+        assert!(menus.contains_key("layer"));
+        let pending = take_pending_selection(&mut menus, "layer", "current", 3).unwrap();
+        pending.selection.try_send(3).unwrap();
+        assert_eq!(receiver.try_recv().unwrap(), 3);
+        assert!(take_pending_selection(&mut menus, "layer", "current", 3).is_err());
     }
 
     /// 真实 Shell COM 枚举回归：创建一个临时文本文件，确认能解析并列出菜单项（不执行任何命令）。

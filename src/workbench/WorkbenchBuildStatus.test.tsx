@@ -12,6 +12,7 @@ import WorkbenchBuildStatus, {
   buildInfoSnapshot,
   formatBuildStamp,
   formatIsoStamp,
+  formatStatusBuildVersion,
 } from "./WorkbenchBuildStatus";
 import type { AppBuildInfo, AppRuntimeGitInfo } from "../lib/bridge";
 
@@ -103,6 +104,47 @@ describe("WorkbenchBuildStatus", () => {
     expect(chip.getAttribute("data-runtime-git-dirty")).toBe("0");
     // Hover 提示给完整 Commit，而不是只有短号
     expect(chip.getAttribute("data-tip")).toContain(FULL_COMMIT);
+  });
+
+  it("开发版本与构建溯源共用一次读取；右侧显示包内时间，发布包版本不变", async () => {
+    const debug = { ...SAMPLE, build: { ...SAMPLE.build, profile: "debug", built_at_unix: "1763283605" } };
+    const load = vi.fn(async () => debug);
+    const { container, unmount } = render(
+      <WorkbenchBuildStatus fallbackVersion="0.5.0" load={load} loadRuntime={() => Promise.resolve(RUNTIME_DIRTY)} />,
+    );
+    await flush();
+    const badge = container.querySelector(".wb-status-end");
+    expect(badge?.textContent).toBe(`v${formatStatusBuildVersion(debug)}`);
+    expect(badge?.textContent).toMatch(/^v0\.5\.0-dev\.\d{4}\.\d{6}$/);
+    expect(badge?.textContent).not.toContain("aaaaaaaa");
+    expect(badge?.getAttribute("data-tip")).toContain(FULL_COMMIT);
+    expect(badge?.getAttribute("data-tip")).toContain(":05");
+    expect(load).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const release = render(
+      <WorkbenchBuildStatus fallbackVersion="0.5.0" load={() => Promise.resolve(SAMPLE)} loadRuntime={() => Promise.resolve(RUNTIME_CLEAN)} />,
+    );
+    await flush();
+    expect(release.container.querySelector(".wb-status-end")?.textContent).toBe("v0.5.0");
+  });
+
+  it("包信息失败仅保留已知的 Tauri 版本；缺失开发时间时只标识 dev，不伪造日期", async () => {
+    const failed = render(
+      <WorkbenchBuildStatus fallbackVersion="0.5.0" load={() => Promise.reject(new Error("no ipc"))} loadRuntime={() => Promise.resolve(RUNTIME_CLEAN)} />,
+    );
+    await flush();
+    expect(failed.container.querySelector(".wb-status-end")?.textContent).toBe("v0.5.0");
+    expect(failed.container.querySelector(".wb-status-build")).toBeNull();
+    failed.unmount();
+
+    const missing = { ...SAMPLE, build: { ...SAMPLE.build, profile: "debug", commit: "unknown", commit_full: undefined, built_at_unix: "unknown" } };
+    const debug = render(
+      <WorkbenchBuildStatus fallbackVersion={null} load={() => Promise.resolve(missing)} loadRuntime={() => Promise.resolve(RUNTIME_CLEAN)} />,
+    );
+    await flush();
+    expect(debug.container.querySelector(".wb-status-end")?.textContent).toBe("v0.5.0-dev");
+    expect(debug.container.querySelector(".wb-status-build")).toBeNull();
   });
 
   it("构建时工作树有未提交改动 → 标记「构建时未提交」，不冒充干净构建", async () => {
@@ -271,6 +313,16 @@ describe("包信息格式化", () => {
     expect(formatBuildStamp("unknown")).toBeNull();
     expect(formatBuildStamp("0")).toBeNull();
     expect(formatBuildStamp("")).toBeNull();
+  });
+
+  it("开发构建在同一分钟内的真实时间不同则显示不同后缀；不变更发布版本", () => {
+    const debug = { ...SAMPLE, build: { ...SAMPLE.build, profile: "debug" } };
+    const a = formatStatusBuildVersion(debug);
+    const b = formatStatusBuildVersion({ ...debug, build: { ...debug.build, built_at_unix: "1763283605" } });
+    expect(a).toMatch(/-dev\.\d{4}\.\d{4}00$/);
+    expect(b).toMatch(/-dev\.\d{4}\.\d{4}05$/);
+    expect(a).not.toBe(b);
+    expect(formatStatusBuildVersion(SAMPLE)).toBe("0.5.0");
   });
 
   it("运行期 ISO 时间非法 → null，不显示 1970", () => {

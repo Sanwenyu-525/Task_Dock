@@ -35,7 +35,6 @@ import { errorMessage } from "../../lib/errors";
 import {
   projectFoldersList,
   fsStat,
-  type FsOpReport,
 } from "../../lib/bridge";
 import { FW_EVENT } from "../../lib/filesWorkspace/events";
 import { invalidateDirs } from "../../lib/filesWorkspace/dirCache";
@@ -56,10 +55,9 @@ import { useTransferStore } from "../../store/useTransferStore";
 import { resolvePathInputs } from "../../lib/crossTab/fileKinds";
 import { useUiStore } from "../../store/useUiStore";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
-import type { OperationPreview, WorkspaceProject } from "../../lib/bridge";
+import type { WorkspaceProject } from "../../lib/bridge";
 import { samePath } from "../../lib/filesWorkspace/pathUtils";
 import {
-  type TransferConflict,
   type TransferEffect,
   type TransferTarget,
 } from "../../lib/filesWorkspace/transfer";
@@ -96,7 +94,7 @@ import { usePanelLayoutActions } from "./panel/usePanelLayoutActions";
 import { usePanelMoreMenu } from "./panel/usePanelMoreMenu";
 import { usePanelOpenFolder } from "./panel/usePanelOpenFolder";
 import type { OpenFolderMode } from "./panel/panelTypes";
-import type { PanelTransferDeps } from "./panel/panelTransferTypes";
+import type { ConflictPendingState, PanelTransferDeps, PreviewPendingState } from "./panel/panelTransferTypes";
 
 export { SplitWithDivider } from "./panel/SplitRender";
 
@@ -167,23 +165,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     epoch: number;
   } | null>(null);
   /** 整批只弹一次；每个来源各自保留决策。 */
-  const [conflictPending, setConflictPending] = useState<{
-    effect: TransferEffect;
-    paths: string[];
-    targetDir: string;
-    conflicts: TransferConflict[];
-    after?: (report: FsOpReport | null) => void;
-    validateContext?: () => boolean;
-  } | null>(null);
+  const [conflictPending, setConflictPending] = useState<ConflictPendingState | null>(null);
   /** 大量复制/移动前的只读预演；确认后才进入冲突决策或执行。 */
-  const [previewPending, setPreviewPending] = useState<{
-    preview: OperationPreview;
-    paths: string[];
-    targetDir: string;
-    effect: TransferEffect;
-    after?: (report: FsOpReport | null) => void;
-    validateContext?: () => boolean;
-  } | null>(null);
+  const [previewPending, setPreviewPending] = useState<PreviewPendingState | null>(null);
   /** F5/F6 多窗格时优先复用上次目标（会话内）。 */
   const lastTransferTargetRef = useRef<string | null>(null);
   /** 批量重命名：预览/冲突拦截/后端逐项执行。 */

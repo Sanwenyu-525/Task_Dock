@@ -10,7 +10,7 @@ const a: NovelOutlineNode = { id: "a", projectId: "p1", title: "幕一", summary
 const b: NovelOutlineNode = { ...a, id: "b", title: "子项", parentId: "a" };
 const snapshot: NovelStoryPlanningSnapshot = { brief: null, outlineRevision: 1, nodes: [a, b], plotlines: [], nodePlotlines: [] };
 const props = { projectId: "p1", snapshot, archived: false, refresh: vi.fn(), onNotice: vi.fn(), onDirtyChange: vi.fn() };
-const preview = (revision = 1) => ({ projectId: "p1", target: { ...a, revision, plotlineIds: [] }, previewHash: `hash-${revision}`, nodes: [a, b], impact: { nodesDeleted: 2, descendants: 1, nodeLinksRemoved: 2, arcNodesDetached: 2, arcsTouched: 1, chaptersDeleted: 0 } });
+const preview = (revision = 1) => ({ projectId: "p1", target: { ...a, revision, plotlineIds: [] }, previewHash: `hash-${revision}`, nodes: [a, b], impact: { nodesDeleted: 2, descendants: 1, nodeLinksRemoved: 2, arcNodesDetached: 2, arcsTouched: 1, chaptersDeleted: 0, briefRefsRemoved: 0, briefRefVersionsRemoved: 0 } });
 beforeEach(() => {
   vi.clearAllMocks(); props.refresh.mockResolvedValue(undefined);
   api.novelOutlineNodeSave.mockImplementation(async (_p, draft, id, revision, ids) => ({ ...a, ...draft, id: id ?? "new", revision: revision + 1, plotlineIds: ids }));
@@ -98,4 +98,19 @@ it("重复提交只写一次，卸载后的晚到响应不触发通知或刷新"
   act(() => { void h.result.current.save(); void h.result.current.save(); }); expect(api.novelOutlineNodeSave).toHaveBeenCalledTimes(1);
   h.unmount(); await act(async () => resolve({ ...a, revision: 2, plotlineIds: [] }));
   expect(props.onNotice).not.toHaveBeenCalled(); expect(props.refresh).not.toHaveBeenCalled();
+});
+
+it("旧删除预览不含企划引用影响时，直接调用确认也不会绕过保护", async () => {
+  const old = preview();
+  const { briefRefsRemoved: _refs, briefRefVersionsRemoved: _versions, ...oldImpact } = old.impact;
+  api.novelOutlineNodeDeleteImpact.mockResolvedValueOnce({ ...old, impact:oldImpact });
+  const h = renderHook(() => useOutlineEditor(props));
+  await act(async () => h.result.current.askDelete("a"));
+  expect(h.result.current.deleteTarget).toBeTruthy();
+  await act(async () => h.result.current.confirmDelete());
+  expect(h.result.current.saveError).toContain("无法核实企划引用删除影响");
+  expect(api.novelOutlineNodeDelete).not.toHaveBeenCalled();
+  expect(h.result.current.nodes).toEqual(snapshot.nodes);
+  act(() => h.result.current.cancelDelete());
+  expect(h.result.current.deleteTarget).toBeNull();
 });

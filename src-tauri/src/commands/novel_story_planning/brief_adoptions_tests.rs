@@ -374,3 +374,26 @@ fn migration_has_only_project_foreign_key_and_project_removal_cascades_history()
     .unwrap();
     assert_eq!(notes::get(&db, &note.id).unwrap(), note);
 }
+
+#[test]
+fn duplicate_normalized_adoptions_in_one_brief_save_record_once_but_later_explicit_revision_remains() {
+    let (db, project, note, link) = fixture();
+    let original = adoption(&note, &link);
+    let mut duplicate = original.clone();
+    duplicate.source_excerpts = vec!["第一段\r\n原文".into(), "第三段".into()];
+    let mut distinct = original.clone();
+    distinct.source_excerpts = vec!["第三段".into()];
+    let saved = save_brief_with_adoptions_impl(&db, &project, draft(), 0,
+        vec![original.clone(), duplicate.clone(), distinct.clone()]).unwrap();
+    assert_eq!(saved.synopsis, draft().synopsis);
+    let rows = history(&db, &project);
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row.brief_revision == 1));
+    assert!(rows.iter().any(|row| row.source_excerpts == original.source_excerpts));
+    assert!(rows.iter().any(|row| row.source_excerpts == distinct.source_excerpts));
+    save_brief_with_adoptions_impl(&db, &project, draft(), 1, vec![original, duplicate]).unwrap();
+    let rows = history(&db, &project);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].brief_revision, 2);
+    assert_eq!(notes::get(&db, &note.id).unwrap(), note);
+}

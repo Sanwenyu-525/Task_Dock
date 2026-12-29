@@ -105,15 +105,17 @@ export default function SectionTabs<T extends string = string>({
             className={`section-nav-item${active ? " is-active" : ""}`}
             onClick={() => onChange(item.id)}
           >
-            {Icon ? (
-              <Icon
-                size={size === "sm" ? 13 : 14}
-                strokeWidth={1.8}
-                className="section-nav-icon"
-                aria-hidden="true"
-              />
-            ) : null}
-            <span className="section-nav-text">{item.label}</span>
+            <span className={`section-nav-label${appearance === "navigation" ? " ui-horizontal-tab-label" : ""}`}>
+              {Icon ? (
+                <Icon
+                  size={size === "sm" ? 13 : 14}
+                  strokeWidth={1.8}
+                  className="section-nav-icon"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span className="section-nav-text">{item.label}</span>
+            </span>
           </button>
         );
       })}

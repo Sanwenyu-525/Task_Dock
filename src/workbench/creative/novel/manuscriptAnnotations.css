@@ -1,0 +1,173 @@
+.novel-inspector-view {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.novel-inspector-view[hidden] { display: none; }
+.novel-annotation-inspector .novel-annotation-head {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--msx-hair);
+}
+.novel-annotation-inspector .chapter-context-head-main { align-items: center; }
+.novel-annotation-inspector .novel-annotation-view-switch {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.novel-annotation-inspector .novel-annotation-active-view {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+  border-bottom: 2px solid var(--color-brand);
+  white-space: nowrap;
+}
+.novel-annotation-inspector .novel-annotation-count {
+  color: var(--color-brand);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+.novel-annotation-inspector .novel-annotation-command-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.novel-annotation-inspector .novel-annotation-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.novel-annotation-inspector .novel-annotation-scroll p { margin-block: 0; }
+.novel-annotation-inspector .novel-annotation-scroll > * { flex-shrink: 0; }
+.novel-annotation-inspector .novel-annotation-scroll > :not(.novel-annotation-list) {
+  margin: var(--space-2) var(--space-3);
+}
+.novel-annotation-inspector .novel-annotation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-block-size: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.novel-annotation-inspector .novel-review-evidence-quote {
+  max-block-size: none;
+  overflow: visible;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-inline-start: 2px solid var(--border-strong);
+  background: var(--surface-sunken);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+.novel-annotation-inspector .novel-annotation-list > li {
+  display: block;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+}
+.novel-annotation-inspector .novel-annotation-list > li[data-annotation-match="true"] {
+  background: var(--color-bg-selected);
+  box-shadow: inset 2px 0 var(--color-brand);
+}
+.novel-annotation-inspector .novel-annotation-row { gap: var(--space-1); }
+.novel-annotation-inspector .novel-annotation-paragraph {
+  justify-self: start;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.novel-annotation-inspector .novel-annotation-paragraph[data-kind="annotation"] {
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+.novel-annotation-inspector .novel-annotation-paragraph[data-kind="excerpt"] {
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+.novel-annotation-inspector .novel-annotation-kind-choice [role="radio"][aria-checked="true"] {
+  border-color: var(--color-brand);
+  background: var(--color-bg-selected);
+  color: var(--color-brand);
+}
+.novel-annotation-inspector .novel-annotation-note {
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
+}
+.novel-annotation-inspector .novel-form-actions { flex-wrap: wrap; }
+.novel-annotation-inspector .novel-annotation-row-actions {
+  /* Long legacy/history controls must stay inside the narrow inspector. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.novel-annotation-inspector .novel-annotation-row-actions > .btn {
+  min-width: 0;
+  padding-inline: var(--space-1-5);
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.novel-annotation-inspector .novel-annotation-row-actions > .btn:last-child { margin-inline-start: auto; }
+.novel-annotation-inspector .novel-annotation-ai-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.novel-annotation-inspector .novel-annotation-ai-actions {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding-block-start: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.novel-annotation-inspector .novel-annotation-ai-actions[hidden] { display: none; }
+.novel-annotation-inspector .novel-annotation-ai-actions > .btn { justify-content: flex-start; }
+.novel-annotation-inspector .novel-annotation-unlocated,
+.novel-annotation-inspector .novel-annotation-feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--status-warning);
+  font-size: var(--font-size-caption);
+}
+.novel-annotation-inspector .novel-annotation-feedback {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--status-warning-soft);
+}
+.novel-annotation-inspector .novel-annotation-feedback.is-error {
+  color: var(--status-error);
+  background: var(--status-error-soft);
+}
+.novel-annotation-inspector .novel-annotation-unlocated > svg,
+.novel-annotation-inspector .novel-annotation-feedback > svg { flex-shrink: 0; }
+.novel-annotation-inspector .novel-annotation-feedback > span { flex: 1 1 0; min-width: 0; }
+.novel-annotation-inspector .novel-annotation-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--msx-hair);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}

@@ -392,4 +392,58 @@
   width: 100%;
 }
 
+/* 权威删除预览位于共享 Dialog 的独立正文内；只治理本页影响列表。 */
+.planning-delete-impact {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
 
+.planning-delete-impact > p,
+.planning-delete-impact > section {
+  margin: 0;
+  min-width: 0;
+}
+
+.planning-delete-impact > section {
+  display: grid;
+  gap: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+}
+
+.planning-delete-impact > section > strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.planning-delete-impact ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.planning-delete-impact li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.planning-delete-impact li span {
+  overflow-wrap: anywhere;
+}
+
+.planning-delete-impact li strong {
+  color: var(--text-primary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.planning-delete-impact-note {
+  color: var(--text-secondary);
+}

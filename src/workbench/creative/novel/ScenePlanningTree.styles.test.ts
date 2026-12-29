@@ -87,8 +87,11 @@ it("目录树独立滚动，多栏借网格行余量，单栏限高不依赖视�
   expect(declarations(scene, railTree).get("contain")).toBe("size");
   expect(declarations(scene, railTree).get("flex")).toBe("1 1 0");
   expect(declarations(scene, railTree).get("min-block-size")).toBe("var(--novel-scb-tree-min-block-size)");
-  expect(declarations(scene, railTree, "ui-page (max-width: 760px)", "container").get("flex"))
+  // 仅停靠单列限高；抽屉态（960 最小窗口的 dualDrawer 目录抽屉）保留 flex:1 1 0 吃满抽屉。
+  expect(declarations(scene, `${rail}:not(.is-drawer) > ${tree}`, "ui-page (max-width: 760px)", "container").get("flex"))
     .toBe("0 0 var(--novel-scb-tree-narrow-block-size)");
+  expect(declarations(scene, railTree, "ui-page (max-width: 760px)", "container").has("flex")).toBe(false);
+  expect(declarations(scene, `${rail}.is-drawer > ${tree}`, "ui-page (max-width: 760px)", "container").has("flex")).toBe(false);
 
   scene.walkRules((rule) => {
     if (!rule.selectors.some((selector) => [rail, tree, railTree].includes(selector))) return;

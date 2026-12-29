@@ -4,13 +4,19 @@ import type { EntityRef, LifecycleRequest } from "./developmentLifecycle";
 export interface LifecycleRoadmapRow {
   id: string; kind: "phase" | "milestone" | "feature" | "task"; title: string;
   planningProjectId: string | null; startAt: string | null; dueAt: string | null;
-  dependsOn: { id: string; title: string }[];
+  dependsOn: { id: string; title: string; warning?: string }[];
+  scheduleRevision?: number | null;
 }
+export const saveLifecycleSchedule = (input: {
+  workspaceProjectId: string; kind: "feature" | "task"; id: string;
+  expectedRevision: number; expectedDueAt: string | null;
+  startAt: string | null; predecessorIds: string[];
+}) => invokeCommand<void>("development_lifecycle_schedule_save", { input });
 export const queryLifecycleRoadmap = (request: LifecycleRequest) =>
   invokeCommand<{ rows: LifecycleRoadmapRow[]; total: number; truncated: boolean }>("development_lifecycle_roadmap", { request });
 
 export interface LifecycleEvidence {
-  kind: string; id: string; title: string; subjectId: string; at: string; detail: string; available: boolean;
+  kind: string; id: string; title: string; subjectId: string; subjectKind?: string; at: string; detail: string; available: boolean;
 }
 export interface LifecycleCriterionResult {
   criterion: string; verdict: "pass" | "fail" | "blocked" | "waived"; evidenceKind: string; evidenceId: string; note: string;
@@ -26,6 +32,7 @@ export interface ReviewRun {
   verificationPending?: boolean;
 }
 export interface LifecycleQuality {
+  completed?: boolean; pendingBugs?: number; planId?: string;
   featureId: string; title: string; revision: number; criteria: string; criteriaVersion: string; scopeVersion: string;
   codeSnapshot: string | null; evidence: LifecycleEvidence[]; truncated: boolean; readOnly: boolean; unavailableSources: string[];
   requiresArtifact?: boolean; artifactRuns?: ReviewRun[]; runsTruncated?: boolean;
@@ -36,6 +43,13 @@ export interface LifecycleQuality {
 }
 export const queryLifecycleQuality = (workspaceProjectId: string, featureId: string) =>
   invokeCommand<LifecycleQuality>("development_lifecycle_quality", { workspaceProjectId, featureId });
+export interface LifecycleTaskEvidencePage {
+  workspaceProjectId: string; taskId: string; rows: LifecycleEvidence[];
+  nextOffset: number | null; truncated: boolean; unavailableSources: string[];
+  artifactRuns: ReviewRun[]; runsTruncated: boolean;
+}
+export const queryLifecycleTaskEvidence = (request: { workspaceProjectId: string; taskId: string; offset?: number; limit?: number }) =>
+  invokeCommand<LifecycleTaskEvidencePage>("development_lifecycle_task_evidence", { request });
 export interface LifecycleQualityQueue {
   statistics?: { averageDeliveryHours: number | null; deliverySample: number; reworkCount: number | null; reworkSample: number };
   features: { ref: EntityRef; title: string; nativeStatus: { namespace: string; value: string; label: string };
@@ -108,6 +122,7 @@ export interface LifecycleReleaseItem { kind: LifecycleReleaseKind; id: string; 
   requiresArtifact?: boolean; review?: ReleaseReview;
   trace: { kind: string; id: string; title: string; detail: string }[] }
 export interface LifecycleRelease {
+  locallyManaged?: boolean;
   id: string; version: string; targetDate: string | null; notes: string; knownIssues: string; revision: number;
   status: "draft" | "published" | "withdrawn"; items: LifecycleReleaseItem[];
   events: { kind: string; target: string; method: string; evidence: string; actor: string; at: string }[];
@@ -117,6 +132,49 @@ export interface LifecycleReleases {
   releases: LifecycleRelease[]; deliverables: { id: string; title: string; detail: string }[];
   builds: { id: string; title: string; detail: string }[]; truncated: boolean; readOnly: boolean; nextBeforeId: string | null;
 }
+
+export interface LocalPublication {
+  releaseId: string; version: string; slot: string; sequence: number; files: ReleaseApproval["files"];
+}
+export type MonitorAction = "check" | "file" | "resolve" | "retest" | "close";
+export interface MonitorEntry {
+  sequence: number; at: string; action: MonitorAction; detail: string; healthy: boolean | null;
+  incident: { failure: string; endpoint: string; issueId: string | null; planId: string | null } | null;
+  evidenceId: string | null; testedRevision: number | null; testedRelease: string | null;
+}
+interface MonitorView {
+  history: MonitorEntry[]; endpoint: string | null; config: string; revision: number;
+  issueRevision: number | null; issueStatus: string | null; fixes: [string, string][];
+}
+export const queryReleaseMonitor = (workspaceProjectId: string, releaseId: string) =>
+  invokeCommand<MonitorView>("development_release_monitor", { workspaceProjectId, releaseId });
+export const runMonitorAction = (workspaceProjectId: string, request: {
+  operationId: string; releaseId: string; revision: number; sequence: number; issueRevision: number | null;
+  endpoint: string; action: MonitorAction; planId?: string; note?: string; targetId?: string;
+}) => invokeCommand<MonitorEntry>("development_monitor_action", { workspaceProjectId, request });
+export interface LocalChannel {
+  unavailableReason?: string | null;
+  active: LocalPublication | null; previous: LocalPublication | null; sequence: number; directory: string | null;
+}
+export const queryLocalChannel = (workspaceProjectId: string) =>
+  invokeCommand<LocalChannel>("development_local_channel", { workspaceProjectId });
+interface RemoteManifest {
+  active: LocalPublication | null; previous: LocalPublication | null; sequence: number;
+  switchedAt: string; rollback: boolean;
+}
+interface RemoteChannel {
+  directory: string; token: string; current: RemoteManifest | null;
+  candidate: LocalPublication | null; warning: string | null;
+}
+export const queryRemoteChannel = (workspaceProjectId: string) =>
+  invokeCommand<RemoteChannel>("development_remote_channel", { workspaceProjectId });
+export const executeRemoteDelivery = (workspaceProjectId: string, request: {
+  operationId: string; expectedToken: string; releaseId: string; rollback: boolean; confirmed: boolean;
+}) => invokeCommand<RemoteManifest>("development_remote_delivery", { workspaceProjectId, request });
+export const executeLocalDelivery = (workspaceProjectId: string, request: {
+  releaseId: string; operationId: string; expectedRevision: number; expectedSequence: number;
+  confirmed: boolean; rollback: boolean; approval: ReleaseApproval | null;
+}) => invokeCommand<LocalPublication>("development_local_delivery", { workspaceProjectId, request });
 export type LifecycleReleaseAction =
   | { kind: "create"; operationId: string; version: string; targetDate: string | null; notes: string; knownIssues: string;
       items: { kind: LifecycleReleaseKind; id: string; reviewId?: string }[] }
@@ -126,6 +184,11 @@ export type LifecycleReleaseAction =
       target: string; method: string; evidence: string; approval?: ReleaseApproval }
   | { kind: "feedback"; operationId: string; releaseId: string; expectedRevision: number; planningProjectId: string;
       problem: string; cause: string; action: string; issueKind: "bug" | "improvement" };
+export type LifecycleReleaseFeedbackAction = Extract<LifecycleReleaseAction, { kind: "feedback" }>;
+export type ReleaseFeedbackReceipt = { state: "notObserved" }
+  | { state: "committed"; historicalReceipt: { issueId: string } };
+export const queryLifecycleReleaseFeedbackReceipt = (workspaceProjectId: string, original: Readonly<LifecycleReleaseFeedbackAction>) =>
+  invokeCommand<ReleaseFeedbackReceipt>("development_lifecycle_release_feedback_receipt", { workspaceProjectId, original });
 export const queryLifecycleReleases = (workspaceProjectId: string, options: { releaseId?: string; beforeId?: string } = {}) =>
   invokeCommand<LifecycleReleases>("development_lifecycle_releases", { workspaceProjectId, ...options });
 export const writeLifecycleRelease = (workspaceProjectId: string, action: LifecycleReleaseAction) =>
@@ -151,3 +214,10 @@ export const queryLifecycleCapabilityGaps = (workspaceProjectId: string, limit =
     "development_lifecycle_capability_gaps",
     { request: { workspaceProjectId, limit } },
   );
+
+export interface ScheduleNode {
+  id: string; title: string; planId: string | null; status: string | null;
+  startAt: string | null; dueAt: string | null; predecessors: string[]; missing: number;
+}
+export const queryScheduleImpact = (workspaceProjectId: string, kind: string, id: string) =>
+  invokeCommand<ScheduleNode[]>("development_schedule_impact", { workspaceProjectId, kind, id });

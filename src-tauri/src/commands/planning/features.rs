@@ -1,4 +1,6 @@
+use super::projects::require_plan_content_writable;
 use super::*;
+use crate::development_lifecycle::completion;
 
 pub fn row_to_planning_agent_link(
     row: &rusqlite::Row<'_>,
@@ -108,8 +110,11 @@ pub fn create_feature_tx(
     let target_date = normalize_date(&input.target_date)?;
     let now = now_iso();
     let id = new_id();
-    if !project_exists(conn, &project_id)? {
-        return Err(AppError::Validation(format!("项目不存在: {}", project_id)));
+    require_plan_content_writable(conn, &project_id, "功能和步骤")?;
+    if status == "completed" && completion::development_root(conn, &project_id)?.is_some() {
+        return Err(AppError::Validation(
+            "开发功能必须先创建并验收，不能直接创建为已完成".into(),
+        ));
     }
     if let Some(mid) = &input.milestone_id {
         check_milestone_in_project(conn, mid, &project_id)?;
@@ -177,6 +182,15 @@ pub fn update_feature_tx(
     id: String,
     patch: FeaturePatch,
 ) -> AppResult<PlanningFeature> {
+    update_feature_checked_tx(conn, id, patch, None)
+}
+
+pub(crate) fn update_feature_checked_tx(
+    conn: &Connection,
+    id: String,
+    patch: FeaturePatch,
+    checked: Option<&completion::Checked>,
+) -> AppResult<PlanningFeature> {
     let title = match &patch.title {
         Some(t) => Some(check_name(t, "功能", 200)?),
         None => None,
@@ -206,6 +220,7 @@ pub fn update_feature_tx(
         .map_err(AppError::from)?
         .ok_or_else(|| AppError::Validation(format!("功能不存在: {}", id)))?;
     let (project_id, old_status, cur_milestone, cur_completed_at, cur_target_date) = current;
+    require_plan_content_writable(conn, &project_id, "功能和步骤")?;
     crate::project_hub::service::check_expected_revision_tx(
         conn,
         "planning_features",
@@ -227,6 +242,57 @@ pub fn update_feature_tx(
     // completed_at：状态变化进入 completed 记时间，离开清除；未涉及状态时保持原值
     let new_status = patch.status.clone().unwrap_or_else(|| old_status.clone());
     let status_changed = new_status != old_status;
+    if status_changed && matches!(new_status.as_str(), "in_progress" | "review" | "completed") {
+        if let Some(root) = completion::development_root(conn, &project_id)? {
+            if crate::development_lifecycle::feature_design::review::ensure_approved(
+                conn, &root, &id,
+            )? {
+                let before = load_feature_tx(conn, &id)?;
+                if title.as_ref().is_some_and(|v| v != &before.title)
+                    || description
+                        .as_ref()
+                        .is_some_and(|v| v != &before.description)
+                    || acceptance_criteria
+                        .as_ref()
+                        .is_some_and(|v| v != &before.acceptance_criteria)
+                {
+                    return Err(AppError::Validation(
+                        "请先单独保存需求变更并重新评审，再推进开发状态".into(),
+                    ));
+                }
+            }
+        }
+    }
+    let mut completion_receipt = None;
+    if new_status == "completed" {
+        if let Some(root) = completion::development_root(conn, &project_id)? {
+            let before = load_feature_tx(conn, &id)?;
+            if title.as_ref().is_some_and(|v| v != &before.title)
+                || description
+                    .as_ref()
+                    .is_some_and(|v| v != &before.description)
+                || acceptance_criteria
+                    .as_ref()
+                    .is_some_and(|v| v != &before.acceptance_criteria)
+                || patch
+                    .priority
+                    .as_ref()
+                    .is_some_and(|v| v != &before.priority)
+                || patch.sort_order.is_some_and(|v| v != before.sort_order)
+                || milestone_id != before.milestone_id
+                || target_date != before.target_date
+            {
+                return Err(AppError::Validation(
+                    "请在未完成状态下单独保存功能变更，重新验收后再标记完成".into(),
+                ));
+            }
+            if !status_changed {
+                return Ok(before);
+            }
+            let review = completion::confirm(conn, &root, &id, checked)?;
+            completion_receipt = Some((root, before.revision + 1, review));
+        }
+    }
     let completed_at = if status_changed {
         if new_status == "completed" {
             Some(now.clone())
@@ -267,6 +333,9 @@ pub fn update_feature_tx(
     )
     .map_err(AppError::from)?;
 
+    if let Some((root, revision, review)) = completion_receipt {
+        completion::record(conn, &root, &id, revision, &review)?;
+    }
     if status_changed {
         let mut message = String::new();
         if new_status == "completed" {
@@ -287,14 +356,23 @@ pub fn update_feature_tx(
 }
 
 pub fn update_feature_impl(db: &Db, id: String, patch: FeaturePatch) -> AppResult<PlanningFeature> {
-    db.with_transaction(|conn| update_feature_tx(conn, id, patch))
+    let checked = completion::prepare(db, &id, patch.status.as_deref(), None)?;
+    db.with_transaction(|conn| update_feature_checked_tx(conn, id, patch, checked.as_ref()))
 }
 
 /// 删除功能：级联删除其步骤与进度历史（不留悬挂引用）。
 pub fn delete_feature_impl(db: &Db, id: String) -> AppResult<()> {
-    db.with_conn(|conn| {
-        let tx = conn.unchecked_transaction()?;
-        let n = tx
+    db.with_transaction(|conn| {
+        let project_id: String = conn
+            .query_row(
+                "SELECT project_id FROM planning_features WHERE id = ?1",
+                rusqlite::params![id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| AppError::Validation(format!("功能不存在: {}", id)))?;
+        require_plan_content_writable(conn, &project_id, "功能和步骤")?;
+        let n = conn
             .execute(
                 "DELETE FROM planning_features WHERE id = ?1",
                 rusqlite::params![id],
@@ -303,7 +381,6 @@ pub fn delete_feature_impl(db: &Db, id: String) -> AppResult<()> {
         if n == 0 {
             return Err(AppError::Validation(format!("功能不存在: {}", id)));
         }
-        tx.commit().map_err(AppError::from)?;
         Ok(())
     })
 }
@@ -311,13 +388,10 @@ pub fn delete_feature_impl(db: &Db, id: String) -> AppResult<()> {
 /// 功能排序：按传入 id 顺序写入 sort_order（限定同一项目内）。
 pub fn reorder_features_impl(db: &Db, project_id: String, ids: Vec<String>) -> AppResult<()> {
     let now = now_iso();
-    db.with_conn(|conn| {
-        let tx = conn.unchecked_transaction()?;
-        if !project_exists(&tx, &project_id)? {
-            return Err(AppError::Validation(format!("项目不存在: {}", project_id)));
-        }
+    db.with_transaction(|conn| {
+        require_plan_content_writable(conn, &project_id, "功能和步骤")?;
         for (i, id) in ids.iter().enumerate() {
-            let n = tx
+            let n = conn
                 .execute(
                     "UPDATE planning_features SET sort_order = ?1, updated_at = ?3
                      WHERE id = ?2 AND project_id = ?4",
@@ -331,7 +405,6 @@ pub fn reorder_features_impl(db: &Db, project_id: String, ids: Vec<String>) -> A
                 )));
             }
         }
-        tx.commit().map_err(AppError::from)?;
         Ok(())
     })
 }
@@ -347,8 +420,8 @@ pub fn add_step_tx(
     let title = check_name(&title, "步骤", 200)?;
     let now = now_iso();
     let id = new_id();
-    // 确认功能存在（顺带取 project_id 备用）
-    let _project_id: String = conn
+    // Resolve actual owning plan before writing, not any client-supplied scope.
+    let project_id: String = conn
         .query_row(
             "SELECT project_id FROM planning_features WHERE id = ?1",
             rusqlite::params![feature_id],
@@ -357,6 +430,7 @@ pub fn add_step_tx(
         .optional()
         .map_err(AppError::from)?
         .ok_or_else(|| AppError::Validation(format!("功能不存在: {}", feature_id)))?;
+    require_plan_content_writable(conn, &project_id, "功能和步骤")?;
     crate::project_hub::service::check_expected_revision_tx(
         conn,
         "planning_features",

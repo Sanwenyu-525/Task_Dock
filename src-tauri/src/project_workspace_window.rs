@@ -204,6 +204,20 @@ pub fn workbench_close_trace(window: Window, payload: CloseTracePayload) -> AppR
     Ok(())
 }
 
+/// 关闭探测回执：工作台前端收到 `workbench-close-probe` 后立即调用，证明页面 JS
+/// 仍在事件循环中响应（见 `events.rs` 的 `EVENT_WORKBENCH_CLOSE_PROBE`）。
+/// 只记录探测序号，不承载业务数据。
+#[tauri::command]
+pub fn workbench_close_probe_ack(window: Window, seq: u64) -> AppResult<()> {
+    if window.label() != WINDOW_LABEL {
+        return Err(AppError::Validation(
+            "只有工作台窗口可以回执关闭探测".to_string(),
+        ));
+    }
+    events::note_close_probe_ack(seq);
+    Ok(())
+}
+
 /// 打开/聚焦工作台窗口的内部实现：启动与手动打开共用同一创建与回滚路径。
 ///
 /// `nav` 会先进入队列再创建/唤醒窗口：

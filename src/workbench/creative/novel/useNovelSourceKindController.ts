@@ -53,7 +53,10 @@ export function useNovelSourceKindController(params: NovelSourceKindControllerPa
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  useEffect(() => { setKindBusy(null); }, [params.projectId, params.activeRootId]);
+  const scopeKey=JSON.stringify([params.open,params.projectId,params.activeRootId,params.archived]);
+  const scopeRef=useRef({key:scopeKey});
+  if(scopeRef.current.key!==scopeKey) scopeRef.current={key:scopeKey};
+  const kindLock=useRef(false);
 
   /** 预览载入时按默认规则同步分节勾选；用户手动改过的文件不覆盖。 */
   function syncPreviewDefaults(preview: NovelSourceFilePreview) {
@@ -63,22 +66,39 @@ export function useNovelSourceKindController(params: NovelSourceKindControllerPa
 
   async function setFileKind(file: NovelSourceFile, kind: NovelSourceManualKind | null) {
     const current = latest.current;
-    if (current.archived || kindBusy || kind === file.manualKind) return;
+    if (!current.open || current.archived || kindLock.current || kind === file.manualKind ||
+        file.projectId !== current.projectId || file.rootId !== current.activeRootId) return;
+    const visible = current.files.find(row=>row.id===file.id);
+    if (visible && visible.contentHash !== file.contentHash) {
+      current.setError("资料版本已变化，请重新读取后改判。"); return;
+    }
+    const scope=scopeRef.current;
+    const valid=()=>mounted.current && scopeRef.current===scope;
+    kindLock.current=true;
     setKindBusy(file.id);
     current.setError(null);
     try {
       const updated = await novelSourceFileSetKind(current.projectId, file.id, kind);
       const now = latest.current;
-      if (!mounted.current || !now.open || now.projectId !== current.projectId ||
-        now.activeRootId !== file.rootId) return;
+      if (!valid()) {
+        if (mounted.current && now.open && now.projectId===current.projectId && now.activeRootId===file.rootId) now.reloadFiles();
+        return;
+      }
+      if (updated.id !== file.id || updated.projectId !== current.projectId || updated.rootId !== file.rootId ||
+          updated.contentHash !== file.contentHash ||
+          now.files.some(row=>row.id===file.id && row.contentHash!==file.contentHash)) {
+        now.reloadFiles();
+        throw new Error("资料已变化，请重新核对文件类型；旧回包未覆盖当前选择。");
+      }
       now.setFiles((prev) => prev.map((item) => item.id === updated.id ? updated : item));
       if (updated.materialKind === "chapter") now.selectFile(updated);
       else now.removeFile(updated.id);
       if (now.preview?.file.id === updated.id) now.reloadPreview();
       if (now.kindFilter) now.reloadFiles();
     } catch (err) {
-      if (mounted.current) latest.current.setError(errorMessage(err));
+      if (valid()) latest.current.setError(errorMessage(err));
     } finally {
+      kindLock.current=false;
       if (mounted.current) setKindBusy(null);
     }
   }
@@ -86,15 +106,26 @@ export function useNovelSourceKindController(params: NovelSourceKindControllerPa
   async function setSectionKind(section: NovelSourceSection, kind: NovelSourceManualKind | null) {
     const current = latest.current;
     const preview = current.preview;
-    if (current.archived || kindBusy || !preview || kind === section.manualKind) return;
+    if (!current.open || current.archived || kindLock.current || !preview || kind === section.manualKind ||
+        preview.file.projectId !== current.projectId || preview.file.rootId !== current.activeRootId ||
+        !preview.sections.some(row=>row.key===section.key && row.contentHash===section.contentHash)) return;
     const fileId = preview.file.id;
+    const scope=scopeRef.current;
+    const valid=()=>mounted.current && scopeRef.current===scope;
+    kindLock.current=true;
     setKindBusy(`section:${section.key}`);
     current.setError(null);
     try {
       const result = await novelSourceSectionSetKind(current.projectId, fileId, section.key, kind);
       const now = latest.current;
-      if (!mounted.current || !now.open || now.projectId !== current.projectId || now.preview?.file.id !== fileId) return;
-      now.setPreview((prev) => prev && prev.file.id === fileId
+      if (!valid()) return;
+      if (result.fileId!==fileId || result.sectionKey!==section.key || now.preview?.file.id!==fileId ||
+          now.preview.file.contentHash!==preview.file.contentHash ||
+          !now.preview.sections.some(row=>row.key===section.key && row.contentHash===section.contentHash)) {
+        if (now.preview?.file.id===fileId) now.reloadPreview();
+        throw new Error("分节或资料版本已变化，请重新读取后核对类型。");
+      }
+      now.setPreview((prev) => prev && prev.file.id === fileId && prev.file.contentHash === preview.file.contentHash
         ? {
           ...prev,
           sections: prev.sections.map((item) => item.key === section.key ? {
@@ -106,12 +137,13 @@ export function useNovelSourceKindController(params: NovelSourceKindControllerPa
         }
         : prev);
       if (now.selectedFileIds.has(fileId)) {
-        const allKeys = preview.sections.map((item) => item.key);
+        const allKeys = now.preview.sections.map((item) => item.key);
         now.sectionSelection.setSectionSelected(fileId, section.key, result.materialKind === "chapter", allKeys);
       }
     } catch (err) {
-      if (mounted.current) latest.current.setError(errorMessage(err));
+      if (valid()) latest.current.setError(errorMessage(err));
     } finally {
+      kindLock.current=false;
       if (mounted.current) setKindBusy(null);
     }
   }
@@ -135,7 +167,15 @@ export function useNovelSourceKindController(params: NovelSourceKindControllerPa
     if (needsDefault.length > 0) {
       const result = await novelSourceDefaultSectionKeys(projectId, needsDefault.map((file) => file.id));
       if (!isCurrent()) return null;
-      for (const item of result) defaults.set(item.fileId, item);
+      const expected = new Set(needsDefault.map(file => file.id));
+      for (const item of result) {
+        if (!expected.has(item.fileId) || defaults.has(item.fileId) || !Number.isSafeInteger(item.total) || item.total < 0 ||
+          !Array.isArray(item.keys) || item.keys.some(key => typeof key !== "string" || !key) ||
+          item.keys.length > item.total || new Set(item.keys).size !== item.keys.length) {
+          throw new Error("正文候选分节结果无效，请重新读取后预览。");
+        }
+        defaults.set(item.fileId, item);
+      }
     }
     const missing: string[] = [];
     const selections = files.map((file) => {
@@ -145,10 +185,9 @@ export function useNovelSourceKindController(params: NovelSourceKindControllerPa
         return { fileId: file.id, sectionKeys: null };
       }
       const resolved = defaults.get(file.id);
-      if (!resolved || resolved.total === 0 || resolved.keys.length === resolved.total) {
-        return { fileId: file.id, sectionKeys: null };
-      }
+      if (!resolved) throw new Error(`未取得「${file.relativePath}」的正文候选分节，请重新读取；不会自动改为整文件导入。`);
       if (resolved.keys.length === 0) missing.push(file.relativePath);
+      else if (resolved.keys.length === resolved.total) return { fileId: file.id, sectionKeys: null };
       return { fileId: file.id, sectionKeys: resolved.keys };
     });
     if (missing.length > 0) {

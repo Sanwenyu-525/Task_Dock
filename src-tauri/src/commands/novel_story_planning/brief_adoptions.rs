@@ -56,7 +56,7 @@ pub fn novel_story_brief_adoption_note(
     })
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BriefAdoptionDraft {
     pub link_id: String,
@@ -169,14 +169,20 @@ pub fn save_brief_with_adoptions_in_conn(
             "企划版本非法或单次采纳来源不在 1–30 条范围内".into(),
         ));
     }
-    let adoptions = adoptions
-        .into_iter()
-        .map(normalize_adoption)
-        .collect::<AppResult<Vec<_>>>()?;
+    // One entity version should not acquire duplicate immutable provenance
+    // rows for the same normalized evidence. Keep different fields, notes and
+    // excerpts, as well as later explicit adoptions in other versions.
+    let mut unique_adoptions = Vec::with_capacity(adoptions.len());
+    for adoption in adoptions {
+        let adoption = normalize_adoption(adoption)?;
+        if !unique_adoptions.contains(&adoption) {
+            unique_adoptions.push(adoption);
+        }
+    }
     let project_id = project_id.trim();
     let brief = story_brief_save_in_conn(conn, project_id, draft, Some(expected_revision), actor)?;
     let revision = story_brief_revision_in_conn(conn, project_id)?;
-    for adoption in adoptions {
+    for adoption in unique_adoptions {
         record_adoption(conn, &brief, revision, adoption)?;
     }
     Ok(brief)

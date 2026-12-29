@@ -324,3 +324,50 @@ fn adopting_fields_invalidates_existing_outline_deletion_preview() {
 }
 
 mod safety;
+
+#[test]
+fn outline_delete_preview_counts_and_fingerprints_actual_brief_captures_and_version_watermarks() {
+    let (db, project, root) = fixture();
+    let child = node(&db, &project, Some(root.clone()), None);
+    let outside = node(&db, &project, None, None);
+    save(&db, &project, &root, &["theme"], 0);
+    save(&db, &project, &root, &[], 1); // no fields, but a version watermark survives
+    save(&db, &project, &child, &["premise", "genre"], 0);
+    save(&db, &project, &outside, &["synopsis"], 0);
+    let preview = || db.with_read(|conn| outline_delete_impact_in_conn(conn, &project, &root)).unwrap();
+    let initial = preview();
+    assert_eq!(initial["impact"]["briefRefsRemoved"], 2);
+    assert_eq!(initial["impact"]["briefRefVersionsRemoved"], 2);
+    assert_eq!(initial["briefRefFields"], json!({"genre":1,"premise":1}));
+    assert_eq!(initial["impact"]["chaptersDeleted"], 0);
+    let version = outline_version(&db, &project);
+    let outside_before = serde_json::to_value(refs(&db, &project, &outside)).unwrap();
+    let brief_before = serde_json::to_value(db.with_read(|conn| read_story_brief_in_conn(conn, &project)).unwrap()).unwrap();
+    // Reproduce a restored persisted capture with the same aggregate outline
+    // revision. A stale confirmation must still notice the changed evidence.
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE novel_outline_brief_refs SET captured_value=?1 WHERE project_id=?2 AND node_id=?3 AND field='premise'", params!["\"changed evidence\"",project,child])?;
+        Ok(())
+    }).unwrap();
+    assert_eq!(outline_version(&db, &project), version);
+    let changed_capture = preview();
+    assert_ne!(initial["previewHash"], changed_capture["previewHash"]);
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE novel_outline_brief_ref_versions SET version=version+1 WHERE project_id=?1 AND node_id=?2", params![project,root])?;
+        Ok(())
+    }).unwrap();
+    let changed_version = preview();
+    assert_ne!(changed_capture["previewHash"], changed_version["previewHash"]);
+    for stale in [&initial, &changed_capture] {
+        assert!(matches!(outline_delete_checked_impl(&db, &project, &root, true, Some(version), stale["previewHash"].as_str()), Err(AppError::Conflict(_))));
+    }
+    assert_eq!(preview(), changed_version);
+    outline_delete_checked_impl(&db, &project, &root, true, Some(version), changed_version["previewHash"].as_str()).unwrap();
+    db.with_read(|conn| {
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM novel_outline_brief_refs WHERE project_id=?1", [&project], |row| row.get::<_,i64>(0))?, 1);
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM novel_outline_brief_ref_versions WHERE project_id=?1", [&project], |row| row.get::<_,i64>(0))?, 1);
+        Ok(())
+    }).unwrap();
+    assert_eq!(serde_json::to_value(refs(&db, &project, &outside)).unwrap(), outside_before);
+    assert_eq!(serde_json::to_value(db.with_read(|conn| read_story_brief_in_conn(conn, &project)).unwrap()).unwrap(), brief_before);
+}

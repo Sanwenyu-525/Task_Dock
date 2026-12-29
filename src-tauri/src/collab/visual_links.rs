@@ -14,6 +14,10 @@ use super::model::{VisualDocument, VisualLink, VisualLinkTarget, VisualScope};
 use super::util::{new_id, now_iso, validate_enum, validate_text};
 use super::visual::{document_scope, get_document_in_workspace, load_accessible_document};
 
+mod receipt;
+pub use receipt::{read_receipt, ScreenshotReceiptRequest, ScreenshotReceiptRead};
+pub(crate) use receipt::{read_receipt_metadata, ReceiptStatus, ScreenshotReceipt};
+
 const TARGET_KINDS: &[&str] = &[
     "issue",
     "collab_plan",
@@ -258,6 +262,18 @@ pub fn add_link(
     target_id: &str,
     relation: Option<&str>,
 ) -> AppResult<VisualLink> {
+    add_link_inner(conn, actor, document_id, target_kind, target_id, relation, false)
+}
+
+fn add_link_inner(
+    conn: &Connection,
+    actor: &Actor,
+    document_id: &str,
+    target_kind: &str,
+    target_id: &str,
+    relation: Option<&str>,
+    revision_checked: bool,
+) -> AppResult<VisualLink> {
     actor.require(Capability::VisualWrite)?;
     let (doc, scope) = link_document(conn, actor, document_id, true)?;
     scope.ensure_writable()?;
@@ -292,6 +308,11 @@ pub fn add_link(
         created_by: actor.id.clone(),
         created_at: now.clone(),
     };
+    let frozen = if revision_checked && doc.kind == "bug_annotation" && link.relation == "evidence_for" {
+        Some(receipt::freeze(conn, &doc, &link)?)
+    } else {
+        None
+    };
     conn.execute(
         &format!("INSERT INTO collab_visual_links ({COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)"),
         rusqlite::params![
@@ -305,6 +326,15 @@ pub fn add_link(
             link.created_at
         ],
     )?;
+    let mut detail = serde_json::json!({
+        "documentId": link.document_id,
+        "targetKind": link.target_kind,
+        "targetId": link.target_id,
+        "relation": link.relation,
+    });
+    if let Some(frozen) = frozen {
+        detail["screenshotReceipt"] = serde_json::to_value(frozen)?;
+    }
     write_audit(
         conn,
         &doc.project_id,
@@ -314,12 +344,7 @@ pub fn add_link(
         actor,
         None,
         None,
-        serde_json::json!({
-            "documentId": link.document_id,
-            "targetKind": link.target_kind,
-            "targetId": link.target_id,
-            "relation": link.relation,
-        }),
+        detail,
     )?;
     Ok(link)
 }
@@ -376,7 +401,7 @@ pub fn add_link_checked(
         document_id,
         expected_revision,
     )?;
-    add_link(conn, actor, document_id, target_kind, target_id, relation)
+    add_link_inner(conn, actor, document_id, target_kind, target_id, relation, true)
 }
 
 pub fn remove_link_checked(

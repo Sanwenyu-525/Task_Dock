@@ -2,8 +2,7 @@
 //! 操作队列条与拖影。只做装配与转发，动作实现仍由主组件与 hook 持有。
 
 import type { useLocale } from "../../../hooks/useLocale";
-import type { FsOpReport, OperationPreview } from "../../../lib/bridge";
-import type { TransferConflict, TransferEffect } from "../../../lib/filesWorkspace/transfer";
+import type { ConflictPendingState, PreviewPendingState } from "./panelTransferTypes";
 import BatchRenameDialog from "../BatchRenameDialog";
 import DuplicateFinderDialog from "../DuplicateFinderDialog";
 import FolderCompareDialog from "../FolderCompareDialog";
@@ -21,32 +20,16 @@ type ToastKind = "info" | "success" | "warning" | "error";
 type ShowToast = (message: string, options?: { kind?: ToastKind }) => void;
 type Ref<T> = { current: T };
 
-type ConflictPending = {
-  effect: TransferEffect;
-  paths: string[];
-  targetDir: string;
-  conflicts: TransferConflict[];
-  after?: (report: FsOpReport | null) => void;
-  validateContext?: () => boolean;
-};
-type OperationPreviewPending = {
-  preview: OperationPreview;
-  paths: string[];
-  targetDir: string;
-  effect: TransferEffect;
-  after?: (report: FsOpReport | null) => void;
-  validateContext?: () => boolean;
-};
 
 export interface PanelOverlaysProps {
   t: ReturnType<typeof useLocale>["t"];
   showToast: ShowToast;
   source: "files" | "recycle";
-  conflictPending: ConflictPending | null;
-  setConflictPending: React.Dispatch<React.SetStateAction<ConflictPending | null>>;
+  conflictPending: ConflictPendingState | null;
+  setConflictPending: React.Dispatch<React.SetStateAction<ConflictPendingState | null>>;
   applyFileDrop: ReturnType<typeof usePanelTransfer>["applyFileDrop"];
-  previewPending: OperationPreviewPending | null;
-  setPreviewPending: React.Dispatch<React.SetStateAction<OperationPreviewPending | null>>;
+  previewPending: PreviewPendingState | null;
+  setPreviewPending: React.Dispatch<React.SetStateAction<PreviewPendingState | null>>;
   confirmPreview: () => void;
   batchRenameRequest: React.ComponentProps<typeof BatchRenameDialog>["request"];
   setBatchRenameRequest: React.Dispatch<
@@ -124,15 +107,19 @@ export function PanelOverlays({
         targetDir={conflictPending.targetDir}
         conflicts={conflictPending.conflicts}
         t={t}
-        onCancel={() => setConflictPending(null)}
+        onCancel={() => {
+          conflictPending.cutLease?.abandon();
+          setConflictPending(null);
+        }}
         onConfirm={(decisions) => {
           const pending = conflictPending;
           setConflictPending(null);
           if (pending.validateContext && !pending.validateContext()) {
+            pending.cutLease?.abandon();
             showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
             return;
           }
-          void applyFileDrop(pending.paths, pending.targetDir, pending.effect, "rename", decisions)
+          void applyFileDrop(pending.paths, pending.targetDir, pending.effect, "rename", decisions, pending.cutLease)
             .then(report => pending.after?.(report));
         }}
       />
@@ -144,7 +131,10 @@ export function PanelOverlays({
           ? {
               preview: previewPending.preview,
               onConfirm: confirmPreview,
-              onCancel: () => setPreviewPending(null),
+              onCancel: () => {
+                previewPending.cutLease?.abandon();
+                setPreviewPending(null);
+              },
             }
           : null
       }

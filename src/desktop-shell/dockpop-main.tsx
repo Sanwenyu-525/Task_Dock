@@ -11,6 +11,13 @@ import "./desktop-shell-dockpop.css";
 import { mountWindow } from "../boot/mountWindow";
 import { initShellAppearance } from "./useShellAppearance";
 import DockPop from "./DockPop";
+import TrayTooltipSurface from "./TrayTooltipSurface";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
-void initShellAppearance();
-mountWindow(DockPop, { scope: "桌面壳层 Dock 弹层", locale: "light" });
+let isTrayTip = false;
+try { isTrayTip = getCurrentWindow().label === "desktop-shell-traytip"; } catch { /* browser preview retains DockPop */ }
+if (!isTrayTip) void initShellAppearance();
+mountWindow(isTrayTip ? TrayTooltipSurface : DockPop, {
+  scope: isTrayTip ? "桌面壳层托盘提示" : "桌面壳层 Dock 弹层",
+  locale: "light",
+});

@@ -73,11 +73,11 @@ fn scoped_feature_edit_updates_revision_and_audit_not_quality() {
     let req = object("feature", "f1");
     let before = get_object(&db, &req).unwrap().item.native_revision.unwrap();
     apply(&db, &req.r#ref, before.clone(), json!({"kind":"feature","patch":{
-        "title":"统一功能","acceptance_criteria":"人工验证列表","target_date":"2026-12-31","milestone_id":"phase","status":"completed"
+        "title":"统一功能","acceptance_criteria":"人工验证列表","target_date":"2026-12-31","milestone_id":"phase","status":"review"
     }})).unwrap();
     let after = get_object(&db, &req).unwrap();
     assert_eq!(after.item.title, "统一功能");
-    assert_eq!(after.item.native_status.value, "completed");
+    assert_eq!(after.item.native_status.value, "review");
     assert_eq!(after.item.due_at.as_deref(), Some("2026-12-31"));
     assert_ne!(after.item.native_revision.as_ref(), Some(&before));
     assert_eq!(
@@ -94,7 +94,7 @@ fn scoped_feature_edit_updates_revision_and_audit_not_quality() {
         Err(AppError::Conflict(_))
     ));
     db.with_read(|conn| {
-        let audit:i64=conn.query_row("SELECT count(*) FROM planning_activity WHERE feature_id='f1' AND old_status<>new_status AND new_status='completed'",[],|r|r.get(0))?;
+        let audit:i64=conn.query_row("SELECT count(*) FROM planning_activity WHERE feature_id='f1' AND old_status<>new_status AND new_status='review'",[],|r|r.get(0))?;
         let reviews:i64=conn.query_row("SELECT count(*) FROM development_feature_reviews WHERE feature_id='f1'",[],|r|r.get(0))?;
         assert_eq!((audit,reviews),(1,0));
         Ok(())
@@ -488,7 +488,13 @@ fn reopening_a_completed_recurring_task_uses_native_reopen_without_advancing() {
     let req = object("task", "t1");
     let old = get_object(&db, &req).unwrap().item;
     assert!(has_action(&old, "pending") && !has_action(&old, "completeOccurrence"));
-    apply(&db, &req.r#ref, old.native_revision.unwrap(), json!({"kind":"taskStatus","status":"pending"})).unwrap();
+    apply(
+        &db,
+        &req.r#ref,
+        old.native_revision.unwrap(),
+        json!({"kind":"taskStatus","status":"pending"}),
+    )
+    .unwrap();
     let next = get_object(&db, &req).unwrap().item;
     assert_eq!(next.native_status.value, "pending");
     assert_eq!(next.due_at, old.due_at);
@@ -498,4 +504,132 @@ fn reopening_a_completed_recurring_task_uses_native_reopen_without_advancing() {
         assert!(ready);
         Ok(())
     }).unwrap();
+}
+
+#[test]
+fn completion_requires_current_unanimous_review_and_preserves_only_that_revision() {
+    use crate::delivery::{accept, review, seed};
+    use task_dock_lib::{
+        commands::planning,
+        development_lifecycle::{quality, quality_queue},
+    };
+    let db = setup();
+    seed(&db);
+    let target = object("feature", "f1");
+    let status = |value: &str| {
+        let rev = get_object(&db, &target)
+            .unwrap()
+            .item
+            .native_revision
+            .unwrap();
+        apply(
+            &db,
+            &target.r#ref,
+            rev,
+            json!({"kind":"feature","patch":{"status":value}}),
+        )
+    };
+    let complete = || status("completed");
+    let direct = |patch: Value| {
+        planning::update_feature_impl(&db, "f1".into(), serde_json::from_value(patch).unwrap())
+    };
+    let current = || quality::read(&db, "a", "f1").unwrap();
+    let queue = || {
+        quality_queue::read(&db, &request())
+            .unwrap()
+            .features
+            .into_iter()
+            .find(|row| row.r#ref.id == "f1")
+            .unwrap()
+            .quality_state
+    };
+    assert!(planning::create_feature_impl(
+        &db,
+        "current".into(),
+        serde_json::from_value(json!({"title":"直接完成","status":"completed"})).unwrap()
+    )
+    .is_err());
+    assert!(complete().unwrap_err().to_string().contains("关联任务"));
+    let task = object("task", "t1");
+    let task_status = |value: &str| {
+        let rev = get_object(&db, &task)
+            .unwrap()
+            .item
+            .native_revision
+            .unwrap();
+        apply(
+            &db,
+            &task.r#ref,
+            rev,
+            json!({"kind":"taskStatus","status":value}),
+        )
+        .unwrap();
+    };
+    task_status("completed");
+    assert!(direct(json!({"status":"completed"})).is_err());
+    db.with_transaction(|c| {
+        c.execute_batch(
+            "UPDATE dev_acceptance_records SET verdict='fail' WHERE id='manual-record'",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(accept(&db, review(&db)).is_err());
+    db.with_transaction(|c| {
+        c.execute_batch(
+            "UPDATE dev_acceptance_records SET verdict='pass' WHERE id='manual-record'",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let submit = |verdict: &str| {
+        let mut req = review(&db);
+        req["operationId"] = json!(uuid::Uuid::new_v4().to_string());
+        req["results"][1]["verdict"] = json!(verdict);
+        req["results"][1]["note"] = json!("核对第二项");
+        accept(&db, req).unwrap()
+    };
+    submit("pass");
+    for verdict in ["fail", "blocked", "waived"] {
+        submit(verdict);
+        assert!(complete().is_err());
+    }
+    let approved = submit("pass");
+    let before = current();
+    assert!(direct(json!({"status":"completed","title":"绕过复验"})).is_err());
+    assert_eq!(current().revision, before.revision);
+    db.with_transaction(|c| {
+        c.execute_batch("CREATE TEMP TRIGGER reject_completion BEFORE INSERT ON development_lifecycle_operations
+            WHEN NEW.action='feature_complete' BEGIN SELECT RAISE(ABORT,'rollback'); END;")?;
+        Ok(())
+    }).unwrap();
+    assert!(complete().is_err());
+    assert_eq!(current().revision, before.revision);
+    db.with_transaction(|c| {
+        c.execute_batch("DROP TRIGGER reject_completion")?;
+        Ok(())
+    })
+    .unwrap();
+    complete().unwrap();
+    let after = current();
+    assert_eq!(after.revision, before.revision + 1);
+    assert_eq!(after.history.len(), before.history.len());
+    assert_eq!(after.history[0].id, approved);
+    assert!(after.history[0].current);
+    assert_eq!(queue(), "current");
+    let retry = direct(json!({"status":"completed"})).unwrap();
+    assert_eq!(retry.revision, after.revision);
+    assert!(retry.completed_at.is_some());
+    assert!(direct(json!({"acceptance_criteria":"修改验收条件"})).is_err());
+    status("in_progress").unwrap();
+    assert!(!current().history[0].current);
+    assert_eq!(queue(), "stale");
+    assert!(complete().is_err());
+    submit("pass");
+    direct(json!({"status":"completed"})).unwrap();
+    let draft = crate::delivery::write(&db, "a", crate::delivery::draft()).unwrap();
+    task_status("pending");
+    assert!(!current().history[0].current);
+    assert_eq!(queue(), "stale");
+    assert!(crate::delivery::write(&db, "a", crate::delivery::publish(&draft, 1)).is_err());
 }

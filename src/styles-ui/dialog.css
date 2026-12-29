@@ -132,7 +132,7 @@
 }
 
 /* ── 命令输入对话框（PromptDialog，2026-12-18 视觉选型 D） ─────
-   头部图标磁贴 + 标题 + 说明，正文是外层画聚焦环的输入框，底部左侧快捷键提示 + 右侧操作。 */
+   头部图标磁贴 + 标题 + 说明，正文是外层画聚焦环的输入框；底部操作靠右，保存在前、取消在后。 */
 
 .ui-dialog.ui-prompt-dialog {
   max-width: 440px;
@@ -238,35 +238,8 @@
 .ui-prompt-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2-5);
-  width: 100%;
-}
-
-.ui-prompt-keys {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  font-size: var(--font-size-10);
-  color: var(--text-tertiary);
-}
-
-.ui-prompt-kbd {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 var(--space-1-5);
-  border-radius: 5px;
-  background: var(--inset-face);
-  box-shadow: 0 0 0 1px var(--dialog-border, var(--menu-border));
-  font: inherit;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.ui-prompt-actions {
-  display: inline-flex;
-  align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
+  width: 100%;
 }
 }

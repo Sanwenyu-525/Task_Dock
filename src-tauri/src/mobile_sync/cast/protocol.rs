@@ -3,8 +3,14 @@
 //! 全部是纯函数，不碰 IO 与状态，便于单测；协议定义见
 //! `docs/mobile/20-cast-streaming.md` §3–§4。
 
-/// 协议版本。桌面端只接受同版本握手，其它一律拒绝（不猜测兼容性）。
+use crate::mobile_sync::control::protocol::{
+    is_valid_hex_32, normalize_scopes, ControlGrant,
+};
+
+/// 协议版本（3A 只读投屏）。
 pub const PROTOCOL_VERSION: u32 = 1;
+/// 协议版本（3B 受控模式：v1 + session_id / scopes / grant）。
+pub const PROTOCOL_VERSION_CONTROL: u32 = 2;
 
 /// 握手行上限：一行 JSON，超过即视为异常客户端（不读入内存）。
 pub const MAX_HANDSHAKE_BYTES: usize = 2048;
@@ -50,8 +56,10 @@ pub enum HandshakeReject {
     UnsupportedVersion,
     /// 票据格式不对（32 位小写 hex）；是否存在由状态层判断。
     InvalidTicket,
-    /// `fmt` 不是 `jpeg`（3A 只支持 JPEG）。
+    /// `fmt` 不是 `jpeg`（只支持 JPEG）。
     UnsupportedFormat,
+    /// v2 握手的受控字段缺失 / 形状不对（session_id / scopes / grant）。
+    InvalidControl,
 }
 
 impl HandshakeReject {
@@ -62,6 +70,7 @@ impl HandshakeReject {
             HandshakeReject::UnsupportedVersion => "unsupported_version",
             HandshakeReject::InvalidTicket => "invalid_ticket",
             HandshakeReject::UnsupportedFormat => "unsupported_format",
+            HandshakeReject::InvalidControl => "invalid_control",
         }
     }
 }
@@ -84,6 +93,22 @@ pub struct Handshake {
     /// 手机端自身的目标帧率，桌面只用它做展示。
     #[serde(default)]
     pub fps: u32,
+    /// v2 受控字段：会话 ID（32 位小写 hex）。
+    #[serde(default)]
+    pub session_id: Option<String>,
+    /// v2 受控字段：请求的权限范围（规范顺序）。
+    #[serde(default)]
+    pub scopes: Vec<String>,
+    /// v2 受控字段：手机本机认证生成的一次性授权。
+    #[serde(default)]
+    pub grant: Option<ControlGrant>,
+}
+
+impl Handshake {
+    /// 是否为 v2（受控模式）握手。
+    pub fn is_control(&self) -> bool {
+        self.v == PROTOCOL_VERSION_CONTROL
+    }
 }
 
 /// 校验并解析握手行。空白行、超长、版本/格式不符都在这里拦住。
@@ -97,7 +122,7 @@ pub fn parse_handshake(line: &str) -> Result<Handshake, HandshakeReject> {
     }
     let handshake: Handshake =
         serde_json::from_str(trimmed).map_err(|_| HandshakeReject::Invalid)?;
-    if handshake.v != PROTOCOL_VERSION {
+    if handshake.v != PROTOCOL_VERSION && handshake.v != PROTOCOL_VERSION_CONTROL {
         return Err(HandshakeReject::UnsupportedVersion);
     }
     if !is_valid_ticket(&handshake.ticket) {
@@ -106,6 +131,23 @@ pub fn parse_handshake(line: &str) -> Result<Handshake, HandshakeReject> {
     // 空 fmt 按 jpeg 处理（早期客户端不带该字段），其它值明确拒绝。
     if !handshake.fmt.is_empty() && !handshake.fmt.eq_ignore_ascii_case("jpeg") {
         return Err(HandshakeReject::UnsupportedFormat);
+    }
+    if handshake.v == PROTOCOL_VERSION {
+        // v1 只读投屏：不允许夹带受控字段，避免旧分支被注入控制语义。
+        if handshake.session_id.is_some() || handshake.grant.is_some() || !handshake.scopes.is_empty() {
+            return Err(HandshakeReject::InvalidControl);
+        }
+    } else {
+        // v2 受控：session_id / scopes / grant 必须齐全且形状正确（签名由状态层校验）。
+        let Some(session_id) = handshake.session_id.as_deref() else {
+            return Err(HandshakeReject::InvalidControl);
+        };
+        if !is_valid_hex_32(session_id) || handshake.grant.is_none() {
+            return Err(HandshakeReject::InvalidControl);
+        }
+        if normalize_scopes(&handshake.scopes).is_err() {
+            return Err(HandshakeReject::InvalidControl);
+        }
     }
     Ok(handshake)
 }

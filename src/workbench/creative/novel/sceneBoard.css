@@ -1023,8 +1023,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .novel-scb-rail > .novel-scb-tree {
-    /* 目录单独占一行，不用中央工作区的高度给自己定高。 */
+  .novel-scb-rail:not(.is-drawer) > .novel-scb-tree {
+    /* 目录停靠并单独占一行时，不用中央工作区的高度给自己定高；
+       双抽屉/单列下目录是覆盖抽屉，树仍吃满抽屉高度，不留半截空白。 */
     flex: 0 0 var(--novel-scb-tree-narrow-block-size);
   }
 

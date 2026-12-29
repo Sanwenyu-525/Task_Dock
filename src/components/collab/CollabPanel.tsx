@@ -920,6 +920,8 @@ function IssueDetailView({
   const [evidencePath, setEvidencePath] = useState("");
   const [resolution, setResolution] = useState("");
   const [verifyId, setVerifyId] = useState("");
+  const canVerify = issue.status === "resolved" && detail.evidence.some(ev => ev.id === verifyId)
+    && !detail.supersededEvidenceIds?.includes(verifyId);
   const [busy, setBusy] = useState(false);
   const visualLinks = detail.links.filter((link) => link.targetKind === "visual");
 
@@ -984,7 +986,7 @@ function IssueDetailView({
 
   const verify = () =>
     run(async () => {
-      if (!verifyId) throw new Error("请选择一条证据");
+      if (!canVerify) throw new Error("请选择本轮可用的回归证据");
       await collabIssueVerify(issue.id, issue.revision, verifyId);
     });
 
@@ -1074,14 +1076,15 @@ function IssueDetailView({
                 <input
                   type="radio"
                   name="collab-evidence"
-                  checked={verifyId === ev.id}
+                  checked={verifyId === ev.id && !detail.supersededEvidenceIds?.includes(ev.id)}
+                  disabled={detail.supersededEvidenceIds?.includes(ev.id)}
                   onChange={() => setVerifyId(ev.id)}
                   aria-label={`选择证据 ${ev.title}`}
                 />
                 <StatusBadge tone="neutral" size="sm">
                   {ev.kind}
                 </StatusBadge>
-                <span>{ev.title || ev.id}</span>
+                <span>{ev.title || ev.id}{detail.supersededEvidenceIds?.includes(ev.id) && "（历史验收）"}</span>
                 <span className="collab-muted">{ev.sizeBytes} B</span>
               </label>
             ))}
@@ -1133,7 +1136,7 @@ function IssueDetailView({
             </button>
           </div>
           <div className="collab-form-inline">
-            <button className="btn small" onClick={verify} disabled={busy || !verifyId || issue.status === "verified"}>
+            <button className="btn small" onClick={verify} disabled={busy || !canVerify}>
               <CheckCircle2 size={14} /> 用所选证据验收
             </button>
             {issue.status === "verified" ? <span className="collab-muted">已验收，可关闭。</span> : null}

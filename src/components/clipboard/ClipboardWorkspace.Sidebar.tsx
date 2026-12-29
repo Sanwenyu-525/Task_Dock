@@ -71,7 +71,9 @@ export default function ClipboardWorkspaceSidebar({
             onClearSelection();
           }}
         >
-          <span>历史</span>
+          <span className="ui-horizontal-tab-label">
+            <span className="clip-side-tab-text">历史</span>
+          </span>
           <em>{totalItems}</em>
         </button>
         <button
@@ -83,7 +85,9 @@ export default function ClipboardWorkspaceSidebar({
             onClearSelection();
           }}
         >
-          <span>分组</span>
+          <span className="ui-horizontal-tab-label">
+            <span className="clip-side-tab-text">分组</span>
+          </span>
           <em>{groupCount}</em>
         </button>
       </div>

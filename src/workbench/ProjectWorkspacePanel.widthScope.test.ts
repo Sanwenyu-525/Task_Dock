@@ -12,6 +12,13 @@ describe("小说项目共用 1600px 外框", () => {
     );
   });
 
+  it("沉浸小说场景单独隐藏重复项目页头，场景三栏自己拥有页边距", () => {
+    expect(panelSource).toContain('immersiveMode && profile.kind === "novel" && activeModule === "scenePlanning" ? " wb-project-focus-novel-scene"');
+    expect(workbenchCss).toMatch(/\.wb-route > \.wb-project\.wb-project-immersive\.wb-project-focus-novel-scene\s*\{[^}]*max-width:\s*none/s);
+    expect(workbenchCss).toMatch(/\.wb-project\.wb-project-focus-novel-scene \.wb-page-header\s*\{[^}]*display:\s*none/s);
+    expect(workbenchCss).toMatch(/\.wb-project\.wb-project-immersive\.wb-project-focus-novel-scene > \.wb-project-main\s*\{[^}]*padding:\s*0/s);
+  });
+
   it("小说项目统一 1600px，普通页仍限宽 1440px，窄窗自适应", () => {
     expect(workbenchCss).toMatch(/\.wb-project\s*\{[^}]*--wb-project-max-width:\s*1440px/s);
     expect(workbenchCss).toMatch(/\.wb-project\.wb-project-novel\s*\{[^}]*--wb-project-max-width:\s*1600px/s);

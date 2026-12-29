@@ -10,15 +10,15 @@ import type { FolderRole, ProjectFolderBinding } from "../filesWorkspace/contrac
 import type { ResourceCleanupCategory, ResourceProcessDiagnostics, ResourceSnapshot, ResourceCleanupPreview, ResourceCleanupExecutionReport, ResourceStorageBreakdown, ResourceMemoryCatalog, ResourceMemoryReleaseReport, ResourceDiskScanReport, ResourceJunkCategory, ResourceJunkPreview, ResourceJunkExecutionReport, OpenDevWorkbenchStatus, OpenDevWorkbenchAck, ProjectHubProjectSummary, ProjectCreateInput, ProjectCreateResult, ProjectHubSnapshot, ProjectHubCreateInput, ProjectHubResourceCandidate, ProjectHubResourceLink, ProjectHubResourceLinkInput, ProjectHubGoal, ProjectHubCapability, ProjectHubDeliverable, ProjectGoalInput, ProjectGoalPatch, ProjectGoalDeleteOutcome, CapabilityRequirementInput, CapabilityRequirementPatch, CapabilityRequirementDeleteOutcome, DeliverableInput, DeliverablePatch, DeliverableAction, DeliverableTransitionInput, ProjectDeliverableHistoryItem, DeletedDeliverableSummary } from "../contracts/models";
 /**
  * 项目列表变更广播（跨窗口同步）：统一创建服务新增项目后发出，只携带
- * 来源窗口标签。已开工作台收到后重读项目列表（顶栏选择器随之更新）；
- * 本窗口自己的创建（origin="workspace"）已由页面流程刷新，应跳过。
+ * 来源窗口标签及可选的新项目 ID。事件只用于失效，不代替权威列表。
  */
 export const onWorkspaceProjectsChanged = (
-  cb: (payload: { origin?: string }) => void,
+  cb: (payload: { origin?: string; createdProjectId?: string }) => void,
 ) =>
-  listen<{ origin?: string }>("workspace-projects-changed", (e) => {
+  listen<{ origin?: string; createdProjectId?: string }>("workspace-projects-changed", (e) => {
     const origin = typeof e.payload?.origin === "string" ? e.payload.origin : undefined;
-    cb({ origin });
+    const id = e.payload?.createdProjectId;
+    cb({ origin, ...(typeof id === "string" && id ? { createdProjectId: id } : {}) });
   });
 
 export const resourceSnapshot = () => invoke<ResourceSnapshot>("resource_snapshot");
@@ -195,6 +195,50 @@ export interface ProjectPlanContainer {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface PlanDeleteImpactCount {
+  key: string;
+  count: number;
+  requiresChecked: boolean;
+}
+
+export interface PlanDeletePreview {
+  projectId: string;
+  planId: string;
+  planRevision: number;
+  rootRevision: number;
+  title: string;
+  archived: boolean;
+  isActive: boolean;
+  successorId: string | null;
+  blocked: string | null;
+  impact: PlanDeleteImpactCount[];
+  requiresChecked: boolean;
+  previewHash: string;
+}
+
+export interface PlanDeleteConfirmation {
+  projectId: string;
+  planId: string;
+  expectedPlanRevision: number;
+  expectedRootRevision: number;
+  previewHash: string;
+  confirm: true;
+}
+
+export interface PlanDeleteResult {
+  projectId: string;
+  planId: string;
+  deleted: boolean;
+  impact: PlanDeleteImpactCount[];
+  successorId: string | null;
+}
+
+export const planningPreviewPlanDelete = (projectId: string, planId: string) =>
+  invoke<PlanDeletePreview>("planning_preview_plan_delete", { projectId, planId });
+
+export const planningDeletePlanChecked = (confirmation: PlanDeleteConfirmation) =>
+  invoke<PlanDeleteResult>("planning_delete_plan_checked", { confirmation });
 
 export const projectHubPlanList = (projectId: string) =>
   invoke<ProjectPlanContainer[]>("project_hub_plan_list", { projectId });

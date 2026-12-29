@@ -140,3 +140,33 @@ p.dwl-visual-hint { margin: 0; }
     gap: var(--space-1) var(--space-3);
   }
 }
+
+.dwl-schedule-form { overflow-wrap: anywhere; }
+.dwl-schedule-list {
+  display: grid;
+  gap: var(--space-1-5);
+  max-height: 10rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-0-5);
+  list-style: none;
+}
+.dwl-schedule-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.dwl-impact-body, .dwl-impact-list, .dwl-impact-list li {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.dwl-impact-body input[type="range"] { display: block; width: 100%; }
+.dwl-impact-body :is(p, h4, ol) { margin: 0; }
+.dwl-impact-list { padding: 0; list-style: none; }
+.dwl-impact-list li { padding-block: var(--space-2); border-top: 1px solid var(--color-border-subtle); }
+.dwl-impact-list p { font-size: var(--font-size-secondary); color: var(--color-text-secondary); }
+.dwl-impact-list .dwl-item-title { text-align: start; }

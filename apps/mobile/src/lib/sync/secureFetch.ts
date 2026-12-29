@@ -132,7 +132,14 @@ export function createSecureFetch(
     }
 
     const requestId = nextSecureRequestId();
-    const onAbort = () => impl.cancel(requestId);
+    const cancelled = () => new AppError("network", "请求已取消", undefined, "cancelled");
+    let rejectAbort: ((error: AppError) => void) | undefined;
+    const abortPromise = init.signal ? new Promise<never>((_, reject) => { rejectAbort = reject; }) : null;
+    const onAbort = () => {
+      // 旧版原生模块可能因排队取消而不再回调 Promise；JS 不等待该回调，也不接纳迟到结果。
+      rejectAbort?.(cancelled());
+      try { impl.cancel(requestId); } catch { /* 仍然拒绝当前 JS 请求 */ }
+    };
     init.signal?.addEventListener("abort", onAbort, { once: true });
     // 注册监听与真正发起调用之间不能再有 await：原生侧在 AsyncFunction 入口同步登记
     // 请求，取消调用一定晚于它到达，因此不需要「提前取消」的墓碑集合。
@@ -142,7 +149,7 @@ export function createSecureFetch(
     }
 
     try {
-      const result = await impl.request({
+      const pending = impl.request({
         url,
         method: init.method ?? "GET",
         headers: headerRecord(init.headers),
@@ -151,6 +158,8 @@ export function createSecureFetch(
         pin,
         requestId,
       });
+      const result = abortPromise ? await Promise.race([pending, abortPromise]) : await pending;
+      if (init.signal?.aborted) throw cancelled();
       return {
         ok: result.status >= 200 && result.status < 300,
         status: result.status,

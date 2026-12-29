@@ -347,11 +347,11 @@ build b02-desktop-r1 ── accept fail（记录失败构建 + 现象 + 复现�
 | 运行环境 | `npm run tauri dev`（真实 Tauri Debug 桌面应用） | Integration Snapshot 产出的安装包 |
 | 是否需要安装包 | **否** | 是 |
 | 是否需要 `buildId` | **否** | 是（`accept --build <buildId>`） |
-| 是否调用 `accept --build` | **否** | 是 |
-| 是否推进 `verifying` / `accept-passed` / `accept-failed` | **否——一个都不碰** | 是 |
+| 是否调用 `accept --build` | **否** | 仅获授权且符合提交条件时 |
+| 是否推进 `verifying` / `accept-passed` / `accept-failed` | **否——一个都不碰** | 仅正式登记通过或不通过时，部分通过或证据不足保持原状态 |
 | 是否需要 `snapshot create` / `build` | **否** | 是 |
-| 结论落点 | `tmp/acceptance/<task-name>/` 独立记录 | `<构建目录>/acceptance/<任务>.json`（按 `buildId+taskId`） |
-| 结论用语 | 「Dev 功能验收通过 / 部分通过 / 不通过 / 证据不足」 | 「验收通过 / 验收失败」 |
+| 结论落点 | `tmp/acceptance/<task-name>/` 独立记录 | `<构建目录>/acceptance/<任务>.json`（正式登记时按 `buildId+taskId`，原始证据仍放任务目录） |
+| 结论用语 | 「Dev 功能验收通过 / 部分通过 / 不通过 / 证据不足」 | 「Release 正式验收通过 / 部分通过 / 不通过 / 证据不足」 |
 | 能证明什么 | 该功能在当前代码 + 隔离数据目录下按预期工作 | 指定构建版本上的正式结论 |
 
 **Dev 验收明确不做的事**：

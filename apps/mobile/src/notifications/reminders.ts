@@ -2,8 +2,11 @@
 // 用默认精度排期，不申请 SCHEDULE_EXACT_ALARM：精确定时属敏感权限，且 Android 16 上仍可能被延后。
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { saveReminderSchedule } from "../db/reminderSchedule";
 
 export const REMINDER_CHANNEL_ID = "task-reminders";
+/** 共享任务提醒排期上限：直接排期与批量对账使用同一预算。 */
+export const MAX_SCHEDULED_REMINDERS = 64;
 
 /** 提醒通知上的动作按钮：动作 id 会原样回传给响应监听器 */
 export const REMINDER_CATEGORY_ID = "task-reminder-actions";
@@ -83,12 +86,59 @@ export async function getPermissionLabel(): Promise<string> {
   return "未授权";
 }
 
+/** Native scheduled request evidence, not a claim that Android will deliver an alarm. */
+export interface ScheduledReminderSnapshot {
+  allIds: Set<string>;
+  ownedIds: Set<string>;
+  occurrenceById: Map<string, number>;
+}
+
+function dateOccurrence(trigger: unknown): number | undefined {
+  if (trigger === null || typeof trigger !== "object") return undefined;
+  // Installed Expo Android serializes DATE as {type:"date", value: epochMs};
+  // some runtimes expose date instead. Never infer an unknown trigger's time.
+  const { type, value, date } = trigger as { type?: unknown; value?: unknown; date?: unknown };
+  if (type !== "date") return undefined;
+  const raw = value ?? date;
+  const ms = raw instanceof Date ? raw.getTime() : typeof raw === "number" ? raw : NaN;
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+}
+
+/** Read one authoritative native request listing; absence is not inferred on failure. */
+export async function listScheduledReminderSnapshot(): Promise<ScheduledReminderSnapshot> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  const allIds = new Set<string>();
+  const ownedIds = new Set<string>();
+  const occurrenceById = new Map<string, number>();
+  for (const item of scheduled) {
+    if (typeof item.identifier !== "string" || !item.identifier) continue;
+    allIds.add(item.identifier);
+    const data = item.content?.data;
+    const taskId = data?.taskId;
+    // A lookalike ID is not evidence of ownership.
+    if (data?.kind !== "task-reminder" || typeof taskId !== "string" || !taskId ||
+        item.identifier !== reminderId(taskId)) continue;
+    ownedIds.add(item.identifier);
+    const at = dateOccurrence(item.trigger);
+    if (at !== undefined) occurrenceById.set(item.identifier, at);
+  }
+  return { allIds, ownedIds, occurrenceById };
+}
+
+function assertOwnedOrAbsent(state: ScheduledReminderSnapshot, id: string): void {
+  if (state.allIds.has(id) && !state.ownedIds.has(id)) {
+    throw new Error("任务提醒标识与其他通知冲突，已保留原通知，请稍后重试");
+  }
+}
+
 export async function scheduleReminder(
   taskId: string,
   title: string,
   atMs: number,
   /** false = 用基础类别（只有「完成」按钮）；开关变化只影响之后排期的提醒 */
   snoozeEnabled = true,
+  /** 批量对账传入本轮同一快照；直接调用自己读取，不按未知列表盲调度。 */
+  snapshot?: ScheduledReminderSnapshot,
 ): Promise<boolean> {
   if (atMs <= Date.now()) return false;
   const granted = await ensurePermission();
@@ -97,8 +147,17 @@ export async function scheduleReminder(
   // 动作按钮注册失败不影响「到点弹通知」，因此不让它拦住排期
   await ensureReminderCategory().catch(() => undefined);
 
-  await Notifications.scheduleNotificationAsync({
-    identifier: reminderId(taskId),
+  const state = snapshot ?? await listScheduledReminderSnapshot();
+  const id = reminderId(taskId);
+  assertOwnedOrAbsent(state, id);
+  if (!state.ownedIds.has(id) && state.ownedIds.size >= MAX_SCHEDULED_REMINDERS) {
+    throw new Error("任务提醒排期数量已达到上限");
+  }
+  // Permission UI / native lookups can consume the remaining time. Expo may
+  // resolve an already expired DATE identifier after discarding the request.
+  if (atMs <= Date.now()) return false;
+  const actualId = await Notifications.scheduleNotificationAsync({
+    identifier: id,
     content: {
       title: "TaskDock",
       body: title,
@@ -113,27 +172,44 @@ export async function scheduleReminder(
       channelId: REMINDER_CHANNEL_ID,
     },
   });
+  if (actualId !== id) throw new Error("系统提醒排期回执未能匹配任务");
+  state.allIds.add(id);
+  state.ownedIds.add(id);
+  state.occurrenceById.set(id, atMs);
+  // A request that expires inside the native call is no longer a confirmed
+  // future reminder. Reserve its ID for this snapshot, but do not write ledger.
+  if (atMs <= Date.now()) return false;
+  // Both direct scheduling and reconciliation use this one confirmed ACK write.
+  // A native rejection (even after it stores a request) must not write a ledger.
+  await saveReminderSchedule({
+    taskId,
+    occurrenceAt: atMs,
+    notificationId: id,
+    scheduledAt: Date.now(),
+  });
   return true;
 }
 
-export async function cancelReminder(taskId: string): Promise<void> {
+export async function cancelReminder(
+  taskId: string,
+  requireConfirmation = false,
+  snapshot?: ScheduledReminderSnapshot,
+): Promise<void> {
   try {
-    await Notifications.cancelScheduledNotificationAsync(reminderId(taskId));
-  } catch {
-    // 该任务本来没排期，取消失败无需上报
+    const state = snapshot ?? await listScheduledReminderSnapshot();
+    const id = reminderId(taskId);
+    assertOwnedOrAbsent(state, id);
+    // Confirmed absence is already a successful cleanup; no blind native call.
+    if (!state.allIds.has(id)) return;
+    await Notifications.cancelScheduledNotificationAsync(id);
+    state.allIds.delete(id);
+    state.ownedIds.delete(id);
+    state.occurrenceById.delete(id);
+  } catch (error) {
+    // Existing best-effort UI calls remain compatible. Reconciliation must
+    // distinguish a native refusal from confirmed absence.
+    if (requireConfirmation) throw error;
   }
-}
-
-/**
- * 系统侧仍存在的已排期通知 id 集合。
- *
- * 用于对账：`reminder_schedule` 只是「我们排过」的记录，重启/应用更新/被系统
- * 清理后系统可能已经丢掉这些闹钟。只信本地记录会让提醒永远不再触发，
- * 所以每次对账都要拿系统现状核对一遍。
- */
-export async function listScheduledNotificationIds(): Promise<Set<string>> {
-  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  return new Set(scheduled.map((item) => item.identifier));
 }
 
 /** 设置页的「发一条测试通知」，用于确认系统开关与通道是否真的生效 */

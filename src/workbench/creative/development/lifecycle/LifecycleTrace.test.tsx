@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EntityRef } from "../../../../lib/developmentLifecycle";
+import type { ReactNode } from "react";
+import { AppError } from "../../../../lib/errors";
+import { planningDetail, planningFeature, planningLink, planningRequirement } from "./featurePlanningFixtures.testHelpers";
 import { FIXTURE_TIME, lifecycleItem, lifecyclePage } from "./lifecycleFixtures.testHelpers";
 
 const api = vi.hoisted(() => ({ queryLifecycleGraph: vi.fn(), linkLifecycleObjects: vi.fn(), unlinkLifecycleObjects: vi.fn(),
   writeLifecycleFeatureTask: vi.fn(), previewLifecycleImport: vi.fn(), commitLifecycleImport: vi.fn(),
-  queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn() }));
+  queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn(), createLifecycleFeature: vi.fn(),
+  queryLifecycleFeatureCreationReceipt: vi.fn(), queryLifecycleLinks: vi.fn() }));
 vi.mock("../../../../lib/developmentLifecycleTrace", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleTrace")>(), ...api,
 }));
@@ -18,14 +22,122 @@ vi.mock("../../../../lib/developmentLifecycle", async (original) => ({
 import LifecycleGraphView from "./LifecycleGraphView";
 import LifecycleImportDialog from "./LifecycleImportDialog";
 import { LifecycleRelationDialog, LifecycleUnlinkDialog } from "./LifecycleRelationDialog";
+import { LifecycleFeaturePlanning } from "./LifecycleFeaturePlanning";
+import { FeatureCreationStoreContext, createFeatureCreationStore } from "./featureCreationPending";
+
+function isolatedRender(element: ReactNode) {
+  const store = createFeatureCreationStore();
+  return render(element, { wrapper: ({ children }) => <FeatureCreationStoreContext.Provider value={store}>
+    {children}
+  </FeatureCreationStoreContext.Provider> });
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
   api.queryLifecycleItems.mockResolvedValue(lifecyclePage([lifecycleItem("feature", "feature-a", "预览功能")]));
+  api.queryLifecycleFeatureCreationReceipt.mockResolvedValue({ state: "notObserved" });
+  api.queryLifecycleLinks.mockResolvedValue({ links: [planningLink()], truncated: false });
   api.queryLifecycleObject.mockImplementation(async (ref: EntityRef) => ({ item: lifecycleItem(ref.kind, ref.id),
     description: "", relations: [], relationsTruncated: false }));
 });
 afterEach(cleanup);
+
+describe("R16 追溯创建原请求与共享恢复", () => {
+  const props = () => ({ source: planningRequirement(), plans: lifecyclePage().plans, onClose: vi.fn(), onChanged: vi.fn() });
+  async function submitNew() {
+    await userEvent.click(screen.getByRole("combobox", { name: "关联操作" }));
+    await userEvent.click(screen.getByRole("option", { name: "创建功能并关联" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "功能标题" }), { target: { value: "精确草稿" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "功能说明" }), { target: { value: "原始说明" } });
+    await userEvent.click(screen.getByRole("button", { name: "确认创建功能并关联" }));
+  }
+
+  it("只读回执尚未观察到不生成新 operationId，原请求精确重试并核对当前关系", async () => {
+    const p = props();
+    const target = planningFeature();
+    api.createLifecycleFeature.mockRejectedValueOnce(new AppError("回执超时", { code: "TIMEOUT" }))
+      .mockResolvedValueOnce({ featureId: target.ref.id, link: planningLink(target), replayed: true });
+    api.queryLifecycleObject.mockImplementation(async ref => ref.kind === "feature"
+      ? { item: target, description: "", relations: [], relationsTruncated: false } : planningDetail());
+    const view = isolatedRender(<LifecycleRelationDialog {...p} />);
+    await submitNew();
+    await screen.findByText("回执超时");
+    const original = api.createLifecycleFeature.mock.calls[0][0];
+    await userEvent.click(screen.getByRole("button", { name: "核对本次保存回执" }));
+    await screen.findByText(/尚未观察到提交回执/);
+    view.rerender(<LifecycleRelationDialog {...p} source={{ ...p.source, nativeRevision: 4 }} />);
+    expect(screen.getByRole("textbox", { name: "功能标题" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("textbox", { name: "功能标题" })).toHaveProperty("value", "精确草稿");
+    expect(api.queryLifecycleFeatureCreationReceipt.mock.calls[0][0]).toEqual(original);
+    await userEvent.click(screen.getByRole("button", { name: "重试并找回保存结果" }));
+    await screen.findByText("功能规划已保存");
+    expect(api.createLifecycleFeature.mock.calls.map(call => call[0])).toEqual([original, original]);
+    expect(api.queryLifecycleLinks).toHaveBeenCalledWith(target.ref, 200);
+  });
+
+  it("同源另一现有入口接续归档历史，原 scope 和原 payload 不丢；其他项目看不到该回执", async () => {
+    const p = props();
+    const target = planningFeature();
+    api.createLifecycleFeature.mockRejectedValueOnce(new AppError("提交响应丢失", { code: "IPC_ERROR" }));
+    api.queryLifecycleFeatureCreationReceipt.mockResolvedValue({ state: "committed",
+      historicalReceipt: { featureId: target.ref.id, linkId: "link-a" } });
+    api.queryLifecycleObject.mockImplementation(async ref => ref.kind === "feature"
+      ? { item: target, description: "", relations: [], relationsTruncated: false } : planningDetail());
+    const view = isolatedRender(<LifecycleRelationDialog {...p} />);
+    await submitNew();
+    await screen.findByText("提交响应丢失");
+    const original = api.createLifecycleFeature.mock.calls[0][0];
+    // Switch actual source/root in the same host, then return through planning.
+    view.rerender(<LifecycleRelationDialog {...p} source={{ ...p.source, ref: { ...p.source.ref, workspaceProjectId: "other-root" } }} readOnly />);
+    expect(screen.queryByText("精确草稿")).toBeNull();
+    expect(screen.queryByRole("button", { name: "核对本次保存回执" })).toBeNull();
+    view.rerender(<LifecycleFeaturePlanning detail={planningDetail()} plans={p.plans} readOnly
+      onClose={p.onClose} onSaved={p.onChanged} onSelect={vi.fn()} />);
+    expect(screen.getByRole("textbox", { name: "功能目标（必填）" })).toHaveProperty("value", original.title);
+    expect(screen.queryByRole("button", { name: "重试并找回保存结果" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "核对本次保存回执" }));
+    await screen.findByText("功能规划已保存");
+    expect(api.queryLifecycleFeatureCreationReceipt.mock.calls[0][0]).toEqual(original);
+    expect(api.createLifecycleFeature).toHaveBeenCalledTimes(1);
+  });
+
+  it("A 的迟到只读响应只保存 A 的状态，不得消费正在查看的 B", async () => {
+    const p = props();
+    let done!: (value: unknown) => void;
+    api.createLifecycleFeature.mockRejectedValueOnce(new AppError("A 原写结果未知", { code: "TIMEOUT" }));
+    api.queryLifecycleFeatureCreationReceipt.mockReturnValueOnce(new Promise(resolve => { done = resolve; }));
+    const view = isolatedRender(<LifecycleRelationDialog {...p} />);
+    await submitNew();
+    await screen.findByText("A 原写结果未知");
+    await userEvent.click(screen.getByRole("button", { name: "核对本次保存回执" }));
+    const other = { ...p.source, ref: { ...p.source.ref, workspaceProjectId: "root-b" } };
+    view.rerender(<LifecycleRelationDialog {...p} source={other} readOnly />);
+    await act(async () => { done({ state: "committed", historicalReceipt: { featureId: "feature-a", linkId: "link-a" } }); });
+    expect(screen.queryByRole("region", { name: "功能创建历史回执" })).toBeNull();
+    expect(p.onClose).not.toHaveBeenCalled();
+    expect(p.onChanged).not.toHaveBeenCalled();
+    expect(api.createLifecycleFeature).toHaveBeenCalledTimes(1);
+    view.rerender(<LifecycleRelationDialog {...p} readOnly />);
+    const historical = await screen.findByRole("region", { name: "功能创建历史回执" });
+    expect(within(historical).getByText("feature-a")).toBeTruthy();
+  });
+
+  it("读取权限失败不能把未知请求变成未提交或开启新写", async () => {
+    const p = props();
+    api.createLifecycleFeature.mockRejectedValueOnce(new AppError("原写超时", { code: "TIMEOUT" }));
+    api.queryLifecycleFeatureCreationReceipt.mockRejectedValueOnce(new AppError("回执读取无权限", { code: "PERMISSION_DENIED" }));
+    const view = isolatedRender(<LifecycleRelationDialog {...p} />);
+    await submitNew();
+    await screen.findByText("原写超时");
+    view.rerender(<LifecycleRelationDialog {...p} readOnly />);
+    await userEvent.click(screen.getByRole("button", { name: "核对本次保存回执" }));
+    await screen.findByText("回执读取无权限");
+    expect(screen.queryByText(/尚未观察到提交回执/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "重试并找回保存结果" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "功能标题" })).toHaveProperty("disabled", true);
+    expect(api.createLifecycleFeature).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("真实追溯与清单导入", () => {
   it("局部关系图沿用筛选和一跳上限，可点真实节点且派生边不能解除", async () => {

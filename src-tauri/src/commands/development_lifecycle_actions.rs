@@ -47,6 +47,11 @@ pub enum LifecycleIssueAction {
     Close {
         reason: String,
     },
+    CloseException {
+        reason: String,
+        gate_version: String,
+        confirmed: bool,
+    },
     Reject {
         reason: String,
     },
@@ -259,13 +264,21 @@ pub fn legacy_create_issue_for_lifecycle(
     )
 }
 
-#[tauri::command(rename_all = "camelCase")]
-pub fn development_lifecycle_write_issue(
+#[tauri::command(async, rename_all = "camelCase")]
+pub fn development_lifecycle_write_issue<R: tauri::Runtime>(
+    window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
     target: LifecycleWriteRef,
     expected_revision: i64,
     action: LifecycleIssueAction,
 ) -> AppResult<Issue> {
+    if matches!(&action, LifecycleIssueAction::CloseException { .. })
+        && !matches!(window.label(), "main" | "workspace")
+    {
+        return Err(AppError::Forbidden(
+            "例外关闭须由本机工作空间人工确认".into(),
+        ));
+    }
     write_issue_for_lifecycle(&db, &target, expected_revision, action)
 }
 
@@ -275,7 +288,40 @@ pub fn write_issue_for_lifecycle(
     expected: i64,
     action: LifecycleIssueAction,
 ) -> AppResult<Issue> {
-    db.with_transaction(|conn| write_issue(conn, target, expected, action))
+    use crate::development_lifecycle::requirement_close;
+    let exception = match &action {
+        LifecycleIssueAction::Close { .. } => None,
+        LifecycleIssueAction::CloseException {
+            gate_version,
+            confirmed,
+            ..
+        } => {
+            if !confirmed || gate_version.is_empty() {
+                return Err(AppError::Validation("请明确确认本次例外关闭".into()));
+            }
+            Some(gate_version.as_str())
+        }
+        _ => return db.with_transaction(|conn| write_issue(conn, target, expected, action)),
+    };
+    if target.kind != "issue" {
+        return Err(AppError::Validation("请选择需求或 Bug".into()));
+    }
+    let prepared = requirement_close::prepare(
+        db,
+        &target.workspace_project_id,
+        &target.planning_project_id,
+        &target.id,
+        expected,
+        exception,
+    )?;
+    let reason = match &action {
+        LifecycleIssueAction::Close { reason }
+        | LifecycleIssueAction::CloseException { reason, .. } => reason,
+        _ => unreachable!(),
+    };
+    db.with_transaction(|conn| {
+        Core::new(conn).close_checked(&Actor::ui(), &target.id, expected, reason, &prepared)
+    })
 }
 
 fn write_issue(
@@ -309,7 +355,14 @@ fn write_issue(
 
     match action {
         LifecycleIssueAction::Edit { patch } if patch.status.is_none() => {
-            core.update_issue(&actor, id, expected, &patch)
+            let updated = core.update_issue(&actor, id, expected, &patch)?;
+            crate::development_lifecycle::issue_work::snapshot(
+                conn,
+                &target.workspace_project_id,
+                &current,
+                &updated,
+            )?;
+            Ok(updated)
         }
         LifecycleIssueAction::RecordTriage {
             priority,
@@ -358,7 +411,6 @@ fn write_issue(
         LifecycleIssueAction::Resolve { resolution } if !bug => {
             core.resolve_issue(&actor, id, expected, &resolution)
         }
-        LifecycleIssueAction::Close { reason } => core.close_issue(&actor, id, expected, &reason),
         LifecycleIssueAction::Reject { reason } => core.reject_issue(&actor, id, expected, &reason),
         LifecycleIssueAction::Reopen { reason } => core.reopen_issue(&actor, id, expected, &reason),
         LifecycleIssueAction::Duplicate {
@@ -396,7 +448,7 @@ fn write_issue(
             title,
             evidence_text,
         } => {
-            core.attach_evidence_text(
+            let attached = core.attach_evidence_text(
                 &actor,
                 &current.project_id,
                 &EvidenceInput {
@@ -410,6 +462,11 @@ fn write_issue(
                     meta: None,
                 },
             )?;
+            if crate::collab::issue::superseded_evidence(conn, &current)?.contains(&attached.id) {
+                return Err(AppError::Validation(
+                    "回归记录与上轮已验收的内容相同，请补充本轮测试版本、步骤或实际结果".into(),
+                ));
+            }
             Ok(current)
         }
         LifecycleIssueAction::Verify { evidence_id } if bug && status == "resolved" => {

@@ -7,7 +7,7 @@
 //! 旧请求晚到不覆盖新项目、无关联任务清空交接、B 查询失败不伪装空数据；
 //! ItemsPanel 项目身份重挂、选择/搜索/创建/编辑草稿清理。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -551,6 +551,137 @@ describe("OverviewPanel 项目切换隔离", () => {
     });
     expect(screen.getByText(/还没有关联任务/)).toBeTruthy();
     expect(api.dwsTaskHandoff).toHaveBeenCalledTimes(1);
+  });
+
+  it("关联通道刷新失败时不把保留的旧关联及交接记录冒充当前事实；恢复同任务后重新读取", async () => {
+    api.dwsGitRiskProbe.mockResolvedValue(risk("p1", "main"));
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+    api.dwsTaskHandoff
+      .mockResolvedValueOnce(handoff("t1", "旧的交接摘要"))
+      .mockResolvedValueOnce(handoff("t1", "重新读取的交接摘要"));
+    const links = [linkedTask("p1", "t1", "当前关联任务")];
+    const view = render(<OverviewPanel {...overviewProps("p1", { links, linksStatus: "ready" })} />);
+    await screen.findByText("旧的交接摘要");
+    expect(api.dwsTaskHandoff).toHaveBeenCalledTimes(1);
+
+    // useWorkspaceProjectContext 的错误刷新保留上次 links；不能因为数组非空就继续展示旧结论。
+    view.rerender(<OverviewPanel {...overviewProps("p1", { links, linksStatus: "error", linksError: "连接读取失败" })} />);
+    const card = within(screen.getByRole("region", { name: "Agent 接续" }));
+    expect(card.getByText(/关联任务读取失败/)).toBeTruthy();
+    expect(card.queryByRole("table", { name: "Agent 接续摘要" })).toBeNull();
+    expect(screen.queryByText("旧的交接摘要")).toBeNull();
+    expect(api.dwsTaskHandoff).toHaveBeenCalledTimes(1);
+
+    view.rerender(<OverviewPanel {...overviewProps("p1", { links, linksStatus: "loading" })} />);
+    expect(card.getByText("正在加载关联任务…")).toBeTruthy();
+    expect(api.dwsTaskHandoff).toHaveBeenCalledTimes(1);
+    view.rerender(<OverviewPanel {...overviewProps("p1", { links, linksStatus: "ready" })} />);
+    await card.findByText("重新读取的交接摘要");
+    expect(api.dwsTaskHandoff).toHaveBeenCalledTimes(2);
+    expect(api.dwsTaskHandoff).toHaveBeenLastCalledWith("p1", "t1");
+  });
+
+  it("关联任务的交接应答身份错误时不展示另一任务的验收记录", async () => {
+    api.dwsGitRiskProbe.mockResolvedValue(risk("p1", "main"));
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+    api.dwsTaskHandoff.mockResolvedValue(handoff("unrelated-task", "其它任务的交接摘要"));
+    render(<OverviewPanel {...overviewProps("p1", {
+      links: [linkedTask("p1", "t1", "当前关联任务")], linksStatus: "ready",
+    })} />);
+    const card = within(screen.getByRole("region", { name: "Agent 接续" }));
+    await card.findByText(/交接记录与当前关联任务不一致/);
+    expect(card.queryByRole("table", { name: "Agent 接续摘要" })).toBeNull();
+    expect(screen.queryByText("其它任务的交接摘要")).toBeNull();
+  });
+
+  it.each(["loading", "error"] as const)("事项通道%s时旧缓存不得产生当前待办和阻塞建议", async (itemsStatus) => {
+    api.dwsGitRiskProbe.mockResolvedValue(risk("p1", "main"));
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+    const blocked = { ...item("i1", "缓存的受阻事项"), status: "blocked" as const };
+    render(<OverviewPanel {...overviewProps("p1", {
+      items: [blocked], itemsStatus, itemsError: itemsStatus === "error" ? "读取失败" : null,
+    })} />);
+    await screen.findByText("main");
+    const next = within(screen.getByRole("region", { name: "下一步" }));
+    expect(next.getByText("查看开发事项")).toBeTruthy();
+    expect(next.queryByText(/待办 0 · 进行中 0 · 受阻 1/)).toBeNull();
+    expect(next.queryByText(/解除 1 项受阻事项/)).toBeNull();
+    const recent = within(screen.getByRole("region", { name: "最近开发事项" }));
+    expect(recent.getByText("上次读取")).toBeTruthy();
+    expect(recent.getByText("缓存的受阻事项")).toBeTruthy();
+  });
+
+  it("同一 workspace 重新关联仓库时重新探测并隔离旧仓库快照及迟到响应", async () => {
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+    const oldRefresh = deferred<ReturnType<typeof risk>>();
+    const newProbe = deferred<ReturnType<typeof risk>>();
+    api.dwsGitRiskProbe
+      .mockResolvedValueOnce(risk("p1", "branch-A"))
+      .mockReturnValueOnce(oldRefresh.promise)
+      .mockReturnValueOnce(newProbe.promise);
+    const oldProps = overviewProps("p1");
+    const view = render(<OverviewPanel {...oldProps} />);
+    await screen.findByText("branch-A");
+    fireEvent.click(screen.getByRole("button", { name: "刷新仓库状态" }));
+    expect(api.dwsGitRiskProbe).toHaveBeenCalledTimes(2);
+
+    // 同一 workspace ID 不触发 remount；关联的开发仓库 ID 和目录才改变。
+    const nextRepo = devProject("p2");
+    view.rerender(<OverviewPanel {...oldProps}
+      project={{ ...oldProps.project, devProjectId: nextRepo.id, devProjectName: nextRepo.name }}
+      devProject={nextRepo} />);
+    expect(screen.queryByText("branch-A")).toBeNull();
+    expect(screen.getByText("正在读取仓库状态")).toBeTruthy();
+    expect(api.dwsGitRiskProbe).toHaveBeenCalledTimes(3);
+
+    newProbe.resolve(risk("p2", "branch-B"));
+    await screen.findByText("branch-B");
+    await act(async () => {
+      oldRefresh.resolve(risk("p1", "branch-A-late"));
+      await oldRefresh.promise;
+    });
+    expect(screen.queryByText("branch-A-late")).toBeNull();
+    expect(screen.getByText("branch-B")).toBeTruthy();
+    expect(api.dwsGitRiskProbe).toHaveBeenLastCalledWith("p1");
+  });
+
+  it("关联仓库 ID 不变但根路径改变时，旧分支与风险不能冒充新目录", async () => {
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+    const nextProbe = deferred<ReturnType<typeof risk>>();
+    api.dwsGitRiskProbe
+      .mockResolvedValueOnce(risk("p1", "original-branch"))
+      .mockReturnValueOnce(nextProbe.promise);
+    const oldProps = overviewProps("p1");
+    const view = render(<OverviewPanel {...oldProps} />);
+    await screen.findByText("original-branch");
+
+    const newRoot = "D:/repos/replaced";
+    view.rerender(<OverviewPanel {...oldProps}
+      devProject={{ ...devProject("p1"), rootPath: newRoot }} />);
+    expect(screen.queryByText("original-branch")).toBeNull();
+    expect(api.dwsGitRiskProbe).toHaveBeenCalledTimes(2);
+    const next = risk("p1", "new-root-branch");
+    next.risk.repos[0].rootPath = newRoot;
+    nextProbe.resolve(next);
+    await screen.findByText("new-root-branch");
+  });
+
+  it("共享路径风险未能核对时，概览不把未知状态表示为无风险", async () => {
+    api.dwsBuildTrace.mockResolvedValue(buildTrace("build-A"));
+    const known = risk("p1", "working-branch");
+    api.dwsGitRiskProbe.mockResolvedValue({
+      risk: {
+        ...known.risk,
+        risks: [{
+          code: "public_paths_unverified", level: "warn", severity: "unknown",
+          message: "共享路径读取不完整", files: [],
+        }],
+      },
+    });
+    render(<OverviewPanel {...overviewProps("p1")} />);
+    await screen.findByText("1 项 Git 风险待核对");
+    expect(screen.getByText(/不代表没有风险/)).toBeTruthy();
+    expect(screen.getByText(/待核对 1/)).toBeTruthy();
   });
 
   it("刷新 Git 探测失败时保留上次结果并在卡片内提示重试，不退回空态", async () => {

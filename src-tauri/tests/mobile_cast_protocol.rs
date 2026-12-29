@@ -9,6 +9,7 @@
 use task_dock_lib::mobile_sync::cast::protocol::{
     average_fps, cast_port_for, decode_frame_header, encode_frame_header, parse_handshake,
     HandshakeReject, MAX_FRAME_BYTES, MAX_HANDSHAKE_BYTES, PROTOCOL_VERSION,
+    PROTOCOL_VERSION_CONTROL,
 };
 
 #[test]
@@ -41,8 +42,21 @@ fn parses_valid_handshake() {
 fn rejects_bad_handshakes() {
     assert_eq!(parse_handshake("").unwrap_err(), HandshakeReject::Invalid);
     assert_eq!(
-        parse_handshake(r#"{"v":2,"ticket":"0123456789abcdef0123456789abcdef"}"#).unwrap_err(),
+        parse_handshake(r#"{"v":3,"ticket":"0123456789abcdef0123456789abcdef"}"#).unwrap_err(),
         HandshakeReject::UnsupportedVersion
+    );
+    // v2 是受控模式：缺 session_id / scopes / grant 一律 invalid_control。
+    assert_eq!(
+        parse_handshake(r#"{"v":2,"ticket":"0123456789abcdef0123456789abcdef"}"#).unwrap_err(),
+        HandshakeReject::InvalidControl
+    );
+    // v1 只读投屏不得夹带受控字段。
+    assert_eq!(
+        parse_handshake(
+            r#"{"v":1,"ticket":"0123456789abcdef0123456789abcdef","session_id":"0123456789abcdef0123456789abcdef"}"#
+        )
+        .unwrap_err(),
+        HandshakeReject::InvalidControl
     );
     // 票据必须 32 位小写 hex。
     assert_eq!(
@@ -64,6 +78,31 @@ fn rejects_bad_handshakes() {
         "x".repeat(MAX_HANDSHAKE_BYTES)
     );
     assert_eq!(parse_handshake(&long).unwrap_err(), HandshakeReject::TooLong);
+}
+
+#[test]
+fn parses_valid_v2_handshake_and_rejects_bad_control_fields() {
+    let line = r#"{"v":2,"ticket":"0123456789abcdef0123456789abcdef","device":"abc12345","w":1080,"h":2400,"fmt":"jpeg","fps":5,"session_id":"11111111111111111111111111111111","scopes":["SCREEN_VIEW","INPUT_TOUCH"],"grant":{"grant_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","session_id":"11111111111111111111111111111111","session_nonce":"fedcba9876543210fedcba9876543210","device_uid":"abc12345","scopes":["SCREEN_VIEW","INPUT_TOUCH"],"auth_method":"device_credential","issued_at":1000,"expires_at":61000,"signature":"AAAA"}}"#;
+    let parsed = parse_handshake(line).unwrap();
+    assert_eq!(parsed.v, PROTOCOL_VERSION_CONTROL);
+    assert!(parsed.is_control());
+    assert_eq!(parsed.session_id.as_deref(), Some("11111111111111111111111111111111"));
+    assert_eq!(parsed.scopes, vec!["SCREEN_VIEW", "INPUT_TOUCH"]);
+    assert!(parsed.grant.is_some());
+
+    // 未知 scope / 重复 scope / 非法 session_id 一律按 invalid_control 拒绝。
+    let unknown = line.replace("INPUT_TOUCH", "INPUT_KEYBOARD");
+    assert_eq!(parse_handshake(&unknown).unwrap_err(), HandshakeReject::InvalidControl);
+    let duplicate = line.replace(
+        r#""scopes":["SCREEN_VIEW","INPUT_TOUCH"],"grant""#,
+        r#""scopes":["SCREEN_VIEW","SCREEN_VIEW"],"grant""#,
+    );
+    assert_eq!(parse_handshake(&duplicate).unwrap_err(), HandshakeReject::InvalidControl);
+    let bad_session = line.replace(r#""session_id":"11111111111111111111111111111111""#, r#""session_id":"not-hex""#);
+    assert_eq!(parse_handshake(&bad_session).unwrap_err(), HandshakeReject::InvalidControl);
+    // v2 不得省略 grant。
+    let no_grant = r#"{"v":2,"ticket":"0123456789abcdef0123456789abcdef","session_id":"11111111111111111111111111111111","scopes":["SCREEN_VIEW"]}"#;
+    assert_eq!(parse_handshake(no_grant).unwrap_err(), HandshakeReject::InvalidControl);
 }
 
 #[test]

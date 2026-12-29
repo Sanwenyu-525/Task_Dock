@@ -9,7 +9,7 @@
 //!
 //! ## 约定
 //! - 新命令命名前缀 `dws_`（避免与既有 `dev_*` 命令冲突），形参见 `project_workspace.rs`：
-//!   `*_impl(db, ...)` 纯业务实现 + 薄 `#[tauri::command]` 包装。
+//!   `*_impl(db, ...)` 纯业务实现 + 薄 `#[tauri::command(async)]` 包装。
 //! - 写入门禁：`kind = development` 且 `status = active`；读取允许归档（只读）。
 //! - Git / Worktree 探测**只读**：只允许 `rev-parse` / `status --porcelain` /
 //!   `worktree list` / `log` 之类读取调用，或复用既有 `devwork::git::probe`；
@@ -82,6 +82,7 @@ CREATE INDEX idx_dws_workspace_probes_project
 );
 
 mod build_commit;
+pub mod build_run;
 mod gate;
 mod ledger;
 mod links;
@@ -96,7 +97,7 @@ pub use risk::*;
 pub use types::*;
 // ── Tauri 命令薄包装（参数名由前端 invoke 以 camelCase 传入）────────────
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dws_development_summary(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -106,7 +107,7 @@ pub fn dws_development_summary(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn dws_task_link_save(
     db: State<'_, Arc<Db>>,
@@ -132,7 +133,7 @@ pub fn dws_task_link_save(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dws_task_link_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -143,7 +144,7 @@ pub fn dws_task_link_list(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dws_task_link_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -153,7 +154,7 @@ pub fn dws_task_link_delete(
     Ok(DwsOk { ok: true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dws_task_handoff(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -164,7 +165,7 @@ pub fn dws_task_handoff(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dws_build_trace(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -175,7 +176,7 @@ pub fn dws_build_trace(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub async fn dws_build_commit<R: tauri::Runtime>(
     window: tauri::Window<R>,
     db: State<'_, Arc<Db>>,
@@ -195,7 +196,7 @@ pub async fn dws_build_commit<R: tauri::Runtime>(
     .map_err(|_| AppError::Unavailable("构建提交核对任务未完成".into()))?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dws_git_risk_probe(
     db: State<'_, Arc<Db>>,
     project_id: String,

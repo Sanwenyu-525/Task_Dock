@@ -26,6 +26,14 @@ pub fn main_entry(args: Vec<String>) -> i32 {
             return 6;
         }
     };
+    // Private proposal submission is already authenticated; keep its bounded
+    // stdin payload and immutable private receipt outside the generic audit.
+    if args.get(0).is_some_and(|v| v == "agent")
+        && args.get(1).is_some_and(|v| v == "handoff")
+        && args.get(2).is_some_and(|v| v == "proposal-submit")
+    {
+        return agent::private_proposal_submit(&db, &principal, &args);
+    }
     let cli = Cli {
         json: has_flag(&args, "--json"),
         limit: 0,

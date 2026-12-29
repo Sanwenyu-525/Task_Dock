@@ -11,7 +11,8 @@
 
 import type { FileJobSnapshot, FsOpReport } from "../../lib/bridge";
 import type { MessageKey } from "../../i18n";
-import { confirmedSucceededPaths, reportFromJob } from "../../lib/filesWorkspace/fileJobs";
+import { confirmedSucceededPaths, refreshFileJobs, reportFromJob } from "../../lib/filesWorkspace/fileJobs";
+import { normalizeError } from "../../lib/errors";
 import {
   reasonKeyForCategory,
   summarizeOpReport,
@@ -96,6 +97,36 @@ export function showFsOpOutcome(args: {
 /** 供测试与诊断面板复用：把报告压成一行摘要（不含路径）。 */
 export function describeOpSummary(summary: FsOpSummary): string {
   return `ok=${summary.ok} failed=${summary.failed} partial=${summary.partial} skipped=${summary.skipped} code=${summary.dominantCode ?? "-"}`;
+}
+
+export type FileJobReceiptPhase = "before" | "start" | "finish" | "settled";
+
+/** 提交/终态回执丢失不是物理操作失败。只对真实受影响目录和已存在的队列做只读对账，绝不重发。
+ * 只有 start 的明确结构化前置拒绝能证明未接受操作；finish 的 NOT_FOUND 也不证明没有副作用。
+ * before/settled 的本地异常保留原错误，不把已知终态或未发出操作伪称未知。 */
+export function showFileJobReceiptIssue(args: {
+  phase: FileJobReceiptPhase;
+  cause?: unknown;
+  refresh: () => void;
+  t: Translator;
+  showToast: ShowToast;
+}): boolean {
+  const { phase, cause, refresh, t, showToast } = args;
+  const err = cause === undefined ? undefined : normalizeError(cause);
+  const rejectedBeforeEnqueue = phase === "start" && err && !err.legacy &&
+    ["VALIDATION_ERROR", "PERMISSION_DENIED", "PERMISSION_REQUIRED", "NOT_FOUND",
+      "CONFLICT", "UNSUPPORTED"].includes(err.code);
+  if (phase === "before" || phase === "settled" || rejectedBeforeEnqueue) {
+    showToast(err?.message ?? normalizeError(cause).message, { kind: "error" });
+    return false;
+  }
+  // 队列不按名称/路径匹配任务，也不以查无记录推断未执行。
+  void refreshFileJobs().catch(() => {});
+  try { refresh(); } catch { /* 只读对账失败仍不能断定物理结果。 */ }
+  showToast(err
+    ? t("fw.queue.outcomeUnconfirmedReason", { reason: err.message })
+    : t("fw.queue.outcomeUnconfirmed"), { kind: "warning" });
+  return true;
 }
 
 export type FileJobOutcome = "ok" | "partial" | "cancelled" | "lost" | "unknown";

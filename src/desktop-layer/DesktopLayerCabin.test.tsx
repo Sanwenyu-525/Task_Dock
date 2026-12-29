@@ -31,7 +31,7 @@ vi.mock("../lib/bridge/desktopLayer", async (importOriginal) => {
     ...actual,
     desktopLayerStatus: () => status(),
     desktopLayerSetScene: (scene: string) => setScene(scene),
-    desktopLayerCloseCabin: () => closeCabin(),
+    desktopLayerCloseCabin: (revision?: string) => closeCabin(revision),
     desktopLayerDesktopFiles: () => desktopFiles(),
     desktopLayerMetrics: () => metrics(),
     desktopLayerAgenda: (month?: string) => agenda(month),
@@ -60,7 +60,7 @@ vi.mock("../lib/globalSearchBridge", async (importOriginal) => {
   return { ...actual, globalSearch: (...args: unknown[]) => globalSearch(...args) };
 });
 
-import type { DesktopLayerStatus } from "../lib/bridge/desktopLayer";
+import type { DesktopFiles, DesktopLayerStatus } from "../lib/bridge/desktopLayer";
 import DesktopLayerCabin from "./DesktopLayerCabin";
 
 const RUNNING: DesktopLayerStatus = {
@@ -318,6 +318,39 @@ describe("DesktopLayerCabin", () => {
     await waitFor(() => expect(closeCabin).toHaveBeenCalled());
   });
 
+  it("桌面搜索入口只展示统一搜索，管理入口回到原桌面舱；明确目标打开清除旧查询", async () => {
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-grid");
+    const root = screen.getByTestId("desktop-layer-cabin");
+    const handler = listen.mock.calls.find(([name]) => name === "desktop-layer://cabin")![1] as (event: { payload: unknown }) => void;
+    const emit = (focus_search: boolean, zone: string | null = null) => act(async () => {
+      handler({ payload: { open: true, reason: "layer", focus_search, zone, panel: null } });
+    });
+    await emit(true);
+    expect(root.getAttribute("data-mode")).toBe("search");
+    expect(screen.queryByTestId("desktop-layer-cabin-grid")).toBeNull();
+    await screen.findByTestId("desktop-layer-cabin-search-hint");
+    const input = screen.getByTestId("desktop-layer-cabin-search") as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    fireEvent.change(input, { target: { value: "周报" } });
+    await waitFor(() => expect(globalSearch).toHaveBeenCalledWith("周报", null, 6));
+    await screen.findByTestId("desktop-layer-cabin-search-results");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input.value).toBe("");
+    expect(screen.queryByTestId("desktop-layer-cabin-grid")).toBeNull();
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-show-management"));
+    expect(root.getAttribute("data-mode")).toBe("cabin");
+    await screen.findByTestId("desktop-layer-cabin-grid");
+    fireEvent.change(input, { target: { value: "周报" } });
+    await emit(false, "apps");
+    expect(input.value).toBe("");
+    await screen.findByTestId("desktop-layer-cabin-grid");
+    expect(screen.queryByTestId("desktop-layer-cabin-search-results")).toBeNull();
+    await emit(true);
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(closeCabin).toHaveBeenCalled());
+  });
+
   it("Esc 先清空搜索，再按一次收起桌面舱", async () => {
     render(<DesktopLayerCabin />);
     await screen.findByTestId("desktop-layer-cabin-grid");
@@ -353,5 +386,259 @@ describe("DesktopLayerCabin", () => {
       });
     });
     expect(screen.queryByTestId("desktop-layer-cabin-tray")).toBeNull();
+  });
+});
+
+describe("shortcut-display R1 real cabin", () => {
+  it("常用应用网格显示简称且双击打开真实.lnk路径", async () => {
+    render(<DesktopLayerCabin />);
+    const root = await screen.findByTestId("desktop-layer-cabin");
+    await waitFor(() => expect(root.hasAttribute("data-open")).toBe(true));
+    await screen.findByTestId("desktop-layer-cabin-grid");
+    // Open the actual apps capsule entry; the initial zone must be chosen
+    // from the native cabin event, not from a premature boot-time click.
+    const call = listen.mock.calls.find(([name]) => name === "desktop-layer://cabin");
+    expect(call).toBeTruthy();
+    const handler = call![1] as (event: { payload: unknown }) => void;
+    await act(async () => {
+      handler({payload:{open:true,reason:"layer",focus_search:false,zone:"apps",panel:null}});
+    });
+    const cell = await waitFor(() => {
+      expect(screen.getByTestId("desktop-layer-cabin-zone-apps").getAttribute("aria-pressed")).toBe("true");
+      const node = screen.getAllByTestId("desktop-layer-cabin-file").find(
+        (entry) => entry.getAttribute("title") === "C:/Desktop/钉钉.lnk",
+      );
+      expect(node).toBeTruthy();
+      return node!;
+    });
+    const label = cell.querySelector(".dlc-file-name")?.textContent;
+    expect(cell.getAttribute("title")).toBe("C:/Desktop/钉钉.lnk");
+    fireEvent.doubleClick(cell);
+    await waitFor(() => expect(fsOpen).toHaveBeenCalledWith("C:/Desktop/钉钉.lnk"));
+    expect(label).toBe("钉钉");
+  });
+  it("最近文件显示简称，但打开保持原路径", async () => {
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-grid");
+    const row = await waitFor(() => {
+      const node = document.querySelector<HTMLButtonElement>('.dlc-recent[title="C:/Desktop/钉钉.lnk"]');
+      expect(node).not.toBeNull();
+      return node!;
+    });
+    const label = row.querySelector(".dlc-recent-name")?.textContent;
+    fireEvent.click(row);
+    await waitFor(() => expect(fsOpen).toHaveBeenCalledWith("C:/Desktop/钉钉.lnk"));
+    expect(label).toBe("钉钉");
+  });
+  it("搜索原始扩展名仍命中，结果显示简称并仅打开原路径", async () => {
+    globalSearch.mockResolvedValue({query:".lnk",groups:[],total_returned:0});
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-grid");
+    fireEvent.change(screen.getByTestId("desktop-layer-cabin-search"), {target:{value:".lnk"}});
+    const row = await screen.findByTestId("desktop-layer-cabin-result-0");
+    const label = row.querySelector(".dlc-result-text b")?.textContent;
+    fireEvent.click(row);
+    await waitFor(() => expect(fsOpen).toHaveBeenCalledWith("C:/Desktop/钉钉.lnk"));
+    expect(label).toBe("钉钉");
+  });
+});
+
+
+describe("cabin-zone-intent R1 actual runtime", () => {
+  function delayed<T>() {
+    let resolve!: (value:T) => void;
+    const promise = new Promise<T>(done => { resolve = done; });
+    return {promise, resolve};
+  }
+  const files: DesktopFiles = {
+    user_desktop:"C:/Desktop",public_desktop:null,
+    items:[
+      {id:"d1",name:"Task_Dock",path:"C:/Desktop/Task_Dock",is_dir:true,ext:"",size:0,modified_ms:300,zone:"dev"},
+      {id:"d2",name:"report.md",path:"C:/Desktop/report.md",is_dir:false,ext:"md",size:12,modified_ms:200,zone:"docs"},
+      {id:"d3",name:"钉钉.lnk",path:"C:/Desktop/钉钉.lnk",is_dir:false,ext:"lnk",size:12,modified_ms:100,zone:"apps"},
+    ],
+  };
+  const rawByZone = {docs:"C:/Desktop/report.md",dev:"C:/Desktop/Task_Dock",apps:"C:/Desktop/钉钉.lnk"} as const;
+  type FixtureZone = keyof typeof rawByZone;
+  async function emitCabin(open:boolean,zone:FixtureZone|null=null) {
+    const calls = await waitFor(() => {
+      const call = listen.mock.calls.find(([name]) => name === "desktop-layer://cabin");
+      expect(call).toBeTruthy();
+      return call!;
+    });
+    const handler = calls[1] as (event:{payload:unknown})=>void;
+    await act(async()=>{handler({payload:{open,reason:"layer",focus_search:false,zone,panel:null}});});
+  }
+  async function waitOpen() {
+    const root = await screen.findByTestId("desktop-layer-cabin");
+    await waitFor(()=>expect(root.hasAttribute("data-open")).toBe(true));
+    return root;
+  }
+  async function waitZone(zone:FixtureZone) {
+    await waitFor(()=>{
+      expect(screen.getByTestId("desktop-layer-cabin-zone-"+zone).getAttribute("aria-pressed")).toBe("true");
+      const item = screen.getAllByTestId("desktop-layer-cabin-file").find(el=>el.getAttribute("title")===rawByZone[zone]);
+      expect(item).toBeTruthy();
+    });
+  }
+  async function selectZone(zone:FixtureZone) {
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-zone-"+zone));
+    await waitZone(zone);
+  }
+  function nativeStatus(revision: string, open: boolean, focusSearch=false, zone: string | null=null, panel: "note" | "shelf" | null=null): DesktopLayerStatus {
+    return { ...RUNNING, cabin_open: open, cabin_intent: { revision, open, focus_search: focusSearch, zone, panel } };
+  }
+  async function emitRevision(revision: string, open: boolean, focusSearch=false, zone: string | null=null, panel: "note" | "shelf" | null=null) {
+    const call = listen.mock.calls.find(([name]) => name === "desktop-layer://cabin")!;
+    const handler = call[1] as (event: { payload: unknown }) => void;
+    await act(async () => handler({ payload: { revision, open, focus_search: focusSearch, zone, panel } }));
+  }
+  it("冷启动错过事件，从原生 status 恢复快速搜索，并忽略同代重复与更旧关闭", async () => {
+    status.mockResolvedValue(nativeStatus("9007199254740993",true,true));
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-search-hint");
+    const root=screen.getByTestId("desktop-layer-cabin");
+    const input=screen.getByTestId("desktop-layer-cabin-search") as HTMLInputElement;
+    expect(root.getAttribute("data-mode")).toBe("search");
+    fireEvent.change(input,{target:{value:"周报"}});
+    await emitRevision("9007199254740993",true,true);
+    await emitRevision("9007199254740992",false);
+    expect(input.value).toBe("周报");
+    expect(root.hasAttribute("data-open")).toBe(true);
+    // Newer intent, including an explicit full-cabin target, clears old query.
+    await emitRevision("9007199254740994",true,false,"apps");
+    expect(input.value).toBe("");
+    expect(root.getAttribute("data-mode")).toBe("cabin");
+    await waitZone("apps");
+  });
+
+  it("冷启动快照直达暂存托盘，重复同代事件不改变用户手动收起", async () => {
+    status.mockResolvedValue(nativeStatus("8",true,false,null,"shelf"));
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-tray");
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-shelf-btn"));
+    expect(screen.queryByTestId("desktop-layer-cabin-tray")).toBeNull();
+    await emitRevision("8",true,false,null,"shelf");
+    expect(screen.queryByTestId("desktop-layer-cabin-tray")).toBeNull();
+  });
+
+  it("旧文件打开异步完成，不能再发关闭当前新搜索意图的 IPC", async () => {
+    const pending=delayed<void>();
+    fsOpen.mockReturnValueOnce(pending.promise);
+    status.mockResolvedValue(nativeStatus("10",true,true));
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-search-hint");
+    fireEvent.change(screen.getByTestId("desktop-layer-cabin-search"),{target:{value:"report"}});
+    await screen.findByText("report.md",{exact:true});
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-result-0"));
+    await waitFor(()=>expect(fsOpen).toHaveBeenCalledWith("C:/Desktop/report.md"));
+    await emitRevision("11",true,true);
+    await screen.findByTestId("desktop-layer-cabin-search-hint");
+    await act(async()=>{pending.resolve();});
+    expect(closeCabin).not.toHaveBeenCalled();
+    expect(screen.getByTestId("desktop-layer-cabin").getAttribute("data-mode")).toBe("search");
+  });
+
+  it("关闭携带精确意图 revision；旧关闭回执到达时不覆盖更新开舱", async () => {
+    const reply=delayed<DesktopLayerStatus>();
+    status.mockResolvedValue(nativeStatus("12",true,true));
+    closeCabin.mockReturnValueOnce(reply.promise);
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-search-hint");
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-close"));
+    await waitFor(()=>expect(closeCabin).toHaveBeenCalledWith("12"));
+    await emitRevision("14",true,false,"apps");
+    await waitZone("apps");
+    await act(async()=>{reply.resolve(nativeStatus("13",false));});
+    expect(screen.getByTestId("desktop-layer-cabin").hasAttribute("data-open")).toBe(true);
+    await waitZone("apps");
+  });
+
+  it("关闭失败读回同代仍打开，不把 IPC 失败伪装成成功", async () => {
+    status.mockResolvedValue(nativeStatus("16",true,true));
+    closeCabin.mockRejectedValueOnce(new Error("fixture close failed"));
+    render(<DesktopLayerCabin />);
+    await screen.findByTestId("desktop-layer-cabin-search-hint");
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-close"));
+    await waitFor(()=>expect(status).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("desktop-layer-cabin").hasAttribute("data-open")).toBe(true);
+    expect(screen.getByTestId("desktop-layer-cabin").getAttribute("data-mode")).toBe("search");
+    closeCabin.mockResolvedValueOnce(nativeStatus("17",false));
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-close"));
+    await waitFor(()=>expect(closeCabin).toHaveBeenCalledTimes(2));
+    expect(closeCabin.mock.calls[1]).toEqual(["16"]);
+    await waitFor(()=>expect(screen.getByTestId("desktop-layer-cabin").hasAttribute("data-open")).toBe(false));
+  });
+
+  it("真实开舱事件与用户主动分区确定后，较早初始status不能关闭已打开舱或复位选择",async()=>{
+    const initial=delayed<DesktopLayerStatus>();
+    status.mockReturnValueOnce(initial.promise);
+    render(<DesktopLayerCabin />);
+    await emitCabin(true,"apps");const root=await waitOpen();await waitZone("apps");
+    await selectZone("dev");
+    await act(async()=>{initial.resolve({...RUNNING,cabin_open:false});});
+    expect(root.hasAttribute("data-open")).toBe(true);
+    await waitZone("dev");
+  });
+  it("已打开后用户切换，下一次同名明确原生分区事件仍重新定位",async()=>{
+    render(<DesktopLayerCabin />);await waitOpen();await screen.findByTestId("desktop-layer-cabin-grid");
+    await emitCabin(true,"apps");await waitZone("apps");
+    await selectZone("dev");
+    await emitCabin(true,"apps");await waitZone("apps");
+  });
+  it("初读文件未返回时主动选分区，真实数据晚到不得覆盖该意图",async()=>{
+    const list=delayed<DesktopFiles>();
+    desktopFiles.mockReturnValueOnce(list.promise);
+    render(<DesktopLayerCabin />);await waitOpen();
+    await waitFor(()=>expect(desktopFiles).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-zone-apps"));
+    await waitFor(()=>expect(screen.getByTestId("desktop-layer-cabin-zone-apps").getAttribute("aria-pressed")).toBe("true"));
+    await act(async()=>{list.resolve(files);});
+    await waitZone("apps");
+  });
+  it("普通已开事件保留本代手动选择，关闭后普通重新开启依原默认规则定位文档",async()=>{
+    render(<DesktopLayerCabin />);await waitOpen();await screen.findByTestId("desktop-layer-cabin-grid");
+    await emitCabin(true,"apps");await waitZone("apps");
+    await selectZone("dev");
+    await emitCabin(true,null);await waitZone("dev");
+    await emitCabin(false,null);
+    expect(screen.getByTestId("desktop-layer-cabin").hasAttribute("data-open")).toBe(false);
+    await emitCabin(true,null);await waitOpen();await waitZone("docs");
+  });
+  it("场景隐藏当前分区时按既有顺序回退，恢复日常保持已经有效的分区",async()=>{
+    render(<DesktopLayerCabin />);await waitOpen();await screen.findByTestId("desktop-layer-cabin-grid");
+    await emitCabin(true,"docs");await waitZone("docs");
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-scene-coding"));
+    await waitFor(()=>expect(screen.getByTestId("desktop-layer-cabin").getAttribute("data-scene")).toBe("coding"));
+    expect(screen.queryByTestId("desktop-layer-cabin-zone-docs")).toBeNull();
+    await waitZone("dev");
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-scene-daily"));
+    await waitFor(()=>expect(screen.getByTestId("desktop-layer-cabin").getAttribute("data-scene")).toBe("daily"));
+    await waitZone("dev");
+  });
+  it("较早关闭操作的延迟响应不能再关闭后续真实重新开舱",async()=>{
+    const reply=delayed<DesktopLayerStatus>();
+    closeCabin.mockReturnValueOnce(reply.promise);
+    render(<DesktopLayerCabin />);await waitOpen();await screen.findByTestId("desktop-layer-cabin-grid");
+    await emitCabin(true,"apps");await waitZone("apps");
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-close"));
+    await waitFor(()=>expect(closeCabin).toHaveBeenCalledTimes(1));
+    await emitCabin(false,null);
+    await emitCabin(true,"dev");const root=await waitOpen();await waitZone("dev");
+    await act(async()=>{reply.resolve({...RUNNING,cabin_open:false});});
+    expect(root.hasAttribute("data-open")).toBe(true);
+    await waitZone("dev");
+  });
+  it("场景切换请求失败不吞掉仍然真实有效的初始场景读回",async()=>{
+    const initial=delayed<DesktopLayerStatus>();
+    status.mockReturnValueOnce(initial.promise);
+    setScene.mockRejectedValueOnce(new Error("synthetic scene error"));
+    render(<DesktopLayerCabin />);
+    await emitCabin(true,"docs");await waitOpen();await waitZone("docs");
+    fireEvent.click(screen.getByTestId("desktop-layer-cabin-scene-coding"));
+    await waitFor(()=>expect(setScene).toHaveBeenCalledWith("coding"));
+    await act(async()=>{initial.resolve({...RUNNING,scene:"writing"});});
+    await waitFor(()=>expect(screen.getByTestId("desktop-layer-cabin").getAttribute("data-scene")).toBe("writing"));
+    await waitZone("docs");
   });
 });

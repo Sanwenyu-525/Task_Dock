@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render as renderRTL, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FeatureTaskLinks } from "../../../../components/roadmap/FeatureTaskLinks";
+import { createFeatureTaskRecoveryStore, FeatureTaskRecoveryStoreContext } from "../../../../components/roadmap/featureTaskCreationPending";
 import { AppError } from "../../../../lib/errors";
 import type { EntityRef } from "../../../../lib/developmentLifecycle";
 import { useUiStore } from "../../../../store/useUiStore";
@@ -41,7 +43,15 @@ const openContext = vi.fn();
 const originalOpen = useUiStore.getState().openContext;
 const originalRefresh = useTasksStore.getState().refresh;
 const refreshTasks = vi.fn(async () => {});
+// A test case models one independent WebView session. Within a case the
+// provider survives rerenders, portal closes and entrance switches.
+let session = createFeatureTaskRecoveryStore();
+function render(ui: ReactNode) {
+  return renderRTL(ui, { wrapper: ({ children }) =>
+    <FeatureTaskRecoveryStoreContext.Provider value={session}>{children}</FeatureTaskRecoveryStoreContext.Provider> });
+}
 beforeEach(() => {
+  session = createFeatureTaskRecoveryStore();
   vi.resetAllMocks();
   localStorage.clear();
   useUiStore.setState({ openContext });

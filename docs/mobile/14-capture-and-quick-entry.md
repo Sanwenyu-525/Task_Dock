@@ -331,4 +331,50 @@ JS 侧（`src/screens/CaptureScreen.tsx` voice 模式）：运行时申请 `RECO
   确认卡、`saveCapture` 可选 `task` 结构化字段；语音转文字后结构化直接进确认卡；§2.2 任务行与
   §8 表格同步。测试 132 文件 / 1440 例通过；无真机、未重打 APK，见
   `apps/mobile/tmp/acceptance/quick-task-parse-20261223/report.md`。
+- 2026-12-26 第六轮（用户反馈修复，`CaptureScreen.tsx`）：
+  - **转成文字误报缺麦克风权限**：原代码只在进入语音页时探测一次 `getSpeechCapabilities()`，
+    授权前探测到的旧 `reason`（「缺少麦克风权限，无法语音识别」）会一直挂在「转成文字」下方，
+    即使之后已授权且录音保存可用。现在只在「转成文字」分段探测，并在麦克风授权返回后立即重探；
+    应用从后台回到前台也重探；识别失败时按 `classifyVoiceError` 对最新能力归类提示。
+  - **创建任务后的反馈与去向**：保存去向为任务且本次新建成功时，Toast 改为「已创建任务：<标题>」
+    （重复提交命中幂等则提示「这条任务已经创建过，没有重复创建」），结果卡显示「任务已创建」、
+    任务标题、按实际落点显示「已加入「任务」页的「无日期 / 今天 / 本周 / 以后」分组，可在任务页查看或继续编辑。」
+    （分组名由 `taskGroups.ts` 的 `pendingTaskGroupTitle` 计算，与任务页分组头同源；旧文案写的是
+    任务页里不存在的「待处理分组」），并提供「查看任务」（直达 `task_detail`）、「继续采集」「完成并返回」。
+  - 回归用例：`src/screens/__tests__/captureSpeechPermissionAndTaskFeedback.test.ts`。
+  - **真机验收（2026-12-26，v0.1.32 / vc81，vivo V2323A / Android 16）**：撤销麦克风权限进入
+    「转成文字」先是「缺少麦克风权限，无法语音识别」，点麦克风圆钮弹系统权限弹窗，允许后约 1.8s
+    提示刷新为「识别结果会经过系统语音服务」（该步 vc79）；vc81 上创建任务得到 Toast「完成 · 已创建
+    任务：<标题>」、结果卡「任务已创建」+ 标题 + 去向说明 + 「查看任务 / 继续采集 / 完成」，点
+    「查看任务」直达详情，任务页与首页计数各 +1，任务页搜索可见该任务位于「无日期」分组；验收后已
+    删除测试任务并还原计数。结果卡去向文案按实际分组名显示的修复待下个 APK 真机复核。证据见
+    `tmp/acceptance/mobile-feedback-fixes-20261226/report.md`。
+- 2026-12-26 权限弹窗补齐：采集页「拍照」（`openCamera`）申请相机权限被系统永久拒绝时，
+  以及「录音保存」/「转成文字」申请麦克风返回 `NEVER_ASK_AGAIN` 时，由原来的 Toast 改为应用内
+  Alert「需要相机权限 / 需要麦克风权限」，提供「去设置」直达系统设置页；可再次询问时仍由系统
+  权限弹窗直接询问。拍照采集页 `CaptureCameraScreen.tsx` 与文档扫描页 `CaptureScanScreen.tsx`
+  未授权进入时自动弹一次系统权限询问，不再询问时弹应用内「需要相机权限」弹窗引导去设置。
+  真机验收（2026-12-26，v0.1.32 / vc81）：麦克风被永久拒绝（`pm set-permission-flags … user-set
+  user-fixed`）时点麦克风圆钮弹应用内「需要麦克风权限」（取消 / 去设置）通过；采集页「拍照」永久
+  拒绝弹窗、`CaptureCameraScreen` / `CaptureScanScreen` 未授权进入自动询问本轮真机未单独走查（单测
+  覆盖）。见 `tmp/acceptance/mobile-feedback-fixes-20261226/report.md`。
+- 2026-12-26 权限弹窗改为应用自己的 `PermissionSheet`，系统设置只做兜底（用户反馈「这个 UI 是原生的
+  吗，不想到设置里手动完成」）：`CaptureScreen.tsx` 的「拍照」「录音保存」「转成文字」不再用原生
+  `Alert.alert`。可再询问时继续弹系统权限询问（Toast 只说「再点一次可重新授权」，不再提系统设置）；
+  仅在相机 `canAskAgain=false` 或麦克风 `NEVER_ASK_AGAIN` 时弹 `PermissionSheet`：拍照主操作
+  「从相册选图」（`pickImages`）、录音/转文字主操作「先用键盘输入」（切回正文 `compose`）；
+  「去系统设置开启相机 / 麦克风」降为底部次要文字链。`CaptureCameraScreen.tsx` /
+  `CaptureScanScreen.tsx` 未授权页面不再用原生弹窗：可再询问时主按钮「授予相机权限」继续弹系统
+  询问；系统不再询问时页面主按钮改为「返回上一页」，「去系统设置开启相机」为底部文字链。
+  回归用例：`captureSpeechPermissionAndTaskFeedback.test.ts`（新增麦克风永久关闭弹层 2 例）。
+  真机验收（2026-12-26，v0.1.33 / vc82，vivo V2323A / Android 16）：麦克风永久拒绝（`user-set
+  user-fixed`）下「说一句」→「转成文字」点麦克风圆钮，不弹原生 Alert，滑出应用自有
+  `PermissionSheet`「麦克风权限已关闭」（主按钮「先用键盘输入」+ 下划线文字链「去系统设置开启
+  麦克风」）；点主按钮弹层关闭并回到正文键盘编辑页（textarea / 拍照相册语音文件 / 保存到 /
+  创建任务）。采集页「拍照」在相机未授权可询问时拉起系统授权弹窗，允许后进入「拍照采集」取景正常。
+  相机永久拒绝时 `PermissionSheet` 主按钮「从相册选图」、麦克风文字链跳系统设置、以及
+  `CaptureCameraScreen` / `CaptureScanScreen` 兜底页本轮未单独真机走查（单测覆盖）。证据见
+  `tmp/acceptance/mobile-permission-ux-20261226/report.md`。
 
+
+- 2026-12-26 文案精简（v0.1.34 / vc83）：说一句/转成文字的录音状态、helper 与底部长说明压成短句（「录音只存本机；转文字由系统识别。」，仍保留「识别结果会经过系统语音服务」）；结果卡去向压成「已加入「任务」页的「<分组>」分组。」，按钮不变；保存到/发送到电脑提示各留一行短句；采集中心/导入/暂存/复核说明改短。详见 `03-ui-spec.md` 同日条。

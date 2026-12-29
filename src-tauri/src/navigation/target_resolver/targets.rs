@@ -216,16 +216,22 @@ pub fn get_target(db: &Db, id: &str) -> AppResult<Option<NavTargetRow>> {
 }
 
 pub fn list_targets(db: &Db, include_hidden: bool) -> AppResult<Vec<NavTargetRow>> {
-    db.with_conn(|conn| {
-        let sql = format!(
-            "SELECT {} FROM navigation_targets {} ORDER BY favorite DESC, use_count DESC, display_name",
-            TARGET_COLS,
-            if include_hidden { "" } else { "WHERE hidden = 0" }
-        );
-        let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map([], row_to_target)?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
-    })
+    db.with_conn(|conn| list_targets_conn(conn, include_hidden))
+}
+
+/// 在调用方已持有的数据库事务/连接上复用同一查询，避免再次获取 writer 锁。
+pub(crate) fn list_targets_conn(
+    conn: &rusqlite::Connection,
+    include_hidden: bool,
+) -> AppResult<Vec<NavTargetRow>> {
+    let sql = format!(
+        "SELECT {} FROM navigation_targets {} ORDER BY favorite DESC, use_count DESC, display_name",
+        TARGET_COLS,
+        if include_hidden { "" } else { "WHERE hidden = 0" }
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map([], row_to_target)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
 }
 
 /// 已保存应用目标的实时运行状态（按 id 返回 `has_window / process_only / not_running / unavailable`）。
@@ -344,7 +350,15 @@ pub fn close_windows_for_target(
     let t = get_target(db, target_id)?
         .ok_or_else(|| AppError::NotFound(format!("导航目标 {target_id} 不存在")))?;
     validate_actionable(&t, "关闭")?;
-    let windows = windows_of_target(&t);
+    let windows = if !t.exe_path.trim().is_empty() {
+        let hint = (!t.window_title_hint.trim().is_empty()).then_some(t.window_title_hint.as_str());
+        super::super::window_manager::close_candidates_for_identity(t.exe_path.trim(), hint)
+    } else {
+        match super::super::window_manager::uwp_family(&t.app_key) {
+            Some(family) => super::super::window_manager::close_candidates_for_family(&family),
+            None => Ok(Vec::new()),
+        }
+    }.map_err(AppError::Unavailable)?;
     let requested = windows.len();
     if requested == 0 {
         return Ok((0, 0, Vec::new()));

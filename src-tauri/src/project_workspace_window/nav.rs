@@ -51,6 +51,13 @@ pub(crate) fn reset_workbench_frame_state() {
     WORKBENCH_CORNER_MILLI.store(2_000, Ordering::Relaxed);
 }
 
+/// 只作废几何指纹、保留角部曲线：同一窗口重新显示/聚焦后按当前真实外框重新套用
+/// 区域，同时沿用前端已下发的 corner 指数——不能借道 `reset_workbench_frame_state`
+/// 把 squircle 降回圆弧，否则原生圆弧会切掉 CSS 超椭圆弧，四角露出白洞。
+pub(crate) fn invalidate_workbench_frame_key() {
+    WORKBENCH_FRAME_KEY.store(0, Ordering::Relaxed);
+}
+
 /// 有效半径：最大化时 0（窗口必须铺满显示器工作区，圆角会在屏幕边缘留缝隙）。
 pub(crate) fn effective_workbench_radius(radius: f64, maximized: bool) -> f64 {
     if maximized {

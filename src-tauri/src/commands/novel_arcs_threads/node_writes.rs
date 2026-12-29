@@ -84,7 +84,7 @@ pub fn character_arc_node_save_in_conn(
             ensure_chapter(conn, project_id, chapter_id)?;
         }
         if let Some(scene_id) = scene_id.as_deref() {
-            ensure_scene(conn, project_id, scene_id)?;
+            ensure_scene(conn, project_id, scene_id, chapter_id.as_deref())?;
         }
         if let Some(event_id) = timeline_event_id.as_deref() {
             ensure_timeline_event(conn, project_id, event_id)?;

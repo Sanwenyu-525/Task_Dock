@@ -22,7 +22,7 @@ export function useContinuityActions(o: Options) {
   const session = useNovelWriteSession(o.projectId, o.archived);
   useEffect(() => { setBusy(false); setRunning(false); setActionError(null); }, [o.projectId, o.data.epoch]);
   async function write(action: () => Promise<void>, run = false) {
-    if (!o.data.current() || !o.data.snapshot || o.data.loading) return;
+    if (!o.data.canWriteData() || !o.data.snapshot) return;
     const ticket = session.begin(); if (!ticket) return;
     setBusy(true); setRunning(run); setActionError(null);
     try { await action(); }
@@ -32,7 +32,8 @@ export function useContinuityActions(o: Options) {
     } finally { if (ticket.finish()) { setBusy(false); setRunning(false); } }
   }
   async function runCheck() {
-    if (!o.data.current()) return;
+    if (!o.data.canWriteData()) return;
+    if (o.scopeKind !== "book" && !o.data.scopeReady[o.scopeKind]) return;
     if (!o.selectedRules.length) { setActionError("至少选择一条检查规则。"); return; }
     if (o.scopeKind !== "book" && !o.scopeId) { setActionError(`请选择要检查的${CONTINUITY_SCOPE_LABELS[o.scopeKind]}。`); return; }
     await write(async () => {

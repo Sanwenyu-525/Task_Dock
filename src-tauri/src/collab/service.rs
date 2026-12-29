@@ -105,7 +105,11 @@ impl<'a> Core<'a> {
         super::issue_disposition::resolve(self.conn, actor, id, revision, reason)
     }
     pub fn close_issue(&self, actor: &Actor, id: &str, revision: i64, reason: &str) -> AppResult<Issue> {
-        super::issue_disposition::close(self.conn, actor, id, revision, reason)
+        super::issue_disposition::close(self.conn, actor, id, revision, reason, None)
+    }
+    pub(crate) fn close_checked(&self, actor: &Actor, id: &str, revision: i64, reason: &str,
+        gate: &crate::development_lifecycle::requirement_close::Prepared) -> AppResult<Issue> {
+        super::issue_disposition::close(self.conn, actor, id, revision, reason, Some(gate))
     }
     pub fn reject_issue(&self, actor: &Actor, id: &str, revision: i64, reason: &str) -> AppResult<Issue> {
         super::issue_disposition::reject(self.conn, actor, id, revision, reason)
@@ -260,7 +264,11 @@ impl<'a> Core<'a> {
     ) -> AppResult<Page<Evidence>> {
         match (subject_kind, subject_id) {
             (Some(kind), Some(id)) => {
-                let items = evidence::list_evidence(self.conn, actor, kind, id)?;
+                let items = if kind == "task" {
+                    evidence::list_task_evidence_for_plan(self.conn, actor, project_id, id)?
+                } else {
+                    evidence::list_evidence(self.conn, actor, kind, id)?
+                };
                 let (page, size, offset) = super::model::page_args(page, page_size);
                 let total = items.len() as i64;
                 let sliced: Vec<Evidence> = items

@@ -25,10 +25,12 @@ const bridge = vi.hoisted(() => ({
   agentSubscribeFails: false,
 }));
 
-vi.mock("../lib/bridge", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../lib/bridge")>();
+vi.mock("../lib/bridge", async () => {
+  // Exercise the real production payload parser, without loading the complete
+  // application IPC barrel into the first timed event-delivery test.
+  const { normalizeAgentChangedPayload } = await import("../lib/bridge/agents");
   return {
-    ...actual,
+    normalizeAgentChangedPayload,
     agentSnapshot: bridge.agentSnapshot,
     actionsFeed: bridge.actionsFeed,
     onAgentChanged: (cb: (payload: unknown) => void) => {
@@ -103,7 +105,10 @@ async function boot() {
   return { ...agentsModule, ...actionsModule, liveModule };
 }
 
-beforeEach(() => {
+let fixture: Awaited<ReturnType<typeof boot>>;
+let detachTestListeners: () => void;
+
+beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers();
   bridge.agentSnapshot.mockReset();
@@ -119,9 +124,20 @@ beforeEach(() => {
   nativeWindow.minimized = false;
   nativeWindow.visible = true;
   setVisibility("visible");
+  // resetModules gives every test a new store. Its module-lifetime visibility
+  // listener belongs to THIS jsdom fixture and must not survive into the next.
+  const registrations = vi.spyOn(document, "addEventListener");
+  detachTestListeners = () => {
+    for (const [name, listener, options] of registrations.mock.calls) {
+      if (name === "visibilitychange") document.removeEventListener(name, listener, options);
+    }
+    registrations.mockRestore();
+  };
+  fixture = await boot();
 });
 
 afterEach(() => {
+  detachTestListeners();
   vi.clearAllTimers();
   vi.useRealTimers();
   setVisibility("visible");
@@ -129,7 +145,7 @@ afterEach(() => {
 
 describe("workbenchLiveSync · Agent 事件", () => {
   it("真实 agent-changed 回调触发本地快照重读并替换旧快照", async () => {
-    const { useAgentsStore, liveModule } = await boot();
+    const { useAgentsStore, liveModule } = fixture;
     const live = liveModule.installWorkbenchLiveSync();
     await live.ready;
 
@@ -143,7 +159,7 @@ describe("workbenchLiveSync · Agent 事件", () => {
   });
 
   it("多个 Agent 事件只安排一次快照，不产生请求风暴", async () => {
-    const { getAgentRefreshMetrics, liveModule } = await boot();
+    const { getAgentRefreshMetrics, liveModule } = fixture;
     const live = liveModule.installWorkbenchLiveSync();
     await live.ready;
 
@@ -161,7 +177,7 @@ describe("workbenchLiveSync · Agent 事件", () => {
     bridge.agentSnapshot
       .mockRejectedValueOnce(new Error("agent snapshot timeout"))
       .mockResolvedValueOnce(NEW_SNAPSHOT);
-    const { useAgentsStore, liveModule } = await boot();
+    const { useAgentsStore, liveModule } = fixture;
     const live = liveModule.installWorkbenchLiveSync();
     await live.ready;
 
@@ -181,7 +197,7 @@ describe("workbenchLiveSync · Agent 事件", () => {
   it("监听初始化失败可见，其余订阅继续；卸载释放全部监听", async () => {
     bridge.agentSubscribeFails = true;
     const errors: Array<[string, string]> = [];
-    const { useActionsStore, liveModule } = await boot();
+    const { useActionsStore, liveModule } = fixture;
     const live = liveModule.installWorkbenchLiveSync({
       onError: (channel, message) => errors.push([channel, message]),
     });
@@ -207,7 +223,7 @@ describe("workbenchLiveSync · Agent 事件", () => {
 
 describe("workbenchLiveSync · 行动与可见性", () => {
   it("Reminder / Notification / 跨窗口失效都会推进本地行动版本", async () => {
-    const { useActionsStore, liveModule } = await boot();
+    const { useActionsStore, liveModule } = fixture;
     const live = liveModule.installWorkbenchLiveSync();
     await live.ready;
 
@@ -225,7 +241,7 @@ describe("workbenchLiveSync · 行动与可见性", () => {
   });
 
   it("窗口隐藏时只记脏，恢复可见后补一次刷新", async () => {
-    const { useAgentsStore, useActionsStore, liveModule } = await boot();
+    const { useAgentsStore, useActionsStore, liveModule } = fixture;
     const live = liveModule.installWorkbenchLiveSync();
     await live.ready;
 
@@ -249,7 +265,7 @@ describe("workbenchLiveSync · 行动与可见性", () => {
   });
 
   it("原生窗口最小化时暂停，恢复后只补刷一次", async () => {
-    const { useAgentsStore, useActionsStore, liveModule } = await boot();
+    const { useAgentsStore, useActionsStore, liveModule } = fixture;
     const live = liveModule.installWorkbenchLiveSync();
     await live.ready;
 

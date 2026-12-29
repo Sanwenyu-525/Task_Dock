@@ -104,8 +104,15 @@ function renderPanel(extra?: { immersiveMode?: boolean }) {
 
 async function ready() {
   await screen.findByRole("heading", { level: 2, name: "第一章" }, { timeout: 5000 });
-  await screen.findByLabelText("第一章正文");
-  await waitFor(() => expect(screen.getByText("自动保存")).toBeTruthy());
+  const editor = await screen.findByLabelText("第一章正文");
+  await waitFor(() => {
+    // Quiet mode no longer displays a permanent "自动保存" label; verify the real
+    // accessible description is attached to the loaded editor and info control.
+    const hintId = editor.getAttribute("aria-describedby");
+    expect(hintId).toBeTruthy();
+    expect(document.getElementById(hintId!)?.textContent).toContain("后自动写入本地数据库");
+    expect(screen.getByRole("img", { name: "正文编辑说明" }).getAttribute("aria-describedby")).toBe(hintId);
+  });
 }
 
 const aside = () => document.querySelector("#manuscript-chapter-context") as HTMLElement;
@@ -427,6 +434,37 @@ describe("NovelManuscriptPanel · 统一停靠工作台交互", () => {
     expect(screen.getByRole("button", { name: "第一章" })).toBeTruthy();
   });
 
+  it("作者手动折叠当前卷后，正文保存刷新字数不会自动重新展开", async () => {
+    renderPanel();
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "折叠卷「第一卷」" }));
+    const input = screen.getByLabelText("第一章正文");
+    fireEvent.change(input, { target: { value: "作者保存的新正文" } });
+    fireEvent.keyDown(input, { key:"s", code:"KeyS", ctrlKey:true });
+    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1","作者保存的新正文","sha-initial"));
+    await screen.findByText("已自动保存");
+    expect(screen.getByRole("button",{name:"展开卷「第一卷」"}).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button",{name:"第一章"})).toBeNull();
+    expect((input as HTMLTextAreaElement).value).toBe("作者保存的新正文");
+  });
+
+  it("定位当前章节即使同页也能滚回已选中行，不必先翻页", async () => {
+    api.novelChapterList.mockResolvedValue({chapters:[...chapters, ...Array.from({length:120},(_,i)=>({
+      ...chapters[1], id:`extra-${i}`, title:`额外章 ${i}`, sortOrder:i+2,
+    }))]});
+    renderPanel();
+    await ready();
+    const active = document.querySelector(".manuscript-chapter.is-active")!;
+    const scroll = vi.fn();
+    Object.defineProperty(active,"scrollIntoView",{value:scroll,configurable:true});
+    const locate = screen.getByRole("button",{name:"定位当前章节"}) as HTMLButtonElement;
+    expect(locate.disabled).toBe(false);
+    fireEvent.click(locate);
+    expect(scroll).toHaveBeenCalledWith({block:"nearest"});
+    expect(screen.getByRole("heading",{level:2,name:"第一章"})).toBeTruthy();
+    expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
+  });
+
   it("宽档右侧资料栏可键盘调宽，并写入本地记忆", async () => {
     renderPanel();
     await ready();
@@ -477,7 +515,7 @@ describe("NovelManuscriptPanel · 统一停靠工作台交互", () => {
     ).toBe("288");
   });
 
-  it("821/900/1000/1200 资料栏上限为 frame−520−6，旧 380px 记忆也被夹住", async () => {
+  it("821/900/1000/1200 资料栏上限为 frame−520−12，旧 380px 记忆也被夹住", async () => {
     localStorage.setItem("taskdock.novel.manuscript.inspectorWidth", "380");
     renderPanel();
     resizeTo(821);
@@ -487,16 +525,16 @@ describe("NovelManuscriptPanel · 统一停靠工作台交互", () => {
     const resizer = () => screen.getByRole("separator", { name: "调整本章资料宽度" });
     const assertBudget = (frame: number) => {
       const inspector = Number(resizer().getAttribute("aria-valuenow"));
-      expect(inspector).toBe(Math.min(380, Math.max(260, frame - 520 - 6)));
+      expect(inspector).toBe(Math.min(380, Math.max(260, frame - 520 - 12)));
       expect(inspector).toBeLessThanOrEqual(380);
-      expect(frame - inspector - 6).toBeGreaterThanOrEqual(520);
+      expect(frame - inspector - 12).toBeGreaterThanOrEqual(520);
     };
     assertBudget(821);
 
     for (const frame of [900, 1000, 1200]) {
       resizeTo(frame);
       await waitFor(() => expect(Number(resizer().getAttribute("aria-valuemax"))).toBe(
-        Math.min(380, Math.max(260, frame - 520 - 6)),
+        Math.min(380, Math.max(260, frame - 520 - 12)),
       ));
       assertBudget(frame);
     }
@@ -748,25 +786,25 @@ it("专注往返不重建带草稿的自动保存定时器", async () => {
   }
 });
 
-it("折叠目录不再扣减 48px 轨宽：停靠预算按 frame−520−6 夹紧，且不覆写 380px 记忆", async () => {
+it("折叠目录不再扣减 48px 轨宽：停靠预算按 frame−520−12 夹紧，且不覆写 380px 记忆", async () => {
   const pref = "taskdock.novel.manuscript.inspectorWidth";
   localStorage.setItem(pref, "380");
   renderPanel();
   resizeTo(821);
   await ready();
   const resizer = () => screen.queryByRole("separator", { name: "调整本章资料宽度" });
-  expect(resizer()?.getAttribute("aria-valuemax")).toBe("295");
+  expect(resizer()?.getAttribute("aria-valuemax")).toBe("289");
   // Directory changes the budget, not manually chosen inspector intent.
   fireEvent.click(inspectorToggle());
   fireEvent.click(inspectorToggle());
   fireEvent.click(screen.getByRole("button", { name: "收起卷章目录" }));
-  // 折叠后编辑区不再让出 48px 竖轨：821 起即可停靠，预算仍为正文 520px + 分隔条 6px。
-  for (const [w, cap] of [[821, 295], [900, 374], [1000, 380]]) {
+  // 折叠后编辑区不再让出 48px 竖轨：821 起即可停靠，预算仍为正文 520px + 分隔条最大 12px。
+  for (const [w, cap] of [[821, 289], [900, 368], [1000, 380]]) {
     resizeTo(w);
     expect(aside().dataset.drawer).toBeUndefined();
     expect(Number(resizer()?.getAttribute("aria-valuemax"))).toBe(cap);
     expect(Number(resizer()?.getAttribute("aria-valuenow"))).toBe(cap);
-    expect(w - Number(resizer()?.getAttribute("aria-valuenow")) - 6).toBeGreaterThanOrEqual(520);
+    expect(w - Number(resizer()?.getAttribute("aria-valuenow")) - 12).toBeGreaterThanOrEqual(520);
   }
   expect(localStorage.getItem(pref)).toBe("380");
   for (const w of [820, 820.5]) {
@@ -776,14 +814,14 @@ it("折叠目录不再扣减 48px 轨宽：停靠预算按 frame−520−6 夹�
   }
   resizeTo(821);
   expect(aside().dataset.drawer).toBeUndefined();
-  expect(resizer()?.getAttribute("aria-valuemax")).toBe("295");
-  expect(Number(resizer()?.getAttribute("aria-valuenow"))).toBe(295);
+  expect(resizer()?.getAttribute("aria-valuemax")).toBe("289");
+  expect(Number(resizer()?.getAttribute("aria-valuenow"))).toBe(289);
   fireEvent.keyDown(resizer()!, { key: "Home" });
   expect(resizer()?.getAttribute("aria-valuenow")).toBe("260");
   fireEvent.keyDown(resizer()!, { key: "End" });
-  expect(resizer()?.getAttribute("aria-valuenow")).toBe("295");
+  expect(resizer()?.getAttribute("aria-valuenow")).toBe("289");
   fireEvent.doubleClick(resizer()!);
-  expect(resizer()?.getAttribute("aria-valuenow")).toBe("295");
+  expect(resizer()?.getAttribute("aria-valuenow")).toBe("289");
   expect(localStorage.getItem(pref)).toBe("300");
   resizeTo(1000);
   expect(resizer()?.getAttribute("aria-valuenow")).toBe("300");

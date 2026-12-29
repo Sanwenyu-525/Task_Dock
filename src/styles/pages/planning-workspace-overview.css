@@ -31,11 +31,12 @@
 }
 
 .planning-view-tab {
+  --planning-view-tab-pad-block: var(--space-1);
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   gap: 5px;
-  padding: var(--space-1) 9px;
+  padding: var(--planning-view-tab-pad-block) 9px;
   border: 1px solid transparent;
   border-radius: calc(var(--radius-control) - 2px);
   background: transparent;
@@ -46,6 +47,11 @@
   white-space: nowrap;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.planning-view-tab .ui-horizontal-tab-label {
+  margin-block: calc(-1 * var(--planning-view-tab-pad-block));
+  --ui-horizontal-tab-label-bottom: -1px;
 }
 
 .planning-view-project {

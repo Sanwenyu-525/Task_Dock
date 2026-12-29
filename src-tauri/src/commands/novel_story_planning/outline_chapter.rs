@@ -37,6 +37,8 @@ pub fn outline_chapter_create_impl(
         }
         // 绑定是本用例的幂等键。重复请求不改名、不移卷，也不触碰已有正文。
         if let Some(id) = node.target_chapter_id.as_deref() {
+            // An old, retained manuscript ID must not masquerade as an editable chapter.
+            ensure_target_chapter(conn, project_id, Some(id))?;
             return Ok(NovelOutlineChapterCreated {
                 chapter: read_chapter_summary_in_project(conn, project_id, id)?,
                 node: outline_node_detail_in_conn(conn, project_id, node_id)?,

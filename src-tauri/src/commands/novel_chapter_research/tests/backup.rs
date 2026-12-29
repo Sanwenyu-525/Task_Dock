@@ -102,3 +102,33 @@ fn legacy_backup_without_chapter_research_section_restores_empty_history() {
     assert!(history(&target, &project, None).is_empty());
     assert_eq!(notes::get(&target, &note.id).unwrap(), note);
 }
+
+#[test]
+fn research_ui_request_receipt_survives_full_and_quick_backup_with_original_history(){
+    let (db,project,chapter,note,link)=fixture();
+    let hash=chapters::content_sha256(BODY);
+    let save=|db:&Db|save_chapter_research_with_request_impl(
+        db,&project,&chapter,&hash,source(&note,&link),Some(selected_anchor()),Some("backup-chapter-request"),
+    );
+    let original=save(&db).unwrap();
+    chapters::novel_chapter_delete_impl(&db,&chapter).unwrap();
+    db.with_transaction(|conn|{conn.execute("DELETE FROM workspace_resource_links WHERE id=?1",[&link])?;Ok(())}).unwrap();
+    let root=ScratchDir::new();
+    for kind in [BackupKind::Full,BackupKind::Quick]{
+        let path=root.0.join(format!("{}.jsonl",kind.as_str()));
+        backup::write_bundle(&db,BackupSources::default(),&path,kind).unwrap();
+        let dest=root.0.join(kind.as_str());
+        std::fs::create_dir(&dest).unwrap();
+        let target=Db::open(&dest.join("target.db")).unwrap();
+        let outcome=restore_bundle(&dest,&target,&path,&RestoreOptions{
+            allow_partial:kind==BackupKind::Quick,..Default::default()
+        }).unwrap();
+        assert_eq!(outcome.state,RestoreState::Completed);
+        let replay=save(&target).unwrap();
+        assert_eq!(replay.id,original.id);
+        assert_eq!(replay.anchor,original.anchor);
+        assert_eq!(replay.applied_text,original.applied_text);
+        assert!(!replay.chapter_available&&!replay.location_current&&!replay.source_available);
+        assert_eq!(history(&target,&project,None).len(),1);
+    }
+}

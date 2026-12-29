@@ -4,7 +4,7 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -12,13 +12,14 @@ import {
   type RefObject,
 } from "react";
 import type { DesktopShellApp } from "../lib/bridge";
-import { isPinnedDockApp, moveDockId, pinnedDockIds, sortDockByOrder } from "./dockModel";
+import { isPinnedDockApp, moveDockId, pinnedDockIds } from "./dockModel";
 
 interface DockDragOptions {
   apps: DesktopShellApp[];
   appsRef: RefObject<HTMLElement | null>;
   disabled?: boolean;
-  onReorder: (pinnedIds: string[]) => Promise<void> | void;
+  scope?: string | null;
+  onReorder: (pinnedIds: string[]) => void;
 }
 
 export interface DockDragState {
@@ -69,8 +70,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export function useDockDrag({ apps, appsRef, disabled = false, onReorder }: DockDragOptions): DockDragState {
-  const [dragOrder, setDragOrder] = useState<string[] | null>(null);
+export function useDockDrag({ apps, appsRef, disabled = false, scope, onReorder }: DockDragOptions): DockDragState {
   const [view, setView] = useState<DragView | null>(null);
   const suppressClickRef = useRef(false);
   const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,13 +80,8 @@ export function useDockDrag({ apps, appsRef, disabled = false, onReorder }: Dock
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
 
-  const orderedApps = useMemo(() => sortDockByOrder(apps, dragOrder), [apps, dragOrder]);
-  const orderedAppsRef = useRef(orderedApps);
-  orderedAppsRef.current = orderedApps;
-
-  const updateOrder = useCallback((next: string[] | null) => {
-    setDragOrder(next);
-  }, []);
+  const orderedAppsRef = useRef(apps);
+  orderedAppsRef.current = apps;
 
   const blockNextClick = useCallback((sticky: boolean) => {
     suppressClickRef.current = true;
@@ -105,6 +100,9 @@ export function useDockDrag({ apps, appsRef, disabled = false, onReorder }: Dock
       cancelRef.current?.();
     };
   }, []);
+
+  // 视图身份变化或失去可写资格，只取消当前未落位手势，不清已松手的保存请求。
+  useLayoutEffect(() => () => cancelRef.current?.(), [disabled, scope]);
 
   const getButtonStyle = useCallback(
     (id: string): CSSProperties | undefined => {
@@ -266,20 +264,8 @@ export function useDockDrag({ apps, appsRef, disabled = false, onReorder }: Dock
         cleanup();
         blockNextClick(false);
         if (!moved) return;
-        updateOrder(nextOrder);
-        let settled = false;
-        const done = () => {
-          if (settled) return;
-          settled = true;
-          updateOrder(null);
-        };
-        try {
-          Promise.resolve(onReorderRef.current(nextOrder))
-            .catch(() => {})
-            .finally(done);
-        } catch {
-          done();
-        }
+        // 持久化和乐观顺序由共享提交层维护；手势只负责计算完整新顺序。
+        onReorderRef.current(nextOrder);
         // 落位回弹：从松手时的浮起位置动画回到新槽位；jsdom 无 animate 时跳过。
         if (typeof requestAnimationFrame !== "function") return;
         requestAnimationFrame(() => {
@@ -307,7 +293,6 @@ export function useDockDrag({ apps, appsRef, disabled = false, onReorder }: Dock
         if (ev && ev.pointerId !== pointerId) return;
         if (active) blockNextClick(true);
         cleanup();
-        updateOrder(null);
       };
 
       const handleKeyDown = (ev: KeyboardEvent) => {
@@ -316,7 +301,6 @@ export function useDockDrag({ apps, appsRef, disabled = false, onReorder }: Dock
         ev.stopPropagation();
         blockNextClick(true);
         cleanup();
-        updateOrder(null);
       };
 
       const handleBlur = () => {
@@ -326,13 +310,11 @@ export function useDockDrag({ apps, appsRef, disabled = false, onReorder }: Dock
         }
         blockNextClick(true);
         cleanup();
-        updateOrder(null);
       };
 
       cancelRef.current = () => {
         if (active) blockNextClick(true);
         cleanup();
-        updateOrder(null);
       };
       window.addEventListener("pointermove", handleMove);
       window.addEventListener("pointerup", handleUp);
@@ -340,11 +322,11 @@ export function useDockDrag({ apps, appsRef, disabled = false, onReorder }: Dock
       window.addEventListener("keydown", handleKeyDown, true);
       window.addEventListener("blur", handleBlur);
     },
-    [appsRef, blockNextClick, disabled, updateOrder],
+    [appsRef, blockNextClick, disabled],
   );
 
   return {
-    orderedApps,
+    orderedApps: apps,
     draggingId: view?.id ?? null,
     suppressClickRef,
     onPointerDown,

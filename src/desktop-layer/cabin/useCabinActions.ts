@@ -1,9 +1,10 @@
 //! 桌面舱动作：场景与专注联动、打开桌面文件 / 待办 / 暂存条目、搜索跳转与快捷指令执行。
 //! 不直接渲染，只把现有 IPC 与跨窗导航拼成用户动作。
 
+import { useRef } from "react";
 import type { useLocale } from "../../hooks/useLocale";
 import type { CabinAgendaTask, DesktopLayerScene, DesktopFiles } from "../../lib/bridge/desktopLayer";
-import { desktopLayerOpenInWorkbench, desktopLayerZoneOverridesReplace } from "../../lib/bridge/desktopLayer";
+import { desktopLayerOpenInWorkbench } from "../../lib/bridge/desktopLayer";
 import { fsOpen } from "../../lib/bridge/files";
 import { shelfDelete, shelfOpenItem } from "../../lib/bridge/shelf";
 import { toggleTask } from "../../lib/bridge/tasks";
@@ -12,6 +13,7 @@ import { errorMessage } from "../../lib/errors";
 import type { GlobalSearchResult } from "../../lib/globalSearchBridge";
 import type { FocusSessionController } from "../useFocusSession";
 import { applyTidyPreview, buildTidyPreview } from "../iconSurfaceModel";
+import { replaceLayoutZones, layoutTicket, layoutUndoTicket, layoutWriteError } from "../desktopLayoutContract";
 import type { CabinData } from "./useCabinData";
 import type { CabinRuntime } from "./useCabinRuntime";
 import { planSearchOpen } from "./cabinModel";
@@ -46,6 +48,8 @@ interface Options {
 }
 
 export function useCabinActions({ runtime, data, focus, t, notify, onToggleShelf, onOpenNote }: Options) {
+  const latestFiles = useRef(data.files);
+  latestFiles.current = data.files;
   async function changeScene(next: DesktopLayerScene) {
     if (next === runtime.scene) return;
     if (next === "focus" && !focus.snapshot?.active) {
@@ -155,33 +159,48 @@ export function useCabinActions({ runtime, data, focus, t, notify, onToggleShelf
   }
 
   /** 用操作接口返回的 DesktopFiles 替换当前视图；失败由调用方提示。 */
-  function refreshFiles(fresh: DesktopFiles) {
-    data.applyFiles(fresh);
+  function refreshFiles(fresh: DesktopFiles, origin: DesktopFiles) {
+    if (fresh.layout_revisions !== undefined || origin.layout_revisions !== undefined) data.applyFiles(fresh, origin);
+    else data.applyFiles(fresh);
   }
 
   /** 一键整理：只写分区归类 override，不移动磁盘文件；无可整理项时如实提示。 */
   async function runTidy() {
     const files = data.files;
-    const preview = buildTidyPreview(files);
-    if (!preview || preview.entries.length === 0) {
-      notify({ text: t("desktopLayer.search.tidyEmpty") });
-      return;
-    }
-    const previous = files?.zone_overrides ?? {};
-    const next = applyTidyPreview(previous, preview);
     try {
-      const fresh = await desktopLayerZoneOverridesReplace(next);
-      refreshFiles(fresh);
-      notify({
-        text: t("desktopLayer.search.tidyApplied", { count: preview.entries.length }),
-        actionLabel: t("desktopLayer.search.tidyUndo"),
+      const ticket = layoutTicket(files, "zone_overrides");
+      const preview = buildTidyPreview(files);
+      if (!preview || preview.entries.length === 0) {
+        notify({ text: t("desktopLayer.search.tidyEmpty") });
+        return;
+      }
+      const previous = { ...(files?.zone_overrides ?? {}) };
+      const next = applyTidyPreview(previous, preview);
+      const fresh = await replaceLayoutZones(next, ticket);
+      refreshFiles(fresh, files!);
+      const undo = layoutUndoTicket(ticket, fresh, "zone_overrides");
+      const text = t("desktopLayer.search.tidyApplied", { count: preview.entries.length });
+      let consumed = false;
+      notify(undo ? {
+        text, actionLabel: t("desktopLayer.search.tidyUndo"),
         onAction: () => {
-          void desktopLayerZoneOverridesReplace(previous).then((restored) => refreshFiles(restored));
+          if (consumed) return;
+          consumed = true;
+          void Promise.resolve().then(() => {
+            layoutTicket(latestFiles.current, "zone_overrides");
+            return replaceLayoutZones(previous, undo);
+          })
+            .then((restored) => { refreshFiles(restored, fresh); notify({ text: t("desktopLayer.search.tidyUndone") }); })
+            .catch((cause) => {
+              data.reloadFiles();
+              notify({ text: t("desktopLayer.search.tidyFailed", { reason: layoutWriteError(cause, t) }) });
+            });
         },
         durationMs: TIDY_UNDO_MS,
-      });
+      } : { text: text + " · " + t("desktopLayer.layout.undoUnavailable") });
     } catch (cause) {
-      notify({ text: `${t("desktopLayer.cabin.workbenchError")}：${errorMessage(cause)}` });
+      data.reloadFiles();
+      notify({ text: t("desktopLayer.search.tidyFailed", { reason: layoutWriteError(cause, t) }) });
     }
   }
 

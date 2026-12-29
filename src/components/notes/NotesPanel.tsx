@@ -32,6 +32,19 @@ function displayTitle(item: NoteSummary, untitled: string): string {
   return excerpt ? excerpt.slice(0, 40) : untitled;
 }
 
+/** 无标题笔记直接用正文首段充当标题，列表里不再把同一段话重复展示成摘录。 */
+function itemExcerpt(item: NoteSummary, title: string, emptyLabel: string): string {
+  const raw = (item.excerpt ?? "").trim();
+  if (!raw) return emptyLabel;
+  if (item.title.trim()) return raw;
+  if (raw === title) return "";
+  if (raw.startsWith(title)) {
+    const rest = raw.slice(title.length).trim();
+    return rest ? `…${rest}` : "";
+  }
+  return raw;
+}
+
 export default function NotesPanel() {
   const { t } = useLocale();
   const items = useNotesStore((s) => s.items);
@@ -157,12 +170,20 @@ export default function NotesPanel() {
     locateItem && !items.some((item) => item.id === locateItem.id)
       ? [locateItem, ...items]
       : items;
+  const hasActiveFilters =
+    Boolean(query.trim()) || filter !== "all" || categoryId !== "all" || tagFilter !== null;
   const pureEmpty =
     !loading &&
     !listError &&
     items.length === 0 &&
-    !query.trim() &&
-    filter === "all";
+    !hasActiveFilters;
+  const coldLoading = loading && items.length === 0 && !listError;
+  const clearFilters = () => {
+    setQuery("");
+    setFilter("all");
+    setCategoryFilter("all");
+    setTagFilter(null);
+  };
 
   // 一条笔记都没有时只呈现一个跨栏空态：不再让左侧列表空态与右侧编辑区空态
   // 同时出现，也避免右栏留下整块无意义空白。
@@ -172,7 +193,6 @@ export default function NotesPanel() {
         <div className="notes-empty-state">
           <FileText size={26} aria-hidden="true" />
           <p className="notes-empty-title">{t("notes.empty")}</p>
-          <p className="notes-empty-hint">{t("notes.selectHintDetail")}</p>
           <button type="button" className="btn primary" onClick={() => void onCreate()}>
             <Plus size={13} aria-hidden="true" /> {t("notes.new")}
           </button>
@@ -181,7 +201,8 @@ export default function NotesPanel() {
     );
   }
 
-  const singlePane = displayItems.length === 0 && !active;
+  // 冷启动加载也先占住两栏外框，避免加载完成后列表宽度与编辑栏位置整体跳动。
+  const singlePane = !loading && displayItems.length === 0 && !active;
 
   return (
     <div className={`notes-panel${singlePane ? " notes-panel--single" : ""}`}>
@@ -189,8 +210,11 @@ export default function NotesPanel() {
         <div className="notes-sidebar-head">
           <span className="notes-sidebar-title">
             {t("notes.title")}
-            <em className="notes-sidebar-count" aria-label={`${total ?? items.length}`}>
-              {total ?? items.length}
+            <em
+              className="notes-sidebar-count"
+              aria-label={coldLoading ? t("notes.loading") : String(total ?? items.length)}
+            >
+              {coldLoading ? "…" : (total ?? items.length)}
             </em>
           </span>
           <button
@@ -201,7 +225,7 @@ export default function NotesPanel() {
             onClick={() => void onCreate()}
           >
             <Plus size={13} aria-hidden="true" />
-            {t("notes.new")}
+            {t("notes.newShort")}
           </button>
         </div>
 
@@ -302,15 +326,26 @@ export default function NotesPanel() {
         )}
 
         {loading && items.length === 0 ? (
-          <div className="notes-list-hint" aria-busy="true">
-            <Spinner size={13} aria-hidden="true" />
-            {t("notes.loading")}
-          </div>
+          <ul className="notes-list notes-list--skeleton" aria-hidden="true">
+            {[0, 1, 2, 3].map((index) => (
+              <li key={index}>
+                <div className="notes-item surface-card notes-skeleton-card">
+                  <span className="notes-skel notes-skel--title" />
+                  <span className="notes-skel notes-skel--excerpt" />
+                  <span className="notes-skel notes-skel--meta" />
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : listError ? null : displayItems.length === 0 ? (
           <div className="notes-list-empty">
             <FileText size={20} aria-hidden="true" />
-            <p>{query.trim() ? t("notes.noMatch") : t("notes.empty")}</p>
-            {!query.trim() && (
+            <p>{hasActiveFilters ? t("notes.noMatch") : t("notes.empty")}</p>
+            {hasActiveFilters ? (
+              <button type="button" className="btn sm" onClick={clearFilters}>
+                {t("notes.clearFilters")}
+              </button>
+            ) : (
               <button type="button" className="btn sm" onClick={() => void onCreate()}>
                 {t("notes.createFirst")}
               </button>
@@ -321,6 +356,8 @@ export default function NotesPanel() {
           <ul className="notes-list" aria-label={t("notes.listAria")} aria-busy={loading}>
             {displayItems.map((item) => {
               const failure = saveFailures[item.id];
+              const titleText = displayTitle(item, untitled);
+              const excerptText = itemExcerpt(item, titleText, t("notes.emptyContent"));
               return (
               <li key={item.id}>
                 <button
@@ -331,7 +368,7 @@ export default function NotesPanel() {
                   onClick={() => void select(item.id)}
                 >
                   <span className="notes-item-head">
-                    <span className="notes-item-title">{displayTitle(item, untitled)}</span>
+                    <span className="notes-item-title" title={titleText}>{titleText}</span>
                     <span className="notes-item-flags">
                       {/* 该笔记正被 Agent 修改时显示身份与状态；不改变条目布局。 */}
                       <AgentOperationHighlight resourceKind="note" resourceId={item.id} indicatorMax={1} />
@@ -350,18 +387,18 @@ export default function NotesPanel() {
                       )}
                     </span>
                   </span>
-                  <span className="notes-item-excerpt">
-                    {item.excerpt || t("notes.emptyContent")}
-                  </span>
+                  {excerptText && (
+                    <span className="notes-item-excerpt">{excerptText}</span>
+                  )}
                   <span className="notes-item-meta">
-                    <span>{formatLocalizedRelative(item.updated_at)}</span>
+                    <span className="notes-item-time">{formatLocalizedRelative(item.updated_at)}</span>
                     {item.category_id && categoryById.has(item.category_id) && (
                       <span className="notes-item-tag notes-item-category">
                         {categoryById.get(item.category_id)?.name}
                       </span>
                     )}
                     {(item.tags ?? []).slice(0, 3).map((tag) => (
-                      <span key={tag} className="notes-item-tag notes-item-tag-label">
+                      <span key={tag} className="notes-item-tag notes-item-tag-label" title={`#${tag}`}>
                         #{tag}
                       </span>
                     ))}
@@ -406,6 +443,12 @@ export default function NotesPanel() {
         <section className="notes-main" aria-label={t("notes.editorAria")}>
           {active ? (
             <NoteEditor />
+          ) : coldLoading ? (
+            <div className="notes-main-empty notes-main-skeleton" aria-hidden="true">
+              <span className="notes-skel notes-skel--icon" />
+              <span className="notes-skel notes-skel--hint" />
+              <span className="notes-skel notes-skel--button" />
+            </div>
           ) : (
             <div className="notes-main-empty">
               {loadingNote ? (
@@ -417,9 +460,6 @@ export default function NotesPanel() {
                 <>
                   <FileText size={26} aria-hidden="true" />
                   <p>{t("notes.selectHint")}</p>
-                  <p className="notes-main-empty-hint">
-                    {t("notes.selectHintDetail")}
-                  </p>
                   <button type="button" className="btn primary sm" onClick={() => void onCreate()}>
                     <Plus size={13} aria-hidden="true" /> {t("notes.new")}
                   </button>

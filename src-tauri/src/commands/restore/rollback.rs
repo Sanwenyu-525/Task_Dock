@@ -54,6 +54,7 @@ pub(crate) fn rollback_db(db: &Db, pre_backup: &Path, session: &Path) -> AppResu
             allow_extended: true,
             commit_marker: None,
         },
+        true, // validated local pre-backup is the authoritative original annotation snapshot
         |conn| {
             capabilities::restore_rollback_index_in_conn(conn, session, device_snapshot.as_deref())
         },
@@ -69,6 +70,7 @@ pub(crate) fn do_rollback(
     journal: &mut RestoreJournal,
     cause: &str,
 ) -> AppResult<()> {
+    validate_journal_paths(data_dir, journal)?;
     journal.state = RestoreState::RollbackRequired;
     journal.phase = "rollback_required".into();
     journal.error = Some(cause.to_string());
@@ -154,7 +156,9 @@ pub(crate) fn write_pre_backup(
             "模拟故障：恢复前完整备份写入失败（已中止，原数据未改动）".into(),
         ));
     }
+    trusted_session_plan(data_dir, session_id)?;
     let path = pre_backup_path(data_dir, session_id);
+    ensure_managed_file(data_dir, &path)?;
     let archive = crate::agents::retention::archive_dir(data_dir);
     let clipboard = data_dir.join("clipboard");
     let shelf = data_dir.join("shelf");

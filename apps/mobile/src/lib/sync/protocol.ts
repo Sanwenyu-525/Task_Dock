@@ -22,7 +22,11 @@ export type SyncEntity =
   // 小说草稿待接收快照（手机 push → 桌面端收件箱；不直接写 novel_chapters）。
   | "novel_draft"
   // 小说接力位置：手机 push 特殊实体，不加入 pull 白名单，也不进入通用可写实体类型。
-  | "novel_progress";
+  | "novel_progress"
+  // 小说摘录提交（手机 push → 电脑端收件登记）：op_id 即本机提交记录 id，base_rev 恒为 0。
+  // 只 push：不加入 SYNC_ENTITIES（pull 解析会拒绝），也不进 ?entities= 查询列表。
+  | "novel_mobile_intake"
+  | "novel_annotation";
 
 /** pull 返回的单条变更；deleted 为 true 时表示墓碑，fields 可能只有标识字段 */
 export interface Change {
@@ -39,6 +43,10 @@ export interface PullResult {
   /** 不透明游标；客户端原样保存，下一次 pull 原样回传 */
   cursor: string;
   changes: Change[];
+  /** Positive capability advertisement; absent on incompatible desktop releases. */
+  supportedEntities?: string[];
+  /** Exact optional feature version. An older/unknown value does not authorize kind-bearing writes. */
+  annotationKindVersion?: 2;
   /**
    * 跨端链路 ID（JSON 字段 `traceId`，桌面端生成）：移动端只解析、写日志关联并在
    * push 时原样回传，**绝不生成、不校验语义**（16-hex 形态由桌面端入队兜底）。
@@ -82,6 +90,8 @@ export type ConflictReason =
   | "record_missing"
   | "invalid_patch"
   | "permission_denied"
+  // 桌面端来源不可写（作品不是有效小说或章节不属于该作品）；novel_mobile_intake 专属。
+  | "source_missing"
   | "life_item_name_conflict"
   | "unknown";
 
@@ -104,6 +114,7 @@ const CONFLICT_REASONS: readonly ConflictReason[] = [
   "record_missing",
   "invalid_patch",
   "permission_denied",
+  "source_missing",
   "life_item_name_conflict",
   "unknown",
 ];
@@ -121,6 +132,7 @@ const SYNC_ENTITIES: readonly SyncEntity[] = [
   "novel_chapter",
   "novel_companion",
   "novel_draft",
+  "novel_annotation",
 ];
 
 function isSyncEntity(value: unknown): value is SyncEntity {
@@ -231,6 +243,8 @@ export function parsePullResult(value: unknown): PullResult {
   return {
     cursor: record.cursor,
     changes: record.changes.map(parseChange),
+    ...(isStringArray(record.supportedEntities) ? { supportedEntities: record.supportedEntities } : {}),
+    ...(record.annotationKindVersion === 2 ? { annotationKindVersion: 2 as const } : {}),
     traceId: parseTraceId(record.traceId),
   };
 }
@@ -253,12 +267,26 @@ function parseConflict(value: unknown, opsById: Map<string, Op>): Conflict {
     throw new AppError("validation", "冲突记录缺少 op_id");
   }
 
-  const serverRecord =
-    record.server_record === undefined || record.server_record === null
-      ? null
-      : parseChange(record.server_record);
-
   const op = opsById.get(record.op_id);
+  const rawRecord = record.server_record;
+  const recordEntity = rawRecord && typeof rawRecord === "object"
+    ? (rawRecord as { entity?: unknown }).entity : undefined;
+  // A conflict snapshot must belong to the entity actually sent. Otherwise
+  // do not let a foreign intake record become a normal null-record conflict
+  // (or let another entity's record enter the resolution UI).
+  if (op && typeof recordEntity === "string" && recordEntity !== op.entity) {
+    throw new AppError("validation", "电脑同步回执记录类型与待发送操作不一致，本机待发记录已保留",
+      undefined, "sync_receipt_mismatch");
+  }
+  // novel_mobile_intake itself has no pullable local server record. Keep the
+  // legacy compatibility, but only for the actual intake operation.
+  const intakeRecord = op?.entity === "novel_mobile_intake" && recordEntity === "novel_mobile_intake";
+  const serverRecord =
+    rawRecord === undefined || rawRecord === null || intakeRecord
+      ? null
+      : parseChange(rawRecord);
+
+
   const reason =
     (isConflictReason(record.reason) ? record.reason : null) ??
     (op ? classifyConflict(op, serverRecord) : "unknown");
@@ -285,4 +313,31 @@ export function parsePushResult(value: unknown, ops: readonly Op[]): PushResult 
     conflicts: record.conflicts.map((conflict) => parseConflict(conflict, opsById)),
     traceId: parseTraceId(record.traceId),
   };
+}
+
+/** A frozen batch cannot have ambiguous operation identity. Validate before sending. */
+export function assertUniquePushOperationIds(ops: readonly Op[]): void {
+  const ids = new Set<string>();
+  for (const op of ops) {
+    if (!op.op_id.trim() || ids.has(op.op_id)) {
+      throw new AppError("validation", "待发送操作身份无法核对，本机队列已保留", undefined, "sync_operation_identity");
+    }
+    ids.add(op.op_id);
+  }
+}
+
+/**
+ * A successful HTTP payload is not proof of a complete, unambiguous batch
+ * settlement. The desktop transaction returns one ACK OR conflict per
+ * submitted op, in arbitrary order. Do not settle ANY local row or count a
+ * send if a response omits, repeats, overlaps, or invents operation ids.
+ * Keep parsing separate so legacy diagnostic/trace decoding remains stable.
+ */
+export function assertExactPushReceipt(result: PushResult, ops: readonly Op[]): void {
+  assertUniquePushOperationIds(ops);
+  const remaining = new Set(ops.map(op => op.op_id));
+  const invalid = () => new AppError("validation", "电脑同步回执无法精确核对，本机待发记录已保留", undefined, "sync_receipt_mismatch");
+  for (const id of result.ack) if (!remaining.delete(id)) throw invalid();
+  for (const item of result.conflicts) if (!remaining.delete(item.op_id)) throw invalid();
+  if (remaining.size) throw invalid();
 }

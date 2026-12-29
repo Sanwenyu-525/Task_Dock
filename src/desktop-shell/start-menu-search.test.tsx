@@ -13,6 +13,7 @@ import type {
   GlobalSearchResponse,
   GlobalSearchResult,
 } from "../lib/globalSearchBridge";
+import { desktopShellApps, desktopShellInstalledApps, onDesktopShellAppsChanged, type DesktopShellApp } from "../lib/bridge";
 import { START_MENU_SEARCH_CATEGORIES } from "./useStartMenuSearch";
 
 const state = vi.hoisted(() => ({
@@ -169,9 +170,9 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-async function setup() {
+async function setup(session?: { sessionId: string; isCurrent: () => boolean }) {
   const user = userEvent.setup();
-  render(<StartMenuApp />);
+  render(<StartMenuApp session={session} />);
   const input = screen.getByRole("textbox", { name: /搜索应用/ });
   // 等待挂载后的聚焦/全选定时器结束，避免与 userEvent 输入竞争吞掉首字符。
   await screen.findByText("已固定");
@@ -274,7 +275,7 @@ describe("StartMenuApp global search", () => {
         },
       ]),
     );
-    const { user, input } = await setup();
+    const { user, input } = await setup({sessionId:"current-menu",isCurrent:()=>true});
     await screen.findByText("已固定");
     await user.type(input, "vs");
 
@@ -301,8 +302,77 @@ describe("StartMenuApp global search", () => {
       },
     });
     expect(typeof requestId).toBe("number");
-    await waitFor(() => expect(state.close).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(state.close).toHaveBeenCalledWith("current-menu"));
+    expect(state.close).toHaveBeenCalledTimes(1);
     expect(state.launch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the selected task identity when a late installed-app result inserts ahead of it", async () => {
+    const installed = deferred<DesktopShellApp[]>();
+    vi.mocked(desktopShellInstalledApps).mockReturnValueOnce(installed.promise);
+    state.globalSearch.mockResolvedValue(response("vs", [{
+      category: "tasks",
+      has_more: false,
+      items: [result({ category: "tasks", kind: "task", id: "task-selected", target_id: "task-selected", title: "VS 工作项" })],
+    }]));
+    const { user, input } = await setup();
+    await user.type(input, "vs");
+    const task = await screen.findByRole("option", { name: /VS 工作项/ });
+    await user.keyboard("{ArrowDown}");
+    expect(task.getAttribute("aria-selected")).toBe("true");
+
+    await act(async () => {
+      installed.resolve([{
+        target_id: "installed:vs-analyzer",
+        app_key: "vs-analyzer",
+        display_name: "VS Analyzer",
+        exe_path: "C:\\Fixture\\VSAnalyzer.exe",
+        category: "工具", favorite: false, search_keys: ["vs analyzer"],
+        last_used_at: null, use_count: 0, running: false, is_foreground: false,
+      }]);
+    });
+    const inserted = await screen.findByRole("option", { name: /VS Analyzer/ });
+    expect.soft(task.getAttribute("aria-selected")).toBe("true");
+    expect.soft(inserted.getAttribute("aria-selected")).toBe("false");
+    await user.keyboard("{Enter}");
+    expect.soft(state.launch).not.toHaveBeenCalled();
+    expect(state.openInWorkbench).toHaveBeenCalledWith(expect.objectContaining({
+      tab: "tasks", locate: expect.objectContaining({ id: "task-selected", keyword: "vs" }),
+    }), expect.any(Number));
+  });
+
+  it("clears selection when the selected app disappears during the same query instead of opening another item", async () => {
+    state.globalSearch.mockResolvedValue(response("vs", [{
+      category: "tasks", has_more: false,
+      items: [result({ category: "tasks", kind: "task", id: "still-visible", target_id: "still-visible", title: "VS 后续任务" })],
+    }]));
+    const { user, input } = await setup();
+    await user.type(input, "vs");
+    const task = await screen.findByRole("option", { name: /VS 后续任务/ });
+    const app = screen.getByRole("option", { name: /VS Code/ });
+    await user.keyboard("{ArrowDown}");
+    expect(task.getAttribute("aria-selected")).toBe("true");
+    await user.keyboard("{ArrowUp}");
+    expect(app.getAttribute("aria-selected")).toBe("true");
+
+    const notify = vi.mocked(onDesktopShellAppsChanged).mock.calls.at(-1)?.[0];
+    expect(notify).toBeDefined();
+    const changed = deferred<Awaited<ReturnType<typeof desktopShellApps>>>();
+    vi.mocked(desktopShellApps).mockReturnValueOnce(changed.promise);
+    act(() => { notify?.(); });
+    await act(async () => { changed.resolve({ dock: [], pinned: [], recent: [], all: [], total_apps: 0 }); });
+    await waitFor(() => expect(screen.queryByRole("option", { name: /VS Code/ })).toBeNull());
+    expect.soft(task.getAttribute("aria-selected")).toBe("false");
+    await user.keyboard("{Enter}");
+    expect.soft(state.launch).not.toHaveBeenCalled();
+    expect(state.openInWorkbench).not.toHaveBeenCalled();
+
+    await user.keyboard("{ArrowDown}");
+    expect(task.getAttribute("aria-selected")).toBe("true");
+    await user.keyboard("{Enter}");
+    expect(state.openInWorkbench).toHaveBeenCalledWith(expect.objectContaining({
+      tab: "tasks", locate: expect.objectContaining({ id: "still-visible", keyword: "vs" }),
+    }), expect.any(Number));
   });
 
   it("keeps app results usable when content search fails and retries on demand", async () => {

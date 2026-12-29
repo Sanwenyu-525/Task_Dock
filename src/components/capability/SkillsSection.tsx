@@ -261,7 +261,7 @@ export default function SkillsSection({ active = true }: { active?: boolean } = 
         {([
           ["nav", "cap.skill.navTitle"], ["list", "cap.skill.instancesTitle"], ["detail", "cap.skill.guide.detail"],
         ] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={compactPane === key}
-          disabled={key === "detail" && !selectedRow} onClick={() => setCompactPane(key)}>{t(label)}</button>)}
+          disabled={key === "detail" && !selectedRow} onClick={() => setCompactPane(key)}><span className="ui-horizontal-tab-label">{t(label)}</span></button>)}
       </div>
       <div className="sk-workbench" ref={workbench} data-pane={compactPane}>
         <SkillSourceNav

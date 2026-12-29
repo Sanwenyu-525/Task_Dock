@@ -23,12 +23,16 @@ const detail: NovelExportDetail = {
   chapters: [{ position: 0, chapterTitle: "初见", volumeId: "vol", volumeTitle: "春", chapterId: "c", revisionId: "v2", revisionNo: 2,
     contentSha256: "hash", wordCount: 6, charCount: 8 }],
 };
+function selectedReceipt(chapterIds:readonly string[]):NovelExportDetail {
+  return {...detail,record:{...detail.record,scopeKind:"selection",chapterCount:chapterIds.length},
+    chapters:chapterIds.map((chapterId,position)=>({...detail.chapters[0],chapterId,position}))};
+}
 const props = { projectId: "p", archived: false, hasChapters: true, readGeneration: 1, onExported: vi.fn() };
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api.novelExportList).mockResolvedValue({ items: [detail.record], total: 1, truncated: false, supportsChapterSelection: true });
   vi.mocked(api.novelExportGet).mockResolvedValue(detail);
-  vi.mocked(api.novelExportCreate).mockResolvedValue(detail);
+  vi.mocked(api.novelExportCreate).mockImplementation(async(_project,chapterIds)=>chapterIds?selectedReceipt(chapterIds):detail);
   vi.mocked(api.novelExportOpen).mockResolvedValue();
   vi.mocked(novelVolumeList).mockResolvedValue({ volumes: [
     { id: "vol", projectId: "p", title: "春", sortOrder: 0 },
@@ -227,7 +231,7 @@ it("选章导出失败保留勾选以便重试", async () => {
   expect((await within(dialog).findByRole("alert")).textContent).toContain("当前选择已保留");
   expect(within(dialog).getAllByRole("checkbox").every(row => (row as HTMLInputElement).checked)).toBe(true);
   fireEvent.click(within(dialog).getByRole("button", { name: "导出所选章节 TXT" }));
-  await screen.findByText("已导出 1 章");
+  await screen.findByText("已导出 2 章");
   expect(api.novelExportCreate).toHaveBeenLastCalledWith("p", ["c", "c2"]);
 });
 
@@ -269,7 +273,7 @@ it("中途目录变化后整轮重读，能直接检索和交付末页章节", a
   fireEvent.change(search, { target: { value: firstDraft.title } });
   fireEvent.click(dialog.querySelector('[data-export-chapter-id="head-0"] input')!);
   fireEvent.click(within(dialog).getByRole("button", { name: "导出所选章节 TXT" }));
-  await screen.findByText("已导出 1 章");
+  await screen.findByText("已导出 2 章");
   expect(api.novelExportCreate).toHaveBeenCalledExactlyOnceWith("p", ["head-0", "tail"]);
   expect(novelChapterList).toHaveBeenLastCalledWith("p", { limit: 1000, offset: 1000, expectedPageToken: "second-page" });
 });
@@ -290,4 +294,123 @@ it("关闭后丢弃未完成目录的后续页，不会写入新开的选择器"
   await act(async () => finish({ chapters: [{ ...fresh.chapters[0], id: "expired", title: "旧响应章" }], truncated: false }));
   expect(within(dialog).queryByText("旧响应章")).toBeNull();
   expect(within(dialog).getByText("已选 0 章")).toBeTruthy();
+});
+
+it.each(["wrong-project","wrong-scope","wrong-chapters"] as const)("选章导出回执 %s 不冒充成功，保留待核对选择",async reason=>{
+  const ids=["c","c2"];
+  const valid=selectedReceipt(ids);
+  const bad=reason==="wrong-project"?{...valid,record:{...valid.record,projectId:"other"}}
+    :reason==="wrong-scope"?{...valid,record:{...valid.record,scopeKind:"book" as const}}:selectedReceipt(["c","other"]);
+  vi.mocked(api.novelExportCreate).mockResolvedValueOnce(bad);
+  render(<NovelTextExportPanel {...props} />);
+  const dialog=await openSelection();
+  fireEvent.click(await within(dialog).findByRole("button",{name:"选择全部章节"}));
+  fireEvent.click(within(dialog).getByRole("button",{name:"导出所选章节 TXT"}));
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("未确认本次导出");
+  expect(screen.queryByRole("heading",{name:"书.txt"})).toBeNull();
+  expect(props.onExported).not.toHaveBeenCalled();
+  expect(within(dialog).getAllByRole("checkbox",{checked:true})).toHaveLength(2);
+  expect(api.novelExportCreate).toHaveBeenCalledExactlyOnceWith("p",ids);
+});
+
+it("历史详情返回错误批次或作品时不打开，也不显示越界路径",async()=>{
+  vi.mocked(api.novelExportGet).mockResolvedValueOnce({...detail,record:{...detail.record,id:"wrong",projectId:"other",filePath:"D:/foreign.txt"}});
+  render(<NovelTextExportPanel {...props}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"导出记录（1）"}));
+  fireEvent.click(await screen.findByRole("button",{name:/书\.txt/}));
+  expect((await screen.findByRole("alert")).textContent).toContain("导出详情与所选");
+  expect(screen.queryByText("D:/foreign.txt")).toBeNull();
+  expect(screen.queryByRole("button",{name:"打开 TXT 文件"})).toBeNull();
+  expect(api.novelExportOpen).not.toHaveBeenCalled();
+});
+
+it("试读草稿离开确认等待时双击导出只询问一次；换书取消尚未发出的导出",async()=>{
+  let allow!:(value:boolean)=>void;
+  const confirm=vi.fn(()=>new Promise<boolean>(resolve=>{allow=resolve;}));
+  const view=render(<NovelTextExportPanel {...props} confirmModuleLeave={confirm}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"导出记录（1）"}));
+  fireEvent.click(await screen.findByRole("button",{name:/书\.txt/}));
+  fireEvent.click(await screen.findByRole("button",{name:"试读反馈"}));
+  const button=screen.getByRole("button",{name:"导出全书 TXT"});
+  fireEvent.click(button);fireEvent.click(button);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(api.novelExportCreate).not.toHaveBeenCalled();
+  view.rerender(<NovelTextExportPanel {...props} projectId="other" confirmModuleLeave={confirm}/>);
+  await act(async()=>allow(true));
+  expect(api.novelExportCreate).not.toHaveBeenCalled();
+  expect(props.onExported).not.toHaveBeenCalled();
+  expect(screen.queryByText("试读副本 batch / 未指定反馈")).toBeNull();
+});
+
+it("两次先后明确点击导出仍然是不同批次，不将后一批当作前一批回执",async()=>{
+  const next={...detail,record:{...detail.record,id:"batch2",fileName:"另一批.txt",filePath:"D:/另一批.txt"}};
+  vi.mocked(api.novelExportCreate).mockResolvedValueOnce(detail).mockResolvedValueOnce(next);
+  render(<NovelTextExportPanel {...props}/>);
+  fireEvent.click(screen.getByRole("button",{name:"导出全书 TXT"}));
+  await screen.findByRole("heading",{name:"书.txt"});
+  fireEvent.click(screen.getByRole("button",{name:"导出全书 TXT"}));
+  await screen.findByRole("heading",{name:"另一批.txt"});
+  expect(vi.mocked(api.novelExportCreate).mock.calls).toEqual([["p",undefined],["p",undefined]]);
+  expect(props.onExported).toHaveBeenCalledTimes(2);
+});
+
+it("选章打开后目录更新移除原选择，明确提示并须确认，不误用同名新章",async()=>{
+  const original=(await novelChapterList("p")).chapters;
+  const view=render(<NovelTextExportPanel {...props}/>);
+  const dialog=await openSelection();
+  fireEvent.click(await within(dialog).findByRole("button",{name:"选择全部章节"}));
+  expect(within(dialog).getByText("已选 2 章，含 1 个空章")).toBeTruthy();
+  const current=[original.find(row=>row.id==="c")!,{...original.find(row=>row.id==="c2")!,id:"replacement"}];
+  vi.mocked(novelChapterList).mockResolvedValue({chapters:current,truncated:false});
+  view.rerender(<NovelTextExportPanel {...props} readGeneration={2}/>);
+  expect(await within(dialog).findByText(/本次选择中有 1 章已不在当前目录/)).toBeTruthy();
+  const submit=within(dialog).getByRole("button",{name:"导出所选章节 TXT"}) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  expect((dialog.querySelector('[data-export-chapter-id="replacement"] input') as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(within(dialog).getByRole("checkbox",{name:/已确认缺失章节/}));
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  await screen.findByText("已导出 1 章");
+  expect(api.novelExportCreate).toHaveBeenCalledExactlyOnceWith("p",["c"]);
+});
+
+it("已选章后后台目录重读失败，重试保留作者筛选与仍有效勾选",async()=>{
+  const original=(await novelChapterList("p")).chapters;
+  const view=render(<NovelTextExportPanel {...props}/>);
+  const dialog=await openSelection();
+  const search=await within(dialog).findByRole("searchbox");
+  fireEvent.change(search,{target:{value:"春"}});
+  fireEvent.click(dialog.querySelector('[data-export-chapter-id="c"] input')!);
+  vi.mocked(novelChapterList).mockRejectedValueOnce(new Error("目录一时不可读"));
+  view.rerender(<NovelTextExportPanel {...props} readGeneration={2}/>);
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("目录一时不可读");
+  vi.mocked(novelChapterList).mockResolvedValue({chapters:original,truncated:false});
+  fireEvent.click(within(dialog).getByRole("button",{name:"重试读取目录"}));
+  expect((await within(dialog).findByRole("searchbox") as HTMLInputElement).value).toBe("春");
+  expect((dialog.querySelector('[data-export-chapter-id="c"] input') as HTMLInputElement).checked).toBe(true);
+  expect(dialog.querySelector('[data-export-chapter-id="c2"]')).toBeNull();
+  expect(api.novelExportCreate).not.toHaveBeenCalled();
+});
+
+it("空历史刷新失败不把旧空列表冒充当前没有记录",async()=>{
+  vi.mocked(api.novelExportList).mockResolvedValueOnce({items:[],total:0,truncated:false,supportsChapterSelection:true})
+    .mockRejectedValueOnce(new Error("历史读取失败"));
+  render(<NovelTextExportPanel {...props}/>);
+  fireEvent.click(await screen.findByRole("button",{name:"导出记录（0）"}));
+  expect((await screen.findByRole("alert")).textContent).toContain("历史读取失败");
+  expect(screen.getByText(/上次读取结果，当前总数未确认/)).toBeTruthy();
+  expect(screen.queryByText("还没有导出记录")).toBeNull();
+  expect(screen.getByRole("button",{name:/导出记录（上次 0）/})).toBeTruthy();
+});
+
+it("已打开选章窗口后归档，继续导出按钮禁用但允许取消返回",async()=>{
+  const view=render(<NovelTextExportPanel {...props}/>);
+  const dialog=await openSelection();
+  fireEvent.click(await within(dialog).findByRole("button",{name:"选择全部章节"}));
+  view.rerender(<NovelTextExportPanel {...props} archived/>);
+  expect(within(dialog).getByText("项目已归档，当前不能导出。")).toBeTruthy();
+  expect((within(dialog).getByRole("button",{name:"导出所选章节 TXT"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(within(dialog).getByRole("button",{name:"取消"}));
+  expect(screen.queryByRole("dialog",{name:"选择章节导出"})).toBeNull();
+  expect(api.novelExportCreate).not.toHaveBeenCalled();
 });

@@ -192,6 +192,12 @@ export const SETTINGS_SECTION_META: readonly SettingsSectionMeta[] = [
   },
   // 接入与诊断
   {
+    id: "model",
+    labelKey: "settings.section.model",
+    category: "integration",
+    aliases: ["模型", "服务商", "接口", "model", "provider", "openai", "api"],
+  },
+  {
     id: "agent",
     labelKey: "settings.section.agent",
     category: "integration",

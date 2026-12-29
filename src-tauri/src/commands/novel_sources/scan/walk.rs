@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use crate::error::{AppError, AppResult};
 
-use super::super::types::{MAX_SOURCE_FILES, MAX_SOURCE_FILE_BYTES, MAX_WALK_ENTRIES};
+use super::super::types::{MAX_SOURCE_FILES, MAX_WALK_ENTRIES};
 use super::{
     is_excluded, relative_path, system_time_ms, Counters, RootConfig, ScanCancellation, WalkedFile,
     MAX_SCAN_DURATION,
@@ -16,6 +16,7 @@ pub(super) fn walk(
     started: Instant,
     counters: &mut Counters,
     out: &mut Vec<WalkedFile>,
+    read_directory: &dyn Fn(&Path) -> std::io::Result<fs::ReadDir>,
 ) -> AppResult<()> {
     let mut stack: Vec<(PathBuf, usize)> = vec![(root_path.to_path_buf(), 0)];
     let mut entries_seen = 0usize;
@@ -26,7 +27,7 @@ pub(super) fn walk(
             counters.budget_exceeded = true;
             break;
         }
-        let read_dir = match fs::read_dir(&dir) {
+        let read_dir = match read_directory(&dir) {
             Ok(read_dir) => read_dir,
             Err(error) => {
                 if depth == 0 {
@@ -34,6 +35,7 @@ pub(super) fn walk(
                         "source_root_permission: 无法读取来源目录（{error}）"
                     )));
                 }
+                counters.walk_incomplete = true;
                 counters.files_skipped += 1;
                 continue;
             }
@@ -56,6 +58,7 @@ pub(super) fn walk(
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(_) => {
+                    counters.walk_incomplete = true;
                     counters.files_skipped += 1;
                     continue;
                 }
@@ -63,6 +66,7 @@ pub(super) fn walk(
             let file_type = match entry.file_type() {
                 Ok(file_type) => file_type,
                 Err(_) => {
+                    counters.walk_incomplete = true;
                     counters.files_skipped += 1;
                     continue;
                 }
@@ -85,6 +89,7 @@ pub(super) fn walk(
             let metadata = match fs::symlink_metadata(&path) {
                 Ok(metadata) => metadata,
                 Err(_) => {
+                    counters.walk_incomplete = true;
                     counters.files_failed += 1;
                     continue;
                 }
@@ -121,10 +126,8 @@ pub(super) fn walk(
                 counters.files_skipped += 1;
                 continue;
             }
+            // The runner checks the actual guarded open object once and owns failure counting.
             let size_bytes = metadata.len();
-            if size_bytes > MAX_SOURCE_FILE_BYTES {
-                counters.files_failed += 1;
-            }
             out.push(WalkedFile {
                 absolute_path: path,
                 relative_path: relative,

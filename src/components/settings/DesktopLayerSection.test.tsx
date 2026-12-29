@@ -145,3 +145,74 @@ describe("DesktopLayerSection 退化形态", () => {
     expect(screen.getByTestId("desktop-layer-takeover-need-layer").textContent).toContain("先启用");
   });
 });
+
+describe("DesktopLayerSection native icon recovery", () => {
+  const recovery = makeStatus({ icons_last_error: "恢复读回失败", icons_recovery: { kind: "v2_pending" } });
+  const fingerprint = "a".repeat(64);
+  const legacyReady = makeStatus({ icons_last_error: "需要人工核对", icons_recovery: { kind: "legacy_ready", fingerprint } });
+
+  it("offers verified retry even with desktop layer disabled and blocks duplicate actions", async () => {
+    statusMock.mockResolvedValue(recovery);
+    let resolve!: (value: DesktopLayerStatus) => void;
+    setTakeOverMock.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const user = userEvent.setup();
+    render(<DesktopLayerSection />);
+    const retry = await screen.findByRole("button", { name: "重试恢复" }) as HTMLButtonElement;
+    expect(retry.disabled).toBe(false);
+    expect(screen.queryByTestId("desktop-layer-takeover-need-layer")).toBeNull();
+    expect(screen.queryByTestId("desktop-layer-takeover-pending")).toBeNull();
+    expect(screen.getByRole("status").classList.contains("settings-error")).toBe(true);
+    expect((screen.getByRole("switch", { name: "接管原生桌面图标" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(retry);
+    expect(retry.disabled).toBe(true);
+    await user.click(retry);
+    expect(setTakeOverMock).toHaveBeenCalledTimes(1);
+    expect(setTakeOverMock).toHaveBeenCalledWith(false);
+    resolve(makeStatus());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "重试恢复" })).toBeNull());
+    expect(screen.getByTestId("desktop-layer-takeover-status").textContent).toContain("未接管");
+  });
+
+  it("preserves pending recovery and no false success after failed retry", async () => {
+    statusMock.mockResolvedValue(recovery);
+    setTakeOverMock.mockRejectedValue(new Error("fixture restoration still unresolved"));
+    const user = userEvent.setup();
+    render(<DesktopLayerSection />);
+    await user.click(await screen.findByRole("button", { name: "重试恢复" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "重试恢复" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByTestId("desktop-layer-takeover-status").textContent).toContain("恢复待核对");
+    expect(statusMock).toHaveBeenCalledTimes(2);
+    expect(setTakeOverMock).toHaveBeenCalledWith(false);
+  });
+
+  it("legacy blocked only checks again and cannot archive or takeover", async () => {
+    const blocked = makeStatus({ enabled: true, icons_last_error: "旧进程未退出", icons_recovery: { kind: "legacy_blocked" } });
+    statusMock.mockResolvedValueOnce(blocked).mockResolvedValue(legacyReady);
+    setTakeOverMock.mockRejectedValue(new Error("manual check required"));
+    const user = userEvent.setup();
+    render(<DesktopLayerSection />);
+    expect(await screen.findByRole("button", { name: "重新检查" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "我已核对" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "重新检查" }));
+    expect(await screen.findByRole("button", { name: "我已核对" })).toBeTruthy();
+    expect(setTakeOverMock).toHaveBeenCalledWith(false);
+  });
+
+  it("legacy archive requires explicit confirmation with the displayed exact fingerprint", async () => {
+    statusMock.mockResolvedValue(legacyReady);
+    setTakeOverMock.mockResolvedValue(makeStatus());
+    const user = userEvent.setup();
+    render(<DesktopLayerSection />);
+    await user.click(await screen.findByRole("button", { name: "我已核对" }));
+    expect(screen.getByText("归档旧版图标恢复记录？")).toBeTruthy();
+    expect(setTakeOverMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    expect(setTakeOverMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "我已核对" }));
+    await user.click(screen.getByRole("button", { name: "确认归档" }));
+    await waitFor(() => expect(setTakeOverMock).toHaveBeenCalledWith(false, fingerprint));
+    expect(setTakeOverMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "我已核对" })).toBeNull());
+    expect((screen.getByRole("switch", { name: "接管原生桌面图标" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

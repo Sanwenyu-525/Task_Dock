@@ -1,7 +1,8 @@
 //! 桌面舱纯函数：分区归类视图、今日待办、最近文件与搜索结果跳转计划。
 //! 不依赖 DOM 与 Tauri，便于单测。
 
-import type { CabinAgendaTask, DesktopFileItem } from "../../lib/bridge/desktopLayer";
+import type { CabinAgendaTask, DesktopFileItem, DesktopBuiltinZone, DesktopPartitionId } from "../../lib/bridge/desktopLayer";
+import { BUILTIN_PARTITIONS, isCustomZone, visiblePartitions, type PartitionEntry } from "../partitionCatalog";
 
 export {
   planSearchOpen,
@@ -9,10 +10,10 @@ export {
   type SearchOpenPlan,
 } from "../../services/searchOpenPlan";
 
-export type CabinZone = "dev" | "docs" | "apps" | "inbox";
+export type CabinZone = DesktopPartitionId;
 
 export const CABIN_ZONES: Array<{
-  key: CabinZone;
+  key: DesktopBuiltinZone;
   labelKey:
     | "desktopLayer.cabin.zone.dev"
     | "desktopLayer.cabin.zone.docs"
@@ -51,17 +52,20 @@ export function resolveSceneZone(
   scene: string | null | undefined,
   current: CabinZone | null | undefined,
   counts: Record<CabinZone, number>,
+  entries: readonly PartitionEntry[] = BUILTIN_PARTITIONS,
 ): CabinZone | null {
-  const zones = visibleCabinZones(scene);
+  const zones = visiblePartitions(scene, entries).map(entry => entry.key);
   if (zones.length === 0) return null;
   if (current && zones.includes(current)) return current;
+  if (isCustomZone(current) && !entries.some(entry => entry.key === current) && zones.includes("inbox")) return "inbox";
   return zones.find((zone) => counts[zone] > 0) ?? zones[0];
 }
 
-export function zoneCounts(items: DesktopFileItem[]): Record<CabinZone, number> {
+export function zoneCounts(items: DesktopFileItem[], entries: readonly PartitionEntry[] = BUILTIN_PARTITIONS): Record<CabinZone, number> {
   const counts: Record<CabinZone, number> = { dev: 0, docs: 0, apps: 0, inbox: 0 };
+  for (const entry of entries) counts[entry.key] = 0;
   for (const item of items) {
-    if (item.zone in counts) counts[item.zone] += 1;
+    if (Object.prototype.hasOwnProperty.call(counts, item.zone)) counts[item.zone] += 1;
   }
   return counts;
 }
@@ -71,10 +75,10 @@ export function filterZone(items: DesktopFileItem[], zone: CabinZone): DesktopFi
 }
 
 /** 首次打开默认落点：文档资料优先，其次开发项目、常用应用、待整理。 */
-export function pickInitialZone(items: DesktopFileItem[]): CabinZone {
-  const counts = zoneCounts(items);
+export function pickInitialZone(items: DesktopFileItem[], entries: readonly PartitionEntry[] = BUILTIN_PARTITIONS): CabinZone {
+  const counts = zoneCounts(items, entries);
   const preferred: CabinZone[] = ["docs", "dev", "apps", "inbox"];
-  return preferred.find((zone) => counts[zone] > 0) ?? "docs";
+  return preferred.find((zone) => counts[zone] > 0) ?? entries.find(entry => counts[entry.key] > 0)?.key ?? "docs";
 }
 
 /** 最近文件：按修改时间倒序取前 N 个（全部来自只读桌面枚举）。 */

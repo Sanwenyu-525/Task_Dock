@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   BookOpenCheck,
-  CheckCircle2,
   ChevronDown,
   Clock3,
   Lock,
@@ -9,12 +8,11 @@ import {
   Smartphone,
   Users,
 } from "lucide-react";
-import { ConfirmDialog, Dialog } from "../../../components/ui";
+import { Dialog } from "../../../components/ui";
 import Spinner from "../../../components/ui/Spinner";
 import {
   novelMobileCompanionGet,
   novelMobileCompanionPush,
-  novelMobileReviewResolve,
   novelReviewIssueMobileDrafts,
   type NovelCompanionReviewIssue,
   type NovelMobileCompanionState,
@@ -39,6 +37,8 @@ export interface NovelMobileCompanionDialogProps {
   onNotice?: (tone: NoticeTone, message: string) => void;
   /** 从手机回传草稿跳到既有收件箱（无路由时仅展示提示）。 */
   onOpenInbox?: () => void;
+  /** 唯一复核入口在审校页面；手机意见只读，不直接写 fixed。 */
+  onOpenReviewIssue?: (issueId: string) => void;
 }
 
 const SOURCE_TABS: Array<{ key: SourceKind; label: string }> = [
@@ -133,16 +133,21 @@ function sourceSummary(
   };
 }
 
-export function NovelMobileCompanionDialog({
-  open,
+export function NovelMobileCompanionDialog(props: NovelMobileCompanionDialogProps) {
+  // 每个打开会话独立。切项目/关闭后，旧列表、草稿读取及推送回执不能落入下一会话。
+  return props.open ? <CompanionSession key={props.projectId} {...props} /> : null;
+}
+
+function CompanionSession({
   projectId,
   onClose,
   onNotice,
   onOpenInbox,
+  onOpenReviewIssue,
 }: NovelMobileCompanionDialogProps) {
   const [tab, setTab] = useState<CompanionTab>("settings");
   const [state, setState] = useState<NovelMobileCompanionState | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pushing, setPushing] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
@@ -153,68 +158,78 @@ export function NovelMobileCompanionDialog({
   const [draftsLoading, setDraftsLoading] = useState<Record<string, boolean>>({});
   const [draftsError, setDraftsError] = useState<Record<string, string | null>>({});
 
-  const [resolveTarget, setResolveTarget] = useState<NovelCompanionReviewIssue | null>(null);
-  const [resolveNote, setResolveNote] = useState("");
-  const [resolving, setResolving] = useState(false);
-  const [resolveError, setResolveError] = useState<string | null>(null);
-
   const [sourceKind, setSourceKind] = useState<SourceKind>("characters");
 
   const requestSeq = useRef(0);
+  const live = useRef(false);
+  const sessionEpoch = useRef(0);
+  const draftReads = useRef(new Set<string>());
+  const pushLock = useRef(false);
+  const leaving = useRef(false);
 
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
+      if (!live.current || leaving.current) return;
       const seq = ++requestSeq.current;
-      if (!options?.silent) {
-        setLoading(true);
-        setLoadError(null);
-      }
+      const current = () => live.current && !leaving.current && seq === requestSeq.current;
+      if (!options?.silent) setLoading(true);
+      setLoadError(null);
       try {
         const result = await novelMobileCompanionGet(projectId);
-        if (seq !== requestSeq.current) return;
+        if (!current()) return;
+        const ids = new Set<string>();
+        if (result.projectId !== projectId || result.reviewIssues.some(issue => {
+          if (!issue.id || issue.projectId !== projectId || ids.has(issue.id)) return true;
+          ids.add(issue.id);
+          return false;
+        })) throw new Error("返回的手机审校数据与当前项目不一致");
         setState(result);
       } catch (cause) {
-        if (seq !== requestSeq.current) return;
-        setLoadError(errorMessage(cause));
+        if (current()) setLoadError(errorMessage(cause));
       } finally {
-        if (seq === requestSeq.current) setLoading(false);
+        if (current()) setLoading(false);
       }
     },
     [projectId],
   );
 
-  // 打开时重置并读取；不做高频轮询，推送/关闭后主动刷新。
-  useEffect(() => {
-    if (!open) return;
-    setTab("settings");
-    setReviewFilter("open");
-    setExpandedId(null);
-    setDrafts({});
-    setDraftsLoading({});
-    setDraftsError({});
-    setResolveTarget(null);
-    setResolveNote("");
-    setResolveError(null);
-    setPushError(null);
-    setSourceKind("characters");
+  // 打开会话时读取；不做高频轮询。退出即使严格模式重挂也淘汰旧请求。
+  useLayoutEffect(() => {
+    live.current = true;
+    sessionEpoch.current++;
     void refresh();
-  }, [open, projectId, refresh]);
+    return () => {
+      live.current = false;
+      sessionEpoch.current++;
+      requestSeq.current++;
+      draftReads.current.clear();
+    };
+  }, [refresh]);
 
   const loadDrafts = useCallback(
     async (issueId: string) => {
-      if (draftsLoading[issueId] || drafts[issueId]) return;
+      if (!live.current || leaving.current || draftReads.current.has(issueId) || drafts[issueId] ||
+          !state?.reviewIssues.some(issue => issue.id === issueId && issue.projectId === projectId)) return;
+      const epoch = sessionEpoch.current;
+      const current = () => live.current && !leaving.current && sessionEpoch.current === epoch;
+      draftReads.current.add(issueId);
       setDraftsLoading((prev) => ({ ...prev, [issueId]: true }));
       setDraftsError((prev) => ({ ...prev, [issueId]: null }));
       try {
         const result = await novelReviewIssueMobileDrafts(projectId, issueId);
+        if (!current()) return;
+        if (result.some(draft => !draft.reviewIssueIds.includes(issueId))) throw new Error("返回的草稿与这条审校意见不一致");
         setDrafts((prev) => ({ ...prev, [issueId]: result }));
       } catch (cause) {
-        setDraftsError((prev) => ({ ...prev, [issueId]: errorMessage(cause) }));
+        if (current()) setDraftsError((prev) => ({ ...prev, [issueId]: errorMessage(cause) }));
       } finally {
-        setDraftsLoading((prev) => ({ ...prev, [issueId]: false }));
+        if (current()) {
+          draftReads.current.delete(issueId);
+          setDraftsLoading((prev) => ({ ...prev, [issueId]: false }));
+        }
       }
     },
-    [projectId, drafts, draftsLoading],
+    [projectId, drafts, state],
   );
 
   function toggleIssue(issue: NovelCompanionReviewIssue) {
@@ -227,43 +242,42 @@ export function NovelMobileCompanionDialog({
   }
 
   async function pushSnapshot() {
-    if (pushing) return;
+    if (!live.current || leaving.current || pushLock.current) return;
+    const epoch = sessionEpoch.current;
+    const current = () => live.current && !leaving.current && sessionEpoch.current === epoch;
+    pushLock.current = true;
     setPushing(true);
     setPushError(null);
     try {
       const result = await novelMobileCompanionPush(projectId);
+      if (!current()) return;
       onNotice?.("ok", `手机快照已更新（${result.changes.length} 项变更）`);
       await refresh({ silent: true });
     } catch (cause) {
+      if (!current()) return;
       const message = errorMessage(cause);
       setPushError(message);
       onNotice?.("error", `更新手机快照失败：${message}`);
     } finally {
-      setPushing(false);
+      if (current()) { pushLock.current = false; setPushing(false); }
     }
   }
 
-  async function confirmResolve() {
-    if (!resolveTarget || resolving) return;
-    setResolving(true);
-    setResolveError(null);
-    try {
-      const note = resolveNote.trim() || undefined;
-      await novelMobileReviewResolve(projectId, resolveTarget.id, note);
-      onNotice?.(
-        "ok",
-        "已关闭，手机端下次同步时该意见显示为已解决（只读）。",
-      );
-      setResolveTarget(null);
-      setResolveNote("");
-      await refresh({ silent: true });
-    } catch (cause) {
-      const message = errorMessage(cause);
-      setResolveError(message);
-      onNotice?.("error", `复核关闭失败：${message}`);
-    } finally {
-      setResolving(false);
-    }
+  function openReviewIssue(issue: NovelCompanionReviewIssue) {
+    if (!onOpenReviewIssue || !live.current || leaving.current || pushLock.current || loadError || loading ||
+      issue.projectId !== projectId || expandedId !== issue.id ||
+      !state?.reviewIssues.some(current => current.id === issue.id && current.projectId === projectId)) return;
+    leaving.current = true;
+    // 只导航到真实审校记录，不修改问题、正文、草稿或复核状态。
+    onClose();
+    onOpenReviewIssue(issue.id);
+  }
+
+  function openInbox() {
+    if (!onOpenInbox || !live.current || leaving.current || pushLock.current || loadError || loading) return;
+    leaving.current = true;
+    // 宿主已有收件箱导航，关闭当前弹窗后打开收件箱。
+    onOpenInbox();
   }
 
   const reviewIssues = state?.reviewIssues ?? [];
@@ -294,14 +308,14 @@ export function NovelMobileCompanionDialog({
   return (
     <>
       <Dialog
-        open={open}
+        open
         onClose={() => {
-          if (!pushing && !resolving) onClose();
+          if (!pushLock.current && !leaving.current) { leaving.current = true; onClose(); }
         }}
         title="手机设定与审校"
         size="lg"
         panelClassName="nmc-dialog"
-        dismissOnScrim={!pushing && !resolving}
+        dismissOnScrim={!pushing}
       >
         <div className="nmc-tabs" role="tablist" aria-label="手机伴侣内容">
           <button
@@ -311,8 +325,10 @@ export function NovelMobileCompanionDialog({
             className={`nmc-tab ${tab === "settings" ? "is-active" : ""}`}
             onClick={() => setTab("settings")}
           >
-            <Smartphone size={14} aria-hidden="true" />
-            手机设定快照
+            <span className="ui-horizontal-tab-label">
+              <Smartphone size={14} aria-hidden="true" />
+              手机设定快照
+            </span>
           </button>
           <button
             type="button"
@@ -321,15 +337,21 @@ export function NovelMobileCompanionDialog({
             className={`nmc-tab ${tab === "review" ? "is-active" : ""}`}
             onClick={() => setTab("review")}
           >
-            <BookOpenCheck size={14} aria-hidden="true" />
-            手机审校
-            {openIssues.length > 0 && (
-              <span className="nmc-tab-count">{openIssues.length}</span>
-            )}
+            <span className="ui-horizontal-tab-label">
+              <BookOpenCheck size={14} aria-hidden="true" />
+              手机审校
+              {openIssues.length > 0 && (
+                <span className="nmc-tab-count">{openIssues.length}</span>
+              )}
+            </span>
           </button>
         </div>
 
         <div className="nmc-body">
+          {loadError && state && <div className="nmc-state is-error" role="alert">
+            <span>读取最新手机伴侣数据失败，以下为上次读取的内容：{loadError}</span>
+            <button type="button" className="ws-btn" disabled={loading || pushing} onClick={() => void refresh()}>重试读取</button>
+          </div>}
           {loading && !state ? (
             <div className="nmc-state" role="status">
               <Spinner size={15} aria-hidden="true" />
@@ -368,47 +390,14 @@ export function NovelMobileCompanionDialog({
               draftsLoading={draftsLoading}
               draftsError={draftsError}
               onRetryDrafts={(id) => void loadDrafts(id)}
-              onResolve={(issue) => {
-                setResolveError(null);
-                setResolveNote("");
-                setResolveTarget(issue);
-              }}
-              onOpenInbox={onOpenInbox}
+              onOpenReviewIssue={onOpenReviewIssue ? openReviewIssue : undefined}
+              onOpenInbox={onOpenInbox && !pushing && !loading && !loadError ? openInbox : undefined}
+              navigationDisabled={pushing || loading || !!loadError}
             />
           )}
         </div>
       </Dialog>
 
-      <ConfirmDialog
-        open={Boolean(resolveTarget)}
-        title="复核通过并关闭这条意见？"
-        confirmLabel="确认关闭"
-        busy={resolving}
-        detail={
-          <div className="nmc-confirm-detail">
-            <p>
-              关闭后该问题标记为已修复，并随下次快照同步到手机；手机端只显示「已解决（只读）」，不能再修改或重新打开。
-            </p>
-            <label className="nmc-note-field">
-              <span>复核备注（可选）</span>
-              <textarea
-                className="ws-input"
-                rows={2}
-                maxLength={80}
-                value={resolveNote}
-                disabled={resolving}
-                placeholder="例如：已套用手机草稿并核对正文"
-                onChange={(event) => setResolveNote(event.target.value)}
-              />
-            </label>
-            {resolveError && <p className="nmc-action-error" role="alert">{resolveError}</p>}
-          </div>
-        }
-        onCancel={() => {
-          if (!resolving) setResolveTarget(null);
-        }}
-        onConfirm={() => void confirmResolve()}
-      />
     </>
   );
 }
@@ -566,8 +555,9 @@ function ReviewPane({
   draftsLoading,
   draftsError,
   onRetryDrafts,
-  onResolve,
+  onOpenReviewIssue,
   onOpenInbox,
+  navigationDisabled,
 }: {
   filter: ReviewFilter;
   onFilterChange: (filter: ReviewFilter) => void;
@@ -580,8 +570,9 @@ function ReviewPane({
   draftsLoading: Record<string, boolean>;
   draftsError: Record<string, string | null>;
   onRetryDrafts: (issueId: string) => void;
-  onResolve: (issue: NovelCompanionReviewIssue) => void;
+  onOpenReviewIssue?: (issue: NovelCompanionReviewIssue) => void;
   onOpenInbox?: () => void;
+  navigationDisabled: boolean;
 }) {
   return (
     <>
@@ -600,7 +591,7 @@ function ReviewPane({
           aria-pressed={filter === "resolved"}
           onClick={() => onFilterChange("resolved")}
         >
-          已解决<span className="nmc-count-pill">{resolvedCount}</span>
+          已关闭<span className="nmc-count-pill">{resolvedCount}</span>
         </button>
       </div>
 
@@ -685,40 +676,17 @@ function ReviewPane({
                         onOpenInbox={onOpenInbox}
                       />
 
-                      {issue.status === "fixed" ? (
-                        <div className="nmc-resolve-row">
-                          <span className="nmc-resolved-note">
-                            <CheckCircle2 size={14} aria-hidden="true" />
-                            这条意见已关闭，手机端同步后显示为已解决（只读）。
-                          </span>
-                          <button
-                            type="button"
-                            className="ws-btn ws-btn-primary"
-                            disabled
-                            aria-disabled="true"
-                          >
-                            复核通过并关闭
-                          </button>
-                        </div>
-                      ) : terminal ? (
-                        <p className="nmc-draft-hint">
-                          <Lock size={12} aria-hidden="true" style={{ verticalAlign: "-1px", marginRight: 4 }} />
-                          这条意见已处于关闭状态（{issueStatusLabel(issue.status)}），不能再通过手机草稿复核关闭。
-                        </p>
-                      ) : (
-                        <div className="nmc-resolve-row">
-                          <span className="nmc-resolve-hint">
-                            确认手机修改草稿已复核无误后关闭；关闭后手机端只保留只读的已解决状态。
-                          </span>
-                          <button
-                            type="button"
-                            className="ws-btn ws-btn-primary"
-                            onClick={() => onResolve(issue)}
-                          >
-                            复核通过并关闭…
-                          </button>
-                        </div>
-                      )}
+                      <div className="nmc-resolve-row">
+                        <span className="nmc-resolve-hint">
+                          {terminal
+                            ? `当前问题状态：${issueStatusLabel(issue.status)}（只读展示）。`
+                            : "草稿套用不等于复核通过；请在审校问题中使用「修订与人工复核」。"}
+                        </span>
+                        {onOpenReviewIssue && <button type="button" className="ws-btn ws-btn-quiet"
+                          disabled={navigationDisabled} onClick={() => onOpenReviewIssue(issue)}>
+                          前往审校问题
+                        </button>}
+                      </div>
                     </div>
                   )}
                 </article>
@@ -792,13 +760,14 @@ function MobileDraftsBlock({
             <p className="nmc-draft-hint">
               {onOpenInbox ? (
                 <>
-                  可在「待接收草稿」收件箱查看完整正文与对照。
+                  {draft.status === "pending" ? "可在「待接收草稿」收件箱查看完整正文与对照。"
+                    : "可在草稿收件箱的处理历史中回看。"}
                   <button type="button" className="ws-btn ws-btn-quiet" style={{ marginLeft: 6, minHeight: 26 }} onClick={onOpenInbox}>
                     在收件箱查看
                   </button>
                 </>
               ) : (
-                "可在「待接收草稿」收件箱查看完整正文与对照。"
+                draft.status === "pending" ? "可在「待接收草稿」收件箱查看完整正文与对照。" : "可在草稿收件箱的处理历史中回看。"
               )}
             </p>
           </div>

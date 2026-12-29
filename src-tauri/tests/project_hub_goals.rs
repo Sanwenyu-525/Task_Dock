@@ -52,6 +52,12 @@ fn input(title: &str) -> GoalInput {
         status: None,
         parent_id: None,
         sort_order: None,
+        priority: None,
+        target_date: None,
+        current_value: None,
+        lifecycle_stage_key: None,
+        requirement_ids: Vec::new(),
+        item_ids: Vec::new(),
     }
 }
 
@@ -67,6 +73,12 @@ fn patch(expected_revision: i64) -> GoalPatch {
         status: None,
         parent_id: None,
         sort_order: None,
+        priority: None,
+        target_date: None,
+        current_value: None,
+        lifecycle_stage_key: None,
+        requirement_ids: None,
+        item_ids: None,
     }
 }
 
@@ -82,6 +94,11 @@ fn creating_a_goal_persists_defaults_and_orders_it_last() {
     assert_eq!(first.source, "user", "维护入口写入的来源固定为 user");
     assert_eq!(first.revision, 1);
     assert_eq!(first.sort_order, 0);
+    assert_eq!(first.priority, "P1");
+    assert_eq!(first.target_date, None);
+    assert_eq!(first.current_value, None);
+    assert!(first.lifecycle_stage_key.is_empty());
+    assert!(first.links.is_empty());
 
     let second = create_goal(&db, &project_id, input("第二目标")).unwrap();
     assert_eq!(second.sort_order, 1, "缺省排序取同项目 MAX+1");
@@ -104,6 +121,7 @@ fn metric_target_value_and_unit_round_trip_and_reject_bad_numbers() {
         GoalInput {
             metric: "完成字数".into(),
             target_value: Some(10.0),
+            current_value: Some(2.5),
             unit: "万字".into(),
             ..input("带指标目标")
         },
@@ -111,6 +129,7 @@ fn metric_target_value_and_unit_round_trip_and_reject_bad_numbers() {
     .unwrap();
     assert_eq!(created.metric, "完成字数");
     assert_eq!(created.target_value, Some(10.0));
+    assert_eq!(created.current_value, Some(2.5));
     assert_eq!(created.unit, "万字");
 
     // 负数与 NaN 被拒绝，不静默截断。
@@ -146,6 +165,7 @@ fn metric_target_value_and_unit_round_trip_and_reject_bad_numbers() {
     )
     .unwrap();
     assert_eq!(cleared.target_value, None);
+    assert_eq!(cleared.current_value, Some(2.5), "缺省当前值补丁必须保留已记录值");
     assert_eq!(cleared.metric, "完成字数", "清空目标值不动指标文本");
 }
 

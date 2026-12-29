@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from "react";
 import { Checkbox, Dialog } from "../../../components/ui";
 import { matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import { novelChapterList, novelVolumeList } from "./ipc";
@@ -12,9 +12,11 @@ type Volume = Awaited<ReturnType<typeof novelVolumeList>>["volumes"][number];
 const PAGE_SIZE = 100;
 
 /** 仅读取摘要；卷顺序沿用后端目录，点击顺序不改变交付顺序。 */
-export function NovelExportSelectionDialog({ projectId, open, busy, error, repeatFrom, onClose, onExport }: {
+export function NovelExportSelectionDialog({ projectId, open, busy, error, repeatFrom, onClose, onExport, readGeneration = 0, blockedReason }: {
   projectId: string; open: boolean; busy: boolean; error: string;
   repeatFrom?: NovelExportDetail;
+  readGeneration?: number;
+  blockedReason?: string;
   onClose: () => void; onExport: (chapterIds: string[]) => Promise<boolean>;
 }) {
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
@@ -26,29 +28,49 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, repea
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
   const [selectedOnly, setSelectedOnly] = useState(false);
-  const [confirmedMissing, setConfirmedMissing] = useState(false);
+  const [confirmedMissingKey, setConfirmedMissingKey] = useState<string | null>(null);
+  const catalogEvidence=useRef(new Map<string,{chapterId:string;chapterTitle:string;volumeTitle:string}>());
+  const list=useRef<HTMLDivElement>(null);
   const source = repeatFrom?.record.projectId === projectId && repeatFrom.record.scopeKind === "selection"
     ? repeatFrom : undefined;
   const missing = useMemo(() => {
-    if (!source) return [];
     const current = new Set(chapters.map(row => row.id));
-    return source.chapters.filter(row => !current.has(row.chapterId));
-  }, [chapters, source]);
+    const absent=new Map<string,{chapterId:string;chapterTitle:string;volumeTitle:string}>();
+    for(const row of source?.chapters ?? []) if(!current.has(row.chapterId)) absent.set(row.chapterId,row);
+    for(const id of selected) if(!current.has(id) && !absent.has(id)) {
+      absent.set(id,catalogEvidence.current.get(id) ?? {chapterId:id,chapterTitle:"已选择的章节",volumeTitle:""});
+    }
+    return [...absent.values()];
+  }, [chapters, source, selected]);
+  const missingKey=JSON.stringify(missing.map(row=>row.chapterId).sort());
+  const confirmedMissing=confirmedMissingKey===missingKey;
   const formId = useId();
 
   useEffect(() => {
     if (!open) return;
-    let active = true;
-    setLoading(true); setLoadError(""); setPage(0); setSearch("");
-    setConfirmedMissing(false); setSelectedOnly(Boolean(source));
+    catalogEvidence.current.clear();
+    setPage(0); setSearch("");
+    setConfirmedMissingKey(null); setSelectedOnly(Boolean(source));
     setSelected(new Set(source?.chapters.map(row => row.chapterId)));
+  }, [open,projectId,source]);
+
+  // A catalogue refresh is not a new selection session. Retain the chosen
+  // identities, filter, and confirmation scope across reads/retries.
+  useLayoutEffect(() => {
+    if (!open) return;
+    let active = true;
+    setLoading(true); setLoadError("");
     void readNovelDirectory(projectId, novelChapterList, novelVolumeList, () => active).then(directory => {
       if (!active) return;
+      const names=new Map(directory.volumes.map(row=>[row.id,row.title]));
+      for(const row of directory.chapters) catalogEvidence.current.set(row.id,{
+        chapterId:row.id,chapterTitle:row.title,volumeTitle:row.volumeId ? names.get(row.volumeId) ?? "" : "未分卷",
+      });
       setVolumes(directory.volumes); setChapters(directory.chapters);
     }).catch(cause => { if (active) setLoadError(errorText(cause)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [open, projectId, refresh, source]);
+  }, [open, projectId, refresh, source, readGeneration]);
 
   const chosen = useMemo(() => chapters.filter(row => selected.has(row.id)), [chapters, selected]);
   const selectionTooLarge = useMemo(() =>
@@ -59,9 +81,12 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, repea
   const matchingGroups = new Set(groups.filter(group => matchesChapterSearch(group.title, query)).map(group => group.id));
   const matchingChapters = query ? chapters.filter(row => matchingGroups.has(row.volumeId) || matchesChapterSearch(row.title, query)) : chapters;
   const displayed = selectedOnly ? chosen : matchingChapters;
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(displayed.length / PAGE_SIZE) - 1));
+  const lastPage = Math.max(0, Math.ceil(displayed.length/PAGE_SIZE)-1);
+  const currentPage = Math.min(page,lastPage);
+  useEffect(()=>{setPage(previous=>Math.min(previous,lastPage));},[lastPage]);
+  useLayoutEffect(()=>{if(list.current) list.current.scrollTop=0;},[currentPage,query,selectedOnly]);
   const visible = displayed.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const disabled = busy || loading || selectionTooLarge || Boolean(loadError) || (missing.length > 0 && !confirmedMissing);
+  const disabled = busy || loading || Boolean(blockedReason) || selectionTooLarge || Boolean(loadError) || (missing.length > 0 && !confirmedMissing);
   const toggle = (id: string, checked: boolean) => setSelected(old => {
     const next = new Set(old);
     if (checked) next.add(id); else next.delete(id);
@@ -81,17 +106,18 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, repea
       {source
         ? <p>沿用「{source.record.fileName}」的选章范围，按当前目录和已保存正文生成新文件。原稿保留，可返回章节目录调整选择。</p>
         : <p>只导出勾选章节的已保存正文，按卷章目录顺序排列；空章会保留标题。未保存的编辑不会进入交付稿。</p>}
+      {blockedReason && <p role="alert">{blockedReason}</p>}
       {loading && <p role="status">正在读取卷章目录…</p>}
       {loadError && <p role="alert">{loadError} <button type="button" className="novel-pub-link"
         onClick={() => setRefresh(n => n + 1)}>重试读取目录</button></p>}
       {error && <p role="alert">{error} 当前选择已保留，可重试导出。</p>}
       {!loading && !loadError && <>
         {missing.length > 0 && <>
-          <p role="alert">原稿中有 {missing.length} 章已不在当前目录，未自动替换。</p>
+          <p role="alert">{source ? "原稿或本次选择中" : "本次选择中"}有 {missing.length} 章已不在当前目录，未自动替换。</p>
           <ul className="novel-export-missing" aria-label="缺失的原稿章节" tabIndex={0}>
             {missing.map(row => <li key={row.chapterId}>{row.volumeTitle || "未分卷"} / {row.chapterTitle}</li>)}
           </ul>
-          <Checkbox checked={confirmedMissing} disabled={busy} onChange={setConfirmedMissing}
+          <Checkbox checked={confirmedMissing} disabled={busy} onChange={checked=>setConfirmedMissingKey(checked?missingKey:null)}
             label="已确认缺失章节，仅导出本次勾选的章节" />
         </>}
         {!selectedOnly && chapters.length > 0 && <label className="novel-export-selection-search">
@@ -118,7 +144,7 @@ export function NovelExportSelectionDialog({ projectId, open, busy, error, repea
         {selectionTooLarge && <p role="alert">所选章节清单超过单批上限，请减少选择或分批导出。整本交付可使用全书导出。</p>}
         {selectedOnly && <h4>待交付清单（按卷章目录顺序）</h4>}
         {selectedOnly && !chosen.length && <p>尚未选择章节，请返回章节目录勾选。</p>}
-        <div className="novel-export-selection-chapters">
+        <div ref={list} className="novel-export-selection-chapters" tabIndex={0} aria-label="可选章节列表">
           {groups.map(group => {
             const rows = visible.filter(row => row.volumeId === group.id);
             return rows.length ? <fieldset key={group.id ?? "unassigned"} disabled={busy}>

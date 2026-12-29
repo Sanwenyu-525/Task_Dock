@@ -147,6 +147,11 @@
   cursor: pointer;
 }
 
+.tp-tab .ui-horizontal-tab-label {
+  margin-block: calc(-1 * var(--space-1-5));
+  --ui-horizontal-tab-label-bottom: -1px;
+}
+
 .tp-tab-count {
   font-size: var(--font-size-10);
   color: var(--text-tertiary);

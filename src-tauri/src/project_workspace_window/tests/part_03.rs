@@ -290,6 +290,23 @@ fn destroyed_window_resets_frame_state() {
 }
 
 #[test]
+fn reapply_frame_keeps_frontend_corner_exponent() {
+    // 同一窗口重新显示/聚焦（reapply_workbench_frame）只作废指纹：前端已下发的
+    // squircle 指数不能被降回圆弧，否则原生圆弧会切掉 CSS 超椭圆弧、四角露白。
+    let key = frame_key_with_corner(24.0, 4.0, 1200, 970, 1.25, false);
+    WORKBENCH_FRAME_KEY.store(key, Ordering::Relaxed);
+    WORKBENCH_CORNER_MILLI.store(4_000, Ordering::Relaxed);
+    invalidate_workbench_frame_key();
+    assert_eq!(WORKBENCH_FRAME_KEY.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        WORKBENCH_CORNER_MILLI.load(Ordering::Relaxed),
+        4_000,
+        "reapply 必须沿用前端下发的连续圆角指数"
+    );
+    WORKBENCH_CORNER_MILLI.store(2_000, Ordering::Relaxed);
+}
+
+#[test]
 fn frame_key_separates_circle_from_continuous_corner() {
     // 角部曲线必须进入指纹：否则切换预设（圆弧 ↔ 连续圆角）时缓存命中，
     // 窗口会保留上一形态的角部支撑像素（实测两者相差 8–9 物理像素）。

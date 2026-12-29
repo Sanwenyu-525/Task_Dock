@@ -110,25 +110,8 @@
   gap: 3px;
 }
 
-.ui-dtp-input {
-  width: 100%;
-  padding: 5px 7px;
-  font-size: var(--input-font-size-sm);
-  line-height: var(--input-line-height);
-  color: var(--text-primary);
-  background: var(--control-face);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-7);
-  outline: none;
-}
-
-.ui-dtp-input:focus {
-  border-color: var(--accent);
-}
-
-.ui-dtp-input.is-error {
-  border-color: var(--menu-danger);
-}
+/* .ui-dtp-input / .ui-dtp-field input 的样式在文件末尾无层级区：
+   两处输入框自带描边与底色，会被 @layer components 的全局 input 规则接管。 */
 
 .ui-dtp-error {
   font-size: var(--font-size-10);
@@ -219,30 +202,11 @@
   font-size: var(--font-size-micro);
 }
 
-.ui-dtp-field input {
-  width: 44px;
-  padding: 3px var(--space-1);
-  font-size: var(--input-font-size-sm);
-  line-height: var(--input-line-height);
-  text-align: center;
-  color: var(--menu-text);
-  background: var(--control-face);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xs);
-  outline: none;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-
 .ui-dtp-field input::-webkit-outer-spin-button,
 .ui-dtp-field input::-webkit-inner-spin-button {
   appearance: none;
   -webkit-appearance: none;
   margin: 0;
-}
-
-.ui-dtp-field input:focus {
-  border-color: var(--accent);
 }
 
 /* 底部操作：两个选择器共用同一视觉等级（清除为次要、今天/此刻为强调项），
@@ -452,4 +416,57 @@
 
 .ui-date-link.is-accent {
   color: var(--accent);
+}
+
+/* 日期时间弹层的输入框复位。
+   @layer components（晚于 @layer ui）有一条全局
+   `input:not(.input-embedded)… { min-height; padding: 0 var(--space-2-5); border; border-radius;
+   background; font-size; line-height }` 及 hover / focus 变体，特异性 (0,7,1) 高于任何组件类
+   选择器；而 .ui-dtp-input（弹层顶部可直接键入的日期时间）与 .ui-dtp-field input（时 / 分
+   数字输入）本身就要自带描边与底色，不能挂 .input-embedded（那会把描边/底色清掉），放在
+   @layer ui 里的设计值会被整组压成 32px 高、10px 左右内边距、8px 圆角、13px 字号（时分框
+   被撑高、两位数贴边）。与上面的按钮复位同法放在无层级区，并补 min-height: 0 /
+   box-shadow: none 抵消 components 层的最小高度与聚焦光环；描边/圆角/内边距/字号数值与
+   原 @layer ui 规则保持一致。 */
+.ui-dtp-input {
+  width: 100%;
+  min-height: 0;
+  padding: 5px 7px;
+  font-size: var(--input-font-size-sm);
+  line-height: var(--input-line-height);
+  color: var(--text-primary);
+  background: var(--control-face);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-7);
+  outline: none;
+  box-shadow: none;
+}
+
+.ui-dtp-input:focus {
+  border-color: var(--accent);
+}
+
+.ui-dtp-input.is-error {
+  border-color: var(--menu-danger);
+}
+
+.ui-dtp-field input {
+  width: 44px;
+  min-height: 0;
+  padding: 3px var(--space-1);
+  font-size: var(--input-font-size-sm);
+  line-height: var(--input-line-height);
+  text-align: center;
+  color: var(--menu-text);
+  background: var(--control-face);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  outline: none;
+  box-shadow: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.ui-dtp-field input:focus {
+  border-color: var(--accent);
 }

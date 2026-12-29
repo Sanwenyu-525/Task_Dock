@@ -1,7 +1,13 @@
 .novel-msx-root .novel-msx-breadcrumb {
   container: chapter-position / inline-size;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   row-gap: var(--space-1);
+}
+
+/* 旧组合 ManuscriptChapterPosition 把章名 h2 放进面包屑时仍允许换行；
+   正文顶栏的 ManuscriptChapterCrumbs 只有单行卷/章位置，不再折成两行。 */
+.novel-msx-root .novel-msx-breadcrumb:has(> .manuscript-editor-title) {
+  flex-wrap: wrap;
 }
 
 .novel-msx-breadcrumb .novel-msx-breadcrumb-path.novel-msx-ordinals {
@@ -33,15 +39,40 @@
   box-shadow: 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
 }
 
+/* 章名行内编辑：输入框保持章名本身的排版，不再画表单边框与聚焦外环。
+   宽度随标题内容收缩（field-sizing），只给悬停/聚焦极淡品牌底，视觉上与
+   可编辑 h2 的悬停态一致，避免整行巨大输入框和进入编辑时的跳位。 */
 .novel-msx-root .manuscript-editor-title-input {
-  width: 100%;
-  border: 1px solid var(--color-brand);
+  display: block;
+  field-sizing: content;
+  width: auto;
+  max-width: 100%;
+  min-width: 4ch;
+  margin-inline: calc(-1 * var(--space-1-5));
+  padding: 0 var(--space-1-5);
+  border: 0;
   border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
+  background: transparent;
   color: var(--text-primary);
   font: inherit;
-  padding-inline: var(--space-1-5);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  line-height: inherit;
+  caret-color: var(--accent);
+  outline: none;
+  box-shadow: none;
+  text-overflow: ellipsis;
+  appearance: none;
+  transition: background-color 120ms ease;
+}
+
+.novel-msx-root .manuscript-editor-title-input:hover {
+  background: var(--accent-soft);
+}
+
+.novel-msx-root .manuscript-editor-title-input:focus,
+.novel-msx-root .manuscript-editor-title-input:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+  box-shadow: none;
 }
 
 .novel-msx-breadcrumb[data-dual="true"] .novel-msx-breadcrumb-path:first-child:not(.novel-msx-ordinals) {

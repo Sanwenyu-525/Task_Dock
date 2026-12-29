@@ -15,6 +15,7 @@ export type ShellIconName =
   | "volume"
   | "mixer"
   | "battery"
+  | "batteryCharging"
   | "bluetooth"
   | "plane"
   | "leaf"
@@ -81,6 +82,8 @@ function body(name: ShellIconName): string {
       return `<path d="M6 4v6M12 4v10M18 4v4M6 14v6M12 18v2M18 12v8"/><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="16" r="1.8"/><circle cx="18" cy="10" r="1.8"/>`;
     case "battery":
       return `<rect x="2.5" y="8" width="18" height="8" rx="2.2"/><path d="M23 11v2"/><rect x="4.5" y="10" width="11.5" height="4" rx="1" fill="currentColor" stroke="none"/>`;
+    case "batteryCharging":
+      return `<rect x="2.5" y="6.5" width="18" height="11" rx="2.2"/><path d="M23 11v2"/><path data-charge-bolt="" d="M12.7 7.8 8.5 12.7h3.2l-1.2 3.5 4.7-5.1h-3.3z" fill="currentColor" stroke="none"/>`;
     case "bluetooth":
       return `<path d="m7 8 10 8-5 4V4l5 4L7 16"/>`;
     case "plane":
@@ -165,7 +168,7 @@ function body(name: ShellIconName): string {
 }
 
 function defaultSize(name: ShellIconName): number {
-  if (name === "battery") return 20;
+  if (name === "battery" || name === "batteryCharging") return 20;
   if (name === "bell") return 15;
   return 18;
 }
@@ -179,7 +182,7 @@ interface Props {
 
 export default function ShellIcon({ name, size, className, style }: Props) {
   const px = size ?? defaultSize(name);
-  const viewBox = name === "battery" ? "0 0 26 24" : "0 0 24 24";
+  const viewBox = (name === "battery" || name === "batteryCharging") ? "0 0 26 24" : "0 0 24 24";
   const filled = name === "windows";
   return (
     <svg

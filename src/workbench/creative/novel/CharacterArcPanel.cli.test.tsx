@@ -247,3 +247,89 @@ it("后台刷新失败保留旧数据并给出 stale-error 提示，重试后恢
   fireEvent.click(screen.getByRole("button", { name: "重试" }));
   await waitFor(() => expect(screen.queryByText("人物弧光刷新失败")).toBeNull());
 });
+
+const activeChapter = { id: "current-chapter", projectId: "p1", volumeId: null, title: "当前章节", sortOrder: 0, wordCount: 2, createdAt: "", updatedAt: "" };
+
+it("历史退役章与失效父章场景不自动清空，显式解除后才可保存节点", async () => {
+  const oldNode = { ...node, chapterId: "retired", chapterTitle: "旧章节", sceneId: "old-scene", sceneTitle: "旧章场景" };
+  api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [oldNode], relationStages: [] });
+  api.novelChapterList.mockResolvedValue({ chapters: [activeChapter], volumes: [] });
+  api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [{ id: "old-scene", projectId: "p1", chapterId: "retired", title: "旧章场景" }], links: [] });
+  api.novelCharacterArcNodeSave.mockResolvedValue({ ...node, title: "修改后的节点" });
+  render(<CharacterArcPanel {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: `编辑弧光节点 ${node.title}` }));
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "保存节点" });
+  await screen.findByText("章节关联已失效，请重新选择或解除关联。");
+  expect(save.disabled).toBe(true);
+  const chapter = screen.getByRole("combobox", { name: "节点关联章节" });
+  const scene = screen.getByRole("combobox", { name: "节点关联场景" });
+  expect(chapter.textContent).toContain("旧章节");
+  expect(scene.textContent).toContain("旧章场景");
+  fireEvent.click(chapter);
+  fireEvent.click(await screen.findByRole("option", { name: "不关联章节" }));
+  await screen.findByText("场景所属章节已失效，请重新选择或解除关联。");
+  expect(save.disabled).toBe(true);
+  fireEvent.click(scene);
+  fireEvent.click(await screen.findByRole("option", { name: "不关联场景" }));
+  expect(save.disabled).toBe(false);
+  fireEvent.change(screen.getByRole("textbox", { name: "节点标题" }), { target: { value: "修改后的节点" } });
+  fireEvent.click(save);
+  await waitFor(() => expect(api.novelCharacterArcNodeSave).toHaveBeenCalledWith("p1", arc.id,
+    expect.objectContaining({ title: "修改后的节点", chapterId: null, sceneId: null }), node.id, 1));
+});
+
+it("两者均有效但场景不属于所选章节时阻止阶段保存，显式改章后才提交", async () => {
+  const otherChapter = { ...activeChapter, id: "other-chapter", title: "场景所在章节" };
+  const invalidStage = { ...stage, chapterId: activeChapter.id, chapterTitle: activeChapter.title, sceneId: "scene", sceneTitle: "真实场景" };
+  api.novelChapterList.mockResolvedValue({ chapters: [activeChapter, otherChapter], volumes: [] });
+  api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [{ id: "scene", projectId: "p1", chapterId: otherChapter.id, title: "真实场景" }], links: [] });
+  api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [invalidStage] });
+  api.novelRelationStageSave.mockResolvedValue({ ...invalidStage, chapterId: otherChapter.id, chapterTitle: otherChapter.title });
+  render(<CharacterArcPanel {...props} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "关系阶段" }));
+  await screen.findByText("所选场景不属于指定章节，请调整章节或解除场景关联。");
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "保存阶段" });
+  expect(save.disabled).toBe(true);
+  expect(api.novelRelationStageSave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("combobox", { name: "阶段关联章节" }));
+  fireEvent.click(await screen.findByRole("option", { name: "场景所在章节" }));
+  expect(save.disabled).toBe(false);
+  fireEvent.click(save);
+  await waitFor(() => expect(api.novelRelationStageSave).toHaveBeenCalledWith("p1", relation.id,
+    expect.objectContaining({ chapterId: otherChapter.id, sceneId: "scene" }), stage.id, stage.revision));
+});
+
+it("新增阶段期间父关系被CLI删除，即使存在另一关系也不重定向草稿或提交", async () => {
+  const other = { ...relation, id: "another-relation", toName: "其他人物", toCharacterId: "another-person" };
+  api.novelCharacterRelationList.mockResolvedValue({ relations: [relation, other] });
+  render(<CharacterArcPanel {...props} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "关系阶段" }));
+  fireEvent.click(await screen.findByRole("button", { name: "新增阶段" }));
+  const title = await screen.findByRole("textbox", { name: "阶段名称" });
+  fireEvent.change(title, { target: { value: "原关系专属草稿" } });
+  api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [node], relationStages: [] });
+  api.novelCharacterRelationList.mockResolvedValue({ relations: [other] });
+  publish("novel.character_relation");
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "关系阶段所属关系" }).textContent).toContain("原关系不可用"));
+  expect(screen.getByDisplayValue("原关系专属草稿")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "创建阶段" }));
+  await screen.findByText(/所属关系已删除或不可用/);
+  expect(api.novelRelationStageSave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "取消新增" }));
+  expect(screen.queryByDisplayValue("原关系专属草稿")).toBeNull();
+});
+
+it("阶段草稿未保存时拒绝切换另一阶段或新增，放弃后可以切换", async () => {
+  const another = { ...stage, id: "another-stage", label: "另一阶段", sortOrder: 1 };
+  api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [node], relationStages: [stage, another] });
+  render(<CharacterArcPanel {...props} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "关系阶段" }));
+  fireEvent.change(await screen.findByDisplayValue(stage.label), { target: { value: "保留阶段草稿" } });
+  fireEvent.click(screen.getByRole("button", { name: "关系阶段 另一阶段" }));
+  fireEvent.click(screen.getByRole("button", { name: "新增阶段" }));
+  expect(screen.getByDisplayValue("保留阶段草稿")).toBeTruthy();
+  expect(props.onNotice).toHaveBeenCalledWith("info", "请先保存或放弃当前关系阶段草稿，再切换。");
+  fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));
+  fireEvent.click(screen.getByRole("button", { name: "关系阶段 另一阶段" }));
+  expect(screen.getByDisplayValue("另一阶段")).toBeTruthy();
+});

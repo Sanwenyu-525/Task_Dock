@@ -68,7 +68,11 @@ fn item_review_round_trip_replay_and_stale_scope() {
     let stale = read_item(&db, "a", "it1").unwrap();
     assert!(!stale.history[0].current);
     assert!(stale.history[0].stale_reason.is_some());
-    let rejected = accept_item(&db, "a", "it1", &input(&empty.revision, &empty.scope_version, "")).unwrap_err();
+    // 已成功请求的原样重试只返回回执。新的操作必须按当前范围重新核验。
+    assert_eq!(accept_item(&db, "a", "it1", &first).unwrap(), id);
+    let mut stale_request = input(&empty.revision, &empty.scope_version, "");
+    stale_request.operation_id = "op-stale-scope".into();
+    let rejected = accept_item(&db, "a", "it1", &stale_request).unwrap_err();
     assert!(matches!(rejected, AppError::Conflict(_)), "{rejected:?}");
 
     let next = accept_item(
@@ -184,7 +188,7 @@ fn archived_item_or_project_is_read_only_for_reviews() {
         &input(&archived_project.revision, &archived_project.scope_version, ""),
     )
     .unwrap_err();
-    assert!(matches!(rejected, AppError::Validation(_)), "{rejected:?}");
+    assert!(matches!(rejected, AppError::Forbidden(_)), "{rejected:?}");
 }
 
 #[test]

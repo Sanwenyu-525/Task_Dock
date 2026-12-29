@@ -1,16 +1,21 @@
-import { clearManuscriptRecovery, listManuscriptRecoveries, writeManuscriptRecovery, type ManuscriptRecoveryMeta, type ManuscriptRecoveryWrite } from "./manuscriptRecoveryIpc";
+import { clearManuscriptRecovery, clearSavedManuscriptRecovery, listManuscriptRecoveries, writeManuscriptRecovery, type ManuscriptRecoveryMeta, type ManuscriptRecoveryWrite } from "./manuscriptRecoveryIpc";
 
 const CHECKPOINT_MS = 300;
 const viewSessionId = crypto.randomUUID();
 type Capture = Omit<ManuscriptRecoveryWrite, "id" | "projectId" | "chapterId" | "sequence">;
-type Status = { pending: boolean; error: unknown | null };
+type Status = { pending: boolean; error: unknown | null; retained?: {
+  id: string; item?: ManuscriptRecoveryMeta;
+} };
 
 /** 每个编辑器/章节一条队列；只保留最新字符串引用，不在输入路径做全文复制或哈希。 */
 export class ManuscriptRecoveryQueue {
-  readonly id = crypto.randomUUID();
+  private editorId = crypto.randomUUID();
+  get id() { return this.editorId; }
   private sequence = 0;
   private latest: ManuscriptRecoveryWrite | null = null;
   private acknowledged: ManuscriptRecoveryMeta | null = null;
+  private acknowledgedContent: string | null = null;
+  private discardThrough: number | null = null;
   private savedContent: string | null = null;
   private running = false;
   private failed = false;
@@ -49,7 +54,13 @@ export class ManuscriptRecoveryQueue {
 
   retry() { this.failed = false; this.cancelTimer(); void this.drain(); }
 
-  discard() { if (this.latest) this.saved(this.latest.content); }
+  // 唯一不要求正文相同的路径是用户明确丢弃本编辑器当前修改。
+  discard() {
+    if (!this.latest) return;
+    this.discardThrough = this.sequence;
+    this.savedContent = null;
+    this.failed = false; this.cancelTimer(); void this.drain();
+  }
 
   detach() {
     this.detached = true;
@@ -64,7 +75,7 @@ export class ManuscriptRecoveryQueue {
       await this.registration;
       await listManuscriptRecoveries({ projectId: this.projectId, chapterId: this.chapterId, releaseEditorId: this.id, viewSessionId });
     } catch { /* 释放失败只会保留副本；窗口生命周期清理仍会收回所有权。 */ }
-    finally { this.latest = null; this.savedContent = null; this.acknowledged = null; }
+    finally { this.latest = null; this.savedContent = null; this.acknowledged = null; this.acknowledgedContent = null; }
   }
 
   private cancelTimer() {
@@ -79,6 +90,26 @@ export class ManuscriptRecoveryQueue {
     else this.timer = setTimeout(() => { this.timer = null; void this.drain(); }, wait);
   }
 
+  // 不能下一次写入就覆盖这份不相同/清理未确认的旧恢复副本。退役旧 ID，
+  // 将在途期间较新的输入转到新会话；保留记录原内容和序号。
+  private async retainAndRotate(snapshot: ManuscriptRecoveryWrite) {
+    const old = this.acknowledged!;
+    let item: ManuscriptRecoveryMeta | undefined;
+    try {
+      const result = await listManuscriptRecoveries({ projectId: this.projectId, chapterId: this.chapterId,
+        releaseEditorId: this.id, viewSessionId });
+      item = result.items.find(row => row.id === old.id && row.sequence === old.sequence);
+    } catch { /* 未确认释放/清理结果，也不再操作旧 id。 */ }
+    if (this.detached) return;
+    const pending = this.latest && this.latest !== snapshot && this.latest.content !== this.savedContent &&
+      (this.discardThrough === null || this.latest.sequence > this.discardThrough) ? this.latest : null;
+    this.editorId = crypto.randomUUID(); this.sequence = 0;
+    this.registration = null; this.released = false; this.startedAt = -Infinity;
+    this.acknowledged = null; this.acknowledgedContent = null; this.discardThrough = null;
+    this.latest = pending ? { ...pending, id: this.id, sequence: ++this.sequence } : null;
+    this.report({ pending: this.latest !== null, error: null, retained: { id: old.id, item } });
+  }
+
   private async drain() {
     if (this.running || this.failed || this.detached) return;
     const snapshot = this.latest;
@@ -89,17 +120,37 @@ export class ManuscriptRecoveryQueue {
       if (!this.registration) await this.read();
       else await this.registration;
       if (this.detached) return;
-      if (snapshot.content === this.savedContent) {
+      const discarded = this.discardThrough !== null && snapshot.sequence <= this.discardThrough;
+      if (discarded || snapshot.content === this.savedContent) {
         if (this.acknowledged) {
-          await clearManuscriptRecovery({ projectId: this.projectId, chapterId: this.chapterId,
-            id: this.id, editorId: this.id, expectedSequence: this.acknowledged.sequence });
-          this.acknowledged = null;
+          const ack = this.acknowledged;
+          const input = { projectId: this.projectId, chapterId: this.chapterId,
+            id: this.id, editorId: this.id, expectedSequence: ack.sequence };
+          if (discarded) await clearManuscriptRecovery(input);
+          else {
+            // ACK 对应的原文必须是本次成功保存的正文，不能以最新草稿逻辑相等来删旧检查点。
+            if (this.acknowledgedContent !== snapshot.content) {
+              await this.retainAndRotate(snapshot);
+              return;
+            }
+            try {
+              await clearSavedManuscriptRecovery({ ...input,
+                expectedFormalSha256: ack.contentSha256, expectedRecoverySha256: ack.contentSha256 });
+            } catch {
+              // 无法原子核验相同内容时宁可保留旧副本；实际正文已保存的结果不变。
+              await this.retainAndRotate(snapshot);
+              return;
+            }
+          }
+          this.acknowledged = null; this.acknowledgedContent = null;
         }
         if (this.latest === snapshot) this.latest = null;
+        if (discarded && (!this.latest || this.latest.sequence > this.discardThrough!)) this.discardThrough = null;
       } else if (this.acknowledged?.sequence !== snapshot.sequence) {
         this.startedAt = Date.now();
         writingCheckpoint = true;
         this.acknowledged = await writeManuscriptRecovery(snapshot);
+        this.acknowledgedContent = snapshot.content;
       }
       this.report({ pending: this.latest !== null && this.latest.sequence !== this.acknowledged?.sequence, error: null });
     } catch (error) {
@@ -111,6 +162,7 @@ export class ManuscriptRecoveryQueue {
       this.running = false;
       if (this.detached) void this.release();
       if (!this.failed && this.latest && (this.latest.content === this.savedContent ||
+        (this.discardThrough !== null && this.latest.sequence <= this.discardThrough) ||
         this.latest.sequence !== this.acknowledged?.sequence)) this.schedule();
     }
   }

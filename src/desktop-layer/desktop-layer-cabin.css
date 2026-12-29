@@ -23,6 +23,8 @@ html.dlc-window #root {
   --dlc-accent-2: #34d399;
   --dlc-line: rgba(255, 255, 255, .09);
   --dlc-surface: rgba(255, 255, 255, .05);
+  /* 只给文本密集区提供淡底染，不改变整个透明玻璃窗。 */
+  --dlc-readable-fill: rgba(15, 23, 42, .34);
   position: fixed;
   inset: 0;
   padding: 10px;
@@ -44,6 +46,7 @@ html.dlc-window #root {
 .dlc-root button { font: inherit; color: inherit; }
 
 .dlc-shell {
+  --dlc-head-clearance: 58px;
   position: relative;
   height: 100%;
   display: flex;
@@ -57,7 +60,7 @@ html.dlc-window #root {
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, .11),
     inset 0 1px 0 rgba(255, 255, 255, .16),
-    0 18px 46px -14px rgba(0, 0, 0, .7);
+    0 var(--space-1) var(--space-3) calc(-1 * var(--space-2)) rgba(0, 0, 0, .60);
 }
 
 .dlc-root button:focus-visible,
@@ -71,11 +74,11 @@ html.dlc-window #root {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px 11px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3-5) var(--space-2-5);
   border-bottom: 1px solid var(--dlc-line);
 }
-.dlc-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.dlc-brand { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 0 1 auto; }
 .dlc-brand-mark {
   width: 32px;
   height: 32px;
@@ -87,13 +90,14 @@ html.dlc-window #root {
   background: linear-gradient(135deg, #8b5cf6, #34d399);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 6px 14px -6px rgba(139, 92, 246, .8);
 }
-.dlc-brand-text { display: flex; flex-direction: column; gap: 1px; }
+.dlc-brand-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .dlc-brand-text b { font-size: 13.5px; font-weight: 650; letter-spacing: .2px; }
-.dlc-brand-text small { font-size: 10px; color: var(--dlc-ink-3); white-space: nowrap; }
+.dlc-brand-text small { font-size: 10px; color: var(--dlc-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .dlc-scenes {
   display: flex;
   align-items: center;
+  flex: none;
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
@@ -104,8 +108,8 @@ html.dlc-window #root {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 25px;
-  padding: 0 9px;
+  height: var(--space-7);
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -123,7 +127,7 @@ html.dlc-window #root {
 
 .dlc-search {
   flex: 1;
-  min-width: 0;
+  min-width: min(10rem, 28%);
   height: 34px;
   display: flex;
   align-items: center;
@@ -153,6 +157,8 @@ html.dlc-window #root {
   user-select: text;
   -webkit-user-select: text;
 }
+/* 搜索框由整体 :focus-within 绘制一次焦点环；不在内部原生输入上叠加矩形焦点框。 */
+.dlc-root .dlc-search input:focus-visible { outline: none; }
 .dlc-search input::placeholder { color: var(--dlc-ink-3); }
 .dlc-search input::-webkit-search-cancel-button { display: none; }
 .dlc-search-loading {
@@ -167,8 +173,8 @@ html.dlc-window #root {
 
 .dlc-icon-btn {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border: 0;
   border-radius: 999px;
   display: inline-flex;
@@ -182,14 +188,21 @@ html.dlc-window #root {
 }
 .dlc-icon-btn:hover { background: rgba(255, 255, 255, .12); color: var(--dlc-ink); }
 
+/* Quick search uses fewer controls, so keep its compact header in a single row. */
+.dlc-root[data-mode="search"] .dlc-head { display: flex; }
+.dlc-root[data-mode="search"] .dlc-brand { flex: none; }
+.dlc-root[data-mode="search"] .dlc-brand-text b { white-space: nowrap; }
+.dlc-root[data-mode="search"] .dlc-search { min-width: 0; }
+
 /* ── 三栏主体 ─────────────────────────────────────────── */
 .dlc-body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr) 236px;
-  gap: 12px;
-  padding: 12px 14px 14px;
+  grid-template-columns: minmax(160px, 17%) minmax(0, 1fr) minmax(224px, 25%);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-2-5);
+  padding: var(--space-3);
 }
 
 .dlc-side {
@@ -198,7 +211,7 @@ html.dlc-window #root {
   min-height: 0;
   padding: 10px 8px 8px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, .032);
+  background: linear-gradient(var(--dlc-surface), var(--dlc-surface)), var(--dlc-readable-fill);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .055);
 }
 .dlc-side-title {
@@ -336,3 +349,29 @@ html.dlc-window #root {
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+
+/* Custom categories use the existing cabin palette and keep the sidebar bounded. */
+.dlc-side-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.dlc-side-title-row .dlc-side-title { min-width: 0; padding-bottom: var(--space-1); }
+.dlc-partition-manage {
+  flex: none; display: inline-flex; align-items: center; gap: var(--space-0-5);
+  padding: var(--space-1); border: 0; border-radius: var(--radius-sm); background: transparent;
+  color: var(--dlc-ink-2); cursor: pointer;
+}
+.dlc-partition-manage:hover { background: var(--dlc-surface); color: var(--dlc-ink); }
+.dlc-zone-list { min-height: 0; overflow-y: auto; }
+.dlc-zone-list .dlc-zone { flex: none; }
+.dlc-partition-dialog .dlc-partition-hint { color: var(--text-secondary); margin: 0 0 var(--space-3); }
+.dlc-partition-dialog .dlc-partition-list {
+  list-style: none; padding: 0; margin: var(--space-3) 0 0;
+  max-height: 38vh; overflow-y: auto;
+}
+.dlc-partition-dialog .dlc-partition-row {
+  display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border-default);
+}
+.dlc-partition-dialog .dlc-partition-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dlc-partition-dialog .dlc-partition-row small { color: var(--text-secondary); }
+.dlc-partition-dialog .dlc-partition-actions { display: flex; gap: var(--space-1); }
+.dlc-partition-dialog .dlc-partition-field { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); }
+.dlc-partition-dialog .dlc-partition-error { color: var(--color-error); }

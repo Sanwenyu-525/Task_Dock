@@ -1,3 +1,4 @@
+import { normalizeNovelPageMode, type NovelPageMode } from "./novelPageInteraction";
 // 小说阅读设置：只影响本机阅读页的字号 / 行距 / 字体偏好，不改正文、不参与同步。
 // 规范化允许未知输入（旧版本 kv、损坏 JSON、越界值），始终收敛成可用设置。
 export type NovelReaderFontId = "serif" | "sans" | "kai" | "fangsong";
@@ -8,6 +9,7 @@ export interface NovelReaderSettings {
   /** 行距倍数：与阅读页 `fontSize * lineHeight` 一起换算成行高 */
   lineHeight: number;
   fontFamily: NovelReaderFontId;
+  pageMode?:NovelPageMode;
 }
 
 export interface NovelLineOption {
@@ -29,6 +31,7 @@ export const DEFAULT_NOVEL_READER_SETTINGS: NovelReaderSettings = {
   fontSize: 17,
   lineHeight: 1.95,
   fontFamily: "serif",
+  pageMode: "scroll",
 };
 
 export const NOVEL_READER_LINE_OPTIONS: readonly NovelLineOption[] = [
@@ -79,6 +82,7 @@ export function normalizeNovelReaderSettings(raw: unknown): NovelReaderSettings 
     fontSize,
     lineHeight: line?.value ?? DEFAULT_NOVEL_READER_SETTINGS.lineHeight,
     fontFamily,
+    pageMode: normalizeNovelPageMode(source.pageMode),
   };
 }
 
@@ -86,7 +90,8 @@ export function isDefaultNovelReaderSettings(settings: NovelReaderSettings): boo
   return (
     settings.fontSize === DEFAULT_NOVEL_READER_SETTINGS.fontSize &&
     settings.lineHeight === DEFAULT_NOVEL_READER_SETTINGS.lineHeight &&
-    settings.fontFamily === DEFAULT_NOVEL_READER_SETTINGS.fontFamily
+    settings.fontFamily === DEFAULT_NOVEL_READER_SETTINGS.fontFamily &&
+    normalizeNovelPageMode(settings.pageMode) === "scroll"
   );
 }
 

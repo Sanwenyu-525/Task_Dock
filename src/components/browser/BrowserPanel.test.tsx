@@ -16,6 +16,7 @@ const captured = vi.hoisted(() => ({
     onPageBlank: (payload: Record<string, unknown>) => void;
     onShortcutRequested: (payload: Record<string, unknown>) => void;
     onContextMenuAction: (payload: Record<string, unknown>) => void;
+    onExternalOpen: (payload: Record<string, unknown>) => void;
   },
 }));
 
@@ -582,9 +583,12 @@ describe("BrowserPanel", () => {
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
     await waitFor(() => expect(captured.handlers).not.toBeNull());
     const chatGptId = useBrowserStore.getState().activeId!;
-    // 活动标签创建子 WebView 时先处于加载态（显示 spinner），加载完成后图标才显示
+    const qqId = useBrowserStore.getState().tabs[1]!.id;
+    // 后台恢复标签会被预热（预建隐藏子 WebView），与活动标签一样在加载完成前显示 spinner
+    await waitFor(() => expect(useBrowserStore.getState().tabs[1]!.hasWebview).toBe(true));
     act(() => {
       captured.handlers!.onTabUpdated({ tabId: chatGptId, loading: false });
+      captured.handlers!.onTabUpdated({ tabId: qqId, loading: false });
     });
     await waitFor(() => {
       const icons = Array.from(
@@ -597,14 +601,15 @@ describe("BrowserPanel", () => {
     expect(chatGptTab!.querySelector(".browser-tab-favicon")?.getAttribute("src")).toBe(
       "data:image/png;base64,GPTICON",
     );
-    // 后台 QQ 邮箱标签未点击、未创建子 WebView，也已通过全局图标服务拿到图标
+    // 后台 QQ 邮箱标签未点击，同样通过全局图标服务拿到图标
     expect(qqTab!.querySelector(".browser-tab-favicon")?.getAttribute("src")).toBe(
       "data:image/png;base64,QQICON",
     );
-    expect(bridge.browserOpenTab).toHaveBeenCalledTimes(1);
-    expect(bridge.browserOpenTab).not.toHaveBeenCalledWith(
-      expect.objectContaining({ url: "https://mail.qq.com/" }),
+    // 后台预热：QQ 邮箱标签未点击也以隐藏方式预建（active: false），但不会把原生视图切到它上面
+    expect(bridge.browserOpenTab).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "https://mail.qq.com/", active: false }),
     );
+    expect(bridge.browserActivateTab).not.toHaveBeenCalledWith(qqId, expect.anything());
 
     // 子 WebView 推送的白色变体图标不能盖掉全局图标服务返回的可见栅格图标
     act(() => {
@@ -1463,6 +1468,185 @@ describe("BrowserPanel", () => {
     },
     30000,
   );
+function mockThreeTabSession() {
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValueOnce({
+      version: 3,
+      tabs: [
+        { url: "https://a.example/", title: "Alpha", zoom: 1 },
+        { url: "https://b.example/", title: "Beta", zoom: 1 },
+        { url: "https://c.example/", title: "Gamma", zoom: 1 },
+      ],
+      groups: [],
+      activeIndex: 0,
+      updatedAt: "",
+    });
+  }
+
+  function assignSequentialRects(tabs: HTMLElement[]) {
+    tabs.forEach((el, index) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: 40 + index * 180,
+          y: 90,
+          left: 40 + index * 180,
+          top: 90,
+          width: 180,
+          height: 34,
+          right: 220 + index * 180,
+          bottom: 124,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    });
+  }
+
+  const makeDragPointer = (name: string, clientX: number, clientY: number, key?: string) =>
+    Object.assign(new Event(name, { bubbles: true, cancelable: true }), {
+      clientX,
+      clientY,
+      pointerId: 7,
+      button: 0,
+      pointerType: "mouse",
+      key,
+    });
+
+  it("标签拖拽 B 方案：越过阈值浮起留占位槽，实时换位，松手提交顺序且不误触发切换", async () => {
+    mockThreeTabSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    const tabs = screen.getAllByRole("tab");
+    assignSequentialRects(tabs);
+
+    // 小于阈值的抖动不进入拖拽
+    fireEvent(tabs[0]!, makeDragPointer("pointerdown", 100, 100));
+    fireEvent(window, makeDragPointer("pointermove", 102, 101));
+    expect(document.body.classList.contains("browser-tab-dragging")).toBe(false);
+
+    // 越过阈值：进入拖拽，源标签留占位槽，body 挂浮影
+    fireEvent(window, makeDragPointer("pointermove", 600, 100));
+    await waitFor(() =>
+      expect(document.body.classList.contains("browser-tab-dragging")).toBe(true),
+    );
+    expect(document.querySelector(".drag-ghost")).toBeTruthy();
+    expect(tabs[0]!.className).toContain("is-placeholder");
+
+    // 实时换位：Alpha 被拖到标签末尾
+    await waitFor(() =>
+      expect(useBrowserStore.getState().tabs.map((tab) => tab.title)).toEqual([
+        "Beta",
+        "Gamma",
+        "Alpha",
+      ]),
+    );
+
+    fireEvent(window, makeDragPointer("pointerup", 600, 100));
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.title)).toEqual([
+      "Beta",
+      "Gamma",
+      "Alpha",
+    ]);
+    expect(document.body.classList.contains("browser-tab-dragging")).toBe(false);
+    expect(document.querySelector(".drag-ghost")).toBeNull();
+    // 拖拽结束后的补发 click 不切换活动标签（此时第一个标签是 Beta，原本非活动）
+    const activeAfterDrag = useBrowserStore.getState().activeId;
+    fireEvent.click(screen.getAllByRole("tab")[0]!);
+    expect(useBrowserStore.getState().activeId).toBe(activeAfterDrag);
+  });
+
+  it("拖拽中按 Esc 取消：浮影移除并回退到拖拽起始顺序", async () => {
+    mockThreeTabSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    const tabs = screen.getAllByRole("tab");
+    assignSequentialRects(tabs);
+
+    fireEvent(tabs[0]!, makeDragPointer("pointerdown", 100, 100));
+    fireEvent(window, makeDragPointer("pointermove", 600, 100));
+    await waitFor(() =>
+      expect(document.body.classList.contains("browser-tab-dragging")).toBe(true),
+    );
+    await waitFor(() =>
+      expect(useBrowserStore.getState().tabs.map((tab) => tab.title)).toEqual([
+        "Beta",
+        "Gamma",
+        "Alpha",
+      ]),
+    );
+
+    fireEvent(window, makeDragPointer("keydown", 0, 0, "Escape"));
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.title)).toEqual([
+      "Alpha",
+      "Beta",
+      "Gamma",
+    ]);
+    expect(document.body.classList.contains("browser-tab-dragging")).toBe(false);
+    expect(document.querySelector(".drag-ghost")).toBeNull();
+  });
+
+  it("未越过阈值松手：不触发换位，普通点击仍可切换标签", async () => {
+    mockThreeTabSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    const tabs = screen.getAllByRole("tab");
+    assignSequentialRects(tabs);
+
+    fireEvent(tabs[1]!, makeDragPointer("pointerdown", 100, 100));
+    fireEvent(window, makeDragPointer("pointermove", 104, 102));
+    fireEvent(window, makeDragPointer("pointerup", 104, 102));
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.title)).toEqual([
+      "Alpha",
+      "Beta",
+      "Gamma",
+    ]);
+    expect(document.body.classList.contains("browser-tab-dragging")).toBe(false);
+
+    // 非拖拽手势的 click 正常切换到 Beta
+    fireEvent.click(tabs[1]!);
+    expect(useBrowserStore.getState().activeId).toBe(
+      useBrowserStore.getState().tabs.find((tab) => tab.title === "Beta")!.id,
+    );
+  });
+
+  it("标签关闭按钮与标签点击互不干扰：拖拽手势不会拦截关闭", async () => {
+    mockThreeTabSession();
+    renderPanel();
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    const tabs = screen.getAllByRole("tab");
+    assignSequentialRects(tabs);
+
+    // 点 × 关闭 Gamma：不进入拖拽手势
+    fireEvent.click(within(tabs[2]!).getByLabelText(/关闭/));
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    expect(useBrowserStore.getState().tabs.map((tab) => tab.title)).toEqual([
+      "Alpha",
+      "Beta",
+    ]);
+    expect(document.body.classList.contains("browser-tab-dragging")).toBe(false);
+  });
+
+  it("Google 账号登录被转交系统浏览器时显示提示条（拉起失败有对应提示）", async () => {
+    renderPanel();
+    await waitFor(() => expect(captured.handlers).not.toBeNull());
+    act(() => {
+      captured.handlers!.onExternalOpen({
+        tabId: "tab-1",
+        url: "https://accounts.google.com/v3/signin/identifier",
+        reason: "google-signin",
+        opened: true,
+      });
+    });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Google 不允许在应用内浏览器登录账号，已在系统浏览器打开登录页",
+    );
+    act(() => {
+      captured.handlers!.onExternalOpen({
+        tabId: "tab-1",
+        url: "https://accounts.google.com/v3/signin/identifier",
+        reason: "google-signin",
+        opened: false,
+      });
+    });
+    expect(screen.getByRole("alert").textContent).toContain("无法打开系统浏览器");
+  });
 });
 
 describe("标签组（v24）UI", () => {
@@ -1666,6 +1850,7 @@ describe("标签组（v24）UI", () => {
     mockGroupedSession();
     renderPanel();
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    const tabsBeforeClose = screen.getAllByRole("tab");
     fireEvent.contextMenu(screen.getByRole("button", { name: "标签组「工作」，2 个标签页" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "关闭标签组" }));
     await waitFor(() => expect(useBrowserStore.getState().groups).toEqual([]));
@@ -1679,7 +1864,11 @@ describe("标签组（v24）UI", () => {
     ]);
     expect(screen.getAllByRole("tab")).toHaveLength(1);
     expect(document.querySelector(".browser-tabgroup")).toBeNull();
-    expect(bridge.browserCloseTab).toHaveBeenCalledTimes(2);
+    // 两个组成员标签都必须请求关闭后端子 WebView（后台预热可能额外回收一次刚创建的隐藏视图）
+    const closedIds = vi.mocked(bridge.browserCloseTab).mock.calls.map(([id]) => id);
+    for (const closedTab of tabsBeforeClose.slice(0, 2)) {
+      expect(closedIds).toContain(closedTab.getAttribute("data-browser-tab-id"));
+    }
   });
 });
 

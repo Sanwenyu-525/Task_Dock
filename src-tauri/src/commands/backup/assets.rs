@@ -2,6 +2,144 @@
 
 use super::*;
 
+// These checks authorize only managed sources, never the user's selected
+// backup output location. They are immediate filesystem checks, not a lock.
+fn unsafe_source(path: &Path) -> AppError {
+    AppError::Validation(format!("备份源文件路径不可信：{}", path.display()))
+}
+
+fn is_source_reparse(meta: &std::fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn managed_source_component(value: &str) -> bool {
+    if value.is_empty()
+        || value == "."
+        || value == ".."
+        || value.encode_utf16().count() > 255
+        || value.ends_with(['.', ' '])
+        || value.chars().any(|ch| ch.is_control() || "/\\:*?\"<>|".contains(ch))
+    {
+        return false;
+    }
+    let stem = value
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(' ')
+        .to_uppercase();
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return false;
+    }
+    !["COM", "LPT"].iter().any(|prefix| {
+        stem.strip_prefix(*prefix).is_some_and(|tail| {
+            matches!(tail, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
+                | "\u{b9}" | "\u{b2}" | "\u{b3}")
+        })
+    })
+}
+
+fn source_spelling_matches(a: &Path, b: &Path) -> AppResult<bool> {
+    #[cfg(windows)]
+    {
+        let a_key = crate::file_workspace::normalize_lexical(a);
+        let b_key = crate::file_workspace::normalize_lexical(b);
+        if a_key == b_key {
+            return Ok(true);
+        }
+        if !a_key.to_string_lossy().eq_ignore_ascii_case(&b_key.to_string_lossy()) {
+            return Ok(false);
+        }
+        // Windows directories can be case sensitive. Only a case variant
+        // resolving to the same directory is the configured default source.
+        let resolve = |path: &Path| match std::fs::canonicalize(path) {
+            Ok(real) => Ok(Some(real)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(AppError::from(error)),
+        };
+        Ok(resolve(a)? == resolve(b)?)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(a == b)
+    }
+}
+
+/// The application's default roots are anchored below the configured data
+/// directory. A separately supplied BackupSources root is an explicit
+/// internal API source (e.g. a migration fixture), not a DB-controlled path.
+/// Its canonical directory is its own boundary. Missing roots remain legal
+/// until a required file is actually read.
+pub(crate) fn prepare_backup_source_root(
+    data_dir: Option<&Path>,
+    root: &Path,
+    managed_name: &str,
+) -> AppResult<PathBuf> {
+    let root = std::path::absolute(root)?;
+    if let Some(data_dir) = data_dir {
+        let data_dir = std::path::absolute(data_dir)?;
+        let expected = data_dir.join(managed_name);
+        if source_spelling_matches(&root, &expected)? {
+            crate::commands::restore::ensure_managed_directory(&data_dir, &expected)
+                .map_err(|_| unsafe_source(&root))?;
+            // Pin the configured anchor's resolved location before accessing a
+            // source; do not subsequently follow a changed configured alias.
+            return Ok(std::fs::canonicalize(&data_dir)?.join(managed_name));
+        }
+    }
+    match std::fs::symlink_metadata(&root) {
+        Ok(_) => {
+            let real = std::fs::canonicalize(&root)?;
+            if !std::fs::metadata(&real)?.is_dir() {
+                return Err(unsafe_source(&root));
+            }
+            Ok(real)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(root),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Compare canonical paths by components, not by textual prefix or case-folding.
+pub(crate) fn source_paths_within(root: &Path, leaf: &Path, parent: &Path) -> bool {
+    leaf.starts_with(root) && parent.starts_with(root)
+}
+
+/// Validate the actual referenced file before any bytes are hashed or read.
+/// An inward directory alias is allowed only if the leaf and its parent
+/// resolve inside the same trusted root; a file reparse point is not an asset.
+pub(crate) fn checked_managed_source(root: &Path, rel: &str) -> AppResult<PathBuf> {
+    if !rel.split('/').all(managed_source_component) {
+        return Err(unsafe_source(Path::new(rel)));
+    }
+    let real_root = std::fs::canonicalize(root)?;
+    if !std::fs::metadata(&real_root)?.is_dir() {
+        return Err(unsafe_source(root));
+    }
+    let path = root.join(rel);
+    let meta = std::fs::symlink_metadata(&path)?;
+    if is_source_reparse(&meta) || !meta.is_file() {
+        return Err(unsafe_source(&path));
+    }
+    let parent = path.parent().ok_or_else(|| unsafe_source(&path))?;
+    let real_parent = std::fs::canonicalize(parent)?;
+    let real = std::fs::canonicalize(&path)?;
+    if !source_paths_within(&real_root, &real, &real_parent) {
+        return Err(unsafe_source(&path));
+    }
+    Ok(real)
+}
+
 pub fn hash_file(path: &Path) -> AppResult<(u64, String)> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
@@ -28,9 +166,12 @@ pub struct ArchiveChunk<'a> {
     data: &'a str,
 }
 
-pub fn write_archive(writer: &mut BundleWriter, path: &Path, name: &str) -> AppResult<u64> {
-    let (size, sha) = hash_file(path)?;
-    let mut file = File::open(path)?;
+pub fn write_archive(writer: &mut BundleWriter, root: &Path, name: &str) -> AppResult<u64> {
+    if unsafe_archive_name(name) {
+        return Err(unsafe_source(Path::new(name)));
+    }
+    let (size, sha) = hash_file(&checked_managed_source(root, name)?)?;
+    let mut file = File::open(checked_managed_source(root, name)?)?;
     let mut chunk = 0u32;
     let mut pending: Vec<u8> = Vec::new();
     let mut emitted_any = false;
@@ -255,9 +396,9 @@ pub fn write_asset_unchecked(
     rel: &str,
     record_path: &str,
 ) -> AppResult<u64> {
-    let abs = root.join(rel);
-    let (size, sha) = hash_file(&abs)?;
-    let mut file = File::open(&abs)?;
+    safe_asset_rel(record_path)?;
+    let (size, sha) = hash_file(&checked_managed_source(root, rel)?)?;
+    let mut file = File::open(checked_managed_source(root, rel)?)?;
     let mut chunk = 0u32;
     let mut emitted = false;
     loop {
@@ -338,7 +479,7 @@ pub fn write_asset_sealed(
 
 pub fn canonical_voice_root(root: &Path) -> AppResult<PathBuf> {
     let metadata = std::fs::symlink_metadata(root)?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+    if is_source_reparse(&metadata) || !metadata.is_dir() {
         return Err(AppError::Validation("语音资源目录不可用".into()));
     }
     let app_data = root
@@ -366,9 +507,9 @@ pub fn write_voice_asset(
     safe_asset_rel(rel)?;
     let canonical_root = canonical_voice_root(root)?;
     let filename = rel.strip_prefix("voice/").expect("已校验 voice 前缀");
-    let abs = canonical_root.join(filename);
+    let abs = checked_managed_source(&canonical_root, filename)?;
     let metadata = std::fs::symlink_metadata(&abs)?;
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
+    if is_source_reparse(&metadata) || !metadata.is_file() {
         return Err(AppError::Validation("语音资源文件不可用".into()));
     }
     let (size, sha) = hash_file(&abs)?;
@@ -380,18 +521,29 @@ pub fn write_voice_asset(
 
 pub fn list_archive_files(dir: &Path) -> AppResult<Vec<(String, PathBuf)>> {
     let mut out = Vec::new();
-    if !dir.exists() {
-        return Ok(out);
+    match std::fs::symlink_metadata(dir) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        Err(error) => return Err(error.into()),
     }
-    for entry in std::fs::read_dir(dir)? {
+    let canonical = std::fs::canonicalize(dir)?;
+    if !std::fs::metadata(&canonical)?.is_dir() {
+        return Err(unsafe_source(dir));
+    }
+    for entry in std::fs::read_dir(&canonical)? {
         let entry = entry?;
-        if !entry.metadata()?.is_file() {
+        let file_name = entry.file_name();
+        if Path::new(&file_name).extension() != Some(std::ffi::OsStr::new("jsonl")) {
             continue;
         }
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.ends_with(".jsonl") {
-            out.push((name, entry.path()));
+        let name = file_name.to_str().ok_or_else(|| unsafe_source(&entry.path()))?;
+        if unsafe_archive_name(name) {
+            return Err(unsafe_source(&entry.path()));
         }
+        // Do not silently omit a matching archive because its file type is
+        // unsafe. An incomplete full backup is not a successful backup.
+        let path = checked_managed_source(&canonical, name)?;
+        out.push((name.to_owned(), path));
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(out)

@@ -594,3 +594,338 @@ fn reorder_steps_requires_the_complete_unique_feature_order() {
     assert_eq!(ids(saved), expected);
     assert_eq!(ids(read()), expected);
 }
+
+fn phase_weak_ref_fixture() -> Db {
+    let db = memdb();
+    db.with_transaction(|conn| {
+        conn.execute_batch(
+            "INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at)
+                 VALUES ('weak-root','Dev','development','active','t0','t0'),('weak-other','Other','development','active','t0','t0');
+             INSERT INTO planning_projects(id,name,workspace_project_id,created_at,updated_at)
+                 VALUES ('weak-plan','Plan','weak-root','t0','t0'),('weak-other-plan','Other plan','weak-other','t0','t0');
+             INSERT INTO planning_milestones(id,project_id,name,kind,created_at,updated_at)
+                 VALUES ('weak-phase','weak-plan','Deleted stage','phase','t0','t0'),
+                        ('weak-keep','weak-plan','Retained stage','phase','t0','t0'),
+                        ('weak-outside','weak-other-plan','Other stage','phase','t0','t0');
+             INSERT INTO project_capabilities(id,name,created_at,updated_at)
+                 VALUES ('weak-cap','Capability','t0','t0'),('weak-keep-cap','Other','t0','t0'),('weak-legacy-cap','Legacy','t0','t0');
+             INSERT INTO project_capability_requirements(id,project_id,capability_id,phase_id,status,impact,alternative,created_at,updated_at,revision)
+                 VALUES ('weak-req','weak-root','weak-cap','weak-phase','resolved','Impact','Alternative','t0','t0',3),
+                        ('weak-keep-req','weak-root','weak-keep-cap','weak-keep','open','Keep','Keep','t0','t0',5),
+                        ('weak-outside-req','weak-other','weak-cap','weak-outside','resolved','Outside','Outside','t0','t0',7),
+                        ('weak-legacy-req','weak-other','weak-legacy-cap','weak-phase','open','Legacy','Legacy','t0','t0',9);
+             INSERT INTO project_deliverables(id,project_id,phase_id,title,target_path,status,evidence,produced_at,accepted_at,created_at,updated_at,revision,submitted_at,review_note)
+                 VALUES ('weak-del','weak-root','weak-phase','Accepted','artifact','accepted','Proof','t0','t0','t0','t0',4,'t0','Reviewer note'),
+                        ('weak-keep-del','weak-root','weak-keep','Keep','other','planned','Keep',NULL,NULL,'t0','t0',6,NULL,''),
+                        ('weak-outside-del','weak-other','weak-outside','Outside','outside','planned','Outside',NULL,NULL,'t0','t0',8,NULL,''),
+                        ('weak-legacy-del','weak-other','weak-phase','Legacy','legacy','planned','Legacy',NULL,NULL,'t0','t0',10,NULL,'');
+             INSERT INTO project_events(id,project_id,kind,summary,payload_json,created_at)
+                 VALUES ('weak-event','weak-root','deliverable_accepted','Accepted proof','{}','t0');"
+        )?;
+        Ok(())
+    }).unwrap();
+    db
+}
+
+/// Full persisted row values, captured without depending on DTO ordering.
+fn phase_weak_ref_row(db: &Db, table: &str, id: &str) -> Vec<rusqlite::types::Value> {
+    db.with_read(|conn| {
+        let mut stmt = conn.prepare(&format!("SELECT * FROM {table} WHERE id=?1"))?;
+        let columns = stmt.column_count();
+        Ok(stmt.query_row([id], |row| {
+            (0..columns)
+                .map(|i| row.get(i))
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })?)
+    })
+    .unwrap()
+}
+
+fn phase_weak_ref_snapshot(db: &Db) -> Vec<Vec<Vec<rusqlite::types::Value>>> {
+    db.with_read(|conn| {
+        let mut snapshots = Vec::new();
+        for table in [
+            "workspace_projects",
+            "planning_projects",
+            "planning_milestones",
+            "project_capabilities",
+            "project_capability_requirements",
+            "project_deliverables",
+            "project_events",
+            "task_plan_links",
+            "workspace_task_links",
+            "plan_dependencies",
+        ] {
+            let mut stmt = conn.prepare(&format!("SELECT * FROM {table} ORDER BY 1,2"))?;
+            let columns = stmt.column_count();
+            let rows = stmt.query_map([], |row| {
+                (0..columns)
+                    .map(|i| row.get(i))
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })?;
+            snapshots.push(rows.collect::<rusqlite::Result<Vec<_>>>()?);
+        }
+        Ok(snapshots)
+    })
+    .unwrap()
+}
+
+#[test]
+fn delete_phase_detaches_owned_capabilities_and_deliverables_with_revision() {
+    let db = phase_weak_ref_fixture();
+    let keys = [
+        ("project_capability_requirements", "weak-keep-req"),
+        ("project_capability_requirements", "weak-outside-req"),
+        ("project_capability_requirements", "weak-legacy-req"),
+        ("project_deliverables", "weak-keep-del"),
+        ("project_deliverables", "weak-outside-del"),
+        ("project_deliverables", "weak-legacy-del"),
+        ("project_events", "weak-event"),
+        ("project_capabilities", "weak-cap"),
+        ("planning_milestones", "weak-keep"),
+        ("planning_milestones", "weak-outside"),
+    ];
+    let before = keys
+        .iter()
+        .map(|(table, id)| phase_weak_ref_row(&db, table, id))
+        .collect::<Vec<_>>();
+    let req_before = phase_weak_ref_row(&db, "project_capability_requirements", "weak-req");
+    let deliverable_before = phase_weak_ref_row(&db, "project_deliverables", "weak-del");
+
+    delete_milestone_checked_impl(&db, "weak-phase".into(), Some(1)).unwrap();
+    assert_eq!(
+        before,
+        keys.iter()
+            .map(|(table, id)| phase_weak_ref_row(&db, table, id))
+            .collect::<Vec<_>>()
+    );
+    for (table, id, rev, old) in [
+        ("project_capability_requirements", "weak-req", 4, req_before),
+        ("project_deliverables", "weak-del", 5, deliverable_before),
+    ] {
+        let new = phase_weak_ref_row(&db, table, id);
+        db.with_read(|conn| {
+            let state: (Option<String>, i64, String) = conn.query_row(
+                &format!("SELECT phase_id,revision,updated_at FROM {table} WHERE id=?1"),
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )?;
+            assert_eq!(state.0, None);
+            assert_eq!(state.1, rev);
+            assert_ne!(state.2, "t0");
+            let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+            let columns = stmt
+                .query_map([], |row| row.get::<_, String>(1))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            assert_eq!(columns.len(), old.len());
+            assert_eq!(columns.len(), new.len());
+            for (i, name) in columns.iter().enumerate() {
+                if !["phase_id", "revision", "updated_at"].contains(&name.as_str()) {
+                    assert_eq!(
+                        old[i], new[i],
+                        "unexpected persisted change: {table}.{name}"
+                    );
+                }
+            }
+            let count: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM planning_milestones WHERE id='weak-phase'",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!(count, 0);
+            Ok(())
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+fn delete_phase_weak_reference_cleanup_is_atomic_on_failure() {
+    let db = phase_weak_ref_fixture();
+    let before = phase_weak_ref_snapshot(&db);
+    assert!(matches!(
+        delete_milestone_checked_impl(&db, "weak-phase".into(), Some(99)),
+        Err(AppError::Conflict(_))
+    ));
+    assert_eq!(before, phase_weak_ref_snapshot(&db));
+    db.with_transaction(|conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER weak_ref_fail_delete BEFORE DELETE ON planning_milestones
+            WHEN OLD.id='weak-phase' BEGIN SELECT RAISE(ABORT,'injected delete failure'); END;",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(delete_milestone_checked_impl(&db, "weak-phase".into(), Some(1)).is_err());
+    assert_eq!(before, phase_weak_ref_snapshot(&db));
+}
+
+fn milestone_feature_cas_fixture() -> Db {
+    let db = memdb();
+    db.with_transaction(|conn| {
+        conn.execute_batch(
+            "INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at)
+                 VALUES ('feature-cas-root','Dev','development','active','t0','t0'),
+                        ('feature-cas-outside','Other','development','active','t0','t0');
+             INSERT INTO planning_projects(id,name,workspace_project_id,created_at,updated_at)
+                 VALUES ('feature-cas-plan','Plan','feature-cas-root','t0','t0'),
+                        ('feature-cas-other','Other','feature-cas-outside','t0','t0');
+             INSERT INTO planning_milestones(id,project_id,name,kind,phase_id,created_at,updated_at)
+                 VALUES ('feature-cas-phase','feature-cas-plan','Phase','phase',NULL,'t0','t0'),
+                        ('feature-cas-milestone','feature-cas-plan','Milestone','milestone','feature-cas-phase','t0','t0'),
+                        ('feature-cas-keep','feature-cas-plan','Keep','milestone',NULL,'t0','t0'),
+                        ('feature-cas-external','feature-cas-other','Outside','milestone',NULL,'t0','t0');
+             INSERT INTO planning_features(id,project_id,title,description,acceptance_criteria,status,milestone_id,completed_at,created_at,updated_at,revision)
+                 VALUES ('feature-cas-f','feature-cas-plan','Original','Description','Criterion','planned','feature-cas-milestone',NULL,'t0','t0',3),
+                        ('feature-cas-phase-f','feature-cas-plan','Phase feature','Phase notes','Phase criterion','planned','feature-cas-phase',NULL,'t0','t0',4),
+                        ('feature-cas-done','feature-cas-plan','Complete','Keep description','Keep criterion','completed','feature-cas-milestone','t0','t0','t0',7),
+                        ('feature-cas-untouched','feature-cas-plan','Keep','Keep','Keep','planned','feature-cas-keep',NULL,'t0','t0',11),
+                        ('feature-cas-outside-f','feature-cas-other','Outside','Outside','Outside','planned','feature-cas-external',NULL,'t0','t0',12);
+             INSERT INTO planning_feature_steps(id,feature_id,title,done,completed_at,created_at,updated_at)
+                 VALUES ('feature-cas-step','feature-cas-done','Keep step',1,'t0','t0','t0');
+             INSERT INTO planning_activity(id,project_id,feature_id,kind,old_status,new_status,message,created_at)
+                 VALUES ('feature-cas-history','feature-cas-plan','feature-cas-done','status_change','review','completed','Keep history','t0');"
+        )?;
+        Ok(())
+    }).unwrap();
+    db
+}
+
+fn milestone_feature_row(db: &Db, id: &str) -> PlanningFeature {
+    db.with_read(|conn| load_feature_tx(conn, id)).unwrap()
+}
+
+fn milestone_feature_patch(expected: i64, milestone: &str) -> FeaturePatch {
+    FeaturePatch {
+        title: Some("Edited title".into()),
+        description: None,
+        acceptance_criteria: None,
+        status: None,
+        priority: None,
+        milestone_id: Some(Some(milestone.into())),
+        target_date: None,
+        sort_order: None,
+        expected_revision: Some(expected),
+    }
+}
+
+#[test]
+fn deleting_milestone_invalidates_related_feature_revision_for_stale_edits() {
+    let db = milestone_feature_cas_fixture();
+    let before = milestone_feature_row(&db, "feature-cas-f");
+    let completed_before = milestone_feature_row(&db, "feature-cas-done");
+    let unaffected_before = [
+        milestone_feature_row(&db, "feature-cas-untouched"),
+        milestone_feature_row(&db, "feature-cas-outside-f"),
+    ];
+    delete_milestone_checked_impl(&db, "feature-cas-milestone".into(), Some(1)).unwrap();
+    let detached = milestone_feature_row(&db, "feature-cas-f");
+    let before_stale = serde_json::to_value(&detached).unwrap();
+    assert!(matches!(
+        update_feature_impl(
+            &db,
+            "feature-cas-f".into(),
+            milestone_feature_patch(before.revision, "feature-cas-keep")
+        ),
+        Err(AppError::Conflict(_))
+    ));
+    assert_eq!(
+        serde_json::to_value(milestone_feature_row(&db, "feature-cas-f")).unwrap(),
+        before_stale
+    );
+    assert_eq!(detached.milestone_id, None);
+    assert_eq!(detached.revision, before.revision + 1);
+    assert_ne!(detached.updated_at, before.updated_at);
+    let done = milestone_feature_row(&db, "feature-cas-done");
+    assert_eq!(done.revision, completed_before.revision + 1);
+    assert_eq!(done.status, completed_before.status);
+    assert_eq!(done.completed_at, completed_before.completed_at);
+    assert_eq!(
+        done.acceptance_criteria,
+        completed_before.acceptance_criteria
+    );
+    assert_eq!(
+        serde_json::to_value(done.steps).unwrap(),
+        serde_json::to_value(completed_before.steps).unwrap()
+    );
+    let history = db
+        .with_read(|conn| {
+            Ok(conn.query_row(
+                "SELECT message FROM planning_activity WHERE id='feature-cas-history'",
+                [],
+                |row| row.get::<_, String>(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(history, "Keep history");
+    assert_eq!(
+        serde_json::to_value([
+            milestone_feature_row(&db, "feature-cas-untouched"),
+            milestone_feature_row(&db, "feature-cas-outside-f")
+        ])
+        .unwrap(),
+        serde_json::to_value(unaffected_before).unwrap()
+    );
+    assert!(matches!(
+        update_feature_impl(
+            &db,
+            "feature-cas-f".into(),
+            milestone_feature_patch(detached.revision, "feature-cas-milestone")
+        ),
+        Err(AppError::Validation(_))
+    ));
+    let fresh = update_feature_impl(
+        &db,
+        "feature-cas-f".into(),
+        milestone_feature_patch(detached.revision, "feature-cas-keep"),
+    )
+    .unwrap();
+    assert_eq!(fresh.milestone_id.as_deref(), Some("feature-cas-keep"));
+    assert_eq!(fresh.revision, detached.revision + 1);
+}
+
+#[test]
+fn deleting_phase_preserves_child_milestone_feature_and_invalidates_direct_ref() {
+    let db = milestone_feature_cas_fixture();
+    let child_before = serde_json::to_value(milestone_feature_row(&db, "feature-cas-f")).unwrap();
+    let direct_before = milestone_feature_row(&db, "feature-cas-phase-f");
+    delete_milestone_checked_impl(&db, "feature-cas-phase".into(), Some(1)).unwrap();
+    assert_eq!(
+        child_before,
+        serde_json::to_value(milestone_feature_row(&db, "feature-cas-f")).unwrap()
+    );
+    let direct = milestone_feature_row(&db, "feature-cas-phase-f");
+    assert_eq!(direct.milestone_id, None);
+    assert_eq!(direct.revision, direct_before.revision + 1);
+    assert!(matches!(
+        update_feature_impl(
+            &db,
+            "feature-cas-phase-f".into(),
+            milestone_feature_patch(direct_before.revision, "feature-cas-keep")
+        ),
+        Err(AppError::Conflict(_))
+    ));
+}
+
+#[test]
+fn deleting_milestone_feature_detach_rolls_back_when_delete_fails() {
+    let db = milestone_feature_cas_fixture();
+    db.with_transaction(|conn| {
+        conn.execute_batch("CREATE TRIGGER feature_cas_reject_delete BEFORE DELETE ON planning_milestones WHEN OLD.id='feature-cas-milestone' BEGIN SELECT RAISE(ABORT,'Injected failure'); END;")?;
+        Ok(())
+    }).unwrap();
+    let before = serde_json::to_value([
+        milestone_feature_row(&db, "feature-cas-f"),
+        milestone_feature_row(&db, "feature-cas-done"),
+    ])
+    .unwrap();
+    assert!(delete_milestone_checked_impl(&db, "feature-cas-milestone".into(), Some(1)).is_err());
+    assert_eq!(
+        before,
+        serde_json::to_value([
+            milestone_feature_row(&db, "feature-cas-f"),
+            milestone_feature_row(&db, "feature-cas-done")
+        ])
+        .unwrap()
+    );
+}

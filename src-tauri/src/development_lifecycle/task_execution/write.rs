@@ -361,3 +361,85 @@ pub fn write(db: &Db, request: &TaskExecutionWrite) -> AppResult<TaskExecutionRe
         "交接已提交但回执不可用，请返回核对".into(),
     ))
 }
+
+/// This is a historical observation, not a guarantee that the handoff or report
+/// still exists, or that an unobserved original request cannot commit later.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoricalTaskExecutionReceipt {
+    pub workspace_project_id: String,
+    pub task_id: String,
+    pub operation_id: String,
+    pub handoff_id: String,
+    pub report_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum TaskExecutionReceiptObservation {
+    NotObserved,
+    Committed {
+        historical_receipt: HistoricalTaskExecutionReceipt,
+    },
+}
+
+/// Read only the exact operation's original ledger receipt. This deliberately
+/// does not call task_state, apply, or the live handoff/report checks in `write`.
+/// A local actor may recover its own receipt after the project becomes read-only.
+pub fn read_receipt(
+    db: &Db,
+    actor: &Actor,
+    original: &TaskExecutionWrite,
+) -> AppResult<TaskExecutionReceiptObservation> {
+    let local = Actor::ui();
+    if actor.kind != local.kind || actor.id != local.id || actor.source != local.source {
+        return Err(AppError::Forbidden("只能核对本机原交接回执".into()));
+    }
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        crate::development_lifecycle::links::guard::root(
+            &tx, actor, &original.workspace_project_id, false,
+        )?;
+        let digest = request_digest(original)?;
+        let recorded = operation_replay::<TaskExecutionReceipt>(
+            &tx, actor, &original.workspace_project_id, &original.operation_id, ACTION, &digest,
+        )?;
+        let observation = match recorded {
+            None => TaskExecutionReceiptObservation::NotObserved,
+            Some(value) => {
+                let expected_handoff = match &original.action {
+                    TaskExecutionAction::Assign { .. } => None,
+                    TaskExecutionAction::Accept { handoff_id, .. }
+                    | TaskExecutionAction::Cancel { handoff_id, .. }
+                    | TaskExecutionAction::Complete { handoff_id, .. }
+                    | TaskExecutionAction::Report { handoff_id, .. } => Some(handoff_id),
+                };
+                let report_matches = if matches!(&original.action, TaskExecutionAction::Report { .. }) {
+                    value.report_id.as_ref().is_some_and(|id| !id.trim().is_empty())
+                } else {
+                    value.report_id.is_none()
+                };
+                if value.workspace_project_id != original.workspace_project_id
+                    || value.task_id != original.task_id
+                    || value.handoff_id.trim().is_empty()
+                    || expected_handoff.is_some_and(|id| id != &value.handoff_id)
+                    || !report_matches
+                    || value.replayed
+                {
+                    return Err(AppError::Conflict("历史交接回执与原请求不一致，请停止并核对".into()));
+                }
+                TaskExecutionReceiptObservation::Committed {
+                    historical_receipt: HistoricalTaskExecutionReceipt {
+                        workspace_project_id: value.workspace_project_id,
+                        task_id: value.task_id,
+                        operation_id: original.operation_id.clone(),
+                        handoff_id: value.handoff_id,
+                        report_id: value.report_id,
+                    },
+                }
+            }
+        };
+        tx.commit()?;
+        Ok(observation)
+    })
+}

@@ -1,11 +1,13 @@
 pub(super) mod artifacts;
+pub mod local;
+pub mod monitor;
 use super::{
     links,
     release_manifest::{self, ItemRef, ManifestItem, Trace},
 };
 use crate::{
     collab::{
-        actor::Actor,
+        actor::{conceal_object_existence, Actor},
         model::IssueInput,
         service::Core,
         util::{new_id, now_iso, validate_text},
@@ -101,6 +103,7 @@ pub struct Retro {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
+    pub locally_managed: bool,
     pub id: String,
     pub version: String,
     pub target_date: Option<String>,
@@ -195,6 +198,7 @@ fn read_transaction(
         events.truncate(100);
         retros.truncate(100);
         releases.push(Release {
+            locally_managed: local::managed(&tx, root, &id)?,
             id,
             version: r.get(1)?,
             target_date: r.get(2)?,
@@ -305,7 +309,7 @@ pub fn write(db: &Db, root: &str, action: &ReleaseAction) -> AppResult<String> {
         return Ok(id);
     }
     db.with_transaction(|conn| {
-        write_transaction(conn, root, action, &actor, &op, &digest, &prepared)
+        write_transaction(conn, root, action, &actor, &op, &digest, &prepared, false)
     })
 }
 
@@ -317,6 +321,7 @@ fn write_transaction(
     op: &str,
     digest: &str,
     prepared: &artifacts::Prepared,
+    local_delivery: bool,
 ) -> AppResult<String> {
     ensure_development_project(conn, root, true)?;
     if let Some(id) = links::operation_replay(conn, &actor, root, &op, "release", &digest)? {
@@ -358,6 +363,9 @@ fn write_transaction(
                 )?;
                 let manifest: Vec<ManifestItem> = serde_json::from_str(&saved)?;
                 prepared.confirm(&manifest)?;
+                for item in manifest.iter().filter(|item| item.kind == "feature") {
+                    super::completion::check_release(conn, root, &item.id, prepared.completed_check(&item.id))?;
+                }
                 let refs = manifest
                     .into_iter()
                     .map(|item| ItemRef {
@@ -372,6 +380,8 @@ fn write_transaction(
                         "清单对象或验收依据已更新，请核对并保存草稿后登记发布".into(),
                     ));
                 }
+            } else if !local_delivery && local::managed(conn, root, &event.release_id)? {
+                return Err(AppError::Conflict("该版本已发布到本机，请从本机交付区回滚当前版本".into()));
             } else if event.approval.is_some() {
                 return Err(AppError::Validation("撤回登记不接受发布授权".into()));
             }
@@ -443,6 +453,99 @@ fn write_transaction(
     };
     links::record_operation(conn, &actor, root, &op, "release", &digest, &id)?;
     Ok(id)
+}
+
+/// The exact original *feedback* request, not a general operation query.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReleaseFeedbackOriginal {
+    kind: FeedbackReceiptKind,
+    operation_id: String,
+    release_id: String,
+    expected_revision: i64,
+    planning_project_id: String,
+    problem: String,
+    cause: String,
+    action: String,
+    issue_kind: String,
+}
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum FeedbackReceiptKind {
+    Feedback,
+}
+impl ReleaseFeedbackOriginal {
+    fn action(&self) -> ReleaseAction {
+        // Reconstruct the original writing enum unchanged, so its existing
+        // serialized request digest remains compatible with historical rows.
+        match self.kind {
+            FeedbackReceiptKind::Feedback => ReleaseAction::Feedback {
+                operation_id: self.operation_id.clone(),
+                release_id: self.release_id.clone(),
+                expected_revision: self.expected_revision,
+                planning_project_id: self.planning_project_id.clone(),
+                problem: self.problem.clone(),
+                cause: self.cause.clone(),
+                action: self.action.clone(),
+                issue_kind: self.issue_kind.clone(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoricalReleaseFeedbackReceipt {
+    pub issue_id: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ReleaseFeedbackReceipt {
+    NotObserved,
+    Committed {
+        historical_receipt: HistoricalReleaseFeedbackReceipt,
+    },
+}
+
+/// Read only the receipt of the original request. A missing row is an
+/// observation, never a promise that the original write cannot still commit.
+/// Archived projects remain readable, and a historical issue ID is not a
+/// guarantee that the live issue still exists.
+pub fn read_feedback_receipt(
+    db: &Db,
+    actor: &Actor,
+    root: &str,
+    original: &ReleaseFeedbackOriginal,
+) -> AppResult<ReleaseFeedbackReceipt> {
+    conceal_object_existence(actor, db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        links::guard::root(&tx, actor, root, false)?;
+        let action = original.action();
+        let digest = links::request_digest(&action)?;
+        let op = validate_text(&original.operation_id, "操作标识", 180, true)?;
+        let observed = links::operation_replay::<String>(&tx, actor, root, &op, "release", &digest)?;
+        let receipt = match observed {
+            None => ReleaseFeedbackReceipt::NotObserved,
+            Some(issue_id) if !issue_id.trim().is_empty() => ReleaseFeedbackReceipt::Committed {
+                historical_receipt: HistoricalReleaseFeedbackReceipt { issue_id },
+            },
+            Some(_) => return Err(AppError::Conflict("复盘反馈历史回执缺少有效标识，请停止并核对".into())),
+        };
+        tx.commit()?;
+        Ok(receipt)
+    }))
+}
+
+#[tauri::command]
+pub fn development_lifecycle_release_feedback_receipt<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    original: ReleaseFeedbackOriginal,
+) -> AppResult<ReleaseFeedbackReceipt> {
+    links::require_receipt_webview(&webview, "复盘反馈")?;
+    read_feedback_receipt(&db, &Actor::ui(), &workspace_project_id, &original)
 }
 
 #[tauri::command]

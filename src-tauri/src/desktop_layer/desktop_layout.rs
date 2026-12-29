@@ -119,6 +119,11 @@ pub fn icon_size_str(value: DesktopIconSize) -> &'static str {
 
 const ZONES: &[&str] = &["dev", "docs", "apps", "inbox"];
 
+#[path = "desktop_partitions.rs"]
+mod partitions;
+pub use partitions::{DesktopPartition, DesktopPartitionKind, DesktopPartitionMutation, MAX_CUSTOM_PARTITIONS};
+pub(super) use partitions::{builtin_catalog, edit_partition, parse_zone_document};
+
 /// 路径键规范化：反斜杠、去尾分隔符、ASCII 小写（与 Windows 文件系统口径一致）。
 pub fn normalize_path_key(raw: &str) -> String {
     raw.trim()
@@ -152,6 +157,21 @@ pub fn validate_zone_overrides(
     input: &HashMap<String, String>,
     roots: &[PathBuf],
 ) -> AppResult<HashMap<String, String>> {
+    // Legacy pure helper remains restricted to the four original categories.
+    for zone in input.values() {
+        if !ZONES.contains(&zone.as_str()) {
+            return Err(AppError::Validation(format!("未知的桌面分区：{zone}")));
+        }
+    }
+    validate_zone_override_paths(input, roots)
+}
+
+/// Path and size validation independent of the live catalog. The store checks
+/// destination membership and revision atomically with the replacement.
+pub(super) fn validate_zone_override_paths(
+    input: &HashMap<String, String>,
+    roots: &[PathBuf],
+) -> AppResult<HashMap<String, String>> {
     if input.len() > MAX_ZONE_OVERRIDES {
         return Err(AppError::Validation(format!(
             "手动归类最多保存 {MAX_ZONE_OVERRIDES} 项"
@@ -159,9 +179,6 @@ pub fn validate_zone_overrides(
     }
     let mut out = HashMap::with_capacity(input.len());
     for (raw_path, zone) in input {
-        if !ZONES.contains(&zone.as_str()) {
-            return Err(AppError::Validation(format!("未知的桌面分区：{zone}")));
-        }
         let key = validate_desktop_path(raw_path, roots)?;
         if out.insert(key, zone.clone()).is_some() {
             return Err(AppError::Validation("手动归类包含重复路径".into()));

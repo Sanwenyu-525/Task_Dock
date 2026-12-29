@@ -6,10 +6,34 @@
 // 摘录定位按「作品 + 章节 + 段落序号 + 规范化摘录快照」匹配：正文被草稿改动后对不上的条目
 // 仍保留，但不再高亮、点定位只提示不误跳。
 
+import { sha256Hex } from "./sync/sha256";
+import { decodeUTF8 } from "tweetnacl-util";
+
 export const ANNOTATION_EXCERPT_MAX = 120;
 export const ANNOTATION_NOTE_MAX = 500;
+export type NovelAnnotationKind = "excerpt" | "annotation";
+export function isNovelAnnotationKind(value:unknown):value is NovelAnnotationKind {
+  return value==="excerpt" || value==="annotation";
+}
 
+export interface AnnotationConflictView {
+  token: string; localDeleted: boolean; remote: {excerpt:string;note:string;kind?:NovelAnnotationKind;deleted:boolean;revision:number} | null;
+}
 export interface NovelAnnotation {
+  id?: string;
+  /** Derived only from the original local KV leaf; never persisted or sent. */
+  localRecordVersion?: string;
+  sourceBinding?: string;
+  /** Exact scoped row/revision observed on read; never written to DB or sent. */
+  scopedRecordVersion?: string;
+  syncState?: "pending" | "conflict" | "synced" | "unverified";
+  /** Omitted is legacy unknown, not a kind inferred from note content. */
+  kind?: NovelAnnotationKind;
+  /** An explicitly unknown stored value is retained read-only, never relabeled. */
+  kindUnverified?: true;
+  /** Saved locally but waiting for the same paired desktop's kind capability. */
+  kindDelivery?: "waiting-capability";
+  conflict?: AnnotationConflictView;
   /** 原文快照：空白折叠为单空格并 trim，最多 120 字 */
   excerpt: string;
   /** 想法：换行统一 \n 并 trim，可为空串（只摘录不写想法），最多 500 字 */
@@ -34,12 +58,20 @@ function finiteNonNegative(value: unknown): number {
   return Math.floor(n);
 }
 
+// The wire limits count UTF-16 units, but a prefix must not split a scalar:
+// a lone high surrogate cannot be encoded for the stored excerpt hash.
+function boundedTextPrefix(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const end = Math.trunc(limit);
+  const last = text.charCodeAt(end - 1), next = text.charCodeAt(end);
+  const splitPair = last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+  return text.slice(0, splitPair ? end - 1 : end);
+}
+
 /** 摘录快照规范化：空白（含换行）折叠为单个空格、trim，并按 120 字截断；空串返回空串。 */
 export function normalizeAnnotationExcerpt(value: unknown): string {
-  return String(value == null ? "" : value)
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, ANNOTATION_EXCERPT_MAX);
+  const text = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+  return boundedTextPrefix(text, ANNOTATION_EXCERPT_MAX);
 }
 
 /** 想法规范化：null / undefined 当空串，换行统一 \n 并 trim；长度上限由写入校验拦截。 */
@@ -109,7 +141,7 @@ export function joinSentenceTexts(
     if (out && /[.!?]$/.test(out) && /^[A-Za-z0-9]/.test(sentence)) out += " ";
     out += sentence;
   }
-  if (maxLen > 0 && out.length > maxLen) out = out.slice(0, maxLen);
+  if (maxLen > 0 && out.length > maxLen) out = boundedTextPrefix(out, maxLen);
   return out.trim();
 }
 
@@ -275,13 +307,25 @@ export function findSentenceRangeAtOffset(raw: unknown, offset: number): Sentenc
   return ranges[ranges.length - 1];
 }
 
-const PARA_KEY_RE = /^(0|[1-9]\d*)$/;
+export const PARA_KEY_RE = /^(0|[1-9]\d*)$/;
+
+const LOCAL_RECORD_VERSION_RE = /^[0-9a-f]{64}$/;
+/** Fingerprint the exact parsed JSON leaf, including unknown fields.
+ * ECMAScript JSON.stringify property ordering is stable across reading and
+ * CAS, and the raw serialized record is never logged or passed to the UI. */
+export function localAnnotationRecordVersion(record: unknown): string {
+  const serialized = JSON.stringify(record);
+  if (typeof serialized !== "string") throw new Error("本机摘录版本无法核验");
+  return sha256Hex(decodeUTF8(serialized));
+}
 
 function cleanChapter(
   store: unknown,
   projectId: string,
   chapterId: string,
   scope?: AnnotationScope,
+  acceptScoped = false,
+  includeLocalRecordVersion = false,
 ): NovelAnnotationChapterMap | null {
   if (!store || typeof store !== "object" || Array.isArray(store)) return null;
   if (scope?.projectIds && !scope.projectIds.has(projectId)) return null;
@@ -290,16 +334,33 @@ function cleanChapter(
 
   const clean: NovelAnnotationChapterMap = {};
   for (const key of Object.keys(store as Record<string, unknown>)) {
-    if (!PARA_KEY_RE.test(key)) continue;
+    const [paragraphKey, id] = key.split("|");
+    if (!PARA_KEY_RE.test(paragraphKey) || (id !== undefined && (!acceptScoped || !/^[0-9a-f-]{36}$/.test(id)))) continue;
     const item = (store as Record<string, unknown>)[key];
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const record = item as Record<string, unknown>;
     if (typeof record.excerpt !== "string" || typeof record.note !== "string") continue;
     const excerpt = normalizeAnnotationExcerpt(record.excerpt);
     if (!excerpt) continue;
+    const kind=isNovelAnnotationKind(record.kind)?record.kind:undefined;
+    const kindUnverified=(Object.prototype.hasOwnProperty.call(record,"kind")&&kind===undefined)||
+      (acceptScoped&&record.kindUnverified===true);
+    const version = kindUnverified?undefined:!id && includeLocalRecordVersion
+      ? localAnnotationRecordVersion(record)
+      : !id && acceptScoped && typeof record.localRecordVersion === "string" &&
+        LOCAL_RECORD_VERSION_RE.test(record.localRecordVersion) ? record.localRecordVersion : undefined;
     clean[key] = {
+      ...(kind?{kind}:{}),...(kindUnverified?{kindUnverified:true as const}:{}),
+      ...(version ? { localRecordVersion: version } : {}),
+      ...(id && typeof record.sourceBinding==="string" ? { id,sourceBinding:record.sourceBinding } : {}),
+      ...(id && !kindUnverified && record.syncState !== "unverified" && typeof record.scopedRecordVersion==="string" && LOCAL_RECORD_VERSION_RE.test(record.scopedRecordVersion)
+        ? {scopedRecordVersion:record.scopedRecordVersion} : {}),
+      ...(id && kindUnverified?{syncState:"unverified" as const}:
+        id && (record.syncState === "pending" || record.syncState === "conflict" || record.syncState === "synced" || record.syncState === "unverified") ? { syncState:record.syncState } : {}),
+      ...(id && !kindUnverified && record.kindDelivery==="waiting-capability"?{kindDelivery:"waiting-capability" as const}:{}),
+      ...(id && !kindUnverified && record.syncState==="conflict" && record.conflict && typeof record.conflict==="object" ? {conflict:record.conflict as AnnotationConflictView} : {}),
       excerpt,
-      note: normalizeAnnotationNote(record.note).slice(0, ANNOTATION_NOTE_MAX),
+      note: boundedTextPrefix(normalizeAnnotationNote(record.note), ANNOTATION_NOTE_MAX),
       savedAt: finiteNonNegative(record.savedAt),
     };
   }
@@ -313,6 +374,8 @@ function cleanChapter(
 export function normalizeNovelAnnotations(
   raw: unknown,
   scope?: AnnotationScope,
+  acceptScoped = false,
+  includeLocalRecordVersion = false,
 ): NovelAnnotationMap {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const source = raw as Record<string, unknown>;
@@ -323,7 +386,7 @@ export function normalizeNovelAnnotations(
     if (!book || typeof book !== "object" || Array.isArray(book)) continue;
     const cleanBook: NovelAnnotationBookMap = {};
     for (const chapterId of Object.keys(book as Record<string, unknown>)) {
-      const clean = cleanChapter((book as Record<string, unknown>)[chapterId], projectId, chapterId, scope);
+      const clean = cleanChapter((book as Record<string, unknown>)[chapterId], projectId, chapterId, scope,acceptScoped,includeLocalRecordVersion);
       if (clean) cleanBook[chapterId] = clean;
     }
     if (Object.keys(cleanBook).length > 0) out[projectId] = cleanBook;
@@ -340,7 +403,8 @@ export function getNovelAnnotation(
 ): NovelAnnotation | undefined {
   if (!map || !projectId || !chapterId) return undefined;
   if (!Number.isInteger(paraIndex) || paraIndex < 0) return undefined;
-  return map[projectId]?.[chapterId]?.[String(paraIndex)];
+  const chapter=map[projectId]?.[chapterId];
+  return chapter?.[String(paraIndex)] ?? Object.entries(chapter ?? {}).find(([key,value]) => key.startsWith(paraIndex+"|") && !value.conflict?.localDeleted)?.[1];
 }
 
 /** 按顺序选取段落句子子序列（末句允许截断）是否等于摘录快照（v1.8）。 */
@@ -400,7 +464,7 @@ export function upsertNovelAnnotation(
   projectId: string,
   chapterId: string,
   paraIndex: number,
-  input: { excerpt: unknown; note?: unknown; savedAt?: unknown },
+  input: { excerpt: unknown; note?: unknown; savedAt?: unknown; kind?:unknown },
 ): NovelAnnotationMap | null {
   if (!projectId || !chapterId) return null;
   if (!Number.isInteger(paraIndex) || paraIndex < 0) return null;
@@ -409,10 +473,17 @@ export function upsertNovelAnnotation(
   const note = normalizeAnnotationNote(input.note);
   if (note.length > ANNOTATION_NOTE_MAX) return null;
 
+  if(input.kind!==undefined&&!isNovelAnnotationKind(input.kind))return null;
+  const prior=map[projectId]?.[chapterId]?.[String(paraIndex)];
+  if(prior?.kindUnverified||(prior?.kind&&input.kind&&prior.kind!==input.kind))return null;
+  const kind=isNovelAnnotationKind(input.kind)?input.kind:prior?.kind;
+  // New explicit annotations need an idea; an excerpt can have one or not.
+  // Existing legacy/history reads remain unaffected by this write rule.
+  if(kind==="annotation"&&!note)return null;
   const next: NovelAnnotationMap = { ...map };
   const book = { ...(next[projectId] ?? {}) };
   const chapter = { ...(book[chapterId] ?? {}) };
-  chapter[String(paraIndex)] = { excerpt, note, savedAt: finiteNonNegative(input.savedAt) };
+  chapter[String(paraIndex)] = { excerpt, note, savedAt: finiteNonNegative(input.savedAt),...(kind?{kind}:{}) };
   book[chapterId] = chapter;
   next[projectId] = book;
   return next;
@@ -459,6 +530,20 @@ export interface NovelAnnotationChapterText {
 
 /** 目录抽屉「摘录与想法」页签的列表条目。 */
 export interface NovelAnnotationListEntry {
+  id?: string;
+  /** Local KV version captured for conditional edits/deletes. */
+  localRecordVersion?: string;
+  sourceBinding?: string;
+  /** Exact scoped row/revision observed on read; never written to DB or sent. */
+  scopedRecordVersion?: string;
+  syncState?: "pending" | "conflict" | "synced" | "unverified";
+  /** Omitted is legacy unknown, not a kind inferred from note content. */
+  kind?: NovelAnnotationKind;
+  /** An explicitly unknown stored value is retained read-only, never relabeled. */
+  kindUnverified?: true;
+  /** Saved locally but waiting for the same paired desktop's kind capability. */
+  kindDelivery?: "waiting-capability";
+  conflict?: AnnotationConflictView;
   chapterId: string;
   /** 章节在目录中的序号（从 1 开始） */
   chapterNo: number;
@@ -470,6 +555,8 @@ export interface NovelAnnotationListEntry {
   savedAt: number;
   /** 原段落已被草稿改动或章节正文不可用：列表保留并标「原段落已变化」，正文不再高亮 */
   stale: boolean;
+  /** 原稿或本机草稿暂时无法读取；保留摘录，但不能断言原文变化。仅列表派生状态。 */
+  unverified?: boolean;
 }
 
 /**
@@ -491,12 +578,16 @@ export function listNovelBookAnnotations(
     const chapterMap = book[chapter.id];
     if (!chapterMap) continue;
     const effective = effectiveByChapter[chapter.id];
-    const keys = Object.keys(chapterMap).sort((a, b) => Number(a) - Number(b));
+    const keys = Object.keys(chapterMap).sort((a, b) => Number(a.split("|")[0]) - Number(b.split("|")[0]));
     for (const key of keys) {
       const item = chapterMap[key];
-      const paraIndex = Number(key);
+      const paraIndex = Number(key.split("|")[0]);
       const paraText = effective ? effective.paragraphs[paraIndex] : undefined;
       entries.push({
+        ...(item.id ? { id:item.id, sourceBinding:item.sourceBinding,scopedRecordVersion:item.scopedRecordVersion,syncState:item.syncState, conflict:item.conflict } : {}),
+        ...(item.kind?{kind:item.kind}:{}),...(item.kindUnverified?{kindUnverified:true as const}:{}),
+        ...(item.kindDelivery?{kindDelivery:item.kindDelivery}:{}),
+        ...(!item.id && item.localRecordVersion ? { localRecordVersion:item.localRecordVersion } : {}),
         chapterId: chapter.id,
         chapterNo: index + 1,
         chapterTitle: effective?.title ?? chapter.title,

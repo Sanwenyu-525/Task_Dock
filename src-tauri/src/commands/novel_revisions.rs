@@ -600,6 +600,8 @@ mod manuscript_records;
 pub use manuscript_records::*;
 mod manuscript_diff;
 pub use manuscript_diff::*;
+mod revision_impact;
+pub use revision_impact::*;
 mod manuscript_writes;
 pub use manuscript_writes::*;
 
@@ -778,6 +780,15 @@ pub fn novel_manuscript_revision_diff(
     )
 }
 
+#[tauri::command]
+pub fn novel_manuscript_revision_impact_preview(
+    db: State<'_, Arc<Db>>, project_id: String, chapter_id: String,
+    from_revision_id: String, to_revision_id: Option<String>,
+    expected_from_sha256: String, expected_to_sha256: String,
+) -> AppResult<NovelRevisionImpactPreview> {
+    revision_impact_preview_impl(&db, &project_id, &chapter_id, &from_revision_id,
+        to_revision_id.as_deref(), &expected_from_sha256, &expected_to_sha256)
+}
 #[tauri::command]
 pub fn novel_manuscript_revision_restore(
     db: State<'_, Arc<Db>>,
@@ -1111,6 +1122,80 @@ mod tests {
         let added = diff.lines.iter().find(|line| line.kind == "added").unwrap();
         assert_eq!(added.new_line, Some(4));
         assert_eq!(diff.lines.len(), 4);
+    }
+
+    #[test]
+    fn revision_impact_uses_real_refs_and_exact_hashes_without_writing() {
+        let db = memdb();
+        let p = novel_project(&db, "impact");
+        let a = make_chapter(&db, &p.id, "before", "旧灯");
+        let b = make_chapter(&db, &p.id, "after", "后文");
+        let other = novel_project(&db, "other");
+        let c = make_chapter(&db, &other.id, "outside", "外部");
+        let rev = manual_snapshot(&db, &p.id, &a, "old");
+        save_content(&db, &a, "新灯");
+        db.with_conn(|conn| {
+            conn.execute("UPDATE novel_chapters SET volume_id=NULL,sort_order=0 WHERE id=?1", params![a])?;
+            conn.execute("UPDATE novel_chapters SET volume_id=NULL,sort_order=1 WHERE id=?1", params![b])?;
+            conn.execute("INSERT INTO novel_characters(id,project_id,name,created_at,updated_at) VALUES('impact-character',?1,'灯', 't','t')", params![p.id])?;
+            for (ref_id, ch) in [("impact-source", &a), ("impact-later", &b), ("impact-cross", &c)] {
+                conn.execute("INSERT INTO novel_entity_refs(id,project_id,entity_type,entity_id,chapter_id,created_at) VALUES(?1,?2,'character','impact-character',?3,'t')", params![ref_id,p.id,ch])?;
+            }
+            Ok::<_, AppError>(())
+        }).unwrap();
+        let old_hash = rev.content_sha256.clone();
+        let new_hash = content_hash("新灯");
+        let result = revision_impact_preview_impl(&db,&p.id,&a,&rev.id,None,&old_hash,&new_hash).unwrap();
+        assert_eq!(result.coverage,"chapter_links_only");
+        assert_eq!(result.changed_lines.len(),1);
+        assert_eq!(result.changed_lines[0].old_text,"旧灯");
+        assert_eq!(result.changed_lines[0].new_text,"新灯");
+        assert_eq!(result.candidates.len(),1);
+        let candidate=&result.candidates[0];
+        assert_eq!(candidate.entity_id,"impact-character");
+        assert_eq!(candidate.reference_id,"impact-source");
+        assert_eq!(candidate.later_chapter_id.as_deref(),Some(b.as_str()));
+        assert_eq!(candidate.later_reference_id.as_deref(),Some("impact-later"));
+        assert!(revision_impact_preview_impl(&db,&p.id,&a,&rev.id,None,&old_hash,"stale").is_err());
+        assert!(revision_impact_preview_impl(&db,&other.id,&a,&rev.id,None,&old_hash,&new_hash).is_err());
+        let nochange=revision_impact_preview_impl(&db,&p.id,&a,&rev.id,Some(&rev.id),&old_hash,&old_hash).unwrap();
+        assert_eq!(nochange.coverage,"unchanged");
+        assert!(nochange.candidates.is_empty());
+        assert_eq!(novel_chapter_get_impl(&db,&a).unwrap().content,"新灯");
+        assert_eq!(revision_list_impl(&db,&p.id,&a).unwrap().revisions.len(),1);
+    }
+    #[test]
+    fn revision_impact_includes_explicit_outline_and_location_relationships() {
+        let db = memdb();
+        let p = novel_project(&db, "真实关系");
+        let a = make_chapter(&db, &p.id, "前章", "旧城");
+        let b = make_chapter(&db, &p.id, "后章", "后文");
+        let q = novel_project(&db, "无关作品");
+        let rev = manual_snapshot(&db, &p.id, &a, "初稿");
+        save_content(&db, &a, "新城");
+        db.with_conn(|conn| {
+            conn.execute("UPDATE novel_chapters SET volume_id=NULL,sort_order=0 WHERE id=?1", params![a])?;
+            conn.execute("UPDATE novel_chapters SET volume_id=NULL,sort_order=1 WHERE id=?1", params![b])?;
+            conn.execute("INSERT INTO novel_outline_nodes(id,project_id,node_kind,title,target_chapter_id,created_at,updated_at) VALUES('node-a',?1,'beat','大纲前章',?2,'t','t'),('node-b',?1,'beat','大纲后章',?3,'t','t')", params![p.id,a,b])?;
+            conn.execute("INSERT INTO novel_plotlines(id,project_id,name,created_at,updated_at) VALUES('plot',?1,'主线','t','t')", params![p.id])?;
+            conn.execute("INSERT INTO novel_outline_node_plotlines(id,project_id,node_id,plotline_id,created_at) VALUES('plot-a',?1,'node-a','plot','t'),('plot-b',?1,'node-b','plot','t')", params![p.id])?;
+            conn.execute("INSERT INTO novel_characters(id,project_id,name,created_at,updated_at) VALUES('pov',?1,'叙述者','t','t'),('other-pov',?2,'叙述者','t','t')", params![p.id,q.id])?;
+            conn.execute("INSERT INTO novel_worldview_entries(id,project_id,kind,name,created_at,updated_at) VALUES('loc',?1,'location','城镇','t','t'),('event-loc',?1,'location','河口','t','t'),('other-loc',?2,'location','城镇','t','t')", params![p.id,q.id])?;
+            conn.execute("INSERT INTO novel_scene_plans(id,project_id,chapter_id,title,pov_character_id,location_id,created_at,updated_at) VALUES('scene-a',?1,?2,'场景前章','pov','loc','t','t'),('scene-b',?1,?3,'场景后章','pov','loc','t','t'),('scene-cross',?1,?2,'错误归属','other-pov','other-loc','t','t')",params![p.id,a,b])?;
+            conn.execute("INSERT INTO novel_scene_links(id,project_id,scene_id,entity_type,entity_id,created_at) VALUES('outline-link',?1,'scene-a','outline_node','node-b','t')",params![p.id])?;
+            conn.execute("INSERT INTO novel_timeline_events(id,project_id,title,location_id,created_at,updated_at) VALUES('event-a',?1,'事件甲','event-loc','t','t'),('event-b',?1,'事件乙','event-loc','t','t')",params![p.id])?;
+            conn.execute("INSERT INTO novel_event_presentations(id,project_id,event_id,chapter_id,created_at,updated_at) VALUES('present-a',?1,'event-a',?2,'t','t'),('present-b',?1,'event-b',?3,'t','t')",params![p.id,a,b])?;
+            Ok::<_,AppError>(())
+        }).unwrap();
+        let got=revision_impact_preview_impl(&db,&p.id,&a,&rev.id,None,&rev.content_sha256,&content_hash("新城")).unwrap();
+        let linked=|kind:&str,ref_id:&str,later_ref:&str| got.candidates.iter().any(|c|
+            c.reference_kind==kind && c.reference_id==ref_id && c.later_reference_id.as_deref()==Some(later_ref));
+        assert!(linked("outline_plotline","plot-a","plot-b"));
+        assert!(linked("scene_link","outline-link","node-b"));
+        assert!(linked("scene_pov","scene-a","scene-b"));
+        assert!(linked("scene_location","scene-a","scene-b"));
+        assert!(linked("event_presentation_location","present-a","present-b"));
+        assert!(!got.candidates.iter().any(|c|c.entity_id=="other-pov" || c.entity_id=="other-loc"));
     }
 
     #[test]

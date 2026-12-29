@@ -13,11 +13,14 @@ import {
   type LiquidLensKind,
 } from "./liquidLens";
 import { useElementSize } from "./useElementSize";
+import { useShellAppearance } from "./useShellAppearance";
 
 export interface IslandGlassProps {
   kind: LiquidLensKind;
   backdrop: string | null;
   pillRef: RefObject<HTMLElement | null>;
+  /** 原始PNG像素 / 当前DPR；只用于居中Dock真实裁切，绝不拉伸到胶囊宽度。 */
+  backdropSizeCss?: { width: number; height: number };
 }
 
 interface LensGeometry {
@@ -26,18 +29,22 @@ interface LensGeometry {
   mapUrl: string;
 }
 
-export function IslandGlass({ kind, backdrop, pillRef }: IslandGlassProps) {
+export function IslandGlass({ kind, backdrop, pillRef, backdropSizeCss }: IslandGlassProps) {
   const size = useElementSize(pillRef, [backdrop]);
   const spec = LIQUID_LENS_SPECS[kind];
+  // 与 applyToRoot 写入 --ds-glass-radius 同源；设置实时变化时重算折射场。
+  const { radius } = useShellAppearance();
+  // 旧后端的未知几何 / 过量运行项仍可能超过可用采样宽，不能拉伸或重复纹理。
+  const usableBackdrop = kind === "dock" && backdropSizeCss && size.w > backdropSizeCss.width + 1 ? null : backdrop;
 
   const lens = useMemo<LensGeometry | null>(() => {
-    if (!backdrop || size.w <= 0 || size.h <= 0) return null;
+    if (!usableBackdrop || size.w <= 0 || size.h <= 0) return null;
     const width = Math.max(24, Math.round(size.w));
     const height = Math.max(24, Math.round(size.h));
     const bezel = Math.min(spec.bezel, height / 2 - 1);
-    const mapUrl = createLiquidLensMapUrl(width, height, bezel);
+    const mapUrl = createLiquidLensMapUrl(width, height, bezel, radius);
     return mapUrl ? { width, height, mapUrl } : null;
-  }, [backdrop, size.w, size.h, spec.bezel]);
+  }, [usableBackdrop, size.w, size.h, spec.bezel, radius]);
 
   const scales = liquidLensScales(spec);
   const refractStyle: CSSProperties | undefined = lens
@@ -46,11 +53,14 @@ export function IslandGlass({ kind, backdrop, pillRef }: IslandGlassProps) {
 
   return (
     <>
-      {backdrop ? (
+      {usableBackdrop ? (
         <span className="ds-island-refract" aria-hidden="true" style={refractStyle}>
           <i
             className={`ds-island-refract-bg ds-island-refract-bg--${kind}`}
-            style={{ backgroundImage: `url("${backdrop}")` }}
+            style={{
+              backgroundImage: `url("${usableBackdrop}")`,
+              ...(kind === "dock" && backdropSizeCss ? { width: `${backdropSizeCss.width}px`, height: `${backdropSizeCss.height}px`, top: "auto", bottom: 0 } : {}),
+            }}
           />
         </span>
       ) : null}

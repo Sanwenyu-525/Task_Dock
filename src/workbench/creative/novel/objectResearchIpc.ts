@@ -21,12 +21,12 @@ export interface ObjectResearchRecord extends ObjectResearchSource {
   sourceAvailable: boolean;
 }
 
-export function novelObjectResearchSave(projectId: string, targetKind: ObjectResearchKind, targetId: string, source: ObjectResearchSource) {
-  return creativeInvoke<ObjectResearchRecord>("novel_object_research_save", { projectId, targetKind, targetId, source });
+export function novelObjectResearchSave(projectId: string, targetKind: ObjectResearchKind, targetId: string, source: ObjectResearchSource, requestId?: string, pendingGuard?: {generation:string;digest:string}) {
+  return creativeInvoke<ObjectResearchRecord>("novel_object_research_save", { projectId, targetKind, targetId, source, ...(requestId ? { requestId } : {}), ...(pendingGuard ? {pendingGuard} : {}) });
 }
 
 export function novelObjectResearchList(projectId: string, targetKind: ObjectResearchKind | null, targetId: string | null, limit: number, offset: number) {
-  return creativeInvoke<{ items: ObjectResearchRecord[]; hasMore: boolean }>("novel_object_research_list", { projectId, targetKind, targetId, limit, offset });
+  return creativeInvoke<{ items: ObjectResearchRecord[]; hasMore: boolean; supportsRequestId?: boolean; supportsPendingOperations?: boolean }>("novel_object_research_list", { projectId, targetKind, targetId, limit, offset });
 }
 
 export function novelObjectResearchNote(projectId: string, recordId: string) {

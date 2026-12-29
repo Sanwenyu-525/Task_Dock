@@ -5,7 +5,7 @@
 //! - 换日期保留时分，改时间保留日期；清空提交空串并触发 onClear；
 //! - 切月、开关浮层不产生数据变更。
 
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { CalendarDays, X } from "lucide-react";
 import {
   formatLocalDisplay,
@@ -141,6 +141,36 @@ export function useDateTimeVariantState({ value, onChange, onClear }: DateTimeVa
     setToday,
     setNow,
   };
+}
+
+/**
+ * 浮层刚展开时把焦点移入面板：优先当前选中 / 焦点日，其次首个可操作控件。
+ *
+ * 触发器是普通按钮，Popover 通过 portal 挂到 body；展开后若焦点仍停在触发器上，
+ * Tab 会按原 DOM 顺序跳过整个面板，方向键也作用不到日历日格，键盘用户无法到达
+ * 日格、时间胶囊与步进按钮（DatePicker 的日历图标按钮已有同样的聚焦处理）。
+ * 只在 false→true 时执行一次，展开期间由面板自身的键盘导航接管焦点。
+ */
+export function usePanelInitialFocus(
+  open: boolean,
+  panelRef: RefObject<HTMLElement | null>,
+  focusIso: string,
+) {
+  const focusRef = useRef(focusIso);
+  focusRef.current = focusIso;
+  useEffect(() => {
+    if (!open) return;
+    const raf = requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const day = panel.querySelector<HTMLElement>(`[data-iso="${focusRef.current}"]`);
+      const fallback = panel.querySelector<HTMLElement>(
+        'button:not(:disabled):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])',
+      );
+      (day ?? fallback)?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, panelRef]);
 }
 
 export interface DateTimeTriggerProps {

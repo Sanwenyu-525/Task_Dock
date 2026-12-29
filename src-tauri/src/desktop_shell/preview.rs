@@ -14,6 +14,8 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
         return Err("桌面壳层未启用".into());
     }
     if preview {
+        // 原生预览和任务视图的打开标记必须同时收起。
+        super::taskview::close(app)?;
         // 在 OP_LOCK 内原子化置位预览标志、隐藏副屏任务栏并恢复原生副屏任务栏；
         // 同时避免宿主 1s 自愈与副屏协调器在预览期间重新隐藏任务栏。
         secondary_watch::enter_preview(app);
@@ -23,11 +25,7 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
         let _ = menu::close_panel(app, "native-preview");
         // 收起 Dock 弹层内容并恢复鼠标穿透（弹层窗口常驻透明显示，不随三岛隐藏销毁）。
         windows::dismiss_dock_pop(app);
-        for label in [windows::WEATHER_LABEL, windows::DOCK_LABEL, windows::TRAY_LABEL, windows::TASKVIEW_LABEL] {
-            if let Some(window) = app.get_webview_window(label) {
-                let _ = window.hide();
-            }
-        }
+        windows::hide_primary_islands(app);
         // 进入原生预览立即收起通知横幅并清空待展示队列；轮询线程继续把新通知记为已见。
         super::notification_monitor::on_native_preview_changed(app, true);
         native::show_primary_taskbar();
@@ -39,15 +37,12 @@ pub fn set_native_preview(app: &AppHandle, preview: bool) -> Result<DesktopShell
             let _ = window.hide();
         }
         let _ = native::hide_primary_taskbar();
-        for label in [windows::WEATHER_LABEL, windows::DOCK_LABEL, windows::TRAY_LABEL] {
-            if let Some(window) = app.get_webview_window(label) {
-                let _ = window.show();
-            }
-        }
+        windows::show_primary_islands(app);
         // 退出原生预览：若自动隐藏仍开启，恢复底部热区/离开延迟协调。
         super::autohide::resume_if_enabled(app);
-        if let Err(error) = secondary_watch::exit_preview(app) {
-            tracing::warn!("退出原生预览时协调副屏任务栏失败: {error}");
+        match secondary_watch::exit_preview(app) {
+            Ok(_) => super::tray_tip::set_active(app, true),
+            Err(error) => tracing::warn!("退出原生预览时协调副屏任务栏失败: {error}"),
         }
     }
     let _ = app.emit(

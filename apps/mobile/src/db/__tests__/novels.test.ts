@@ -1,10 +1,11 @@
 // 小说查询层测试：书架排序与统计、卷章目录顺序（含未分卷）、阅读进度读写。
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as SQLite from "expo-sqlite";
 
 import { DEFAULT_NOVEL_READER_SETTINGS } from "../../lib/novelReaderSettings";
 import type { Change } from "../../lib/sync/protocol";
 import { closeDatabase, getDatabase, openDatabase } from "../database";
-import { setSetting } from "../kv";
+import { getSetting, setSetting } from "../kv";
 import {
   addNovelSearchHistory,
   clearNovelReadingProgress,
@@ -260,7 +261,7 @@ describe("本机阅读设置（kv）", () => {
       lineHeight: 999,
       fontFamily: "bad",
     });
-    expect(stored).toEqual({ fontSize: 24, lineHeight: 1.95, fontFamily: "serif" });
+    expect(stored).toEqual({ fontSize: 24, lineHeight: 1.95, fontFamily: "serif", pageMode:"scroll" });
     expect(await getNovelReaderSettings()).toEqual(stored);
 
     await setNovelReaderSettings({ fontSize: 20, lineHeight: 2.2, fontFamily: "kai" });
@@ -268,6 +269,7 @@ describe("本机阅读设置（kv）", () => {
       fontSize: 20,
       lineHeight: 2.2,
       fontFamily: "kai",
+      pageMode:"scroll",
     });
   });
 
@@ -623,24 +625,35 @@ describe("本机编辑草稿（kv）", () => {
     expect(outbox?.n).toBe(0);
   });
 
-  it("损坏 JSON / 非对象按空处理；不合法写入抛错且不落库", async () => {
+  it("损坏草稿根显式报错并保留；不合法写入抛错且不落库", async () => {
     await setSetting(NOVEL_EDIT_DRAFTS_KEY, "{broken");
-    expect(await getNovelEditDrafts()).toEqual({});
+    await expect(getNovelEditDrafts()).rejects.toThrow("已保留原始数据");
+    expect(await getSetting(NOVEL_EDIT_DRAFTS_KEY)).toBe("{broken");
 
     await expect(
       saveNovelEditDraft("p-1", "c-1", { title: "   ", content: "x" }),
     ).rejects.toThrow();
-    expect(await getNovelEditDrafts()).toEqual({});
+    await expect(getNovelEditDrafts()).rejects.toThrow("已保留原始数据");
+    expect(await getSetting(NOVEL_EDIT_DRAFTS_KEY)).toBe("{broken");
   });
 
   it("写盘失败向上抛出，不写假成功，旧草稿不被污染", async () => {
     await saveNovelEditDraft("p-1", "c-1", { title: "已存草稿", content: "原稿草稿" });
-    const db = getDatabase();
-    const runSpy = vi.spyOn(db, "runAsync").mockRejectedValueOnce(new Error("disk full"));
-    await expect(
-      saveNovelEditDraft("p-1", "c-1", { title: "新标题", content: "新正文" }),
-    ).rejects.toThrow("disk full");
-    runSpy.mockRestore();
+    // The actual save now uses a distinct connection. Inject the same disk
+    // failure at its SQL write, not at the unrelated main handle.
+    const open = SQLite.openDatabaseAsync;
+    const openSpy = vi.spyOn(SQLite, "openDatabaseAsync").mockImplementationOnce(async (...args) => {
+      const writer = await open(...args);
+      vi.spyOn(writer, "runAsync").mockRejectedValueOnce(new Error("disk full"));
+      return writer;
+    });
+    try {
+      await expect(
+        saveNovelEditDraft("p-1", "c-1", { title: "新标题", content: "新正文" }),
+      ).rejects.toThrow("disk full");
+    } finally {
+      openSpy.mockRestore();
+    }
 
     const after = await getNovelEditDrafts();
     expect(after["p-1"]["c-1"].title).toBe("已存草稿");
@@ -753,12 +766,20 @@ describe("本机摘录与想法（kv）", () => {
 
   it("写盘失败向上抛出，不伪造新值，旧摘录不被污染", async () => {
     await saveNovelAnnotation("p-1", "c-1", 0, { excerpt: "原标题", note: "旧想法", savedAt: 1 });
-    const db = getDatabase();
-    const runSpy = vi.spyOn(db, "runAsync").mockRejectedValueOnce(new Error("disk full"));
-    await expect(
-      saveNovelAnnotation("p-1", "c-1", 0, { excerpt: "新摘录", note: "新想法", savedAt: 2 }),
-    ).rejects.toThrow("disk full");
-    runSpy.mockRestore();
+    function failNextIndependentWrite() {
+      const open = SQLite.openDatabaseAsync;
+      return vi.spyOn(SQLite, "openDatabaseAsync").mockImplementationOnce(async (...args) => {
+        const writer = await open(...args);
+        vi.spyOn(writer, "runAsync").mockRejectedValueOnce(new Error("disk full"));
+        return writer;
+      });
+    }
+    const saveSpy = failNextIndependentWrite();
+    try {
+      await expect(
+        saveNovelAnnotation("p-1", "c-1", 0, { excerpt: "新摘录", note: "新想法", savedAt: 2 }),
+      ).rejects.toThrow("disk full");
+    } finally { saveSpy.mockRestore(); }
 
     const afterSaveFail = await getNovelAnnotations();
     expect(afterSaveFail["p-1"]["c-1"]["0"]).toEqual({
@@ -767,9 +788,9 @@ describe("本机摘录与想法（kv）", () => {
       savedAt: 1,
     });
 
-    const deleteSpy = vi.spyOn(db, "runAsync").mockRejectedValueOnce(new Error("disk full"));
-    await expect(deleteNovelAnnotation("p-1", "c-1", 0)).rejects.toThrow("disk full");
-    deleteSpy.mockRestore();
+    const deleteSpy = failNextIndependentWrite();
+    try { await expect(deleteNovelAnnotation("p-1", "c-1", 0)).rejects.toThrow("disk full"); }
+    finally { deleteSpy.mockRestore(); }
     expect((await getNovelAnnotations())["p-1"]["c-1"]["0"].excerpt).toBe("原标题");
   });
 
@@ -867,7 +888,8 @@ describe("本机书签与草稿待接收快照（kv）", () => {
     expect(afterDelete["p-2"]["c-9"].title).toBe("另一本");
 
     await setSetting(NOVEL_DRAFT_OUTBOX_KEY, "{broken");
-    expect(await getNovelDraftOutbox()).toEqual({});
+    await expect(getNovelDraftOutbox()).rejects.toThrow("已保留原始数据");
+    expect(await getSetting(NOVEL_DRAFT_OUTBOX_KEY)).toBe("{broken");
     await expect(
       saveNovelDraftOutboxRecord("p-1", "c-1", {
         title: "  ",

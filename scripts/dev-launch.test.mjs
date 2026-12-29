@@ -11,6 +11,10 @@ import {
   parseLockProbe,
   parseMutexProbe,
   parseProcessList,
+  parseRuntimeProcesses,
+  parseRuntimeProbeResult,
+  classifyDevWatcher,
+  selectDevRuntime,
   planBuildChannel,
   planDevReuse,
   priorityTargetDir,
@@ -153,6 +157,51 @@ test("planDevReuse: 同身份才唤醒，身份不同照常启动", () => {
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "exists", identity }), "wake");
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "unknown", identity }), "wake");
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "absent", identity: null }), "wake");
+});
+
+test("真实父链：健康 cargo → Tauri CLI，断开的父进程和复用 PID 不冒充活 watcher", () => {
+  const base = { role: "main", pid: 30, path: "C:/repo/task-dock.exe", startedAtMs: 300, parentPid: 20, ancestors: [], ancestryEnd: "missing" };
+  assert.equal(classifyDevWatcher(base), "detached");
+  const active = { ...base, ancestors: [
+    { pid: 20, parentPid: 10, startedAtMs: 200, cargoRun: true },
+    { pid: 10, parentPid: 1, startedAtMs: 100, devWatcher: true },
+  ] };
+  assert.equal(classifyDevWatcher(active), "active");
+  assert.equal(classifyDevWatcher({ ...base, ancestors: [{ pid: 20, parentPid: 1, startedAtMs: 400, devWatcher: true }] }), "detached");
+  assert.equal(classifyDevWatcher({ ...base, ancestryEnd: "unknown" }), "unknown");
+  assert.equal(classifyDevWatcher({ ...base, ancestors: [{ pid: 99, startedAtMs: 100, devWatcher: true }] }), "unknown");
+  assert.equal(classifyDevWatcher({ ...base, ancestors: [{ pid: 20, parentPid: 10, startedAtMs: null, devWatcher: true }] }), "unknown");
+  const identity = { identifier: "same-dev" };
+  assert.equal(planDevReuse({ running: { ...base, watcher: classifyDevWatcher(base) }, mutex: "exists", identity }), "blocked-detached");
+  assert.equal(planDevReuse({ running: { ...base, watcher: "detached" }, mutex: "absent", identity }), "launch");
+  assert.equal(planDevReuse({ running: { ...active, watcher: "active" }, mutex: "exists", identity }), "wake");
+  assert.equal(planDevReuse({ running: { ...base, watcher: "unknown" }, mutex: "unknown", identity }), "wake");
+});
+
+test("运行探测解析真实结构，旧数据未知而非假健康；看护不会当作主实例", () => {
+  const exe = "C:/repo/task-dock.exe";
+  const watch = { pid: 31, path: exe, role: "helper" };
+  const main = { pid: 30, path: exe, role: "main", parentPid: 20, startedAtMs: 300, ancestors: [], ancestryEnd: "missing" };
+  const other = { pid: 80, path: "C:/installed/task-dock.exe", role: "main" };
+  const rows = parseRuntimeProcesses([JSON.stringify(watch), JSON.stringify(main), JSON.stringify(other), "not-json", "90|C:/old/task-dock.exe"].join("\r\n"));
+  assert.equal(rows.length, 4);
+  const selected = selectDevRuntime(rows, exe);
+  assert.equal(selected.running.pid, 30);
+  assert.equal(selected.running.watcher, "detached");
+  assert.deepEqual(selected.helpers, [watch]);
+  assert.equal(selectDevRuntime([watch, other], exe).running, null);
+  assert.deepEqual(selectDevRuntime([watch, other], exe).helpers, [watch]);
+  const ambiguous = selectDevRuntime([main, { ...main, pid: 32 }], exe);
+  assert.equal(ambiguous.running.watcher, "unknown");
+  assert.equal(selectDevRuntime([rows[3]], "C:/old/task-dock.exe").running.watcher, "unknown");
+});
+
+test("进程探测中断不会把部分输出、残留看护或互斥量冒充完整状态", () => {
+  const row = { pid: 31, path: "C:/repo/task-dock.exe", role: "helper" };
+  const stdout = `${JSON.stringify(row)}\n---MUTEX---\nEXISTS`;
+  assert.deepEqual(parseRuntimeProbeResult({ stdout, status: 0 }), { processes: [row], mutex: "exists", complete: true });
+  assert.deepEqual(parseRuntimeProbeResult({ stdout, status: 1 }), { processes: [row], mutex: "unknown", complete: false });
+  assert.deepEqual(parseRuntimeProbeResult({ stdout: JSON.stringify(row), error: new Error("timeout") }), { processes: [row], mutex: "unknown", complete: false });
 });
 
 test("priorityTargetDir: 优先级构建目录固定为 src-tauri/target-dev-prio", () => {

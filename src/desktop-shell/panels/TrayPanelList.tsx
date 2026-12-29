@@ -1,6 +1,7 @@
 //! 托盘面板：保留快捷面板入口，新增真实系统项 + Task Dock 托盘项，
 //! 以及「临时显示原生任务栏/托盘」预览与「切回原生任务栏（停用壳层）」两个兜底入口。
 
+import { AppWindow } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   desktopShellRestoreNative,
@@ -10,6 +11,7 @@ import {
   desktopShellTrayItems,
   type DesktopShellPanelName,
   type TrayItem,
+  type TrayItemsSnapshot,
 } from "../../lib/bridge";
 import { ConfirmDialog } from "../../components/ui/Dialog";
 import ShellIcon, { type ShellIconName } from "../shellIcons";
@@ -47,9 +49,22 @@ const TASKDOCK_TONES: Record<string, string> = {
   taskdock_quit: "linear-gradient(135deg,#ef4444,#991b1b)",
 };
 
+type TrayReadState =
+  | { status: "loading" }
+  | { status: "ready"; snapshot: TrayItemsSnapshot }
+  | { status: "failed"; message: string };
+
+// The flyout reports its natural dimensions to Rust. Do not base this cap on
+// its own changing viewport height, which would feed back into that measurement.
+function trayPanelMaxHeight(): number {
+  const monitorHeight = typeof window === "undefined" ? 0 : window.screen.height;
+  return monitorHeight > 0 && Number.isFinite(monitorHeight)
+    ? Math.min(520, Math.max(180, monitorHeight - 112))
+    : 520;
+}
+
 export default function TrayPanelList() {
-  const [items, setItems] = useState<TrayItem[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [read, setRead] = useState<TrayReadState>({ status: "loading" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 确认统一走异步 ConfirmDialog：原生 window.confirm 会阻塞 WebView 渲染线程。
@@ -64,14 +79,16 @@ export default function TrayPanelList() {
     void desktopShellTrayItems()
       .then((list) => {
         if (alive) {
-          setItems(list);
-          setLoaded(true);
+          // Older backends lack coverage and safe identity. Keep fixed actions only.
+          const snapshot: TrayItemsSnapshot = Array.isArray(list)
+            ? { items: list.filter((item) => item.group !== "explorer"), visible: "unavailable", overflow: "unavailable" }
+            : list;
+          setRead({ status: "ready", snapshot });
         }
       })
       .catch((cause) => {
         if (alive) {
-          setError(String(cause));
-          setLoaded(true);
+          setRead({ status: "failed", message: String(cause) });
         }
       });
     return () => {
@@ -138,6 +155,10 @@ export default function TrayPanelList() {
     });
   };
 
+  const items = read.status === "ready" ? read.snapshot.items : [];
+  const coverage = read.status === "ready" ? read.snapshot : null;
+  const complete = coverage?.visible === "read" && coverage?.overflow === "read";
+  const unavailable = coverage?.visible === "unavailable" && coverage?.overflow === "unavailable";
   const systemItems = items.filter((item) => item.group === "system");
   const explorerItems = items.filter((item) => item.group === "explorer");
   const taskdockItems = items.filter((item) => item.group === "taskdock");
@@ -147,9 +168,8 @@ export default function TrayPanelList() {
     list: TrayItem[],
     tones: Record<string, string>,
     fallbackTone = "linear-gradient(135deg,#64748b,#334155)",
-    gridClass = "ds-hidden-grid",
   ) => (
-    <div className={gridClass}>
+    <div className="ds-hidden-grid">
       {list.map((item) => (
         <button
           key={item.id}
@@ -168,74 +188,106 @@ export default function TrayPanelList() {
     </div>
   );
 
+  const countLabel = read.status === "ready"
+    ? `已读取 ${totalCount} 项${complete ? " · 含 Windows 托盘" : " · Windows 托盘未完整读取"}`
+    : read.status === "failed" ? "读取失败" : "读取中…";
+
   return (
-    <section className="ds-panel ds-tray-panel" role="dialog" aria-label="托盘面板">
-      <div className="ds-tray-panel-head">
+    <section className="ds-panel ds-tray-panel" role="dialog" aria-label="托盘面板"
+      style={{ maxHeight: trayPanelMaxHeight() }}>
+      <header className="ds-tray-panel-head">
         <span>托盘面板</span>
-        <span>共 {totalCount} 项 · 含 Windows 托盘</span>
-      </div>
+        <span>{countLabel}</span>
+      </header>
 
-      <div className="ds-tray-group-title">快捷面板</div>
-      <div className="ds-hidden-grid">
-        {QUICK_ENTRIES.map((entry) => (
-          <button
-            key={entry.panel}
-            type="button"
-            className="ds-hidden-item"
-            onClick={() => void desktopShellTogglePanel(entry.panel).catch(() => {})}
-          >
-            <span className="ds-hi" style={{ background: entry.tone }}>
-              <ShellIcon name={entry.icon} size={17} />
-            </span>
-            <span>{entry.label}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="ds-tray-group-title">系统项</div>
-      {systemItems.length > 0 ? (
-        renderItems(systemItems, SYSTEM_TONES)
-      ) : (
-        <div className="ds-panel-empty">{loaded ? "暂无系统项" : "正在读取系统项…"}</div>
-      )}
-
-      <div className="ds-tray-group-title">
-        Windows 托盘{explorerItems.length > 0 ? ` · ${explorerItems.length}` : ""}
-      </div>
-      {explorerItems.length > 0 ? (
-        renderItems(
-          explorerItems,
-          {},
-          "linear-gradient(135deg,#8b5cf6,#4338ca)",
-          "ds-hidden-grid ds-tray-explorer-grid",
-        )
-      ) : (
-        <div className="ds-panel-empty">
-          {loaded ? "未发现 Windows 托盘图标" : "正在读取 Windows 托盘…"}
+      <div className="ds-tray-panel-body" aria-busy={read.status === "loading"}>
+        {read.status === "loading" ? (
+          <div className="ds-tray-read-status" role="status">正在读取托盘项…</div>
+        ) : read.status === "failed" ? (
+          <div className="ds-tray-read-status is-error" role="alert">
+            托盘项读取失败 · {read.message}
+          </div>
+        ) : totalCount === 0 && complete ? (
+          <div className="ds-tray-read-status" role="status">暂无托盘项</div>
+        ) : (
+          <>
+            {explorerItems.length > 0 ? (
+              <div className="ds-tray-group" role="group" aria-label="Windows 托盘">
+                <div className="ds-tray-group-title">Windows 托盘 · {explorerItems.length}</div>
+                <div className="ds-hidden-grid ds-tray-explorer-grid">
+                  {explorerItems.map((item) => (
+                    <button key={item.id} type="button" className="ds-hidden-item ds-tray-app-item"
+                      aria-label={item.label} data-tip={item.label} disabled={busy !== null}
+                      onClick={() => void runItem(item)}>
+                      {/* UIA supplies the accessible name, not a verified executable/icon identity. */}
+                      <span className="ds-tray-app-icon" aria-hidden="true">
+                        <AppWindow size={20} strokeWidth={1.8} />
+                      </span>
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : complete ? <div className="ds-tray-read-status">当前可读取来源无托盘图标</div> : null}
+            {!complete ? (
+              <div className="ds-tray-read-status" role="status">
+                {unavailable ? "Windows 托盘暂不可读取" : "仅显示已读取的 Windows 托盘项"} · 可临时预览原生任务栏查看全部图标。
+              </div>
+            ) : null}
+          </>
+        )}
+        <hr className="ds-tray-application-divider" aria-label="托盘应用与快捷功能分隔线" />
+        <div className="ds-tray-group">
+          <div className="ds-tray-group-title">快捷面板</div>
+          <div className="ds-hidden-grid">
+            {QUICK_ENTRIES.map((entry) => (
+              <button
+                key={entry.panel}
+                type="button"
+                className="ds-hidden-item"
+                onClick={() => void desktopShellTogglePanel(entry.panel).catch(() => {})}
+              >
+                <span className="ds-hi" style={{ background: entry.tone }}>
+                  <ShellIcon name={entry.icon} size={17} />
+                </span>
+                <span>{entry.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
-      )}
 
-      <div className="ds-tray-group-title">Task Dock</div>
-      {taskdockItems.length > 0 ? (
-        renderItems(taskdockItems, TASKDOCK_TONES)
-      ) : (
-        <div className="ds-panel-empty">{loaded ? "暂无 Task Dock 托盘项" : "正在读取 Task Dock 托盘项…"}</div>
-      )}
+        {systemItems.length > 0 ? (
+          <div className="ds-tray-group">
+            <div className="ds-tray-group-title">系统项</div>
+            {renderItems(systemItems, SYSTEM_TONES)}
+          </div>
+        ) : null}
+        {taskdockItems.length > 0 ? (
+          <div className="ds-tray-group">
+            <div className="ds-tray-group-title">Task Dock</div>
+            {renderItems(taskdockItems, TASKDOCK_TONES)}
+          </div>
+        ) : null}
+        {error ? <div className="ds-panel-error" role="alert">{error}</div> : null}
+      </div>
 
-      <div className="ds-tray-backup-actions">
-        <button type="button" className="ds-tray-backup-btn" disabled={busy !== null} onClick={() => void previewNative()}>
-          <ShellIcon name="windows" size={15} />
-          <span>临时显示原生任务栏与托盘</span>
-        </button>
-        <button type="button" className="ds-tray-backup-btn is-danger" disabled={busy !== null} onClick={() => void restoreNative()}>
-          <ShellIcon name="power" size={15} />
-          <span>切回原生任务栏（停用壳层）</span>
-        </button>
-      </div>
-      <div className="ds-panel-note">
-        Windows 托盘项来自原生任务栏（含隐藏图标），点击由系统托盘执行；临时预览只切换显示，返回后恢复三岛任务栏。
-      </div>
-      {error ? <div className="ds-panel-error" role="alert">{error}</div> : null}
+      <footer className="ds-tray-panel-foot">
+        <div className="ds-tray-backup-actions">
+          <button type="button" className="ds-tray-backup-btn" disabled={busy !== null}
+            aria-label="临时显示原生任务栏与托盘" title="临时显示原生任务栏与托盘" onClick={() => void previewNative()}>
+            <ShellIcon name="windows" size={15} />
+            <span>临时预览原生任务栏</span>
+          </button>
+          <button type="button" className="ds-tray-backup-btn is-danger" disabled={busy !== null}
+            aria-label="切回原生任务栏（停用壳层）" title="切回原生任务栏（停用壳层）" onClick={() => void restoreNative()}>
+            <ShellIcon name="power" size={15} />
+            <span>切回并停用壳层</span>
+          </button>
+        </div>
+        <div className="ds-tray-foot-note">
+          仅镜像当前可读取的 Windows 托盘项；临时预览返回后恢复三岛。
+        </div>
+      </footer>
       <ConfirmDialog
         open={pendingConfirm !== null}
         title={pendingConfirm?.title ?? ""}

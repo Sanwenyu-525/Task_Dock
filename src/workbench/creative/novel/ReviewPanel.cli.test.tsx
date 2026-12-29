@@ -147,4 +147,87 @@ it("刷新失败保留已加载表单与草稿", async () => {
   api.novelReviewSnapshot.mockRejectedValue(new Error("暂时读不到")); publish("refresh-fail");
   await screen.findByText("审校数据刷新失败，正在显示上次加载的结果");
   expect(input("#review-round-name").value).toBe("刷新失败也要保留");
+  const save=screen.getByRole<HTMLButtonElement>("button",{name:"保存轮次"});
+  expect(save.disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>("button",{name:"删除轮次"}).disabled).toBe(true);
+  fireEvent.click(save);
+  expect(api.novelReviewRoundSave).not.toHaveBeenCalled();
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{...round,issueCount:1}],[issue()]));
+  fireEvent.click(screen.getByRole("button",{name:"重试"}));
+  await waitFor(()=>expect(save.disabled).toBe(false));
+  expect(input("#review-round-name").value).toBe("刷新失败也要保留");
+});
+
+function deferredRead<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+it.each([false, true])("较早刷新先返回不解锁更新中的审校写入，最新读取失败=%s", async fail => {
+  render(<ReviewPanel {...props()} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" }));
+  change("#review-round-name", "不得丢失的作者草稿");
+  const first = deferredRead<ReturnType<typeof snapshotOf>>();
+  const second = deferredRead<ReturnType<typeof snapshotOf>>();
+  api.novelReviewSnapshot.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  publish("refresh-first");
+  await waitFor(() => expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(2));
+  publish("refresh-second");
+  await waitFor(() => expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(3));
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "保存轮次" });
+  expect(save.disabled).toBe(true);
+  await act(async () => first.resolve(snapshotOf([{ ...round, name: "已过期读取" }], [issue()])));
+  expect(save.disabled).toBe(true);
+  expect(screen.getByText("正在更新审校数据…")).toBeTruthy();
+  fireEvent.click(save);
+  expect(api.novelReviewRoundSave).not.toHaveBeenCalled();
+  await act(async () => {
+    if (fail) second.reject(new Error("最新读取尚未核实"));
+    else second.resolve(snapshotOf([{ ...round, revision: 2, name: "最新读取" }], [issue()]));
+  });
+  await waitFor(() => expect(screen.queryByText("正在更新审校数据…")).toBeNull());
+  expect(input("#review-round-name").value).toBe("不得丢失的作者草稿");
+  if (fail) {
+    expect(screen.getByText("审校数据刷新失败，正在显示上次加载的结果")).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    api.novelReviewSnapshot.mockResolvedValue(snapshotOf([round], [issue()]));
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(save.disabled).toBe(false));
+  } else {
+    expect(save.disabled).toBe(false);
+  }
+  expect(api.novelReviewRoundSave).not.toHaveBeenCalled();
+});
+
+it("项目 A-B-A 切回后旧刷新结束不影响新一代审校数据的写入门控", async () => {
+  api.novelChapterList.mockImplementation(async projectId => ({ chapters: [
+    { id: "ch1", projectId, title: "第一章", volumeId: null },
+  ] }));
+  const p = props();
+  const view = render(<ReviewPanel {...p} />); await loaded();
+  const previousProjectRead = deferredRead<ReturnType<typeof snapshotOf>>();
+  api.novelReviewSnapshot.mockReturnValueOnce(previousProjectRead.promise);
+  publish("refresh-before-switch");
+  await waitFor(() => expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(2));
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...round, projectId: "p2", name: "小说B轮次" }], []));
+  view.rerender(<ReviewPanel {...p} projectId="p2" />); await loaded();
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...round, name: "返回A的新读取" }], [issue()]));
+  view.rerender(<ReviewPanel {...p} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" }));
+  change("#review-round-name", "新一代作者草稿");
+  const latest = deferredRead<ReturnType<typeof snapshotOf>>();
+  api.novelReviewSnapshot.mockReturnValueOnce(latest.promise);
+  publish("refresh-after-switch");
+  await waitFor(() => expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(5));
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "保存轮次" });
+  await act(async () => previousProjectRead.resolve(snapshotOf([], [])));
+  expect(save.disabled).toBe(true);
+  expect(input("#review-round-name").value).toBe("新一代作者草稿");
+  expect(screen.getByText("正在更新审校数据…")).toBeTruthy();
+  await act(async () => latest.resolve(snapshotOf([round], [issue()])));
+  await waitFor(() => expect(save.disabled).toBe(false));
+  expect(input("#review-round-name").value).toBe("新一代作者草稿");
+  expect(api.novelReviewRoundSave).not.toHaveBeenCalled();
 });

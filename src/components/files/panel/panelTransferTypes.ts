@@ -5,6 +5,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { FsOpReport, OperationPreview } from "../../../lib/bridge";
 import type { FwDropZone } from "../../../lib/filesWorkspace/interactions";
+import type { CutPasteLease } from "../../../lib/filesWorkspace/clipboardPaste";
 import type { PreviewSelectionSnapshot } from "../../../lib/filesWorkspace/previewSelection";
 import type {
   TransferConflict,
@@ -18,6 +19,7 @@ export type RequestTransfer = (
   effect: TransferEffect,
   after?: (report: FsOpReport | null) => void,
   validateContext?: () => boolean,
+  cutLease?: CutPasteLease,
 ) => Promise<FsOpReport | null>;
 
 export interface TransferPickerState {
@@ -34,6 +36,7 @@ export interface ConflictPendingState {
   conflicts: TransferConflict[];
   after?: (report: FsOpReport | null) => void;
   validateContext?: () => boolean;
+  cutLease?: CutPasteLease;
 }
 
 export interface PreviewPendingState {
@@ -43,6 +46,7 @@ export interface PreviewPendingState {
   effect: TransferEffect;
   after?: (report: FsOpReport | null) => void;
   validateContext?: () => boolean;
+  cutLease?: CutPasteLease;
 }
 
 export interface SelectAllProgressState {

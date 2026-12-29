@@ -361,6 +361,11 @@ fn pairing_succeeds_once_and_rejects_replay() {
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].name, "Pixel 9");
     assert_eq!(devices[0].last_ip.as_deref(), Some("192.168.1.20"));
+    assert_eq!(
+        devices[0].last_seen_at.as_deref(),
+        Some(outcome.paired_at.as_str()),
+        "配对成功即记录首次连接时间，避免桌面端显示「尚未连接」"
+    );
 
     // 令牌可鉴权，撤销后立即失效
     assert!(
@@ -478,6 +483,28 @@ fn legacy_pairing_without_device_uid_keeps_adding_rows() {
 
     // 旧客户端没有安装标识，无法安全判定是否为同一台设备，保持原行为。
     assert_eq!(list_active_devices(&db).unwrap().len(), 2);
+}
+
+#[test]
+fn legacy_device_row_without_last_seen_at_falls_back_to_paired_time() {
+    // 旧版本配对时 last_seen_at 写 NULL，手机配对后不主动 ping，桌面端一直显示「尚未连接」。
+    // 读取时以 created_at（配对成功时间）补齐，旧记录无需重新配对即可恢复「最近连接」。
+    let db = Db::open_in_memory().unwrap();
+    let paired_at = "2026-12-26T06:53:03Z";
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO mobile_devices
+               (id, name, platform, token_hash, created_at, last_seen_at, last_ip, revoked_at)
+             VALUES ('legacy-device', 'Android 手机', 'android', 'legacy-hash', ?1, NULL, '192.168.0.103', NULL)",
+            rusqlite::params![paired_at],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    let devices = list_active_devices(&db).unwrap();
+    assert_eq!(devices.len(), 1);
+    assert_eq!(devices[0].last_seen_at.as_deref(), Some(paired_at));
 }
 
 #[test]

@@ -83,6 +83,8 @@ struct Counters {
     files_duplicate: i64,
     bytes_read: i64,
     budget_exceeded: bool,
+    // A directory enumeration error invalidates negative file-presence evidence.
+    walk_incomplete: bool,
 }
 
 pub fn run_scan_worker(
@@ -106,10 +108,39 @@ pub(super) fn run_claimed_scan(
     cancel: &AtomicBool,
     authorize: ScanAuthorization<'_>,
 ) -> AppResult<()> {
-    let result = scan_inner(db, project_id, root_id, scan_id, cancel, authorize);
+    run_claimed_scan_with_dir_reader(
+        db,
+        project_id,
+        root_id,
+        scan_id,
+        cancel,
+        authorize,
+        &|path| fs::read_dir(path),
+    )
+}
+
+fn run_claimed_scan_with_dir_reader(
+    db: &Db,
+    project_id: &str,
+    root_id: &str,
+    scan_id: &str,
+    cancel: &AtomicBool,
+    authorize: ScanAuthorization<'_>,
+    read_directory: &dyn Fn(&Path) -> std::io::Result<fs::ReadDir>,
+) -> AppResult<()> {
+    let result = scan_inner(
+        db,
+        project_id,
+        root_id,
+        scan_id,
+        cancel,
+        authorize,
+        read_directory,
+    );
     let status = match result {
         Ok(()) => "succeeded",
         Err(ref error) if is_cancel(error) => "cancelled",
+        Err(ref error) if error_code(error) == "source_walk_incomplete" => "partial",
         Err(_) => "failed",
     };
     db.with_transaction(|conn| {
@@ -233,6 +264,9 @@ fn error_code(error: &AppError) -> &'static str {
         }
         AppError::Validation(message) if message.starts_with("source_root_permission") => {
             "source_root_permission"
+        }
+        AppError::Validation(message) if message.starts_with("source_walk_incomplete") => {
+            "source_walk_incomplete"
         }
         AppError::Validation(message) if message.starts_with("scan_budget") => "budget_exceeded",
         _ => "scan_failed",

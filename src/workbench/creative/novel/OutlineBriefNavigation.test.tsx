@@ -51,7 +51,7 @@ it("企划编辑未保存时阻止跳转受影响节点", async () => {
   expect(screen.getByText("请先保存或取消企划修改，再查看大纲节点。")).toBeTruthy();
 });
 
-const scene = { sceneId: "s1", sceneTitle: "归来", chapterId: "c1", chapterTitle: "尾声", volumeTitle: "第一卷",
+const scene = { sceneId: "s1", sceneTitle: "归来", chapterId: "c1", chapterTitle: "尾声", volumeTitle: "第一卷", chapterAvailable: true,
   role: "主线收束", note: "证人交出手稿", linked: true, primaryLocation: false };
 const nextScene = { ...scene, sceneId: "s26", volumeTitle: "第二卷", chapterId: "c2" };
 
@@ -74,7 +74,7 @@ it("从大纲打开后页同名场景，识别卷章和关联说明；归档可�
   expect(screen.getByText("证人交出手稿")).toBeTruthy();
   fireEvent.click(open);
   const source = { moduleId: "storyPlanning" as const, outlineNodeId: "b" };
-  expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "scenePlanning", sceneId: "s26", returnTo: source });
+  await waitFor(() => expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ moduleId: "scenePlanning", sceneId: "s26", returnTo: source }));
   view.unmount();
   const snapshot = await api.novelStoryPlanningSnapshot();
   api.novelStoryPlanningSnapshot.mockResolvedValue({ ...snapshot, nodes: nodes.map(node =>

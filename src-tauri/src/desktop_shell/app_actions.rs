@@ -10,6 +10,8 @@ use super::apps;
 use super::shell_verbs::{self, ShellVerb};
 use super::taskbar_pins;
 
+mod native_pins;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppContextAction {
     OpenLocation,
@@ -135,7 +137,8 @@ pub fn resolve_action_target(db: &Db, target_id: &str) -> Result<AppActionTarget
     })
 }
 
-/// 判断当前 Windows 任务栏固定列表中是否仍存在与该目标匹配的固定项。
+/// 旧粗略匹配合同仅供兼容回归测试；不能证实原生操作结果。
+#[cfg(test)]
 pub fn pins_contain_target(
     pins: Option<&[taskbar_pins::TaskbarPin]>,
     target: &AppActionTarget,
@@ -175,7 +178,7 @@ fn shell_names_for(target: &AppActionTarget, include_shortcut: bool) -> Vec<Stri
     names
 }
 
-/// 执行右键动作：返回 true 表示请求已发起（管理员启动 / 卸载会由系统弹出确认）。
+/// 执行右键动作：固定/取消固定只有可信原生回读核实才返回 true；其他动作仍表示请求发起。
 pub fn run_action(db: &Db, target_id: &str, action: &str) -> Result<bool, String> {
     let action = parse_action(action)?;
     match action {
@@ -189,48 +192,8 @@ pub fn run_action(db: &Db, target_id: &str, action: &str) -> Result<bool, String
             run_as_admin(&target.path)?;
             Ok(true)
         }
-        AppContextAction::PinTaskbar => {
-            let target = resolve_action_target(db, target_id)?;
-            if target.is_pinned {
-                return Err("该应用已固定在 Windows 任务栏".into());
-            }
-            for name in shell_names_for(&target, false) {
-                if shell_verbs::invoke_verb(&name, ShellVerb::PinTaskbar)? {
-                    return Ok(true);
-                }
-            }
-            shell_verbs::pin_via_pinned_list(
-                &target.display_name,
-                &target.exe_path,
-                &target.app_user_model_id,
-            )?;
-            Ok(true)
-        }
-        AppContextAction::UnpinTaskbar => {
-            let target = resolve_action_target(db, target_id)?;
-            if !target.is_pinned {
-                return Err("该应用当前未固定在 Windows 任务栏".into());
-            }
-            for name in shell_names_for(&target, true) {
-                if shell_verbs::invoke_verb(&name, ShellVerb::UnpinTaskbar)? {
-                    return Ok(true);
-                }
-            }
-            shell_verbs::unpin_via_pinned_list(&target.shortcut_path, &target.app_user_model_id)?;
-            // IPinnedList3 在较新 Windows 11 上会返回 S_OK 但不生效，必须回读固定列表，
-            // 不能把驱动层成功当作系统已完成取消固定。
-            for attempt in 0..4 {
-                if !pins_contain_target(taskbar_pins::list_taskbar_pins().as_deref(), &target) {
-                    return Ok(true);
-                }
-                if attempt < 3 {
-                    std::thread::sleep(std::time::Duration::from_millis(250));
-                }
-            }
-            Err(
-                "当前 Windows 版本限制了程序发起的任务栏取消固定；请在系统任务栏中右键该应用选择「从任务栏取消固定」"
-                    .into(),
-            )
+        AppContextAction::PinTaskbar | AppContextAction::UnpinTaskbar => {
+            native_pins::run(db, target_id, action)
         }
         AppContextAction::Uninstall => {
             let target = resolve_action_target(db, target_id)?;
@@ -245,7 +208,7 @@ pub fn run_action(db: &Db, target_id: &str, action: &str) -> Result<bool, String
                 shell_verbs::launch_uninstall_command(&command)?;
                 return Ok(true);
             }
-            Err("未找到该应用的卸载入口（系统自带应用可能不允许卸载）".into())
+            Err("未找到可安全确认的卸载入口；请通过 Windows 设置手动卸载".into())
         }
     }
 }
@@ -383,13 +346,13 @@ mod tests {
     }
 
     #[test]
-    fn matches_uninstall_registry_entries_by_location_or_name() {
+    fn matches_uninstall_registry_entries_by_unique_path_evidence() {
         assert!(shell_verbs::uninstall_entry_matches(
             "Demo",
             r"C:\Program Files\Demo\demo.exe",
             r"C:\Program Files\Demo",
             "",
-            "Demo App"
+            "Demo"
         ));
         assert!(shell_verbs::uninstall_entry_matches(
             "Demo",
@@ -398,7 +361,7 @@ mod tests {
             r"C:\Apps\demo.exe,0",
             "Other"
         ));
-        assert!(shell_verbs::uninstall_entry_matches("演示应用", "", "", "", "演示应用"));
+        assert!(!shell_verbs::uninstall_entry_matches("演示应用", "", "", "", "演示应用"));
         assert!(!shell_verbs::uninstall_entry_matches(
             "Demo",
             r"C:\Program Files\Demo2\demo.exe",

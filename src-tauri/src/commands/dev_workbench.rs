@@ -69,14 +69,14 @@ const HANDOFF_SELECT: &str = "SELECT p.id, p.task_id, p.title, p.version, p.cont
 
 // ── Tauri 命令（参数名由前端 invoke 以 camelCase 传入）────────────────
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_project_list(db: State<'_, Arc<Db>>) -> AppResult<DevProjectList> {
     Ok(DevProjectList {
         projects: dev_project_list_impl(&db)?,
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_project_save(
     db: State<'_, Arc<Db>>,
     id: Option<String>,
@@ -89,18 +89,18 @@ pub fn dev_project_save(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_project_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<DevOk> {
     dev_project_delete_impl(&db, &id)?;
     Ok(DevOk { ok: true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_project_probe(root_path: String) -> DevGitInfo {
     dev_project_probe_impl(root_path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_handoff_save(
     db: State<'_, Arc<Db>>,
     task_id: Option<String>,
@@ -125,7 +125,7 @@ pub fn dev_handoff_save(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_handoff_list(
     db: State<'_, Arc<Db>>,
     task_id: Option<String>,
@@ -136,25 +136,25 @@ pub fn dev_handoff_list(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_handoff_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<DevHandoffGot> {
     Ok(DevHandoffGot {
         pack: dev_handoff_get_impl(&db, &id)?,
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_handoff_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<DevOk> {
     dev_handoff_delete_impl(&db, &id)?;
     Ok(DevOk { ok: true })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_handoff_secret_scan(texts: Vec<String>) -> DevSecretScan {
     dev_handoff_secret_scan_impl(texts)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_acceptance_record_create(
     db: State<'_, Arc<Db>>,
     subject_kind: String,
@@ -181,7 +181,7 @@ pub fn dev_acceptance_record_create(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_acceptance_agent_runs(
     db: State<'_, Arc<Db>>,
     task_id: String,
@@ -190,7 +190,7 @@ pub fn dev_acceptance_agent_runs(
     dev_acceptance_agent_runs_impl(&db, task_id, limit)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dev_acceptance_record_list(
     db: State<'_, Arc<Db>>,
     subject_kind: Option<String>,

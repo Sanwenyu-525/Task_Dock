@@ -92,7 +92,17 @@ export type CreativeNoticeKind = "ok" | "error" | "info";
 export type ContinuityFindingTarget = { moduleId: "continuity"; findingId: string; observationId?: string };
 type OutlineProgressTarget = { moduleId: "storyPlanning"; progress: import("./novel/outlineProgress").OutlineProgressView };
 type OutlineNodeTarget = { moduleId: "storyPlanning"; outlineNodeId: string; fromChapterId?: string; plotlineId?: never };
-type SceneTarget = { moduleId: "scenePlanning"; sceneId: string; returnTo?: ContinuityFindingTarget | OutlineNodeTarget };
+/** 世界观反查场景的临时来源：记录当前筛选及关联页，不写全局布局。 */
+export type WorldviewSceneContext = {
+  projectId: string;
+  sceneId: string;
+  kindFilter: import("./novel/types").WorldviewKind | "all";
+  search: string;
+  referenceOffset: number;
+};
+type WorldviewTarget = { moduleId: "worldview"; entryId: string; returnTo?: ContinuityFindingTarget; fromChapterId?: string; sceneReturn?: WorldviewSceneContext };
+export type WorldviewSceneReturnTarget = WorldviewTarget & { sceneReturn: WorldviewSceneContext };
+type SceneTarget = { moduleId: "scenePlanning"; sceneId: string; returnTo?: ContinuityFindingTarget | OutlineNodeTarget | WorldviewSceneReturnTarget };
 type CharacterProfileTarget = { moduleId: "characters"; characterId: string; sceneId?: undefined; fromChapterId?: string };
 type TimelineOrigin = ContinuityFindingTarget | CharacterProfileTarget;
 type ParticipantEventTarget = { moduleId: "timeline"; eventId: string; returnTo?: TimelineOrigin };
@@ -140,7 +150,7 @@ export type CreativeNavigationTarget =
       | { eventId?: never; relationId?: never; presentationId: string }
     ))
   | SceneTarget
-  | { moduleId: "worldview"; entryId: string; returnTo?: ContinuityFindingTarget; fromChapterId?: string }
+  | WorldviewTarget
   | OutlineNodeTarget
   | OutlineProgressTarget
   | { moduleId: "storyPlanning"; plotlineId: string; outlineNodeId?: never }

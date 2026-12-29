@@ -268,10 +268,10 @@ pub(super) fn rebind_moved_provenance(
         "UPDATE novel_source_files
          SET imported_chapter_count = (
              SELECT COUNT(*) FROM novel_chapter_source_provenance
-             WHERE project_id = ?1 AND source_file_id = ?2
+             WHERE project_id = ?1 AND source_file_id = novel_source_files.id
          )
-         WHERE id = ?2 AND project_id = ?1",
-        params![project_id, new_file_id],
+         WHERE id IN (?2, ?3) AND project_id = ?1",
+        params![project_id, new_file_id, old_file_id],
     )?;
     Ok(true)
 }
@@ -287,18 +287,7 @@ pub(super) fn create_source_conflict(
     detail: &str,
     operation_id: &str,
 ) -> AppResult<()> {
-    let existing: Option<String> = conn
-        .query_row(
-            "SELECT id FROM novel_import_conflicts
-             WHERE project_id = ?1 AND source_file_id = ?2 AND kind = ?3
-               AND status = 'open' AND detail = ?4",
-            params![project_id, file_id, kind, detail],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if existing.is_some() {
-        return Ok(());
-    }
+    // 同一文件可关联多个章节。已有旧节提醒不能屏蔽后来关联的其他章节。
     let provenance: Vec<String> = conn
         .prepare(
             "SELECT id FROM novel_chapter_source_provenance
@@ -314,7 +303,15 @@ pub(super) fn create_source_conflict(
               detail, operation_id, detected_at, resolved_at)
              SELECT ?1, ?2, ?3, p.chapter_id, ?4, ?5, ?6, ?7, NULL, ?8, 'open', NULL,
                     ?9, ?10, ?11, NULL
-             FROM novel_chapter_source_provenance p WHERE p.id = ?3",
+             FROM novel_chapter_source_provenance p
+             WHERE p.id=?3 AND p.project_id=?2 AND p.source_file_id=?4 AND p.sync_enabled=1
+               AND NOT EXISTS (
+                   SELECT 1 FROM novel_import_conflicts c
+                   WHERE c.project_id=?2 AND c.provenance_id=?3 AND c.chapter_id=p.chapter_id
+                     AND c.source_file_id=?4 AND c.kind=?8 AND c.status='open' AND c.detail=?9
+                     AND c.source_hash IS ?5 AND c.local_hash IS ?6
+                     AND c.base_source_hash IS ?7 AND c.base_local_hash IS NULL
+               )",
             params![
                 uuid::Uuid::new_v4().to_string(),
                 project_id,

@@ -15,10 +15,12 @@ mod badges;
 mod cabin;
 pub mod commands;
 mod desktop_layout;
+mod desktop_layout_store;
 mod drawer;
 pub mod desktop_files;
 mod geometry;
 pub mod icons;
+mod icons_recovery;
 pub mod metrics;
 mod note;
 mod paste_image;
@@ -28,6 +30,7 @@ mod visibility;
 mod windows;
 
 pub use cabin::{close_cabin, open_cabin, toggle_cabin};
+pub(crate) use cabin::close_cabin_for_intent;
 pub use windows::{CABIN_LABEL, LAYER_LABEL, PROMPT_LABEL};
 
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -44,7 +47,7 @@ use crate::error::{AppError, AppResult};
 pub const EVENT_VISIBILITY: &str = "desktop-layer://visibility";
 /// 隐身状态变化事件（payload：`{ hidden: bool }`），供页面跨窗口同步。
 pub const EVENT_HIDDEN: &str = "desktop-layer://hidden";
-/// 桌面舱开合事件（payload：`{ open, reason, focus_search, zone, panel }`；无则 null）。
+/// 桌面舱开合事件；携带与 status.cabin_intent 相同的 revision 与目标。
 pub const EVENT_CABIN: &str = "desktop-layer://cabin";
 /// 场景变化事件（payload：`{ scene }`），供桌面层与桌面舱同步。
 pub const EVENT_SCENE: &str = "desktop-layer://scene";
@@ -104,10 +107,13 @@ pub struct DesktopLayerStatus {
     pub scene: Scene,
     /// 桌面舱当前是否打开。
     pub cabin_open: bool,
+    /// 最新开舱意图在进程内可回读；快照与事件使用同一代际。
+    pub cabin_intent: cabin::CabinIntentSnapshot,
     /// 运行态：原生桌面图标视图是否已由桌面层接管（隐藏/禁用原生图标视图）。
     pub take_over_icons: bool,
     /// 最近一次接管/恢复桌面图标的错误（成功时为空）。
     pub icons_last_error: Option<String>,
+    pub icons_recovery: Option<icons::RecoveryStatus>,
     pub last_error: Option<String>,
 }
 
@@ -120,7 +126,24 @@ struct LayerState {
     scene: Scene,
     cabin_open: bool,
     cabin_opened_at: Option<Instant>,
+    cabin_intent: cabin::CabinIntentState,
     last_error: Option<String>,
+}
+
+impl LayerState {
+    fn close_cabin_if_current(&mut self, expected: Option<&str>) -> Option<cabin::CabinIntentSnapshot> {
+        if !self.cabin_open || !self.cabin_intent.matches(expected) { return None; }
+        Some(self.clear_cabin())
+    }
+
+    fn clear_cabin(&mut self) -> cabin::CabinIntentSnapshot {
+        if self.cabin_open {
+            self.cabin_intent.end();
+        }
+        self.cabin_open = false;
+        self.cabin_opened_at = None;
+        self.cabin_intent.snapshot(false)
+    }
 }
 
 static STATE: Mutex<LayerState> = Mutex::new(LayerState {
@@ -132,6 +155,7 @@ static STATE: Mutex<LayerState> = Mutex::new(LayerState {
     scene: Scene::Daily,
     cabin_open: false,
     cabin_opened_at: None,
+    cabin_intent: cabin::CabinIntentState::new(),
     last_error: None,
 });
 
@@ -147,7 +171,7 @@ fn set_desktop_foreground(value: bool) {
 
 /// 实时状态：是否挂载以插件登记为准，不缓存。
 pub fn status(app: &AppHandle) -> DesktopLayerStatus {
-    let (supported, enabled, desired, hidden, desktop_foreground, watcher_active, scene, cabin_open, last_error) = {
+    let (supported, enabled, desired, hidden, desktop_foreground, watcher_active, scene, cabin_open, cabin_intent, last_error) = {
         let state = lock_state();
         (
             cfg!(windows),
@@ -158,10 +182,11 @@ pub fn status(app: &AppHandle) -> DesktopLayerStatus {
             state.watcher.is_some(),
             state.scene,
             state.cabin_open,
+            state.cabin_intent.snapshot(state.cabin_open),
             state.last_error.clone(),
         )
     };
-    let (take_over_icons, icons_last_error) = icons::status();
+    let (take_over_icons, icons_last_error, icons_recovery) = icons::status();
     DesktopLayerStatus {
         supported,
         enabled,
@@ -172,8 +197,10 @@ pub fn status(app: &AppHandle) -> DesktopLayerStatus {
         work_area: windows::primary_work_area(),
         scene,
         cabin_open,
+        cabin_intent,
         take_over_icons,
         icons_last_error,
+        icons_recovery,
         last_error,
     }
 }
@@ -234,8 +261,7 @@ fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
     prompt::force_close(app);
     {
         let mut state = lock_state();
-        state.cabin_open = false;
-        state.cabin_opened_at = None;
+        state.clear_cabin();
     }
     windows::create_layer_window(app).map_err(EnableError::Fatal)?;
     if let Err(error) = windows::create_cabin_window(app) {
@@ -276,8 +302,7 @@ fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
         state.enabled = true;
         state.hidden = false;
         state.scene = Scene::Daily;
-        state.cabin_open = false;
-        state.cabin_opened_at = None;
+        state.clear_cabin();
         state.watcher = watcher;
         state.last_error = None;
     }
@@ -290,23 +315,19 @@ fn enable_once(app: &AppHandle) -> Result<(), EnableError> {
 /// 关闭运行态（不写设置）。必须在主线程之外调用。
 fn disable_inner(app: &AppHandle) {
     icons::release(app);
-    let (watcher, cabin_was_open) = {
+    let (watcher, cabin_was_open, closed_intent) = {
         let mut state = lock_state();
         state.enabled = false;
         state.hidden = false;
         let cabin_was_open = state.cabin_open;
-        state.cabin_open = false;
-        state.cabin_opened_at = None;
-        (state.watcher.take(), cabin_was_open)
+        let closed_intent = state.clear_cabin();
+        (state.watcher.take(), cabin_was_open, closed_intent)
     };
     if let Some(watcher) = watcher {
         watcher.stop();
     }
     if cabin_was_open {
-        let _ = app.emit(
-            EVENT_CABIN,
-            serde_json::json!({ "open": false, "reason": "disable", "focus_search": false, "zone": null, "panel": null }),
-        );
+        cabin::emit_cabin(app, "disable", &closed_intent);
     }
     let _ = app.wallpaper().detach(DetachRequest::new(LAYER_LABEL));
     prompt::force_close(app);
@@ -341,8 +362,7 @@ pub async fn set_enabled(
                     let mut state = lock_state();
                     state.enabled = false;
                     state.hidden = false;
-                    state.cabin_open = false;
-                    state.cabin_opened_at = None;
+                    state.clear_cabin();
                     state.watcher = None;
                     state.last_error = Some(error.clone());
                 }
@@ -371,7 +391,17 @@ pub async fn set_take_over_icons(
     app: AppHandle,
     db: Arc<Db>,
     enabled: bool,
+    legacy_acknowledgement: Option<String>,
 ) -> AppResult<DesktopLayerStatus> {
+    if enabled && legacy_acknowledgement.is_some() {
+        return Err(AppError::Validation("归档旧图标记录不能同时开启接管".into()));
+    }
+    if let Some(ack) = legacy_acknowledgement.as_deref() {
+        let valid = ack.len() == 64 && ack.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        if !valid || !matches!(icons::recovery_status(), Some(icons::RecoveryStatus::LegacyReady { fingerprint }) if fingerprint == ack) {
+            return Err(AppError::Conflict("旧图标恢复确认已过期，请重新检查".into()));
+        }
+    }
     if enabled {
         {
             let state = lock_state();
@@ -394,11 +424,13 @@ pub async fn set_take_over_icons(
         }
         emit_settings_changed(&app, &[icons::SETTING_KEY]);
     } else {
-        icons::release(&app);
-        if let Err(error) = db.set_setting(icons::SETTING_KEY, serde_json::json!(false)) {
-            tracing::warn!("保存图标接管设置失败: {error}");
-        }
+        // Save the user's off intent before recovery/legacy archiving. If the
+        // restore fails, the next startup must not treat it as a new takeover.
+        db.set_setting(icons::SETTING_KEY, serde_json::json!(false))
+            .map_err(|error| AppError::Unavailable(format!("保存图标接管设置失败：{error}")))?;
+        let recovered = icons::retry_recovery(&app, legacy_acknowledgement.as_deref());
         emit_settings_changed(&app, &[icons::SETTING_KEY]);
+        recovered.map_err(|error| AppError::Unavailable(format!("桌面图标恢复待核对：{error}")))?;
     }
     Ok(status(&app))
 }
@@ -442,7 +474,7 @@ pub fn set_scene(app: &AppHandle, scene: Scene) -> AppResult<DesktopLayerStatus>
 
 /// 启动后按设置期望值自动启用；失败做有界重试后只记录，不影响应用启动。
 pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
-    icons::reconcile_on_startup(&app, db.as_ref());
+    let recovery_pending = icons::reconcile_on_startup(&app, db.as_ref());
     let settings = Settings::load(&db).unwrap_or_else(|_| {
         let mut fallback = Settings::default();
         fallback.desktop_layer_enabled = false;
@@ -456,7 +488,7 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
     for attempt in 0..=ATTACH_RETRIES {
         match enable_once(&app) {
             Ok(()) => {
-                if settings.desktop_layer_take_over_icons {
+                if settings.desktop_layer_take_over_icons && !recovery_pending {
                     if let Err(error) = icons::take_over(&app) {
                         tracing::warn!("桌面层已自动挂载，但接管桌面图标失败: {error}");
                     }
@@ -488,8 +520,7 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         let mut state = lock_state();
         state.enabled = false;
         state.hidden = false;
-        state.cabin_open = false;
-        state.cabin_opened_at = None;
+        state.clear_cabin();
         state.watcher.take()
     };
     if let Some(watcher) = watcher {

@@ -8,7 +8,7 @@
 //! 详情。核心数据（审校快照）失败给整页错误与重试；章节/场景/卷只是辅助
 //! 选择器，读取失败时局部降级，不拖垮轮次与问题。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   Plus,
@@ -127,6 +127,9 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   const [issueErrors, setIssueErrors] = useState<IssueFieldErrors>({});
   const [issueDeleteTarget, setIssueDeleteTarget] = useState<ReviewDeletionConfirmation | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const refreshSequence = useRef(0);
+  const currentData = data.current;
+  const recordDataUnavailable = loading || refreshing || !!loadError || !snapshot;
   const [pendingIssueReveal, setPendingIssueReveal] = useState<{ id: string; mode: true | "select" | "repeat" } | null>(null);
 
   useEffect(() => {
@@ -138,6 +141,8 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
     setRoundErrors({}); setIssueErrors({});
     setIssueFilter("open"); setKeyword(""); setSeverityFilter(""); setSourceFilter(""); setChapterFilter("");
     setPendingIssueReveal(null);
+    setRefreshing(false);
+    return () => { refreshSequence.current += 1; };
   }, [projectId, data.epoch]);
 
   const rounds = snapshot?.rounds ?? EMPTY_ROUNDS;
@@ -289,14 +294,18 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   /** 后台刷新包装：保留旧数据可见，期间给刷新中指示；失败由数据层保留旧快照。 */
   const reload = useCallback(
     async (showSpinner = false) => {
+      if (!currentData()) return;
+      const token = ++refreshSequence.current;
       setRefreshing(true);
       try {
         await load(showSpinner);
       } finally {
-        setRefreshing(false);
+        // The data hook discards outdated reads; only the latest reload may
+        // release the write block, including across project switches.
+        if (currentData() && token === refreshSequence.current) setRefreshing(false);
       }
     },
-    [load],
+    [load, currentData],
   );
 
   function selectRound(round: NovelReviewRound) {
@@ -311,7 +320,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   }
 
   function startNewRound(draft = emptyRoundDraft()) {
-    if (busy || !data.current()) return;
+    if (archived || busy || recordDataUnavailable || !data.current()) return;
     if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     setRoundBase(null);
     setSelectedRoundId(null);
@@ -323,7 +332,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
 
   /** 选中轮次后进入编辑：状态流转、维度与范围调整都在这里完成。 */
   function startEditRound() {
-    if (busy || !data.current()) return;
+    if (archived || busy || recordDataUnavailable || !data.current()) return;
     if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     if (!selectedRound) return;
     setRoundBase(selectedRound);
@@ -334,7 +343,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   }
 
   function startNewIssue() {
-    if (busy || !data.current()) return;
+    if (archived || busy || recordDataUnavailable || !data.current()) return;
     if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     if (!selectedRound || !canCreateIssue(selectedRound)) return;
     const draft = emptyIssueDraft(selectedRound.id);
@@ -365,7 +374,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   }
 
   function startEditIssue() {
-    if (busy || !data.current()) return;
+    if (archived || busy || recordDataUnavailable || !data.current()) return;
     if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     if (!selectedIssue) return;
     setIssueBase(selectedIssue);
@@ -383,7 +392,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
     }
   }
   const { busy, recordBusy, setWorkflowActivity, workflowChanged, actionError, setActionError, saveRound, saveIssue, previewDelete, deleteRound, deleteIssue } = useReviewActions({
-    projectId, archived, onNotice, data, roundDraft, issueDraft, roundBase, issueBase,
+    projectId, archived, onNotice, data, refreshing, roundDraft, issueDraft, roundBase, issueBase,
     roundDeleteTarget, issueDeleteTarget, setRoundErrors, setIssueErrors,
     onRoundSaved: saved => { setSelectedRoundId(saved.id); setRoundEditing(false); setRoundBase(null); },
     onIssueSaved: saved => {
@@ -414,7 +423,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
   const navigationBlocked = roundEditing || issueEditing || busy;
   useReviewNavigation({
     projectId, archived, navigationRequest, onNavigationConsumed, onNotice, snapshot, chapters, chapterLabels,
-    ready: !loading && !loadError && data.current(), blocked: navigationBlocked,
+    ready: !recordDataUnavailable && data.current(), blocked: navigationBlocked,
     onNewRound: startNewRound, onIssue: locateIssue,
   });
 
@@ -506,7 +515,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                         <button
                           type="button"
                           className="novel-btn novel-btn-ghost"
-                          disabled={archived || busy || loading}
+                          disabled={archived || busy || recordDataUnavailable}
                           onClick={startEditRound}
                         >
                           编辑轮次
@@ -515,7 +524,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                       <button
                         type="button"
                         className="novel-btn novel-btn-primary"
-                        disabled={archived || busy || loading}
+                        disabled={archived || busy || recordDataUnavailable}
                         onClick={() => startNewRound()}
                       >
                         <Plus size={13} aria-hidden="true" /> 新建轮次
@@ -534,7 +543,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                       <button
                         type="button"
                         className="novel-btn novel-btn-primary"
-                        disabled={archived || busy || loading}
+                        disabled={archived || busy || recordDataUnavailable}
                         onClick={() => startNewRound()}
                       >
                         <Plus size={13} aria-hidden="true" /> 新建轮次
@@ -711,7 +720,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                       <button
                         type="button"
                         className="novel-btn novel-btn-primary"
-                        disabled={archived || busy || roundMissing}
+                        disabled={archived || busy || recordDataUnavailable || roundMissing}
                         onClick={() => void saveRound()}
                       >
                         {busy ? "保存中…" : roundBase ? "保存轮次" : "创建轮次"}
@@ -720,7 +729,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                         <button
                           type="button"
                           className="novel-btn novel-btn-danger"
-                          disabled={archived || busy}
+                          disabled={archived || busy || recordDataUnavailable}
                           onClick={() => void previewDelete("review-round", selectedRound.id, selectedRound.revision, selectedRound.name)}
                         >
                           <Trash2 size={12} aria-hidden="true" /> 删除轮次
@@ -768,7 +777,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     <button
                       type="button"
                       className="novel-btn novel-btn-primary"
-                      disabled={archived || busy || !canAddIssue}
+                      disabled={archived || busy || recordDataUnavailable || !canAddIssue}
                       onClick={startNewIssue}
                     >
                       <Plus size={13} aria-hidden="true" /> 记录问题
@@ -856,7 +865,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                           <button
                             type="button"
                             className="novel-btn"
-                            disabled={archived || busy}
+                            disabled={archived || busy || recordDataUnavailable}
                             onClick={startNewIssue}
                           >
                             <Plus size={13} aria-hidden="true" /> 登记问题
@@ -933,7 +942,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                 }
                 actions={
                   selectedIssue && !issueEditing ? (
-                    <ReviewIssueActions archived={archived} busy={busy} onEdit={startEditIssue} />
+                    <ReviewIssueActions archived={archived} busy={busy || recordDataUnavailable} onEdit={startEditIssue} />
                   ) : undefined
                 }
                 bodyClassName="novel-rv-detail-body"
@@ -1154,7 +1163,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                       <button
                         type="button"
                         className="novel-btn novel-btn-primary"
-                        disabled={archived || busy || issueMissing || parentMissing}
+                        disabled={archived || busy || recordDataUnavailable || issueMissing || parentMissing}
                         onClick={() => void saveIssue()}
                       >
                         {busy ? "保存中…" : issueBase ? "保存问题" : "记录问题"}
@@ -1163,7 +1172,7 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                         <button
                           type="button"
                           className="novel-btn novel-btn-danger"
-                          disabled={archived || busy}
+                          disabled={archived || busy || recordDataUnavailable}
                           onClick={() => void previewDelete("review-issue", selectedIssue.id, selectedIssue.revision, selectedIssue.title)}
                         >
                           <Trash2 size={12} aria-hidden="true" /> 删除问题
@@ -1194,15 +1203,9 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
                     onRevealed={() => setPendingIssueReveal(null)}
                     workflow={
                       <>
-                        <ReviewIssueMobileDrafts
-                          projectId={projectId}
-                          issue={selectedIssue}
-                          archived={archived}
-                          onNotice={onNotice}
-                          onResolved={() => void reload()}
-                        />
+                        <ReviewIssueMobileDrafts projectId={projectId} issue={selectedIssue} archived={archived} />
                         <ReviewIssueWorkflow projectId={projectId} issue={selectedIssue} archived={archived}
-                          blocked={recordBusy || roundEditing || loading || Boolean(loadError)} navigateTo={navigateTo}
+                          blocked={recordBusy || roundEditing || recordDataUnavailable} navigateTo={navigateTo}
                           onActivityChange={setWorkflowActivity} onChanged={workflowChanged}
                           onOpenManuscript={openIssueManuscript} manuscriptChapterId={manuscriptChapter?.id ?? null} navigationBlocked={busy}
                           manuscriptLabel={navigateTo ? "打开关联正文" : "前往正文"} />
@@ -1222,9 +1225,10 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
         title="删除审校轮次？"
         danger
         confirmLabel="删除轮次及问题"
+        confirmDisabled={archived || busy || recordDataUnavailable}
         detail={
           roundDeleteTarget
-            ? `“${roundDeleteTarget.label}”及其 ${roundDeleteTarget.impact.issuesDeleted} 条问题、${roundDeleteTarget.impact.historyEntriesDeleted} 条状态历史会一起删除。正文与历史快照保留。`
+            ? `“${roundDeleteTarget.label}”及其 ${roundDeleteTarget.impact.issuesDeleted} 条问题、${roundDeleteTarget.impact.historyEntriesDeleted} 条状态历史会一起删除。正文与历史快照保留。${recordDataUnavailable ? " 当前数据尚未核对，请取消并重新读取后确认。" : ""}`
             : undefined
         }
         onCancel={() => setRoundDeleteTarget(null)}
@@ -1235,9 +1239,10 @@ export function ReviewPanel({ projectId, archived, onNotice, switchModule, navig
         title="删除审校问题？"
         danger
         confirmLabel="删除问题"
+        confirmDisabled={archived || busy || recordDataUnavailable}
         detail={
           issueDeleteTarget
-            ? `“${issueDeleteTarget.label}”及其 ${issueDeleteTarget.impact.historyEntriesDeleted} 条状态历史会删除。正文、场景与版本快照保留。`
+            ? `“${issueDeleteTarget.label}”及其 ${issueDeleteTarget.impact.historyEntriesDeleted} 条状态历史会删除。正文、场景与版本快照保留。${recordDataUnavailable ? " 当前数据尚未核对，请取消并重新读取后确认。" : ""}`
             : undefined
         }
         onCancel={() => setIssueDeleteTarget(null)}

@@ -61,3 +61,15 @@ it("分卷读取失败仍回显原章节，解除关联保存 null", async () =>
   fireEvent.click(screen.getByRole("button", { name: "保存节点" }));
   await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith("p", expect.objectContaining({ targetChapterId: null }), "n", 1, []));
 });
+
+it("已读取的目录不含原关联章节时明确回显失效关联，只有主动解除才保存 null", async () => {
+  const input = edit("missing-chapter");
+  expect(input.value).toBe("原关联章节已不在当前目录");
+  expect(screen.getByText("原关联仍保留，请重新选择或明确解除关联。")).toBeTruthy();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.focus(input);
+  fireEvent.change(input,{ target:{value:"未关联"} });
+  fireEvent.click(list().getByRole("option",{name:"未关联章节"}));
+  fireEvent.click(screen.getByRole("button",{name:"保存节点"}));
+  await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith("p", expect.objectContaining({targetChapterId:null}), "n",1,[]));
+});

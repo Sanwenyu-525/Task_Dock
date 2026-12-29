@@ -1,9 +1,25 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import ItemsPanel from "./ItemsPanel";
 import type { DevPageProps } from "./pageProps";
+import type { WorkspaceItemDeletePreview } from "../../../workspace/workspaceItemDeletion";
+
+const { previewRequest } = vi.hoisted(() => ({ previewRequest: vi.fn() }));
+vi.mock("../../../workspace/workspaceItemDeletion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../workspace/workspaceItemDeletion")>()),
+  previewWorkspaceItemDeletion: previewRequest,
+}));
+function realPreview(item: WorkspaceItem, descendants: number, extra: Partial<WorkspaceItemDeletePreview["impact"]> = {}): WorkspaceItemDeletePreview {
+  return { projectId: item.projectId, target: { id: item.id, title: item.title, revision: 6 },
+    impact: { descendantsDeleted: descendants, gameLinksDeleted: 0, issueLinksDeleted: 0, visualLinksDeleted: 0, itemReviewsDeleted: 0, ...extra },
+    previewHash: "a".repeat(64) };
+}
+beforeEach(() => {
+  previewRequest.mockReset();
+  previewRequest.mockImplementation(async (item: WorkspaceItem) => realPreview(item, item.id === "a" ? 1 : 0));
+});
 
 const parent: WorkspaceItem = {
   id: "a", projectId: "p", title: "审核筛选条件恢复", stage: "联调", parentId: null,
@@ -12,7 +28,7 @@ const parent: WorkspaceItem = {
 const child: WorkspaceItem = {
   ...parent, id: "b", title: "调整窄窗布局", stage: "界面 / 交互", status: "done", parentId: "a",
 };
-/** 无子事项的独立事项：删除时不应弹确认框。 */
+/** 叶项也必须获得真实后端预览，不能依据可见子项数直接删。 */
 const lonely: WorkspaceItem = {
   ...parent, id: "c", title: "补独立事项筛选", stage: "联调", parentId: null,
 };
@@ -41,6 +57,8 @@ describe("开发事项 · 级联删除确认", () => {
     expect(within(screen.getByLabelText("事项详情")).getByRole("heading", { name: parent.title })).toBeTruthy();
     fireEvent.click(detailDelete());
     const dialog = await screen.findByRole("dialog", { name: /及其 1 个子事项/ });
+    expect(document.querySelectorAll(".ui-dialog-mask")).toHaveLength(1);
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "取消" }));
     expect(dialog.getAttribute("aria-label") ?? dialog.textContent).toContain("及其 1 个子事项");
     fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
     expect(screen.queryByRole("dialog", { name: /及其 1 个子事项/ })).toBeNull();
@@ -57,7 +75,7 @@ describe("开发事项 · 级联删除确认", () => {
     fireEvent.click(detailDelete());
     fireEvent.click(within(await screen.findByRole("dialog", { name: /及其 1 个子事项/ })).getByRole("button", { name: "删除" }));
     await waitFor(() => expect(removeItem).toHaveBeenCalledTimes(1));
-    expect((removeItem.mock.calls[0][0] as WorkspaceItem).id).toBe("a");
+    expect(removeItem).toHaveBeenCalledExactlyOnceWith(parent, realPreview(parent, 1));
     await waitFor(() =>
       expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("已删除事项")),
     );
@@ -65,14 +83,38 @@ describe("开发事项 · 级联删除确认", () => {
     expect(screen.queryByLabelText("事项详情")).toBeNull();
   });
 
-  it("没有子事项时直接删除，不弹确认框", async () => {
+  it("可见叶项有服务器新增子项及三类真实关联时，必须显示实际影响并确认", async () => {
+    const preview = realPreview(lonely, 2, { issueLinksDeleted: 1, visualLinksDeleted: 2, itemReviewsDeleted: 3 });
+    previewRequest.mockResolvedValueOnce(preview);
     const removeItem = vi.fn().mockResolvedValue("ok");
     render(<ItemsPanel {...props({ removeItem })} />);
     search("独立");
     fireEvent.click(screen.getByRole("button", { name: /事项 补独立事项筛选/ }));
     fireEvent.click(detailDelete());
-    await waitFor(() => expect(removeItem).toHaveBeenCalledTimes(1));
-    expect((removeItem.mock.calls[0][0] as WorkspaceItem).id).toBe("c");
+    const dialog = await screen.findByRole("dialog", { name: /及其 2 个子事项/ });
+    expect(dialog.textContent).toContain("解除 1 条需求 / Bug 关联");
+    expect(dialog.textContent).toContain("解除 2 条可视化关联");
+    expect(dialog.textContent).toContain("删除 3 条事项验收历史");
+    expect(removeItem).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(removeItem).toHaveBeenCalledExactlyOnceWith(lonely, preview));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("真实叶项也先预览；提交冲突不关闭详情且必须重新预览", async () => {
+    const removeItem = vi.fn().mockResolvedValue("failed");
+    render(<ItemsPanel {...props({ removeItem })} />);
+    fireEvent.click(screen.getByRole("button", { name: /事项 补独立事项筛选/ }));
+    fireEvent.click(detailDelete());
+    const dialog = await screen.findByRole("dialog", { name: /删除「补独立事项筛选」？/ });
+    expect(removeItem).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+    await waitFor(() => expect(removeItem).toHaveBeenCalledExactlyOnceWith(lonely, realPreview(lonely, 0)));
+    await screen.findByText(/请重新预览事项/);
+    expect(screen.getByLabelText("事项详情")).toBeTruthy();
+    fireEvent.click(detailDelete());
+    await screen.findByRole("dialog", { name: /删除「补独立事项筛选」？/ });
+    expect(previewRequest).toHaveBeenCalledTimes(2);
+    expect(removeItem).toHaveBeenCalledTimes(1);
   });
 });

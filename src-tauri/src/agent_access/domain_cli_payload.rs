@@ -39,7 +39,7 @@ pub(crate) fn parse_payload_with_limit<T: serde::de::DeserializeOwned>(
         .map_err(|_| AppError::Validation("载荷不符合该操作的 UTF-8 JSON 参数契约".into()))
 }
 
-fn read_payload_file(limit: usize, path: &str) -> AppResult<Vec<u8>> {
+pub(super) fn read_payload_file(limit: usize, path: &str) -> AppResult<Vec<u8>> {
     let file =
         std::fs::File::open(path).map_err(|_| AppError::Validation("无法打开载荷文件".into()))?;
     let metadata = file

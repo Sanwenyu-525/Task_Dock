@@ -4,9 +4,9 @@
 
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invokeCommand as invoke } from "../errors";
-import type { DesktopLayerStatus } from "./desktopLayer";
+import type { DesktopLayerStatus, DesktopPartitionId } from "./desktopLayer";
 
-export type DrawerZone = "dev" | "docs" | "apps" | "inbox" | "shelf";
+export type DrawerZone = DesktopPartitionId | "shelf";
 
 export interface DesktopDrawerEvent {
   open: boolean;
@@ -35,8 +35,9 @@ export const onDesktopLayerDrawer = (
     cb({
       open: Boolean(event.payload?.open),
       zone:
-        zone === "dev" || zone === "docs" || zone === "apps" || zone === "inbox" || zone === "shelf"
-          ? zone
+        zone === "dev" || zone === "docs" || zone === "apps" || zone === "inbox" || zone === "shelf" ||
+          (typeof zone === "string" && /^custom-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(zone))
+          ? zone as DrawerZone
           : null,
     });
   });

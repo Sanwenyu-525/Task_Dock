@@ -18,6 +18,7 @@ import {
 } from "../../lib/bridge";
 import { usePlanningStore } from "../../store/usePlanningStore";
 import { useUiStore } from "../../store/useUiStore";
+import { usePlanningReadOnly } from "./planningAccess";
 import { PlanningFeatureCard } from "./PlanningFeatureCard";
 import { FeatureEditorView } from "./PlanningEditors";
 import { findScrollParent } from "./PlanningBits";
@@ -57,6 +58,9 @@ export default function FeatureListView({
   const featuresLoading = usePlanningStore((s) => s.featuresLoading);
   const featuresError = usePlanningStore((s) => s.featuresError);
   const activeProjectId = usePlanningStore((s) => s.activePlanId);
+  const readOnly = usePlanningReadOnly();
+  const access = useRef({ planId: activeProjectId, readOnly });
+  access.current = { planId: activeProjectId, readOnly };
   const loadedForProject = usePlanningStore((s) => s.loadedForPlan);
   const milestones = usePlanningStore((s) => s.milestones);
   const deleteFeature = usePlanningStore((s) => s.deleteFeature);
@@ -70,7 +74,7 @@ export default function FeatureListView({
   const [leavingId, setLeavingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<PlanningFeature | null>(null);
   /** null = 列表态；非空 = 页面内编辑态（feature 为 null 表示新建）。 */
-  const [editor, setEditor] = useState<{ feature: PlanningFeature | null } | null>(null);
+  const [editor, setEditor] = useState<{ feature: PlanningFeature | null; planId: string | null } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   /** 进入编辑前列表的滚动位置：返回时恢复，筛选条件由本组件 state 自然保留。 */
   const listScrollTop = useRef(0);
@@ -181,9 +185,10 @@ export default function FeatureListView({
 
   /** 进入编辑态前记住列表滚动位置；返回时一次性恢复（页面级单一滚动容器）。 */
   const openEditor = (feature: PlanningFeature | null) => {
+    if (readOnly || !activeProjectId || (feature && feature.project_id !== activeProjectId)) return;
     const sc = findScrollParent(listRef.current);
     if (sc) listScrollTop.current = sc.scrollTop;
-    setEditor({ feature });
+    setEditor({ feature, planId: activeProjectId });
     window.requestAnimationFrame(() => {
       const container = findScrollParent(listRef.current);
       if (container) container.scrollTop = 0;
@@ -200,13 +205,17 @@ export default function FeatureListView({
 
   const openCreate = () => openEditor(null);
 
-  const requestDelete = (f: PlanningFeature) => setDeleting(f);
+  const requestDelete = (f: PlanningFeature) => { if (!readOnly && f.project_id === activeProjectId) setDeleting(f); };
   const confirmDelete = () => {
     const f = deleting;
-    if (!f) return;
+    if (!f || readOnly || f.project_id !== activeProjectId) return;
     setDeleting(null);
     setLeavingId(f.id);
     window.setTimeout(() => {
+      if (access.current.readOnly || access.current.planId !== f.project_id) {
+        setLeavingId((id) => id === f.id ? null : id);
+        return;
+      }
       deleteFeature(f.id)
         .then(() => showToast(`功能「${f.title}」已删除`, { kind: "success" }))
         .catch((e) => showToast(`删除失败：${String(e)}`, { kind: "error" }))
@@ -230,6 +239,7 @@ export default function FeatureListView({
       <div className="planning-projects planning-feature-page planning-editor-page" ref={listRef}>
         <FeatureEditorView
           feature={editor.feature}
+          readOnly={readOnly || editor.planId !== activeProjectId}
           initialMilestoneId={
             milestoneFilter !== "all" && milestoneFilter !== "none" ? milestoneFilter : null
           }
@@ -299,9 +309,10 @@ export default function FeatureListView({
             </button>
           )}
         </div>
-        <button className="btn sm primary planning-add-feature" onClick={openCreate}>
-          <Plus size={13} aria-hidden="true" /> 新增功能
-        </button>
+        {readOnly ? <span className="planning-section-empty" role="status">归档只读，可查看已有功能</span> :
+          <button className="btn sm primary planning-add-feature" onClick={openCreate}>
+            <Plus size={13} aria-hidden="true" /> 新增功能
+          </button>}
       </div>
 
       {!featuresError &&
@@ -312,15 +323,15 @@ export default function FeatureListView({
         ) : features.length === 0 ? (
           <div className="planning-empty-features">
             <h3>尚未添加功能</h3>
-            <p>先登记要交付的功能，再拆分开发步骤、关联里程碑并记录进度。</p>
-            <div className="planning-empty-actions">
+            <p>{readOnly ? "当前归档计划没有功能记录。" : "先登记要交付的功能，再拆分开发步骤、关联里程碑并记录进度。"}</p>
+            {!readOnly && <div className="planning-empty-actions">
               <button className="btn primary" onClick={openCreate}>
                 <Plus size={14} aria-hidden="true" /> 新增功能
               </button>
               <button className="btn" onClick={onOpenMilestones}>
                 先建里程碑
               </button>
-            </div>
+            </div>}
           </div>
         ) : filtered.length === 0 ? (
           <div className="planning-empty-features">
@@ -343,6 +354,7 @@ export default function FeatureListView({
                   <PlanningFeatureCard
                     key={f.id}
                     feature={f}
+                    readOnly={readOnly}
                     expanded={expandedId === f.id}
                     leaving={leavingId === f.id}
                     onToggle={() => setExpandedId((id) => (id === f.id ? null : f.id))}
@@ -360,7 +372,7 @@ export default function FeatureListView({
         ))}
 
       <ConfirmDialog
-        open={deleting !== null}
+        open={deleting !== null && !readOnly && deleting.project_id === activeProjectId}
         title="删除功能"
         detail={
           deleting

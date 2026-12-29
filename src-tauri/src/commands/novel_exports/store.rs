@@ -38,6 +38,22 @@ fn record_from_row(row: &Row<'_>) -> rusqlite::Result<NovelExportRecord> {
     })
 }
 
+/// Desktop readers use one SQLite read transaction for project ownership, count,
+/// history rows and the immutable chapter manifest. The read pool itself only
+/// serializes calls per connection; it does not establish a transaction.
+/// Connection-level cores remain transaction-neutral for Agent and writer callers.
+pub(super) fn read_export_snapshot<T>(
+    db: &Db,
+    read: impl FnOnce(&Connection) -> AppResult<T>,
+) -> AppResult<T> {
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let result = read(&tx)?;
+        tx.commit()?;
+        Ok(result)
+    })
+}
+
 pub fn list_exports_impl(
     db: &Db,
     project: &str,
@@ -45,7 +61,7 @@ pub fn list_exports_impl(
     offset: Option<u32>,
 ) -> AppResult<NovelExportList> {
     let path = database_path(db)?;
-    db.with_read(|conn| list_exports_in_conn(conn, path, project, limit, offset))
+    read_export_snapshot(db, |conn| list_exports_in_conn(conn, path, project, limit, offset))
 }
 
 pub fn list_exports_in_conn(
@@ -82,7 +98,7 @@ pub fn list_exports_in_conn(
 
 pub fn get_export_impl(db: &Db, project: &str, id: &str) -> AppResult<NovelExportDetail> {
     let path = database_path(db)?;
-    db.with_read(|conn| get_export_in_conn(conn, path, project, id))
+    read_export_snapshot(db, |conn| get_export_in_conn(conn, path, project, id))
 }
 
 pub fn get_export_in_conn(

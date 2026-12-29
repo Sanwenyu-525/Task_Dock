@@ -28,7 +28,10 @@ interface WritingFocusScope {
   hash: RefObject<string | null>;
   flush: RefObject<() => Promise<boolean>>;
   mounted: RefObject<boolean>;
-  selectChapter: (id: string) => void;
+  // Shared with ordinary directory navigation; even a click on the current
+  // chapter cancels older asynchronously resolved search or research intents.
+  navigationGeneration: RefObject<number>;
+  selectChapter: (id: string) => boolean;
   engageEditor: () => void;
   rememberPosition: (textarea: HTMLTextAreaElement) => void;
   onChanged: (message?: string) => void;
@@ -74,16 +77,20 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
   async function openTextSearchHit(hit: NovelTextSearchHit, signal?: AbortSignal): Promise<boolean> {
     if (hit.kind !== "chapter" || hit.chapterId !== hit.id) return false;
     const previousId = scope.currentChapter.current;
-    if (!(await scope.flush.current()) || signal?.aborted) return false;
+    const token = ++scope.navigationGeneration.current;
+    const active = () => !signal?.aborted && scope.mounted.current &&
+      scope.navigationGeneration.current === token && scope.currentProject.current === scope.projectId &&
+      scope.currentChapter.current === previousId;
+    if (!active() || !(await scope.flush.current()) || !active()) return false;
+    const previousDraft = scope.draft.current;
     const chapter = await novelTextSearchSource(scope.projectId, hit);
     const anchor = textSearchAnchor(chapter.content, chapter.contentHash, hit);
     if (!anchor || signal?.aborted || chapter.kind !== "chapter" || chapter.id !== hit.id ||
       chapter.projectId !== scope.projectId || chapter.volumeId !== hit.volumeId ||
-      scope.currentProject.current !== scope.projectId || !scope.mounted.current ||
-      scope.currentChapter.current !== previousId) return false;
+      !active() || scope.draft.current !== previousDraft || scope.draft.current !== scope.persisted.current) return false;
 
     if (previousId === hit.id && !textSearchAnchor(scope.draft.current, scope.hash.current ?? "", hit)) return false;
-    scope.selectChapter(hit.id);
+    if (!scope.selectChapter(hit.id)) return false;
     scope.engageEditor();
     setRequest({ projectId: scope.projectId, chapterId: hit.id, anchor, hit });
     return true;
@@ -91,12 +98,13 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
 
   async function openResearchRecord(record: ChapterResearchRecord, signal?: AbortSignal): Promise<boolean> {
     const origin = scope.currentChapter.current;
+    const token = ++scope.navigationGeneration.current;
     const active = () => !signal?.aborted && scope.mounted.current && scope.currentProject.current === scope.projectId
-      && scope.currentChapter.current === origin;
+      && scope.navigationGeneration.current === token && scope.currentChapter.current === origin;
     if (!record.chapterAvailable || !active() || !await scope.flush.current() || !active()) return false;
     const previousDraft = scope.draft.current;
-    const { chapter } = await novelChapterGet(record.chapterId);
-    if (!active() || scope.draft.current !== previousDraft) return false;
+    const { chapter } = await novelChapterGet(record.chapterId, scope.projectId);
+    if (!active() || scope.draft.current !== previousDraft || scope.draft.current !== scope.persisted.current) return false;
     if (chapter.id !== record.chapterId || chapter.projectId !== scope.projectId) {
       throw new Error("当前作品中找不到登记的章节。");
     }
@@ -108,7 +116,7 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
     if (chapter.id === origin && scope.draft.current !== chapter.content) {
       throw new Error("当前编辑器与已保存正文不一致，请先核对正文。");
     }
-    scope.selectChapter(chapter.id);
+    if (!scope.selectChapter(chapter.id)) return false;
     scope.engageEditor();
     setRequest({ projectId: scope.projectId, chapterId: chapter.id,
       ...(anchor && { anchor, researchHash: record.contentSha256 }) });
@@ -124,7 +132,9 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
     const input = scope.textarea.current;
     if (!scope.chapterReady || scope.drawerActive || !input) return;
     setRequest(null);
-    if (request.anchor && request.researchHash && (scope.hash.current !== request.researchHash ||
+    const persistedBody = scope.draft.current === scope.persisted.current &&
+      input.value === scope.draft.current.replace(/\r\n?/g, "\n");
+    if (request.anchor && request.researchHash && (!persistedBody || scope.hash.current !== request.researchHash ||
       input.value.slice(request.anchor.start, request.anchor.end) !== request.anchor.text)) {
       scope.onChanged("正文已变化，原调研选段无法定位。");
       return;
@@ -132,7 +142,7 @@ export function useManuscriptWritingFocus(scope: WritingFocusScope) {
     const anchor = request.hit
       ? textSearchAnchor(scope.draft.current, scope.hash.current ?? "", request.hit)
       : request.anchor;
-    if (request.hit && !anchor) {
+    if (request.hit && (!persistedBody || !anchor)) {
       scope.onChanged();
       return;
     }

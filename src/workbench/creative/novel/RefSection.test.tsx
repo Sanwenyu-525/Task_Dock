@@ -6,7 +6,7 @@
 //! 只 mock 本目录的 IPC 包装层；用 deferred Promise 精确控制「谁先返回」，
 //! 不依赖随机延时（时序断言才是这轮的核心）。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -72,6 +72,7 @@ const refOnStage: NovelEntityRef = {
   entityKind: "",
   chapterId: "c1",
   chapterTitle: "第一章",
+  chapterExists: true, chapterAvailable: true,
   volumeTitle: "第一卷",
   appearanceType: "on_stage",
   sortOrder: 0,
@@ -114,7 +115,9 @@ function renderSection(options?: {
 
 /** 打开「选择关联章节」下拉并点选某个选项。 */
 async function pickChapter(label: string) {
-  fireEvent.click(await screen.findByRole("combobox", { name: "选择关联章节" }));
+  const picker = await screen.findByRole<HTMLInputElement>("combobox", { name: "选择关联章节" });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  fireEvent.click(picker);
   const option = await screen.findByRole("option", { name: label });
   fireEvent.click(option);
 }
@@ -174,6 +177,8 @@ describe("RefSection · 打开正文", () => {
     { entityType: "worldview" as const },
     { chapterId: "" },
     { chapterExists: false },
+    { chapterAvailable: false },
+    { chapterAvailable: undefined },
   ])("不为范围不匹配或已失效的引用提供跳转：%j", async (change) => {
     const onOpenChapter = vi.fn();
     api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [{ ...refOnStage, ...change }] });
@@ -218,13 +223,13 @@ describe("RefSection · 并发与错误", () => {
 
     expect(await screen.findByText("第一卷 / 第一章")).toBeTruthy();
     await waitFor(() => {
-      expect(api.novelChapterList).toHaveBeenCalledWith("p1");
+      expect(api.novelChapterList).toHaveBeenCalledWith("p1", { limit: 1000, offset: 0, directorySnapshot: true });
       expect(api.novelEntityRefList).toHaveBeenCalledWith("p1", "character", "ca");
     });
     // 章节列表已就绪：下拉不再是「章节加载中…」的禁用态。
-    expect(
-      (screen.getByRole("combobox", { name: "选择关联章节" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
+    await waitFor(() => expect(
+      screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).disabled,
+    ).toBe(false));
     expect(screen.getByText("1 章")).toBeTruthy();
   });
 
@@ -238,7 +243,7 @@ describe("RefSection · 并发与错误", () => {
     chapterCall.resolve({ chapters });
     await waitFor(() => {
       expect(
-        (screen.getByRole("combobox", { name: "选择关联章节" }) as HTMLButtonElement).disabled,
+        screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).disabled,
       ).toBe(false);
     });
     // 章节后到也没让引用列表消失。
@@ -252,7 +257,7 @@ describe("RefSection · 并发与错误", () => {
 
     await waitFor(() => {
       expect(
-        (screen.getByRole("combobox", { name: "选择关联章节" }) as HTMLButtonElement).disabled,
+        screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).disabled,
       ).toBe(false);
     });
     refCall.resolve({ refsRevision: 3, refs: [refOnStage] });
@@ -272,13 +277,13 @@ describe("RefSection · 并发与错误", () => {
     expect(screen.queryByText(/这本书还没有章节/)).toBeNull();
     // 下拉保持禁用，避免在未知候选中误选。
     expect(
-      (screen.getByRole("combobox", { name: "选择关联章节" }) as HTMLButtonElement).disabled,
+      screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).disabled,
     ).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() => {
       expect(
-        (screen.getByRole("combobox", { name: "选择关联章节" }) as HTMLButtonElement).disabled,
+        screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).disabled,
       ).toBe(false);
     });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -294,9 +299,9 @@ describe("RefSection · 并发与错误", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toContain("出场记录读取失败");
     });
-    expect(
-      (screen.getByRole("combobox", { name: "选择关联章节" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
+    await waitFor(() => expect(
+      screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).disabled,
+    ).toBe(false));
 
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("第一卷 / 第一章")).toBeTruthy();
@@ -325,9 +330,9 @@ describe("RefSection · 切换隔离", () => {
     });
     // 章节列表没有被人物切换作废/重发。
     expect(api.novelChapterList).toHaveBeenCalledTimes(1);
-    expect(
-      (screen.getByRole("combobox", { name: "选择关联章节" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
+    await waitFor(() => expect(
+      screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).disabled,
+    ).toBe(false));
   });
 
   it("切换项目后旧项目响应不能污染新项目", async () => {
@@ -335,7 +340,9 @@ describe("RefSection · 切换隔离", () => {
     api.novelEntityRefList.mockReturnValueOnce(oldRefs.promise);
     const { view } = renderSection({ projectId: "p1" });
 
-    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 3, refs: [refMentioned] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 3, refs: [{ ...refMentioned, projectId: "p2" }] });
+    api.novelChapterList.mockResolvedValue({ chapters: chapters.map(row => ({ ...row, projectId: "p2" })) });
+    api.novelVolumeList.mockResolvedValue({ volumes: [volumeA, volumeB].map(row => ({ ...row, projectId: "p2" })) });
     view.rerender(
       <RefSection
         projectId="p2"
@@ -385,7 +392,9 @@ describe("RefSection · 切换隔离", () => {
 describe("RefSection · 增删与展示", () => {
   it("同名章节按「卷名 / 章名」区分，未分卷显示「未分卷」", async () => {
     renderSection();
-    fireEvent.click(await screen.findByRole("combobox", { name: "选择关联章节" }));
+    const picker = await screen.findByRole<HTMLInputElement>("combobox", { name: "选择关联章节" });
+    await waitFor(() => expect(picker.disabled).toBe(false));
+    fireEvent.click(picker);
 
     expect(await screen.findByRole("option", { name: "第一卷 / 第一章" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "第二卷 / 第一章" })).toBeTruthy();
@@ -473,6 +482,99 @@ describe("RefSection · 增删与展示", () => {
     expect(await screen.findByText(/先保存当前条目后/)).toBeTruthy();
     expect(api.novelEntityRefList).not.toHaveBeenCalled();
     // 章节候选仍然加载，便于保存后立即关联。
-    expect(api.novelChapterList).toHaveBeenCalledWith("p1");
+    expect(api.novelChapterList).toHaveBeenCalledWith("p1", { limit: 1000, offset: 0, directorySnapshot: true });
   });
+});
+
+it.each([
+  [false, "原章节不可用"],
+  [undefined, "章节状态未核实"],
+] as const)("原始章记录存在但活动状态 %s 时，保留原名/备注，只可显式解绑", async (chapterAvailable, status) => {
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [{ ...refOnStage, chapterExists: true, chapterAvailable }] });
+  const onOpenChapter = vi.fn();
+  renderSection({ onOpenChapter });
+  expect(await screen.findByText(status)).toBeTruthy();
+  expect(screen.getByText("第一卷 / 第一章")).toBeTruthy();
+  expect(screen.getByText("初登场")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /打开「/ })).toBeNull();
+  expect(onOpenChapter).not.toHaveBeenCalled();
+  const remove = screen.getByRole<HTMLButtonElement>("button", { name: /解除与/ });
+  expect(remove.disabled).toBe(false);
+  fireEvent.click(remove);
+  await waitFor(() => expect(api.novelEntityRefDelete).toHaveBeenCalledWith(refOnStage.id, 3));
+});
+
+const manyChapters = Array.from({ length: 1000 }, (_, index) => ({
+  ...chapter("page-one-" + index, "v1", "第" + (index + 1) + "章", index),
+  createdAt: volumeA.createdAt,
+}));
+const lateChapter = { ...chapter("page-two-target", "v2", "卷末特别章", 0), createdAt: volumeB.createdAt };
+const firstDirectoryPage = { chapters: manyChapters, truncated: true, volumes: [volumeA, volumeB], pageTokens: ["current-page-two"] };
+const secondDirectoryPage = { chapters: [lateChapter], truncated: false };
+
+it("超过1000个活动章通过真实分页加载，搜索跨页目标且每次只渲染一批候选", async () => {
+  const pageTwo = deferred<typeof secondDirectoryPage>();
+  api.novelChapterList.mockResolvedValueOnce(firstDirectoryPage).mockReturnValueOnce(pageTwo.promise);
+  renderSection();
+  await screen.findByText("初登场");
+  await waitFor(() => expect(api.novelChapterList).toHaveBeenNthCalledWith(2, "p1", {
+    limit: 1000, offset: 1000, expectedPageToken: "current-page-two",
+  }));
+  const picker = screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" });
+  expect(picker.disabled).toBe(true);
+  expect(api.novelVolumeList).not.toHaveBeenCalled();
+  await act(async () => pageTwo.resolve(secondDirectoryPage));
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  fireEvent.click(picker);
+  expect((await screen.findAllByRole("option")).length).toBe(50);
+  fireEvent.change(picker, { target: { value: "卷末特别章" } });
+  fireEvent.click(await screen.findByRole("option", { name: "第二卷 / 卷末特别章" }));
+  expect(picker.value).toBe("第二卷 / 卷末特别章");
+  fireEvent.click(screen.getByRole("button", { name: "关联章节" }));
+  await waitFor(() => expect(api.novelEntityRefAdd).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    projectId: "p1", entityId: "ca", chapterId: lateChapter.id, expectedRevision: 3,
+  })));
+});
+
+it.each(["读取失败", "跨项目", "重复章节"] as const)("后续页%s时不暴露第一页写候选，已有引用仍可查看", async failure => {
+  api.novelChapterList.mockResolvedValueOnce(firstDirectoryPage);
+  if (failure === "读取失败") api.novelChapterList.mockRejectedValueOnce(new Error("卷章目录已变化"));
+  else api.novelChapterList.mockResolvedValueOnce({ chapters: [failure === "跨项目"
+    ? { ...lateChapter, projectId: "other" } : manyChapters[0]], truncated: false });
+  const onOpenChapter = vi.fn();
+  renderSection({ onOpenChapter });
+  expect(await screen.findByText(/章节列表读取失败/)).toBeTruthy();
+  const picker = screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" });
+  expect(picker.disabled).toBe(true);
+  fireEvent.click(picker);
+  expect(screen.queryByRole("option")).toBeNull();
+  expect(screen.queryByText(/这本书还没有章节/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "打开「第一卷 / 第一章」正文" }));
+  expect(onOpenChapter).toHaveBeenCalledWith("c1");
+  expect(screen.getByText("初登场")).toBeTruthy();
+  expect(api.novelEntityRefAdd).not.toHaveBeenCalled();
+  api.novelChapterList.mockResolvedValueOnce(firstDirectoryPage).mockResolvedValueOnce(secondDirectoryPage);
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  fireEvent.click(picker);
+  fireEvent.change(picker, { target: { value: "卷末特别章" } });
+  expect(await screen.findByRole("option", { name: "第二卷 / 卷末特别章" })).toBeTruthy();
+});
+
+it("换项目后旧目录后续页不追加到新项目，更不请求旧目录剩余页", async () => {
+  const oldPageTwo = deferred<typeof secondDirectoryPage>();
+  api.novelChapterList.mockResolvedValueOnce({ ...firstDirectoryPage, pageTokens: ["old-second", "old-third"] }).mockReturnValueOnce(oldPageTwo.promise);
+  const { view } = renderSection();
+  await waitFor(() => expect(api.novelChapterList).toHaveBeenCalledTimes(2));
+  api.novelChapterList.mockResolvedValueOnce({ chapters: [{ ...lateChapter, id: "new-scope", projectId: "p2", volumeId: null, title: "新作品独有章" }], truncated: false, volumes: [] });
+  api.novelEntityRefList.mockResolvedValueOnce({ refs: [], refsRevision: 0 });
+  view.rerender(<RefSection projectId="p2" entityType="character" entityId="other" disabled={false} onNotice={vi.fn()} />);
+  const picker = screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  await act(async () => oldPageTwo.resolve(secondDirectoryPage));
+  expect(api.novelChapterList).toHaveBeenCalledTimes(3);
+  fireEvent.click(picker);
+  expect(await screen.findByRole("option", { name: "未分卷 / 新作品独有章" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: /卷末特别章/ })).toBeNull();
+  expect(api.novelEntityRefAdd).not.toHaveBeenCalled();
 });

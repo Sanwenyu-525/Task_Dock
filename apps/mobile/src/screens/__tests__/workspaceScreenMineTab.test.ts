@@ -98,7 +98,7 @@ const renderScreen = () =>
   act(async () => {
     root.render(
       React.createElement(WorkspaceScreen, {
-        nav: { push, back: vi.fn(), openTab: vi.fn(), openCreateTask: vi.fn(), openTaskSearch: vi.fn() },
+        nav: { push, back: vi.fn(), openTab: vi.fn(), openCreateTask: vi.fn() },
         inboxCount: 0,
       } as never),
     );
@@ -148,16 +148,17 @@ describe("工作区 → 我的工作区", () => {
   it("开发工作台 / 工作现场仍是不可点的灰色占位，不出现为按钮", () => {
     for (const label of ["开发工作台", "工作现场"]) {
       expect(button(label)).toBeNull();
-      const placeholder = host.querySelector(`[aria-label="${label}，移动端暂未接入"]`);
+      const placeholder = host.querySelector(`[aria-label^="${label}，移动端暂未接入"]`);
       expect(placeholder).not.toBeNull();
       expect(placeholder!.getAttribute("data-disabled")).toBe("true");
+      expect(placeholder!.getAttribute("aria-label")).toContain("桌面端");
     }
   });
 
   it("说明文案只把开发工作台 / 工作现场列为未接入，不再说四项全部未接入", () => {
     const text = host.textContent ?? "";
-    expect(text).toContain("场景工作区、工作流已接入「远程动作」");
-    expect(text).toContain("开发工作台、工作现场仍需桌面端工作区数据，手机端暂未接入");
+    expect(text).toContain("已接入远程动作：场景工作区、工作流");
+    expect(text).toContain("仅桌面端：开发工作台、工作现场");
     expect(text).not.toContain("都需要桌面端工作区数据");
   });
 });

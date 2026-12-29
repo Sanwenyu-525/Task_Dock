@@ -1,7 +1,7 @@
 // 阅读字号滑块（14–24）：无第三方依赖的离散滑块，44dp 触摸高度。
 // 拖动 / 点按轨道立即回调整数；读屏可用「增大 / 减小」动作逐档调整。
-import { useMemo, useRef, useState } from "react";
-import { PanResponder, StyleSheet, View } from "react-native";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { PanResponder, Pressable, StyleSheet, View } from "react-native";
 
 import { useTheme } from "../theme/ThemeProvider";
 
@@ -30,34 +30,47 @@ export function NovelFontSizeSlider({
   valueRef.current = value;
   onChangeRef.current = onChange;
 
+  const applyFromX = useCallback((locationX: number) => {
+    const trackWidth = widthRef.current - THUMB_SIZE;
+    if (!(trackWidth > 0) || !Number.isFinite(locationX)) return;
+    const ratio = Math.max(0, Math.min(1, (locationX - THUMB_SIZE / 2) / trackWidth));
+    const next = Math.round(min + ratio * (max - min));
+    if (next === lastSentRef.current) return;
+    lastSentRef.current = next;
+    valueRef.current = next;
+    onChangeRef.current(next);
+  }, [min, max]);
+
   const panResponder = useMemo(() => {
-    const applyFromX = (locationX: number) => {
-      const trackWidth = widthRef.current - THUMB_SIZE;
-      if (!(trackWidth > 0)) return;
-      const ratio = Math.max(0, Math.min(1, (locationX - THUMB_SIZE / 2) / trackWidth));
-      const next = Math.round(min + ratio * (max - min));
-      if (next === lastSentRef.current) return;
-      lastSentRef.current = next;
-      onChangeRef.current(next);
-    };
+    const horizontal = (dx: number, dy: number, touches: number) => touches === 1 &&
+      Number.isFinite(dx) && Number.isFinite(dy) && Math.abs(dx) >= 7 && Math.abs(dx) > Math.abs(dy) * 1.4;
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
+      // A finger starting over the slider may actually be scrolling the
+      // settings sheet. Claim only intentional horizontal motion.
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_event, gesture) => horizontal(gesture.dx, gesture.dy, gesture.numberActiveTouches),
+      onMoveShouldSetPanResponder: (_event, gesture) => horizontal(gesture.dx, gesture.dy, gesture.numberActiveTouches),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (event) => {
         lastSentRef.current = valueRef.current;
         applyFromX(event.nativeEvent.locationX);
       },
-      onPanResponderMove: (event) => applyFromX(event.nativeEvent.locationX),
+      onPanResponderMove: (event, gesture) => {
+        if (gesture.numberActiveTouches === 1) applyFromX(event.nativeEvent.locationX);
+      },
     });
-  }, [min, max]);
+  }, [applyFromX]);
 
   const ratio = max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0;
   const usableWidth = Math.max(0, width - THUMB_SIZE);
 
   const step = (delta: number) => {
-    const next = Math.max(min, Math.min(max, Math.round(value) + delta));
-    if (next !== value) onChange(next);
+    const next = Math.max(min, Math.min(max, Math.round(valueRef.current) + delta));
+    if (next !== valueRef.current) {
+      valueRef.current = next;
+      lastSentRef.current = next;
+      onChangeRef.current(next);
+    }
   };
 
   return (
@@ -79,6 +92,17 @@ export function NovelFontSizeSlider({
       style={styles.touch}
       {...panResponder.panHandlers}
     >
+      {/* Tap-to-adjust uses normal Pressable cancellation when the surrounding
+          ScrollView claims a vertical drag. It is not a second accessible control. */}
+      <Pressable
+        accessible={false}
+        importantForAccessibility="no"
+        onPress={(event) => {
+          lastSentRef.current = valueRef.current;
+          applyFromX(event.nativeEvent.locationX);
+        }}
+        style={StyleSheet.absoluteFill}
+      />
       <View
         pointerEvents="none"
         style={[

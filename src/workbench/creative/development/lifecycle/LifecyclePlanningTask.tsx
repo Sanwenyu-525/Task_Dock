@@ -114,6 +114,8 @@ function ItemEditor({ detail, mode, initialMove, onClose, onChanged }: {
   const invalidDue = task && draft.due !== baseline.due && Boolean(draft.due)
     && (!utcDue || toLocalInputValue(utcDue) !== draft.due);
   const hasChanges = mode !== "edit" || (Object.keys(draft) as (keyof typeof draft)[]).some((key) => draft[key] !== baseline[key]);
+  const mixedCompletion = !task && mode === "edit" && draft.status === "completed"
+    && (Object.keys(draft) as (keyof typeof draft)[]).some((key) => key !== "status" && draft[key] !== baseline[key]);
   const update = (name: keyof typeof draft, value: string) => setDraft((previous) => ({ ...previous, [name]: value }));
 
   async function run(operation: () => Promise<void>) {
@@ -129,7 +131,7 @@ function ItemEditor({ detail, mode, initialMove, onClose, onChanged }: {
 
   function submit() {
     const revision = base.item.nativeRevision;
-    if (!allowed || conflict || !hasChanges || revision === null || !draft.title.trim() || invalidDue) return;
+    if (!allowed || conflict || !hasChanges || revision === null || !draft.title.trim() || invalidDue || mixedCompletion) return;
     const common = {
       title: draft.title === baseline.title ? undefined : draft.title,
       description: draft.description === baseline.description ? undefined : draft.description,
@@ -174,11 +176,11 @@ function ItemEditor({ detail, mode, initialMove, onClose, onChanged }: {
   }
 
   return <Dialog open title={title} onClose={() => !lock.current && onClose()} footer={
-    <button className="btn primary" type="button" disabled={busy || conflict || !allowed || !hasChanges || !draft.title.trim() || invalidDue}
+    <button className="btn primary" type="button" disabled={busy || conflict || !allowed || !hasChanges || !draft.title.trim() || invalidDue || mixedCompletion}
       onClick={submit}>{busy ? "处理中…" : "确认"}</button>}>
     <div className="collab-create-form">
       {mode === "taskStatus" && <p>{base.item.title} · {taskStatusLabel}。这是全局任务，所有项目将看到同一状态。</p>}
-      {mode === "featureStatus" && initialMove && initialMove !== "pending" && <p>{base.item.title}：{base.item.nativeStatus.label} → {FEATURE_MOVE[initialMove]}。功能状态不代表人工验收结论。</p>}
+      {mode === "featureStatus" && initialMove && initialMove !== "pending" && <p>{base.item.title}：{base.item.nativeStatus.label} → {FEATURE_MOVE[initialMove]}。</p>}
       {mode === "edit" && <>
         {task && <p>这是全局任务。本次编辑将同步影响引用它的其他项目。</p>}
         <label>标题<input className="input" value={draft.title} disabled={busy} onChange={(e) => update("title", e.target.value)} /></label>
@@ -195,9 +197,10 @@ function ItemEditor({ detail, mode, initialMove, onClose, onChanged }: {
             }))]} /></label>
           <label>功能状态<Select ariaLabel="功能状态" value={draft.status} onChange={(value) => update("status", value)} disabled={busy}
             options={Object.entries(FEATURE_MOVE).map(([value, label]) => ({ value, label }))} /></label>
-          <p>功能状态与人工验收各自独立。</p>
         </>}
       </>}
+      {mixedCompletion ? <p role="alert">请先切换到未完成状态保存修改，再重新验收并标记完成。</p>
+        : !task && (mode === "edit" || initialMove === "completed") && <p>标记完成前，请先完成全部关联任务，再到质量页逐项验收。最新验收必须全部通过。</p>}
       {invalidDue && <p role="alert">截止时间无效或在本地时区不存在，请检查日期和时间。</p>}
       {failure && <p role="alert">{failure}</p>}
       {conflict && <button type="button" className="btn" disabled={busy} onClick={refresh}>读取最新版本并保留输入</button>}

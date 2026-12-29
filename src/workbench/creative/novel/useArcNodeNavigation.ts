@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { dirtyModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps, CreativeNavigationTarget } from "../types";
 import type { NovelCharacterArc, NovelCharacterArcNode, NovelCharacterArcSnapshot } from "./arcsThreads";
-import { novelCharacterArcSnapshot } from "./ipc";
+import { novelChapterList, novelCharacterArcSnapshot } from "./ipc";
+import { readNovelChapterPages } from "./readNovelDirectory";
 import { errorText } from "./shared";
 import type { ArcDataState } from "./useArcData";
 
@@ -26,6 +27,11 @@ function checkOrigin(snapshot: Pick<NovelCharacterArcSnapshot, "arcs" | "nodes">
   // 快照中的章名由节点和章节的项目 ID 共同 JOIN，失效的弱引用返回空串。
   if (!node.chapterTitle) throw new Error("原弧光节点关联的章节已不可用。");
   return arc;
+}
+
+async function verifyActiveChapter(projectId: string, chapterId: string, current: () => boolean) {
+  const { chapters } = await readNovelChapterPages(projectId, novelChapterList, current);
+  if (!chapters.some(row => row.id === chapterId)) throw new Error("原弧光节点关联的章节已不可用。");
 }
 
 export function useArcNodeNavigation(options: Options) {
@@ -65,6 +71,10 @@ export function useArcNodeNavigation(options: Options) {
         if (after) throw new Error(after);
         if (!snapshot) throw new Error("未能核对当前项目的弧光节点，请重新打开。");
         const arc = checkOrigin(snapshot, projectId, origin);
+        await verifyActiveChapter(projectId, origin.fromChapterId, current);
+        if (!current()) return;
+        const finalProblem = problem();
+        if (finalProblem) throw new Error(finalProblem);
         latest.current.select(arc);
         setLocated({ projectId, requestId, origin });
       } catch (error) {
@@ -93,6 +103,8 @@ export function useArcNodeNavigation(options: Options) {
       if (pending.current !== ticket) return;
       if (!snapshot) throw new Error("未能读取当前项目的弧光快照。");
       checkOrigin(snapshot, projectId, origin);
+      await verifyActiveChapter(projectId, origin.fromChapterId, () => pending.current === ticket);
+      if (pending.current !== ticket) return;
       checkOrigin(latest.current.data, projectId, origin);
       latest.current.navigateTo?.({ moduleId: "manuscript", chapterId: origin.fromChapterId, returnTo: origin });
     } catch (error) {

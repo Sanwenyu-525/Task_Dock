@@ -9,6 +9,15 @@ const DAY_MS = 86_400_000;
 
 export type SectionKey = "today" | "week" | "later" | "undated" | "done";
 
+/** 分组标题的唯一来源：列表分组头与「创建任务」结果卡里的去向说明共用，避免两处叫法不一致 */
+const SECTION_TITLES: Record<SectionKey, string> = {
+  today: "今天",
+  week: "本周",
+  later: "以后",
+  undated: "无日期",
+  done: "已完成",
+};
+
 /** 行在所属分组中的位置：首/末行决定分组卡的圆角 */
 export type TaskRowPosition = "only" | "first" | "middle" | "last";
 
@@ -26,7 +35,11 @@ export type TaskListRow =
   | { type: "section"; section: TaskSection }
   | { type: "task"; task: Task; entranceIndex: number; position: TaskRowPosition };
 
-function sectionOf(task: Task, now: number, weekEnd: number): SectionKey {
+function sectionOf(
+  task: Pick<Task, "status" | "dueAt">,
+  now: number,
+  weekEnd: number,
+): SectionKey {
   if (task.status === "completed") return "done";
   if (task.dueAt == null) return "undated";
   // 逾期项归入「今天」，保证「今天」组永远是第一个需要处理的地方
@@ -34,6 +47,11 @@ function sectionOf(task: Task, now: number, weekEnd: number): SectionKey {
   if (task.dueAt < todayEnd) return "today";
   if (task.dueAt < weekEnd) return "week";
   return "later";
+}
+
+/** 未完成任务落库后在「任务」页会进入的分组标题；「创建任务」结果卡据此告诉用户任务在哪 */
+export function pendingTaskGroupTitle(dueAt: Task["dueAt"], now: number): string {
+  return SECTION_TITLES[sectionOf({ status: "pending", dueAt }, now, endOfWeekExclusive(now))];
 }
 
 export function buildTaskSections(tasks: Task[], now: number): TaskSection[] {
@@ -62,15 +80,15 @@ export function buildTaskSections(tasks: Task[], now: number): TaskSection[] {
   }[] = [
     {
       key: "today",
-      title: "今天",
+      title: SECTION_TITLES.today,
       tone: "accent",
       hint: overdueInToday > 0 ? `${overdueInToday} 项已逾期` : undefined,
       hintTone: "warn",
     },
-    { key: "week", title: "本周", tone: "muted" },
-    { key: "later", title: "以后", tone: "muted" },
-    { key: "undated", title: "无日期", tone: "muted" },
-    { key: "done", title: "已完成", tone: "ok", hint: "勾选可恢复" },
+    { key: "week", title: SECTION_TITLES.week, tone: "muted" },
+    { key: "later", title: SECTION_TITLES.later, tone: "muted" },
+    { key: "undated", title: SECTION_TITLES.undated, tone: "muted" },
+    { key: "done", title: SECTION_TITLES.done, tone: "ok", hint: "勾选可恢复" },
   ];
 
   return definitions

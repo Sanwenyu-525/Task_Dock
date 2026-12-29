@@ -12,6 +12,8 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::file_workspace as fw;
 use crate::mobile_sync::cast::CastStatus;
+use crate::mobile_sync::control::protocol::ControlInput;
+use crate::mobile_sync::control::{ControlSendResult, ControlSnapshot};
 use crate::mobile_sync::files::MobileFile;
 use crate::mobile_sync::{self, MobileDevice, MobileSyncState, MobileSyncStatus, PairingOffer};
 use crate::shelf::ShelfState;
@@ -75,6 +77,51 @@ pub fn mobile_cast_status(
 #[tauri::command]
 pub fn mobile_cast_stop(state: State<'_, MobileSyncState>) -> AppResult<bool> {
     Ok(state.cast_state().request_stop())
+}
+
+/// 手机被控（3B）会话状态快照：`idle` / `waiting_auth` / `authorized` / `active` / `ended`。
+#[tauri::command]
+pub fn mobile_control_status(state: State<'_, MobileSyncState>) -> AppResult<ControlSnapshot> {
+    Ok(state.control_state().snapshot())
+}
+
+/// 发送一条控制输入（坐标归一化 0..1）；会话与递增 `seq` 由桌面状态填入。
+#[tauri::command]
+pub fn mobile_control_send(
+    state: State<'_, MobileSyncState>,
+    input: ControlInput,
+) -> AppResult<ControlSendResult> {
+    state
+        .control_state()
+        .send_input(input)
+        .map_err(|error| AppError::Validation(error.message().to_string()))
+}
+
+/// 断开受控会话（桌面控制条「断开」）。
+///
+/// 活动会话优先走投屏停止路径，让投屏监听先向手机发送 `stop` 帧再收尾；
+/// 待认证 / 已授权阶段直接结束控制状态。返回是否确实结束了会话。
+#[tauri::command]
+pub fn mobile_control_stop(
+    state: State<'_, MobileSyncState>,
+    session_id: Option<String>,
+) -> AppResult<bool> {
+    let control = state.control_state();
+    let snapshot = control.snapshot();
+    let matches_target = match session_id.as_deref() {
+        Some(target) => snapshot.session_id.as_deref() == Some(target),
+        None => true,
+    };
+    let target = session_id.or(snapshot.session_id.clone());
+    if snapshot.phase == "active" && matches_target {
+        if state.cast_state().request_stop() {
+            return Ok(true);
+        }
+    }
+    let Some(target) = target else {
+        return Ok(false);
+    };
+    Ok(control.end_session(&target, "stopped").is_some())
 }
 
 /// 文件互传记录（最近 100 条，桌面端设置页展示）。

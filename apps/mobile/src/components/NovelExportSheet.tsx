@@ -1,10 +1,11 @@
-// 摘录导出与分享面板（v1.9）：展示 Markdown 预览、章数 / 摘录数 / 想法统计；
+// 摘录导出与分享面板：展示 Markdown 预览，分别统计已确认及历史记录；
 // 底部两等宽按钮「复制 Markdown」/「系统分享」，空态禁用并提示「本书还没有摘录」。
 // 纯展示组件：剪贴板与系统分享由调用方（阅读页）执行，失败只 toast 不抛错。
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 import type { NovelExportData } from "../lib/novelExport";
 import { useTheme } from "../theme/ThemeProvider";
+import { novelMarkerTone } from "../theme/novelMarkerTone";
 import { font, radius, space } from "../theme/tokens";
 
 import { BottomSheet } from "./BottomSheet";
@@ -14,6 +15,7 @@ export function NovelExportSheet({
   visible,
   bookName,
   data,
+  operation = null,
   onCopy,
   onShare,
   onClose,
@@ -21,14 +23,17 @@ export function NovelExportSheet({
   visible: boolean;
   bookName: string;
   data: NovelExportData;
+  operation?: "copy" | "share" | null;
   onCopy: () => void;
   onShare: () => void;
   onClose: () => void;
 }) {
   const { tokens } = useTheme();
+  const excerptTone = novelMarkerTone(tokens, "excerpt");
+  const annotationTone = novelMarkerTone(tokens, "annotation");
   const { height: windowHeight } = useWindowDimensions();
-  const previewMaxHeight = Math.max(160, Math.round(windowHeight * 0.86) - 320);
-  const disabled = data.empty;
+  const previewMaxHeight = Math.max(64, Math.round(windowHeight * 0.86) - 220);
+  const disabled = data.empty || operation !== null;
 
   return (
     <BottomSheet
@@ -73,17 +78,23 @@ export function NovelExportSheet({
             <View style={[styles.statChip, { backgroundColor: tokens.accentSoft }]}>
               <Text style={[styles.statText, { color: tokens.accentText }]}>{data.chapters} 章</Text>
             </View>
-            <View style={[styles.statChip, { backgroundColor: tokens.accentSoft }]}>
-              <Text style={[styles.statText, { color: tokens.accentText }]}>
+            <View style={[styles.statChip, { backgroundColor: excerptTone.fill }]}>
+              <Text style={[styles.statText, { color: excerptTone.ink }]}>
                 {data.excerpts} 条摘录
               </Text>
             </View>
-            <View style={[styles.statChip, { backgroundColor: tokens.track }]}>
-              <Text style={[styles.statText, { color: tokens.textSoft }]}>{data.notes} 条想法</Text>
+            <View style={[styles.statChip, { backgroundColor: annotationTone.fill }]}>
+              <Text style={[styles.statText, { color: annotationTone.ink }]}>{data.annotations} 条批注</Text>
             </View>
+            {!!data.legacy && <View style={[styles.statChip, { backgroundColor: tokens.track }]}>
+              <Text style={[styles.statText, { color: tokens.textSoft }]}>{data.legacy} 条历史记录（类型推测）</Text>
+            </View>}
+            {!!data.unknown && <View style={[styles.statChip, { backgroundColor: tokens.track }]}>
+              <Text style={[styles.statText, { color: tokens.textSoft }]}>{data.unknown} 条类型待核对</Text>
+            </View>}
           </View>
           <ScrollView
-            style={{ maxHeight: previewMaxHeight, flexShrink: 1 }}
+            style={{ maxHeight: previewMaxHeight, flexShrink: 1, minHeight: 0 }}
             contentContainerStyle={[
               styles.preview,
               { backgroundColor: tokens.track, borderColor: tokens.cardBorder },
@@ -97,7 +108,7 @@ export function NovelExportSheet({
           <View style={styles.hintRow}>
             <AppIcon name="info" size={13} color={tokens.faint} />
             <Text style={[styles.hintText, { color: tokens.muted }]}>
-              导出只读本机摘录与想法，不会修改原稿或同步到电脑。
+              导出不修改原稿，也不参与同步。
             </Text>
           </View>
         </>
@@ -107,7 +118,7 @@ export function NovelExportSheet({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="复制 Markdown"
-          accessibilityState={{ disabled }}
+          accessibilityState={{ disabled, busy: operation === "copy" }}
           disabled={disabled}
           onPress={onCopy}
           style={({ pressed }) => [
@@ -119,13 +130,13 @@ export function NovelExportSheet({
           ]}
         >
           <Text style={[styles.actionText, { color: disabled ? tokens.muted : tokens.onAccent }]}>
-            复制 Markdown
+            {operation === "copy" ? "复制中…" : "复制 Markdown"}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="系统分享"
-          accessibilityState={{ disabled }}
+          accessibilityState={{ disabled, busy: operation === "share" }}
           disabled={disabled}
           onPress={onShare}
           style={({ pressed }) => [
@@ -139,7 +150,7 @@ export function NovelExportSheet({
           ]}
         >
           <Text style={[styles.actionText, { color: disabled ? tokens.muted : tokens.textSoft }]}>
-            系统分享
+            {operation === "share" ? "打开中…" : "系统分享"}
           </Text>
         </Pressable>
       </View>

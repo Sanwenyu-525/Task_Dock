@@ -112,6 +112,38 @@ describe("useReaderReadAloud", () => {
     expect(controllerRef.current!.status).toBe("idle");
   });
 
+  it("播放中 toggle 暂停，再次 toggle 从当前段恢复播放", async () => {
+    engine.capabilities.mockResolvedValue({ available: true, reason: null });
+    // speak 一直不 resolve，模拟朗读进行中，避免自动推进到下一段。
+    engine.speak.mockImplementation(() => new Promise<void>(() => undefined));
+
+    const controllerRef = mountHook(["第一段", "第二段"]);
+    await act(async () => {
+      await controllerRef.current!.start(0);
+    });
+
+    expect(controllerRef.current!.status).toBe("playing");
+    expect(controllerRef.current!.index).toBe(0);
+    const stopAfterStart = engine.stop.mock.calls.length;
+
+    act(() => {
+      controllerRef.current!.toggle();
+    });
+
+    expect(controllerRef.current!.status).toBe("paused");
+    expect(controllerRef.current!.index).toBe(0);
+    expect(engine.stop).toHaveBeenCalledTimes(stopAfterStart + 1);
+
+    act(() => {
+      controllerRef.current!.toggle();
+    });
+
+    expect(controllerRef.current!.status).toBe("playing");
+    expect(controllerRef.current!.index).toBe(0);
+    // 恢复时重新朗读当前段，而不是跳到下一段。
+    expect(engine.speak).toHaveBeenCalledTimes(2);
+  });
+
   it("引擎或中文不可用时只显示说明，不启动朗读、不伪造进度", async () => {
     engine.capabilities.mockResolvedValue({
       available: false,

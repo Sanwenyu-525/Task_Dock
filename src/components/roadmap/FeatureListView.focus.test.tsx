@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlanningFeature, PlanningMilestone } from "../../lib/bridge";
+import type { PlanningFeature, PlanningMilestone, PlanningPlan } from "../../lib/bridge";
 import { usePlanningStore } from "../../store/usePlanningStore";
 import FeatureListView from "./FeatureListView";
 
@@ -50,6 +50,27 @@ function List({ initial }: { initial?: string }) {
 }
 
 describe("规划功能可见定位", () => {
+  it("编辑中的计划归档后保留草稿，点击与键盘均不能继续写入", () => {
+    const plan: PlanningPlan = { id: "plan", name: "当前计划", description: "", status: "in_progress", archived: false,
+      target_date: null, sort_order: 0, created_at: "", updated_at: "", stats: { feature_total: 2, feature_completed: 0,
+        feature_in_progress: 0, feature_blocked: 0, feature_planned: 2, feature_review: 0, feature_paused: 0, has_features: true, progress_percent: 0 } };
+    const updateFeature = vi.fn(async () => feature);
+    usePlanningStore.setState({ plans: [plan], updateFeature });
+    render(<List initial="f1" />);
+    fireEvent.click(screen.getByRole("button", { name: "编辑功能 任务详情" }));
+    const editor = within(screen.getByRole("region", { name: "编辑功能" }));
+    const title = editor.getByRole("textbox", { name: "功能名称" });
+    fireEvent.change(title, { target: { value: "未保存的草稿" } });
+    expect(editor.getByRole("button", { name: "保存" })).toHaveProperty("disabled", false);
+    act(() => usePlanningStore.setState({ plans: [{ ...plan, archived: true }] }));
+    const save = editor.getByRole("button", { name: "保存" });
+    expect(title).toHaveProperty("value", "未保存的草稿");
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.click(save); fireEvent.keyDown(save, { key: "Enter" });
+    expect(updateFeature).not.toHaveBeenCalled();
+    expect(editor.getByText(/草稿仍保留，暂不能保存/)).toBeTruthy();
+  });
+
   it("父页立即消费意图，仍在展开详情提交后将同名目标标题滚到可见区顶部", () => {
     render(<List initial="f2" />);
     expect(scrolled).toHaveBeenCalledExactlyOnceWith("f2", "true", true, {

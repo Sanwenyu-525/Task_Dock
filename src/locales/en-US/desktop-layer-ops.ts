@@ -1,6 +1,16 @@
 //! Desktop layer · cabin file operations strings (selection / context menu / batch / rename / new / drag).
 //! Owned by the cabin file operations module; keys keep the `desktopLayer.*` prefix.
 export const messages = {
+  "desktopLayer.layout.readUnavailable": "Could not read desktop files. Cached items do not represent the current directory. Refresh and retry.",
+  "desktopLayer.layout.versionUnavailable": "Desktop layout version unavailable. Refresh and try again.",
+  "desktopLayer.layout.orderIncomplete": "Desktop listing is incomplete or unconfirmed. Reordering was blocked; refresh and try again.",
+  "desktopLayer.layout.selectionChanged": "Desktop files have changed. Refresh and select again.",
+  "desktopLayer.layout.undoUnavailable": "The write returned a result, but its undo revision is unavailable.",
+  "desktopLayer.fileJob.partial": "Task incomplete: {ok} succeeded, {partial} partial, {failed} failed, {skipped} skipped, {remaining} unprocessed.",
+  "desktopLayer.fileJob.cancelled": "Task cancelled: {ok} succeeded, {partial} partial, {failed} failed, {skipped} skipped, {remaining} unprocessed.",
+  "desktopLayer.fileJob.failed": "Task failed: {ok} succeeded, {partial} partial, {failed} failed, {skipped} skipped, {remaining} unprocessed.",
+  "desktopLayer.fileJob.unconfirmed": "File operation outcome unconfirmed. Check the job queue and files before retrying.",
+  "desktopLayer.fileJob.unconfirmedReason": "File operation outcome unconfirmed ({reason}). Check the job queue and files before retrying.",
   "desktopLayer.cabin.opOpen": "Open",
   "desktopLayer.cabin.opShelf": "Stage to Task Dock",
   "desktopLayer.cabin.opShelfAdded": "Staged {count} item(s)",

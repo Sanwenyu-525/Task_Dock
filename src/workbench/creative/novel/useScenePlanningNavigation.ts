@@ -15,13 +15,22 @@ export function useScenePlanningNavigation({ projectId, data, editor, navigation
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusedRequest = useRef("");
   const blocked = editor.dirty || editor.creating || editor.saving || editor.conflict || editor.movingChapter || Boolean(editor.deleteTarget);
+  const worldOrigin = navigationRequest?.target.moduleId === "scenePlanning" && navigationRequest.target.returnTo?.moduleId === "worldview"
+    ? navigationRequest.target.returnTo : undefined;
   const navigation = useContinuityObjectNavigation({
     moduleId: "scenePlanning", projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice,
-    ready: data.coreLoaded && !data.coreLoading && data.coreError === null,
+    ready: data.coreLoaded && !data.coreLoading && data.coreError === null && (!worldOrigin || (data.auxLoaded && !data.auxLoading)),
     blocked, selectedId: editor.selectedId,
     locate: target => {
       const scene = editor.scenes.find(row => row.id === target.sceneId && row.projectId === projectId);
       if (!scene) return null;
+      if (target.returnTo?.moduleId === "worldview") {
+        const origin = target.returnTo;
+        if (origin.sceneReturn.projectId !== projectId || origin.sceneReturn.sceneId !== scene.id ||
+          data.auxErrors.chapters || !data.chapters.some(row => row.id === scene.chapterId && row.projectId === projectId) ||
+          (scene.locationId !== origin.entryId && !data.links.some(link => link.projectId === projectId && link.sceneId === scene.id &&
+            link.entityType === "worldview" && link.entityId === origin.entryId))) return null;
+      }
       editor.selectScene(scene);
       reveal();
       return scene.id;

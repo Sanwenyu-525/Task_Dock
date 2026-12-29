@@ -144,6 +144,8 @@ pub struct NovelEntityRef {
     pub chapter_created_at: Option<String>,
     /// 引用指向的章节是否仍然存在；章节被删/失效引用时为 `false`，不猜测补值。
     pub chapter_exists: bool,
+    /// 当前目录是否可打开该章；合章保留的原稿仍存在但不是现行章节。
+    pub chapter_available: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]

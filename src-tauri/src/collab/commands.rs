@@ -537,17 +537,41 @@ pub fn collab_visual_link_add(
     target_kind: String,
     target_id: String,
     relation: Option<String>,
+    workspace_project_id: Option<String>,
+    expected_revision: Option<i64>,
 ) -> AppResult<VisualLink> {
     let actor = Actor::ui();
     ui_write(&db, |core| {
-        core.add_visual_link(
-            &actor,
-            &document_id,
-            &target_kind,
-            &target_id,
-            relation.as_deref(),
-        )
+        match (workspace_project_id.as_deref(), expected_revision) {
+            (Some(workspace), Some(revision)) => core.add_visual_link_checked(
+                &actor, workspace, &document_id, revision, &target_kind,
+                &target_id, relation.as_deref(),
+            ),
+            (None, None) => core.add_visual_link(
+                &actor, &document_id, &target_kind, &target_id, relation.as_deref(),
+            ),
+            _ => Err(crate::error::AppError::Validation(
+                "证据关联必须同时提供项目根和画布修订".to_string(),
+            )),
+        }
     })
+}
+
+#[tauri::command]
+pub async fn collab_visual_evidence_receipt<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    db: State<'_, Arc<Db>>,
+    request: super::visual_links::ScreenshotReceiptRequest,
+) -> AppResult<super::visual_links::ScreenshotReceiptRead> {
+    crate::development_lifecycle::links::require_receipt_webview(&webview, "历史截图证据")?;
+    if [&request.workspace_project_id, &request.document_id, &request.link_id]
+        .iter().any(|id| id.trim().is_empty() || id.len() > 200) {
+        return Err(crate::error::AppError::Validation("历史截图证据查询标识无效".into()));
+    }
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        super::visual_links::read_receipt(&db, &Actor::ui(), &request)
+    }).await.map_err(|error| crate::error::AppError::Unavailable(format!("历史截图证据读取失败：{error}")))?
 }
 
 #[tauri::command]

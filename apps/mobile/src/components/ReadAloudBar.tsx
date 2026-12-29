@@ -1,8 +1,9 @@
-// 阅读页底部紧凑朗读播放条。视觉对照 output/novel-next/read-aloud-proofing：
+// 阅读页底部紧凑朗读播放条。视觉对照 prototypes/novel-mobile/features/read-aloud-proofing：
 // 暖纸白底色、细分隔线、左侧状态与段数，右侧语速 pill 和播放控制。
 // 本组件只负责展示与事件回调；朗读状态机在 useReaderReadAloud。
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
+import { AppIcon } from "./icons/AppIcon";
 import { formatReadAloudRate, type ReadAloudSpeed } from "../lib/readAloud";
 
 export type ReadAloudBarStatus = "playing" | "paused" | "finished";
@@ -28,6 +29,7 @@ const COLORS = {
   text: "#332B1E",
   muted: "#8A7D66",
   accent: "#4F46E5",
+  accentText: "#4338CA",
   accentSoft: "#EEF2FF",
   disabled: "#C9BFA9",
   pressed: "#F4ECD9",
@@ -85,9 +87,7 @@ function SkipGlyph({ direction, color }: { direction: "prev" | "next"; color: st
   return (
     <View style={[styles.skipGlyph, flip && { transform: [{ scaleX: -1 }] }]}>
       <View style={[styles.skipBar, { backgroundColor: color }]} />
-      <Text style={[styles.skipTriangle, { color }]} allowFontScaling={false}>
-        ◀
-      </Text>
+      <View accessible={false} style={[styles.skipTriangle, { borderRightColor: color }]} />
     </View>
   );
 }
@@ -122,7 +122,7 @@ export function ReadAloudBar({
 
   return (
     <View
-      accessibilityRole="region"
+      role="region"
       accessibilityLabel="朗读播放条"
       style={[styles.bar, { paddingBottom: 10 + Math.max(0, bottomInset) }, style]}
     >
@@ -145,7 +145,7 @@ export function ReadAloudBar({
           hitSlop={8}
           style={({ pressed }) => [
             styles.iconButton,
-            { opacity: prevDisabled ? 0.55 : pressed ? 0.55 : 1 },
+            { opacity: prevDisabled ? 0.35 : pressed ? 0.55 : 1 },
           ]}
         >
           <SkipGlyph direction="prev" color={controlColor(prevDisabled)} />
@@ -169,9 +169,7 @@ export function ReadAloudBar({
               <View style={styles.pauseBar} />
             </View>
           ) : (
-            <Text style={styles.playTriangle} allowFontScaling={false}>
-              ▶
-            </Text>
+            <View accessible={false} style={styles.playTriangle} />
           )}
         </Pressable>
 
@@ -184,7 +182,7 @@ export function ReadAloudBar({
           hitSlop={8}
           style={({ pressed }) => [
             styles.iconButton,
-            { opacity: nextDisabled ? 0.55 : pressed ? 0.55 : 1 },
+            { opacity: nextDisabled ? 0.35 : pressed ? 0.55 : 1 },
           ]}
         >
           <SkipGlyph direction="next" color={controlColor(nextDisabled)} />
@@ -209,9 +207,7 @@ export function ReadAloudBar({
           hitSlop={8}
           style={({ pressed }) => [styles.closeButton, { opacity: pressed ? 0.55 : 1 }]}
         >
-          <Text style={styles.closeGlyph} allowFontScaling={false}>
-            ✕
-          </Text>
+          <AppIcon name="close" size={16} color={COLORS.muted} />
         </Pressable>
       </View>
     </View>
@@ -222,8 +218,8 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
+    gap: 4,
+    paddingHorizontal: 10,
     paddingTop: 8,
     backgroundColor: COLORS.paper,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -231,18 +227,19 @@ const styles = StyleSheet.create({
   },
   info: {
     flex: 1,
-    minWidth: 92,
+    minWidth: 0,
     gap: 2,
+    paddingHorizontal: 2,
   },
   status: {
-    color: COLORS.text,
-    fontSize: 12.5,
-    lineHeight: 16,
-    fontWeight: "600",
+    color: COLORS.accentText,
+    fontSize: 11.5,
+    lineHeight: 15.5,
+    fontWeight: "700",
   },
   segment: {
     color: COLORS.muted,
-    fontSize: 11,
+    fontSize: 10.5,
     lineHeight: 14,
     fontVariant: ["tabular-nums"],
   },
@@ -271,8 +268,8 @@ const styles = StyleSheet.create({
     borderRadius: 1,
   },
   skipTriangle: {
-    fontSize: 11,
-    lineHeight: 14,
+    width: 0, height: 0, borderRightWidth: 9, borderTopWidth: 6, borderBottomWidth: 6,
+    borderTopColor: "transparent", borderBottomColor: "transparent",
   },
   playButton: {
     width: 44,
@@ -284,9 +281,8 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   playTriangle: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    lineHeight: 18,
+    width: 0, height: 0, borderLeftWidth: 13, borderTopWidth: 8, borderBottomWidth: 8,
+    borderLeftColor: "#ffffff", borderTopColor: "transparent", borderBottomColor: "transparent",
     marginLeft: 2,
   },
   pauseGlyph: {
@@ -302,19 +298,19 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   ratePill: {
-    minWidth: 48,
-    height: 32,
-    paddingHorizontal: 10,
-    borderRadius: 16,
+    minWidth: 46,
+    height: 44,
+    paddingHorizontal: 9,
+    borderRadius: 12,
     backgroundColor: COLORS.accentSoft,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 4,
   },
   rateText: {
-    color: COLORS.accent,
+    color: COLORS.accentText,
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
   closeButton: {
@@ -322,10 +318,5 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: "center",
     justifyContent: "center",
-  },
-  closeGlyph: {
-    color: COLORS.muted,
-    fontSize: 16,
-    lineHeight: 20,
   },
 });

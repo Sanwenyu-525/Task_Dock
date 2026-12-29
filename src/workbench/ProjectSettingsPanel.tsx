@@ -88,6 +88,8 @@ export interface ProjectSettingsPanelProps {
   onNotice: (kind: "ok" | "error" | "info", text: string) => void;
   onProjectsChanged: () => Promise<WorkspaceProject[]>;
   onSelectProject: (id: string | null) => Promise<boolean> | void;
+  /** 复用宿主的未保存修改守卫，必须在删除确认框打开前完成。 */
+  beforeDelete?: () => Promise<boolean>;
   onRefreshDevProjects: () => Promise<void>;
   /** 保存成功后重读当前项目上下文（事项/关联/概览）。 */
   onReloadContext: () => Promise<void>;
@@ -162,6 +164,7 @@ export default function ProjectSettingsPanel({
   onNotice,
   onProjectsChanged,
   onSelectProject,
+  beforeDelete,
   onRefreshDevProjects,
   onReloadContext,
   isCurrentProject,
@@ -180,6 +183,7 @@ export default function ProjectSettingsPanel({
   const [editDev, setEditDev] = useState("");
   const [editNote, setEditNote] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteOpening = useRef(false);
   const [busy, setBusy] = useState(false);
 
   // ADR-0027 §3.4：根目标资料有独立快照和事务，避免与 workspace_project_save 部分成功。
@@ -464,11 +468,31 @@ export default function ProjectSettingsPanel({
     }
   }, [project, onProjectsChanged, onNotice]);
 
+  const openDelete = useCallback(async () => {
+    if (deleteOpening.current || !isCurrentProject()) return;
+    const lifetime = rootLifetime.current;
+    deleteOpening.current = true;
+    try {
+      const allowed = beforeDelete ? await beforeDelete() : true;
+      if (allowed && lifetime === rootLifetime.current && isCurrentProject()) {
+        setConfirmDelete(true);
+      }
+    } catch (error) {
+      if (lifetime === rootLifetime.current && isCurrentProject()) {
+        onNotice("error", `无法确认未保存修改：${errorMessage(error)}`);
+      }
+    } finally {
+      deleteOpening.current = false;
+    }
+  }, [beforeDelete, isCurrentProject, onNotice]);
+
   const deleteProject = useCallback(async () => {
+    if (!isCurrentProject()) return;
     setBusy(true);
     try {
       await workspaceProjectDelete(project.id);
       const list = await onProjectsChanged();
+      if (!isCurrentProject()) return;
       const switched = await Promise.resolve(onSelectProject(list[0]?.id ?? null));
       if (switched === false) {
         onNotice("error", "项目已删除，但切换被正文保存守卫取消；请保存后重试");
@@ -482,7 +506,7 @@ export default function ProjectSettingsPanel({
     } finally {
       setBusy(false);
     }
-  }, [project, onProjectsChanged, onSelectProject, onNotice]);
+  }, [project, onProjectsChanged, onSelectProject, onNotice, isCurrentProject]);
 
   /** 编辑草稿与当前项目基线是否不同：只用于模块级未保存离开保护。 */
   const editDirty =
@@ -1319,7 +1343,7 @@ export default function ProjectSettingsPanel({
                   type="button"
                   className="ws-btn ws-btn-danger"
                   disabled={busy}
-                  onClick={() => setConfirmDelete(true)}
+                  onClick={() => void openDelete()}
                 >
                   <Trash2 size={12} aria-hidden="true" /> 删除项目
                 </button>
@@ -1947,7 +1971,7 @@ export default function ProjectSettingsPanel({
                 type="button"
                 className="ws-btn ws-btn-danger"
                 disabled={busy}
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => void openDelete()}
               >
                 <Trash2 size={12} /> 删除项目
               </button>

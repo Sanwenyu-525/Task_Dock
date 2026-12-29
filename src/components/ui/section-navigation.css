@@ -25,6 +25,23 @@
   display: none;
 }
 
+/* 标签内容外壳：把图标、文字包成同一段行内内容，横向页签的底线 / 悬停短横线
+   按这段内容的真实宽度画，并随按钮居中。 */
+.section-nav-label {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+}
+
+.section-nav-label .section-nav-text {
+  min-width: 0;
+}
+
+.section-nav.ui-horizontal-tabs .section-nav-label {
+  --ui-horizontal-tab-label-bottom: -1px;
+}
+
 .section-nav-item {
   appearance: none;
   display: inline-flex;
@@ -147,6 +164,10 @@
   min-height: 36px;
   padding: 0 var(--space-2-5);
   text-align: start;
+}
+
+.section-nav[data-orientation="vertical"] .section-nav-label {
+  flex: 1 1 auto;
 }
 
 .section-nav[data-orientation="vertical"] .section-nav-text {

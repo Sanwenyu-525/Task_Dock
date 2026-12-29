@@ -5,7 +5,7 @@
 //!
 //! 未分卷章节显示 `未分卷 / 第一章`，与正文工作台左侧树的口径一致。
 
-import type { NovelChapterSummary } from "./types";
+import type { NovelChapterSummary, NovelEntityRef } from "./types";
 
 export const UNFILED_VOLUME_LABEL = "未分卷";
 export const UNTITLED_CHAPTER_LABEL = "未命名章节";
@@ -91,4 +91,12 @@ export function refChapterLabel(ref: {
   chapterTitle: string;
 }): string {
   return `${volumeLabel(ref.volumeTitle)} / ${chapterLabel(ref.chapterTitle)}`;
+}
+
+/** 原始记录存在不代表仍是活动章节；所有实体引用正文入口使用同一口径。 */
+export function refChapterAvailability(ref: Pick<NovelEntityRef, "chapterExists" | "chapterAvailable" | "chapterId">): string | null {
+  if (ref.chapterExists === false) return "章节已删除";
+  if (ref.chapterAvailable === false || !ref.chapterId) return "原章节不可用";
+  if (ref.chapterAvailable !== true) return "章节状态未核实";
+  return null;
 }

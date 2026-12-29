@@ -140,9 +140,9 @@ impl WinKeyFilter {
 #[cfg(windows)]
 mod imp {
     use super::*;
+    use std::cell::RefCell;
     use std::mem::size_of;
     use std::sync::mpsc;
-    use std::sync::Mutex;
     use std::thread::JoinHandle;
     use std::time::Duration;
 
@@ -155,22 +155,38 @@ mod imp {
         KEYEVENTF_KEYUP, VK_LWIN,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, DispatchMessageW, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
-        PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, MSG,
-        WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
+        CallNextHookEx, DispatchMessageW, GetMessageW, PeekMessageW, PostThreadMessageW,
+        SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, LLKHF_INJECTED,
+        MSG, PM_NOREMOVE, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN,
+        WM_SYSKEYUP,
     };
 
     const MSG_TOGGLE_MENU: u32 = 0x8001;
     const MSG_RESTORE_NATIVE: u32 = 0x8002;
 
-    static FILTER: Mutex<WinKeyFilter> = Mutex::new(WinKeyFilter {
-        win_swallowed_down: false,
-        chord_active: false,
-        injected_win_down: false,
-        ctrl_down: false,
-        esc_swallowed: false,
-    });
-    static HOOK_APP: Mutex<Option<AppHandle>> = Mutex::new(None);
+    // 回调在线程安装的低级钩子线程执行。只有握手确认后才开始拦截。
+    thread_local! {
+        static FILTER: RefCell<Option<WinKeyFilter>> = RefCell::new(None);
+    }
+
+    fn wait_for_startup(
+        rx: mpsc::Receiver<Result<u32, String>>,
+        join: JoinHandle<()>,
+        timeout: Duration,
+    ) -> Result<(u32, JoinHandle<()>), String> {
+        match rx.recv_timeout(timeout) {
+            Ok(Ok(thread_id)) => Ok((thread_id, join)),
+            Ok(Err(error)) => {
+                let _ = join.join();
+                Err(error)
+            }
+            Err(_) => {
+                drop(rx);
+                drop(join);
+                Err("键盘钩子线程启动超时".into())
+            }
+        }
+    }
 
     pub struct KeyHook {
         thread_id: u32,
@@ -179,25 +195,16 @@ mod imp {
 
     impl KeyHook {
         pub fn start(app: AppHandle) -> Result<Self, String> {
-            let (tx, rx) = mpsc::channel::<Result<u32, String>>();
+            let (tx, rx) = mpsc::sync_channel::<Result<u32, String>>(0);
             let join = std::thread::Builder::new()
                 .name("taskdock-shell-hook".into())
                 .spawn(move || hook_thread(app, tx))
                 .map_err(|error| format!("启动键盘钩子线程失败：{error}"))?;
-            match rx.recv_timeout(Duration::from_secs(4)) {
-                Ok(Ok(thread_id)) => Ok(KeyHook {
-                    thread_id,
-                    join: Some(join),
-                }),
-                Ok(Err(error)) => {
-                    let _ = join.join();
-                    Err(error)
-                }
-                Err(_) => {
-                    let _ = join.join();
-                    Err("键盘钩子线程启动超时".into())
-                }
-            }
+            let (thread_id, join) = wait_for_startup(rx, join, Duration::from_secs(4))?;
+            Ok(KeyHook {
+                thread_id,
+                join: Some(join),
+            })
         }
 
         pub fn stop(mut self) {
@@ -205,9 +212,23 @@ mod imp {
                 PostThreadMessageW(self.thread_id, WM_QUIT, 0, 0);
             }
             if let Some(join) = self.join.take() {
-                let _ = join.join();
+                // 防止后续调用方误在动作线程同步停止自己。WM_QUIT 已投递。
+                if should_join_hook_thread(self.thread_id, unsafe { GetCurrentThreadId() }) {
+                    let _ = join.join();
+                }
             }
         }
+    }
+
+    fn should_join_hook_thread(owner: u32, caller: u32) -> bool {
+        owner != caller
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn hook_thread_never_joins_itself() {
+        assert!(!should_join_hook_thread(47, 47));
+        assert!(should_join_hook_thread(47, 49));
     }
 
     fn send_win_key(down: bool) {
@@ -241,11 +262,13 @@ mod imp {
         let injected = (kb.flags & LLKHF_INJECTED) != 0;
         let down = matches!(wparam as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
         let _ = matches!(wparam as u32, WM_KEYUP | WM_SYSKEYUP);
-        let decision = FILTER
-            .lock()
-            .ok()
-            .map(|mut filter| filter.on_event(kb.vkCode, down, injected))
-            .unwrap_or_else(KeyDecision::pass);
+        let decision = FILTER.with(|filter| {
+            filter
+                .borrow_mut()
+                .as_mut()
+                .map(|filter| filter.on_event(kb.vkCode, down, injected))
+                .unwrap_or_else(KeyDecision::pass)
+        });
         if decision.inject_win_down {
             send_win_key(true);
         }
@@ -265,7 +288,24 @@ mod imp {
         CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
     }
 
-    fn hook_thread(app: AppHandle, tx: mpsc::Sender<Result<u32, String>>) {
+    #[cfg(test)]
+    #[test]
+    fn late_hook_start_is_rejected_without_installing_active_filter() {
+        let (tx, rx) = mpsc::sync_channel(0);
+        let (release, wait) = mpsc::channel();
+        let (completed, result) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            if wait.recv_timeout(Duration::from_secs(2)).is_err() {
+                return;
+            }
+            completed.send(tx.send(Ok(123)).is_err()).unwrap();
+        });
+        assert!(wait_for_startup(rx, worker, Duration::ZERO).is_err());
+        release.send(()).unwrap();
+        assert!(result.recv_timeout(Duration::from_secs(1)).unwrap());
+    }
+
+    fn hook_thread(app: AppHandle, tx: mpsc::SyncSender<Result<u32, String>>) {
         unsafe {
             let hook = SetWindowsHookExW(
                 WH_KEYBOARD_LL,
@@ -278,14 +318,14 @@ mod imp {
                 let _ = tx.send(Err(format!("安装键盘钩子失败：{error}")));
                 return;
             }
-            if let Ok(mut guard) = HOOK_APP.lock() {
-                *guard = Some(app);
-            }
-            if let Ok(mut filter) = FILTER.lock() {
-                *filter = WinKeyFilter::default();
-            }
-            let _ = tx.send(Ok(GetCurrentThreadId()));
             let mut msg = MSG::default();
+            // 确认就绪前确保 PostThreadMessage(WM_QUIT) 已经有消息队列可以接收。
+            PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
+            if tx.send(Ok(GetCurrentThreadId())).is_err() {
+                UnhookWindowsHookEx(hook);
+                return;
+            }
+            FILTER.with(|filter| *filter.borrow_mut() = Some(WinKeyFilter::default()));
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 if msg.hwnd.is_null()
                     && (msg.message == MSG_TOGGLE_MENU || msg.message == MSG_RESTORE_NATIVE)
@@ -295,19 +335,14 @@ mod imp {
                     } else {
                         HookAction::RestoreNative
                     };
-                    let app_clone = HOOK_APP.lock().ok().and_then(|guard| guard.clone());
-                    if let Some(app) = app_clone {
-                        crate::desktop_shell::on_hook_action(&app, action);
-                    }
+                    crate::desktop_shell::on_hook_action(&app, action);
                     continue;
                 }
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
             UnhookWindowsHookEx(hook);
-            if let Ok(mut guard) = HOOK_APP.lock() {
-                *guard = None;
-            }
+            FILTER.with(|filter| *filter.borrow_mut() = None);
         }
     }
 }

@@ -105,17 +105,27 @@ pub(crate) async fn handle_ping(
         tokio::task::spawn_blocking(move || authenticate_device(&db, &token, ip.as_deref())).await;
 
     match device {
-        Ok(Ok(Some(device))) => json_response(
-            StatusCode::OK,
-            json!({
-                "ok": true,
-                "api_version": API_VERSION,
-                "server_name": ctx.state.server_name(),
-                "device_id": device.id,
-                "device_name": device.name,
-                "now": chrono::Utc::now().to_rfc3339(),
-            }),
-        ),
+        Ok(Ok(Some(device))) => {
+            // Same-device address migration must verify the authenticated
+            // desktop instance, not just the endpoint. Snapshot both display
+            // identity fields in one lock; no anonymous identity exposure.
+            let (instance_id, server_name) = {
+                let inner = ctx.state.lock();
+                (inner.instance_id.clone(), inner.server_name.clone())
+            };
+            json_response(
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "api_version": API_VERSION,
+                    "server_name": server_name,
+                    "instance_id": instance_id,
+                    "device_id": device.id,
+                    "device_name": device.name,
+                    "now": chrono::Utc::now().to_rfc3339(),
+                }),
+            )
+        },
         Ok(Ok(None)) => api_error(
             StatusCode::UNAUTHORIZED,
             "unauthorized",

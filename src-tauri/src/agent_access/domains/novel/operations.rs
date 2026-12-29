@@ -36,6 +36,9 @@ const fn cli_write(
 
 /// 小说领域显式开放的操作；接口支持按每项声明，不默认扩大到所有入口。
 pub const OPERATIONS: &[DomainOperationDef] = &[
+    cli_read("novel.chapter.annotations.read", "novel.annotation"),
+    cli_read("novel.rules.get", "novel.creative_rules"),
+    cli_write("novel.rules.save", "novel.creative_rules", 70 * 1024),
     cli_read("novel.writing_activity.get", "novel.writing_activity"),
     cli_read("novel.writing_activity.clear_preview", "novel.writing_activity"),
     DomainOperationDef {

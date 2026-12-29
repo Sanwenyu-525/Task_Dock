@@ -10,15 +10,14 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::geometry::{self, FlyoutAnchor};
+use super::panel_session::{
+    CloseIntent, MenuVisibilityEvent, PanelEvent, PanelOpening, PanelSessionId, PanelStamp,
+};
 use super::windows;
 use super::STATE;
 
 /// 浮层打开后忽略失焦事件的宽限窗口（避免 show→focus 之间的瞬态失焦误收）。
 const MENU_FOCUS_GRACE_MS: u64 = 260;
-
-/// Dock 指标上报的容差（CSS px）：实测宽高在该余量内视为未变化，避免前端测量值
-/// 浮点抖动触发重复的 DB 外观读取、几何重算与 OS 窗口定位。
-const DOCK_METRICS_EPSILON: f64 = 1e-3;
 
 /// 浮层可承载的面板种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +70,11 @@ impl PanelKind {
             Self::Weather => FlyoutAnchor::Left,
             _ => FlyoutAnchor::Right,
         }
+    }
+
+    /// 搜索使用宿主窗口尺寸，禁止内容观测重新缩小窗口。
+    fn accepts_content_metrics(self) -> bool {
+        self != Self::Search
     }
 
     /// 浮层默认尺寸（宽, 高，CSS px）；开始菜单宽度恒为 620。
@@ -131,14 +135,19 @@ fn spawn_foreground_watch(app: &AppHandle) {
                 GetAncestor, GetForegroundWindow, GA_ROOT,
             };
             let mut seen_foreground = false;
+            let mut observed_session = None;
             loop {
                 std::thread::sleep(Duration::from_millis(120));
-                let (active, opened_at) = {
+                let (session, opened_at) = {
                     let state = super::lock_state();
-                    (state.panel.is_some(), state.panel_opened_at)
+                    (state.current_panel_session(), state.panel_opened_at)
                 };
-                if !active {
+                let Some(session) = session else {
                     break;
+                };
+                if observed_session != Some(session) {
+                    observed_session = Some(session);
+                    seen_foreground = false;
                 }
                 let Some(opened_at) = opened_at else {
                     continue;
@@ -168,7 +177,7 @@ fn spawn_foreground_watch(app: &AppHandle) {
                 // 尚未观察到浮层成为前台时多等一会（前台切换可能慢于宽限期）；
                 // 超过 1.2s 仍从未获得前台，同样收起避免残留一个不可输入的面板。
                 if seen_foreground || opened_at.elapsed() >= Duration::from_millis(1200) {
-                    let _ = close_panel(&app, "foreground");
+                    let _ = close_panel_for_session(&app, "foreground", session);
                 }
             }
             RUNNING.store(false, Ordering::SeqCst);
@@ -178,27 +187,43 @@ fn spawn_foreground_watch(app: &AppHandle) {
     }
 }
 
-fn emit_panel_state(app: &AppHandle, open: bool, panel: Option<PanelKind>, reason: &str, focus_search: bool) {
-    let panel_name = panel.map(|kind| kind.as_str());
+fn emit_panel_state(
+    app: &AppHandle,
+    open: bool,
+    panel: Option<PanelKind>,
+    reason: &str,
+    focus_search: bool,
+    stamp: PanelStamp,
+) {
     let _ = app.emit(
         "desktop-shell://panel",
-        serde_json::json!({
-            "panel": panel_name,
-            "open": open,
-            "reason": reason,
-            "focusSearch": focus_search,
-        }),
+        PanelEvent::new(panel, open, reason, focus_search, stamp),
     );
     if panel == Some(PanelKind::Menu) || !open {
-        // 兼容首版事件：菜单开合（close 时一并通知，StartMenuApp 旧监听可安全收起）。
         let _ = app.emit(
             "desktop-shell://menu-visibility",
-            serde_json::json!({
-                "open": open && panel == Some(PanelKind::Menu),
-                "reason": reason,
-                "focusSearch": focus_search,
-            }),
+            MenuVisibilityEvent::new(
+                open && panel == Some(PanelKind::Menu),
+                reason,
+                focus_search,
+                stamp,
+            ),
         );
+    }
+}
+
+fn open_effect_is_current(stamp: PanelStamp) -> bool {
+    super::lock_state().panel_open_effect_is_current(stamp)
+}
+
+fn close_effect_is_current(stamp: PanelStamp) -> bool {
+    super::lock_state().panel_close_effect_is_current(stamp)
+}
+
+/// 停用后直接释放旧窗口，兼容事件仍使用清理前取得的不可复用会话/转移序号。
+pub(super) fn emit_disabled_panel_state(app: &AppHandle, stamp: PanelStamp) {
+    if close_effect_is_current(stamp) {
+        emit_panel_state(app, false, None, "disable", false, stamp);
     }
 }
 
@@ -216,65 +241,68 @@ pub fn open_panel_from(
         return Err("桌面壳层浮层窗口不存在".into());
     };
     let target_monitor = source_label.and_then(|label| windows::monitor_info_for_label(app, label));
-    let (previous, menu_height, reopened_size) = {
-        // 浮层会抢走前台焦点；先记住此前的应用窗口，供输入法面板读取/切换其输入法。
-        let foreground_before = crate::navigation::window_manager::foreground_window();
-        let mut state = super::lock_state();
-        if !state.enabled {
-            return Err("桌面壳层未启用".into());
-        }
-        if state.panel == Some(kind) {
-            state.flyout_monitor = target_monitor;
-            let size = if kind == PanelKind::Menu {
-                (geometry::MENU_WIDTH, state.menu_height_css)
-            } else {
-                state.panel_size
-            };
-            drop(state);
-            windows::apply_flyout_frame_on(app, size.0, size.1, kind.anchor(), target_monitor);
-            let _ = flyout.set_focus();
-            return Ok(());
-        }
-        let previous = state.panel;
-        if foreground_before != 0 && !super::ime::is_current_process_window(foreground_before) {
-            state.panel_return_hwnd = foreground_before;
-        }
-        state.panel = Some(kind);
-        state.flyout_monitor = target_monitor;
-        state.menu_open = kind == PanelKind::Menu;
-        state.panel_opened_at = Some(Instant::now());
-        let menu_height = state.menu_height_css;
-        if kind != PanelKind::Menu {
-            // 非菜单面板每次打开先回到该面板默认尺寸，等待前端上报真实内容尺寸。
-            state.panel_size = kind.default_size();
-        }
-        (previous, menu_height, state.panel_size)
-    };
-    let (width, height) = if kind == PanelKind::Menu {
-        (geometry::MENU_WIDTH, menu_height)
-    } else {
-        reopened_size
-    };
-    windows::apply_flyout_frame_on(app, width, height, kind.anchor(), target_monitor);
+    // None 与明确主屏同义；外部显示器/前台窗口探测在 STATE 锁之外。
+    let primary_monitor = windows::primary_monitor_info(app);
+    let foreground_before = crate::navigation::window_manager::foreground_window();
+    let return_hwnd = (foreground_before != 0
+        && !super::ime::is_current_process_window(foreground_before))
+    .then_some(foreground_before);
+    let opening = super::lock_state().begin_panel_open(
+        kind,
+        target_monitor,
+        primary_monitor,
+        return_hwnd,
+        Instant::now(),
+    )?;
+    if !open_effect_is_current(opening.stamp) {
+        return Ok(());
+    }
+    windows::apply_flyout_frame_on(
+        app,
+        opening.size.0,
+        opening.size.1,
+        kind.anchor(),
+        target_monitor,
+    );
+    if !open_effect_is_current(opening.stamp) {
+        return Ok(());
+    }
+    if opening.action == PanelOpening::FocusOnly {
+        let _ = flyout.set_focus();
+        return Ok(());
+    }
     let _ = flyout.show();
     let _ = flyout.set_focus();
     #[cfg(windows)]
     {
-        // Win32 置前/聚焦操作调度回主线程执行，避免在 async 命令线程上跨线程操作窗口。
+        // 同一主线程置前请求在执行时再次确认原会话；迟到置前不得重开新面板/已关闭窗口。
         if let Ok(hwnd) = flyout.hwnd() {
             let hwnd_raw = hwnd.0 as isize;
-            let _ = app.run_on_main_thread(move || force_menu_foreground(hwnd_raw));
+            let stamp = opening.stamp;
+            let _ = app.run_on_main_thread(move || {
+                if open_effect_is_current(stamp) {
+                    force_menu_foreground(hwnd_raw);
+                }
+            });
         }
         spawn_foreground_watch(app);
     }
-    if previous == Some(PanelKind::Menu) && kind != PanelKind::Menu {
-        // 从开始菜单直接切到其他面板：通知 Dock 收起开始按钮的展开态。
+    if !open_effect_is_current(opening.stamp) {
+        return Ok(());
+    }
+    if opening.previous == Some(PanelKind::Menu) && kind != PanelKind::Menu {
+        // 从开始菜单直接切到其他面板，兼容菜单关闭事件标识被替换的会话。
         let _ = app.emit(
             "desktop-shell://menu-visibility",
-            serde_json::json!({ "open": false, "reason": reason }),
+            MenuVisibilityEvent::new(
+                false,
+                reason,
+                false,
+                opening.stamp.with_session(opening.previous_session),
+            ),
         );
     }
-    emit_panel_state(app, true, Some(kind), reason, focus_search);
+    emit_panel_state(app, true, Some(kind), reason, focus_search, opening.stamp);
     Ok(())
 }
 
@@ -288,28 +316,39 @@ pub fn open_panel(
     open_panel_from(app, kind, focus_search, reason, None)
 }
 
-/// 收起当前浮层（隐藏窗口并广播状态）。
+/// 收起当前浮层（仅供明确即时关闭）。异步回执必须走条件关闭。
 pub fn close_panel(app: &AppHandle, reason: &str) -> Result<(), String> {
-    let was = {
-        let mut state = super::lock_state();
-        let was = state.panel;
-        if was.is_none() {
-            return Ok(());
-        }
-        state.panel = None;
-        state.flyout_monitor = None;
-        state.menu_open = false;
-        state.panel_opened_at = None;
-        was
+    close_panel_matching(app, reason, None)
+}
+
+pub(super) fn close_panel_for_session(
+    app: &AppHandle,
+    reason: &str,
+    session: PanelSessionId,
+) -> Result<(), String> {
+    close_panel_matching(app, reason, Some(session))
+}
+
+fn close_panel_matching(
+    app: &AppHandle,
+    reason: &str,
+    expected: Option<PanelSessionId>,
+) -> Result<(), String> {
+    // 会话核验与清空状态在一次 STATE 锁内完成；不持锁执行窗口调用。
+    let Some(closed) = super::lock_state().begin_panel_close(expected) else {
+        return Ok(());
     };
     if let Some(flyout) = app.get_webview_window(windows::MENU_LABEL) {
-        // 窗口隐藏调度回主线程执行：本函数会被 async 命令线程、前台轮询线程以及
-        // 主线程失焦回调复用，非主线程直接 hide 属于跨线程 Win32 操作。
+        // 旧 hide 已入主线程队列时，用户可能已经重新打开；真正执行时再核对关闭代。
         let _ = app.run_on_main_thread(move || {
-            let _ = flyout.hide();
+            if close_effect_is_current(closed.stamp) {
+                let _ = flyout.hide();
+            }
         });
     }
-    emit_panel_state(app, false, was, reason, false);
+    if close_effect_is_current(closed.stamp) {
+        emit_panel_state(app, false, closed.previous, reason, false, closed.stamp);
+    }
     Ok(())
 }
 
@@ -339,6 +378,19 @@ pub fn close_menu(app: &AppHandle, reason: &str) -> Result<(), String> {
     close_panel(app, reason)
 }
 
+/// 可选 token 用于异步打开内容/网页等结果。非法/过期 token 是安全 no-op，绝不降级为无参关闭。
+pub fn close_menu_expected(
+    app: &AppHandle,
+    reason: &str,
+    expected: Option<&str>,
+) -> Result<(), String> {
+    match CloseIntent::from_wire(expected) {
+        CloseIntent::Manual => close_menu(app, reason),
+        CloseIntent::Session(session) => close_panel_for_session(app, reason, session),
+        CloseIntent::Ignore => Ok(()),
+    }
+}
+
 /// 切换指定面板：同一面板已打开则收起，否则打开（默认锚定主屏）。
 pub fn toggle_panel(app: &AppHandle, name: &str, reason: &str) -> Result<(), String> {
     let kind = PanelKind::parse(name).ok_or_else(|| format!("未知的桌面壳层面板：{name}"))?;
@@ -366,16 +418,17 @@ pub fn toggle_panel_from(
 
 /// 浮层窗口失焦（Tauri `WindowEvent::Focused(false)`）→ 收起。
 pub fn on_menu_blur(app: &AppHandle) {
-    let should_close = {
+    let session = {
         let state = super::lock_state();
-        state.panel.is_some()
-            && state
+        state.current_panel_session().filter(|_| {
+            state
                 .panel_opened_at
                 .map(|opened| opened.elapsed() >= Duration::from_millis(MENU_FOCUS_GRACE_MS))
                 .unwrap_or(true)
+        })
     };
-    if should_close {
-        let _ = close_panel(app, "blur");
+    if let Some(session) = session {
+        let _ = close_panel_for_session(app, "blur", session);
     }
 }
 
@@ -387,22 +440,12 @@ pub fn set_dock_metrics(app: &AppHandle, width_css: f64, height_css: f64) -> boo
     let width = width_css.clamp(160.0, 1400.0);
     // Dock 舞台在悬停预览 / 右键菜单展开时会临时高于胶囊本身，但底边始终锚定胶囊。
     let height = height_css.clamp(32.0, geometry::DOCK_STAGE_MAX_HEIGHT);
-    {
-        let state = super::lock_state();
-        let (prev_w, prev_h) = state.dock_pill;
-        if (prev_w - width).abs() <= DOCK_METRICS_EPSILON
-            && (prev_h - height).abs() <= DOCK_METRICS_EPSILON
-        {
-            // 矩形未变化：不重复读取 DB 外观、不重算几何、不触发 place_window 的 OS 定位。
-            return true;
-        }
-    }
-    if let Ok(mut state) = STATE.lock() {
-        state.dock_pill = (width, height);
-    }
-    // 弹层窗口始终跟随胶囊宽度与中心；固定高度与贴胶囊顶边的定位保证它不遮挡胶囊点击。
-    windows::apply_dock_pop_frame(app, width);
-    windows::apply_dock_frame(app, width, height)
+    let Some(ticket) = super::lock_state().dock_frame.request((width, height)) else {
+        return false;
+    };
+    // Always reconcile actual windows, even for an identical report. place_window
+    // already avoids a redundant native move when the live rect actually matches.
+    windows::reconcile_dock_position(app) == Some(ticket)
 }
 
 /// 记录 Dock 弹层（溢出菜单等）是否处于打开状态；自动隐藏协调据此保持任务栏可见。
@@ -417,16 +460,12 @@ pub fn set_island_metrics(app: &AppHandle, label: &str, width_css: f64, height_c
     if !width_css.is_finite() || !height_css.is_finite() {
         return false;
     }
+    if label == windows::DOCK_LABEL {
+        return set_dock_metrics(app, width_css, height_css);
+    }
     let width = width_css.clamp(96.0, geometry::TRAY_MAX_WIDTH);
     let height = height_css.clamp(32.0, geometry::DOCK_STAGE_MAX_HEIGHT);
     match label {
-        windows::DOCK_LABEL => {
-            let dock_height = height_css.clamp(32.0, geometry::DOCK_STAGE_MAX_HEIGHT);
-            if let Ok(mut state) = STATE.lock() {
-                state.dock_pill = (width, dock_height);
-            }
-            windows::apply_dock_frame(app, width, dock_height)
-        }
         windows::WEATHER_LABEL => {
             // 与 Dock / 托盘一致允许舞台向上临时扩展（悬停提示气泡计入舞台高度）。
             if let Ok(mut state) = STATE.lock() {
@@ -455,26 +494,45 @@ pub fn set_flyout_metrics(app: &AppHandle, width_css: f64, height_css: f64) -> b
     if !width_css.is_finite() || !height_css.is_finite() {
         return false;
     }
-    let Some((kind, flyout_monitor)) = ({
+    let Some((kind, flyout_monitor, stamp)) = ({
         let state = super::lock_state();
-        state.panel.map(|kind| (kind, state.flyout_monitor))
+        state.panel.map(|kind| (kind, state.flyout_monitor, state.current_panel_stamp()))
     }) else {
         return false;
     };
+    // Search 的布局以已由显示器边界约束的宿主窗口为准；旧面板迟到的测量
+    // 与搜索内容自身的 ResizeObserver 都无权修改它的窗口尺寸。
+    if !kind.accepts_content_metrics() {
+        return true;
+    }
     if kind == PanelKind::Menu {
         let height = height_css.clamp(
             geometry::MENU_MIN_WINDOW_HEIGHT,
             geometry::MENU_MAX_WINDOW_HEIGHT,
         );
-        if let Ok(mut state) = STATE.lock() {
+        {
+            let mut state = super::lock_state();
+            if !state.panel_open_effect_is_current(stamp) {
+                return false;
+            }
             state.menu_height_css = height;
+        }
+        if !open_effect_is_current(stamp) {
+            return false;
         }
         return windows::apply_menu_frame_on(app, height, flyout_monitor);
     }
     let width = width_css.clamp(200.0, 760.0);
     let height = height_css.clamp(120.0, 1200.0);
-    if let Ok(mut state) = STATE.lock() {
+    {
+        let mut state = super::lock_state();
+        if !state.panel_open_effect_is_current(stamp) {
+            return false;
+        }
         state.panel_size = (width, height);
+    }
+    if !open_effect_is_current(stamp) {
+        return false;
     }
     windows::apply_flyout_frame_on(app, width, height, kind.anchor(), flyout_monitor)
 }
@@ -511,5 +569,15 @@ mod tests {
     fn search_panel_anchors_center_with_default_size() {
         assert_eq!(PanelKind::Search.anchor(), FlyoutAnchor::Center);
         assert_eq!(PanelKind::Search.default_size(), geometry::SEARCH_PANEL_SIZE);
+    }
+
+    #[test]
+    fn search_never_accepts_content_driven_window_resize() {
+        assert!(!PanelKind::Search.accepts_content_metrics());
+        for kind in [PanelKind::Menu, PanelKind::Quick, PanelKind::Cal,
+            PanelKind::Tray, PanelKind::Bt, PanelKind::Sysmon, PanelKind::Weather,
+            PanelKind::Ime] {
+            assert!(kind.accepts_content_metrics(), "{kind:?}");
+        }
     }
 }

@@ -6,6 +6,8 @@ import { FeatureTaskLinks } from "../../../components/roadmap/FeatureTaskLinks";
 import type { TaskExecutionPage, TaskExecutionWrite, TaskHandoff, TaskWorkReport } from "../../../lib/developmentTaskExecution";
 import { AppError } from "../../../lib/errors";
 import AgentsPanel from "./AgentsPanel";
+import { executionPendingKey } from "./taskExecutionPending";
+import { TaskExecutionButton } from "./TaskExecutionButton";
 import { LifecycleObjectDetail } from "./lifecycle/LifecycleObjectDetail";
 import { planningDetail } from "./lifecycle/featurePlanningFixtures.testHelpers";
 import { FIXTURE_TIME, lifecycleItem } from "./lifecycle/lifecycleFixtures.testHelpers";
@@ -46,12 +48,14 @@ function page(handoff?: TaskHandoff, overrides: Partial<TaskExecutionPage> = {})
 
 const query = vi.fn();
 const write = vi.fn<(request: TaskExecutionWrite) => Promise<unknown>>();
+const historical = vi.fn<(request: TaskExecutionWrite) => Promise<unknown>>();
 const links = vi.fn();
 const summary = vi.fn();
 const readLocal = vi.fn();
 const readReviews = vi.fn();
 const unexpected = vi.fn();
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks();
   write.mockResolvedValue(receipt);
   ipc.mockImplementation(async (command, args) => {
@@ -59,6 +63,7 @@ beforeEach(() => {
       case "development_lifecycle_task_execution": return query(args.request);
       case "development_lifecycle_git_reviews": return readReviews(args.request);
       case "development_lifecycle_write_task_execution": return write(args.request);
+      case "development_lifecycle_task_execution_receipt": return historical(args.original);
       case "planning_list_feature_task_links": return links(args);
       case "dws_development_summary": return summary(args);
       case "dws_task_handoff": return readLocal(args);
@@ -128,6 +133,8 @@ describe("研发任务执行交接", () => {
     for (const trigger of [task, specific]) {
       await user.click(trigger);
       await screen.findByText(/当前项目没有关联仓库/);
+      expect(document.querySelectorAll(".ui-dialog-mask")).toHaveLength(1);
+      expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("代码变更核对");
       await user.keyboard("{Escape}");
       expect(screen.queryByRole("dialog", { name: "代码变更核对" })).toBeNull();
       expect(document.activeElement).toBe(trigger);
@@ -170,7 +177,12 @@ describe("研发任务执行交接", () => {
       expect(panes[index]?.textContent).toContain(index ? reports[index - 1].id : "taskdock_get_handoff");
     }
     await user.tab();
+    const back = dialog.getByRole("button", { name: "返回详情" });
+    expect(document.activeElement).toBe(back);
+    await user.tab();
     expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(back);
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(sources[1]);
     await userEvent.click(sources[0]);
@@ -351,6 +363,125 @@ describe("研发任务执行交接", () => {
     await button("代为领取");
     expect(write.mock.calls).toEqual([[first], [first]]);
     expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("报告响应丢失后卸载重开仍保留原请求，重试冲突不能当成未提交", async () => {
+    query.mockResolvedValue(page(accepted));
+    write.mockRejectedValueOnce(new AppError("响应丢失", { code: "TIMEOUT" }))
+      .mockRejectedValueOnce(new AppError("原回执暂不可用", { code: "CONFLICT" }))
+      .mockResolvedValueOnce({ ...receipt, reportId: "report-recovered", replayed: true });
+    await openDetail();
+    await click("记录进展");
+    fill("进展摘要", "进展已提交但响应丢失");
+    await click("提交报告");
+    await button("重试原请求");
+    const original = structuredClone(write.mock.calls[0][0]);
+    expect(JSON.parse(localStorage.getItem(executionPendingKey(scope))!)).toEqual(original);
+    cleanup();
+    const view = render(<TaskExecutionButton {...scope} title={title} />);
+    await click(entry);
+    await button("重试原请求");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect((await button("记录进展")).hasAttribute("disabled")).toBe(true);
+    await click("重试原请求");
+    await screen.findByText(/原回执暂不可用/);
+    expect(JSON.parse(localStorage.getItem(executionPendingKey(scope))!)).toEqual(original);
+    view.unmount();
+    render(<TaskExecutionButton {...scope} title={title} />);
+    await click(entry);
+    await click("重试原请求");
+    await screen.findByText(/已核对原回执/);
+    expect(write.mock.calls).toEqual([[original], [original], [original]]);
+    expect(localStorage.getItem(executionPendingKey(scope))).toBeNull();
+  });
+
+  it("不能持久化原请求时不调用写入，其他项目不读取原请求", async () => {
+    query.mockResolvedValue(page());
+    const dialog = await openDetail();
+    await draft();
+    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("存储不可用"); });
+    await click("创建交接");
+    expect((await dialog.findByRole("alert")).textContent).toContain("未提交");
+    expect(write).not.toHaveBeenCalled();
+    storage.mockRestore();
+    localStorage.setItem(executionPendingKey(scope), JSON.stringify({ ...scope, operationId: "original-a",
+      expectedTaskRevision: FIXTURE_TIME, action: { kind: "assign", agentRowId: "row-a", summary: "仅 A", nextSteps: ["检查"] } }));
+    cleanup();
+    const other = { ...scope, workspaceProjectId: "root-b" };
+    query.mockResolvedValue({ ...page(), ...other });
+    render(<TaskExecutionButton {...other} title={title} />);
+    await click(entry);
+    await button("创建交接");
+    expect(screen.queryByText(/仅 A/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "重试原请求" })).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("归档后只读核对原报告，NotObserved 和错配回执都不清除原请求", async () => {
+    query.mockResolvedValue(page(accepted));
+    write.mockRejectedValueOnce(new AppError("响应丢失", { code: "TIMEOUT" }));
+    await openDetail();
+    await click("记录进展");
+    fill("进展摘要", "历史报告已发送");
+    await click("提交报告");
+    await button("核对原回执");
+    const original = structuredClone(write.mock.calls[0][0]);
+    cleanup();
+    query.mockResolvedValue(page(accepted, { readOnly: true, taskRevision: "new-revision" }));
+    const committed = { state: "committed", historicalReceipt: { ...scope, operationId: original.operationId,
+      handoffId: accepted.id, reportId: "old-report" } };
+    historical.mockResolvedValueOnce({ state: "notObserved" })
+      .mockResolvedValueOnce({ ...committed, historicalReceipt: { ...committed.historicalReceipt, taskId: "other-task" } })
+      .mockResolvedValueOnce(committed);
+    render(<TaskExecutionButton {...scope} title={title} readOnly />);
+    await click(entry);
+    expect((await button("重试原请求")).hasAttribute("disabled")).toBe(true);
+    expect(historical).not.toHaveBeenCalled();
+    expect(screen.getByText(/不代表未提交/)).toBeTruthy();
+    expect(screen.getByText("待核对").getAttribute("data-tone")).toBe("warning");
+    const details = await button("原请求详情");
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(details.getAttribute("aria-controls")!)?.hidden).toBe(true);
+    await userEvent.click(details);
+    expect(document.getElementById(details.getAttribute("aria-controls")!)?.textContent).toContain(original.operationId);
+    await userEvent.click(details);
+    await click("核对原回执");
+    await screen.findByText("尚未观察到原回执");
+    expect(JSON.parse(localStorage.getItem(executionPendingKey(scope))!)).toEqual(original);
+    await click("核对原回执");
+    await screen.findByText(/历史交接回执与原请求不一致/);
+    expect(JSON.parse(localStorage.getItem(executionPendingKey(scope))!)).toEqual(original);
+    await click("核对原回执");
+    await screen.findByText(/仅证明原请求已提交，不代表记录当前仍可用/);
+    expect(screen.getByText("已核对历史回执").getAttribute("data-tone")).toBe("info");
+    const historyDetails = await button("历史回执详情");
+    expect(historyDetails.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(historyDetails.getAttribute("aria-controls")!)?.hidden).toBe(true);
+    await userEvent.click(historyDetails);
+    expect(document.getElementById(historyDetails.getAttribute("aria-controls")!)?.textContent).toContain("old-report");
+    expect(localStorage.getItem(executionPendingKey(scope))).toBeNull();
+    expect(historical.mock.calls).toEqual([[original], [original], [original]]);
+    expect(write.mock.calls).toEqual([[original]]);
+  });
+
+  it("当前任务读取失败仍可独立核对原回执，不泄露未核对摘要或重新发送", async () => {
+    const original: TaskExecutionWrite = { ...scope, operationId: "unavailable-task-receipt", expectedTaskRevision: FIXTURE_TIME,
+      action: { kind: "report", handoffId: accepted.id, baseRevision: accepted.revision, result: "partial",
+        summary: "原任务私有摘要", pendingItems: [], completedItems: [], filesChanged: [], risks: [] } };
+    localStorage.setItem(executionPendingKey(scope), JSON.stringify(original));
+    query.mockRejectedValue(new AppError("任务已离开项目", { code: "NOT_FOUND" }));
+    historical.mockResolvedValue({ state: "committed", historicalReceipt: { ...scope, operationId: original.operationId,
+      handoffId: accepted.id, reportId: "historical-report" } });
+    render(<TaskExecutionButton {...scope} title={title} />);
+    await click(entry);
+    await button("核对原回执");
+    expect(screen.queryByText(/原任务私有摘要/)).toBeNull();
+    expect((await button("重试原请求")).hasAttribute("disabled")).toBe(true);
+    await click("核对原回执");
+    await screen.findByText(/已核对历史回执/);
+    expect(localStorage.getItem(executionPendingKey(scope))).toBeNull();
+    expect(historical.mock.calls).toEqual([[original]]);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("代领冲突不重放，刷新核实外部 Agent 已领取后沿用最新交接与任务版本", async () => {

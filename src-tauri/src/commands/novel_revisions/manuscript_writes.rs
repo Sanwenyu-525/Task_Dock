@@ -1,5 +1,8 @@
 //! 正文不可变快照的连接内核心，UI 与 CLI 共用。
 use super::*;
+#[path = "material_evidence.rs"]
+pub mod material_evidence;
+pub use material_evidence::*;
 
 pub fn revision_create_impl(
     db: &Db,
@@ -255,6 +258,12 @@ pub fn revision_delete_in_conn(
         let meta = read_revision_meta(conn, project_id, revision_id, "")?;
         check_manuscript_expected(meta.revision, expected)?;
         check_manuscript_expected(history_version(conn, &chapter_id)?, expected_history)?;
+        if super::manuscript_previews::merge_revision_state(conn, project_id, &chapter_id, revision_id)?.1 {
+            return Err(AppError::Validation("此快照属于合章保留历史，不能删除".into()));
+        }
+        if crate::commands::novel_annotation_revision_apply::snapshot_protected(conn, project_id, revision_id)? {
+            return Err(AppError::Validation("此快照保护已采纳的批注修改建议，不能直接删除".into()));
+        }
         let latest: i64 = conn.query_row(
             "SELECT COALESCE(MAX(revision_no), 0)
              FROM novel_manuscript_revisions WHERE project_id = ?1 AND chapter_id = ?2",

@@ -1,9 +1,11 @@
 //! 发版清单只接受用户指定的最新人工验收，不能从标题或历史追溯文字推断。
 use super::{check, links, Actor, AppError, AppResult, Db, ItemRef, ManifestItem, ReleaseAction};
-use crate::development_lifecycle::{artifact_tests::review, quality};
+use crate::development_lifecycle::{
+    artifact_tests::review, completion, quality,
+};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,7 +27,7 @@ pub struct Criterion {
     pub note: String,
 }
 
-#[derive(Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[derive(Clone, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(deny_unknown_fields)]
 pub struct File {
     pub name: String,
@@ -216,7 +218,20 @@ pub(super) fn preflight(
     if !items.is_empty() {
         prepared.manifest = Some(links::request_digest(&items)?);
         let mut files = Default::default();
+        let mut verified_collab = HashSet::new();
         for item in items {
+            if item.kind == "feature" && matches!(action, ReleaseAction::Publish { .. }) {
+                crate::development_lifecycle::task_execution::git_review::decision::recheck(
+                    db, root, &item.id,
+                )?;
+                if !item.requires_artifact && item.review.is_none() {
+                    if let Some(check) = completion::prepare_release_evidence(
+                        db, root, &item.id, &mut verified_collab,
+                    )? {
+                        prepared.completed.insert(item.id.clone(), check);
+                    }
+                }
+            }
             if let Some(review) = item.review {
                 let run = db.with_read(|conn| {
                     review::selected(conn, root, &item.id, &review.artifact.choice)
@@ -233,9 +248,14 @@ pub(super) fn preflight(
 pub(super) struct Prepared {
     pub replay: Option<String>,
     manifest: Option<String>,
+    completed: HashMap<String, completion::ReleaseChecked>,
 }
 
 impl Prepared {
+    pub(super) fn completed_check(&self, feature: &str) -> Option<&completion::ReleaseChecked> {
+        self.completed.get(feature)
+    }
+
     pub fn confirm(&self, items: &[ManifestItem]) -> AppResult<()> {
         if let Some(digest) = &self.manifest {
             if &links::request_digest(&items)? != digest {

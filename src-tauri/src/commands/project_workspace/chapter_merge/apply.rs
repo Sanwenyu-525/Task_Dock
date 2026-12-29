@@ -174,6 +174,12 @@ pub(super) fn apply_merge(
             prepared.preview.target.volume_title,prepared.preview.source.volume_title,target_before,
             source_before,target_after,prepared.preview.separator,prefix.chars().count() as i64,
             prefix.encode_utf16().count() as i64,now])?;
+    // 来源章保留历史正文，不会触发 DELETE。把退出目录的事件与合章一并提交。
+    conn.execute(
+        "INSERT INTO sync_changes (entity, id, deleted, changed_at)
+         VALUES ('novel_chapter', ?1, 1, ?2)",
+        params![source, now],
+    )?;
     Ok(NovelChapterMergeResult {
         target_chapter_id: target.clone(),
         source_chapter_id: source.clone(),

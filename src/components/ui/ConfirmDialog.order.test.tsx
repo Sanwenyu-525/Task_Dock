@@ -41,6 +41,23 @@ describe("ConfirmDialog 操作顺序", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("预览尚未就绪时仅禁止确认，取消仍可操作并位于右侧", async () => {
+    const user = userEvent.setup();
+    const props = { open: true, title: "删除影响", confirmLabel: "删除", danger: true,
+      onConfirm: vi.fn(), onCancel: vi.fn() };
+    const { rerender } = render(<ConfirmDialog {...props} confirmDisabled />);
+    const confirm = screen.getByRole("button", { name: "删除" });
+    const cancel = screen.getByRole("button", { name: "取消" });
+    expect(confirm.nextElementSibling).toBe(cancel);
+    await user.click(confirm);
+    await user.click(cancel);
+    expect(props.onConfirm).not.toHaveBeenCalled();
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    rerender(<ConfirmDialog {...props} />);
+    await user.click(confirm);
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+  });
+
   it("繁忙时两按钮均不可提交，恢复后不换位", async () => {
     const user = userEvent.setup();
     const props = { open: true, title: "打开文件夹", confirmLabel: "打开", cancelLabel: "取消",

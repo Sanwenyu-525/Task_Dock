@@ -16,6 +16,56 @@ pub struct BatteryInfo {
     pub minutes_remaining: Option<u32>,
 }
 
+/// Decode GetSystemPowerStatus without interpreting AC presence as charging.
+#[cfg(any(windows, test))]
+fn decode_battery_info(flag: u8, percent: u8, ac: u8, seconds: u32) -> Option<BatteryInfo> {
+    // 255 is unknown; bit 128 means no system battery.
+    if flag == 255 || flag & 128 != 0 {
+        return None;
+    }
+    Some(BatteryInfo {
+        percent: (percent <= 100).then_some(percent),
+        charging: flag & 8 != 0,
+        on_ac: ac == 1,
+        minutes_remaining: (seconds > 0 && seconds != u32::MAX).then_some(seconds / 60),
+    })
+}
+
+#[cfg(test)]
+mod battery_decode_tests {
+    use super::*;
+
+    #[test]
+    fn battery_charging_uses_native_flag_not_ac_or_percentage() {
+        for percent in [0, 60, 100] {
+            let plugged = decode_battery_info(1, percent, 1, u32::MAX).unwrap();
+            assert_eq!(plugged.percent, Some(percent));
+            assert!(plugged.on_ac);
+            assert!(!plugged.charging);
+            let charging = decode_battery_info(1 | 8, percent, 1, u32::MAX).unwrap();
+            assert!(charging.charging);
+            assert!(charging.on_ac);
+        }
+        let discharging = decode_battery_info(2, 60, 0, 3600).unwrap();
+        assert!(!discharging.charging);
+        assert!(!discharging.on_ac);
+        assert_eq!(discharging.minutes_remaining, Some(60));
+    }
+
+    #[test]
+    fn unknown_or_absent_battery_is_not_fabricated() {
+        assert!(decode_battery_info(255, 60, 1, 3600).is_none());
+        assert!(decode_battery_info(128, 60, 1, 3600).is_none());
+        let unknown = decode_battery_info(0, 255, 255, u32::MAX).unwrap();
+        assert_eq!(unknown.percent, None);
+        assert_eq!(unknown.minutes_remaining, None);
+        assert!(!unknown.charging);
+        assert!(!unknown.on_ac);
+        assert_eq!(decode_battery_info(0, 0, 0, 0).unwrap().percent, Some(0));
+        assert_eq!(decode_battery_info(0, 0, 0, 0).unwrap().minutes_remaining, None);
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
 pub struct MemoryInfo {
     pub total_bytes: u64,
@@ -93,6 +143,13 @@ pub fn primary_bluetooth_battery(devices: &[BluetoothDevice]) -> Option<u8> {
     devices.iter().filter_map(|device| device.battery).max()
 }
 
+/// Battery telemetry is never connection evidence. This optional instance id is
+/// used only to enrich an independently confirmed active endpoint.
+#[cfg(windows)]
+pub(super) fn bluetooth_battery_identities() -> Vec<(String, u8)> {
+    imp::bluetooth_battery_readings(true).into_iter().filter_map(|(device, id)| Some((id?, device.battery?))).collect()
+}
+
 pub fn collect() -> ShellMetrics {
     #[cfg(windows)]
     {
@@ -140,7 +197,7 @@ mod imp {
     use windows_sys::core::GUID;
     use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
         SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo, SetupDiGetClassDevsW,
-        SetupDiGetDevicePropertyW, SetupDiGetDeviceRegistryPropertyW, DIGCF_PRESENT,
+        SetupDiGetDeviceInstanceIdW, SetupDiGetDevicePropertyW, SetupDiGetDeviceRegistryPropertyW, DIGCF_PRESENT,
         GUID_DEVCLASS_BLUETOOTH, SPDRP_FRIENDLYNAME, SP_DEVINFO_DATA,
     };
     use windows_sys::Win32::Foundation::DEVPROPKEY;
@@ -209,27 +266,12 @@ mod imp {
         if ok == 0 {
             return None;
         }
-        // BatteryFlag = 128 表示无系统电池（台式机）。
-        if status.BatteryFlag & 128 != 0 {
-            return None;
-        }
-        let percent = if status.BatteryLifePercent <= 100 {
-            Some(status.BatteryLifePercent)
-        } else {
-            None
-        };
-        let charging = status.BatteryFlag & 8 != 0 || status.ACLineStatus == 1;
-        let minutes_remaining = if status.BatteryLifeTime > 0 && status.BatteryLifeTime != u32::MAX {
-            Some(status.BatteryLifeTime / 60)
-        } else {
-            None
-        };
-        Some(super::BatteryInfo {
-            percent,
-            charging,
-            on_ac: status.ACLineStatus == 1,
-            minutes_remaining,
-        })
+        super::decode_battery_info(
+            status.BatteryFlag,
+            status.BatteryLifePercent,
+            status.ACLineStatus,
+            status.BatteryLifeTime,
+        )
     }
 
     fn memory_info_win() -> MemoryInfo {
@@ -383,8 +425,23 @@ mod imp {
         }
     }
 
-    /// 枚举当前在场的蓝牙设备，读取设备属性里的电池百分比（仅返回带电池信息的设备）。
+    fn read_device_instance_id(set: isize, info: &SP_DEVINFO_DATA) -> Option<String> {
+        let mut required = 0u32;
+        unsafe { SetupDiGetDeviceInstanceIdW(set, info, std::ptr::null_mut(), 0, &mut required) };
+        if required < 2 || required > 4096 { return None; }
+        let mut buf = vec![0u16; required as usize];
+        let ok = unsafe { SetupDiGetDeviceInstanceIdW(set, info, buf.as_mut_ptr(), buf.len() as u32, &mut required) };
+        if ok == 0 || required as usize > buf.len() { return None; }
+        let end = buf.iter().position(|unit| *unit == 0)?;
+        String::from_utf16(&buf[..end]).ok().filter(|value| !value.is_empty())
+    }
+
+    /// PnP presence suffices for battery telemetry; never for an active connection.
     fn bluetooth_battery_devices() -> Vec<BluetoothDevice> {
+        bluetooth_battery_readings(false).into_iter().map(|(device, _)| device).collect()
+    }
+
+    pub(super) fn bluetooth_battery_readings(include_identity: bool) -> Vec<(BluetoothDevice, Option<String>)> {
         let set = unsafe {
             SetupDiGetClassDevsW(
                 &GUID_DEVCLASS_BLUETOOTH,
@@ -410,19 +467,20 @@ mod imp {
                 continue;
             };
             let name = read_friendly_name(set, &info);
-            if name.is_empty() {
+            if name.is_empty() && !include_identity {
                 continue;
             }
-            devices.push(BluetoothDevice {
+            let instance_id = if include_identity { read_device_instance_id(set, &info) } else { None };
+            devices.push((BluetoothDevice {
                 id: format!("bt-{index}-{:08x}", info.DevInst),
                 name,
                 battery: Some(battery),
-            });
+            }, instance_id));
         }
         unsafe {
             SetupDiDestroyDeviceInfoList(set);
         }
-        devices.sort_by(|a, b| b.battery.cmp(&a.battery).then_with(|| a.name.cmp(&b.name)));
+        devices.sort_by(|(a, _), (b, _)| b.battery.cmp(&a.battery).then_with(|| a.name.cmp(&b.name)));
         devices
     }
 

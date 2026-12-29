@@ -20,9 +20,9 @@
 | 诊断 | `src-tauri/src/diagnostics/{privacy,writer,mod}.rs`、`commands/diagnostics.rs` | 读白名单与写入链路 |
 | 剪贴板 | `src-tauri/src/commands/clipboard.rs`、`src-tauri/src/clipboard/{platform,store,engine}.rs` | 读写入路径与锁 |
 | 既有加密 | `src-tauri/src/mobile_sync/sync.rs`、`src-tauri/src/capability/external_mcp.rs` | 读密钥派生与 DPAPI 封装 |
-| 移动端 | `apps/mobile/{package.json,AGENTS.md}`、`src/db/{database,schema,syncConnection}.ts`、`modules/secure-http` | 读依赖、库名、SecureStore 用法 |
+| 移动端 | `apps/mobile/{package.json,README.md}`、`src/db/{database,schema,syncConnection}.ts`、`modules/secure-http` | 读依赖、库名、SecureStore 用法 |
 | 前端注册中心 | `src/lib/navigationRegistry.ts`、`src/store/useUiStore.ts`、`src/lib/workbenchLayout.ts`、`src/lib/settingsSections.ts`、`src/lib/featureCatalog.ts` | 读类型与契约测试 |
-| UI 规范 | `src/components/ui/*`、`src/lib/overlayStack.ts`、`docs/ui-themes/01-design-spec.md`、`AGENTS.md` §6 | 读导出组件与规则 |
+| UI 规范 | `src/components/ui/*`、`src/lib/overlayStack.ts`、`docs/ui-themes/01-design-spec.md`、`docs/architecture/FRONTEND_ARCHITECTURE.md` §5 | 读导出组件与规则 |
 | 依赖底数 | `src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` | 逐 crate 检索 |
 
 ### 1.2 一句话结论
@@ -34,7 +34,7 @@
 
 ## 2. 当前架构事实（可复用面）
 
-### 2.1 技术栈（与 `AGENTS.md` 一致）
+### 2.1 技术栈
 
 - 桌面：Tauri 2 + Rust 1.85（`src-tauri/`），React 19 + TypeScript + Vite + Zustand（`src/`），
   SQLite `rusqlite` bundled，Windows-only（`docs/ARCHITECTURE.md` §一）。
@@ -211,7 +211,7 @@
 | `apps/mobile/src/domain/vault*.ts`（新） | 纯函数（字段模型、校验、搜索语义） |
 | `apps/mobile/plugins/` | 新模块的 config plugin |
 
-> 移动端"不新增依赖"的规则（`apps/mobile/AGENTS.md` §1）意味着**优先走项目内原生模块**，
+> 该方案为减少移动端新增依赖，**优先走项目内原生模块**，
 > 而不是引入第三方密码库；这也是选择 AES-GCM 而非 XChaCha20 的原因（decision-log D-04）。
 
 ---

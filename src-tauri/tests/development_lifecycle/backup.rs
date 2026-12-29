@@ -16,6 +16,8 @@ const TABLES: &[&str] = &[
     "development_lifecycle_operations",
     "development_lifecycle_import_items",
     "development_feature_reviews",
+    "development_schedules",
+    "development_dependencies",
     "development_releases",
     "development_release_events",
     "development_release_retros",
@@ -88,6 +90,7 @@ fn legacy(path: &Path, out: &Path) {
 fn populated_lifecycle_full_quick_and_legacy_backups_restore_through_normal_service() {
     let source = setup();
     delivery::seed(&source);
+    super::schedule::save_task_pair(&source);
     source.with_transaction(|db| {
         db.execute_batch(
             "INSERT INTO browser_groups(id,name,created_at,updated_at) VALUES ('reference','参考资料','before','before');

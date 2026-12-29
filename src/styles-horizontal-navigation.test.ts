@@ -80,12 +80,14 @@ function navigationConflicts(css: string, file: string) {
 }
 
 describe("横向页面导航外观", () => {
-  it("由显式页面轨道统一定义透明面、主文字和品牌选中线", () => {
+  it("由显式页面轨道统一定义透明面、主文字和标签内容宽底线", () => {
     const rules = postcss.parse(readFileSync(CHROME, "utf8")).nodes.filter((node) => node.type === "rule");
     const track = rules.find((rule) => rule.nodes.some((node) =>
-      node.type === "decl" && node.prop === "--horizontal-tab-indicator"));
-    const active = rules.find((rule) => rule.selector.includes('[role="tab"][aria-selected="true"]') && !rule.selector.includes("::after"));
-    const indicator = rules.find((rule) => rule.selector.includes("::after") && rule.selector.includes('[aria-selected="true"]'));
+      node.type === "decl" && node.prop === "--horizontal-tab-indicator-width"));
+    const active = rules.find((rule) => rule.selector.includes('[role="tab"][aria-selected="true"]')
+      && !rule.selector.includes("::after") && !rule.selector.includes(".ui-horizontal-tab-label"));
+    const indicator = rules.find((rule) => rule.selector.includes("::after")
+      && rule.selector.includes('[aria-selected="true"]') && !rule.selector.includes(":hover"));
     const declarations = (rule?: Rule) => Object.fromEntries((rule?.nodes ?? [])
       .filter((node) => node.type === "decl").map((node) => [node.prop, node.value]));
 
@@ -95,7 +97,9 @@ describe("横向页面导航外观", () => {
       border: "0",
       "box-shadow": "none",
       "--horizontal-tab-indicator-color": "var(--color-brand)",
-      "--horizontal-tab-indicator": "2px solid var(--horizontal-tab-indicator-color)",
+      "--horizontal-tab-indicator-width": "2px",
+      "--horizontal-tab-hover-line-radius": "2px",
+      "--horizontal-tab-indicator-gap": "var(--space-1-5)",
     });
     expect(active?.selector.startsWith(".ui-horizontal-tabs")).toBe(true);
     expect(declarations(active)).toMatchObject({
@@ -105,6 +109,31 @@ describe("横向页面导航外观", () => {
       color: "var(--color-text-primary)",
       "font-weight": "var(--font-weight-semibold)",
     });
+
+    const label = rules.find((rule) => rule.selector === ".ui-horizontal-tab-label");
+    expect(declarations(label)).toMatchObject({
+      position: "relative",
+      display: "inline-flex",
+      "align-items": "center",
+      "justify-content": "center",
+      gap: "inherit",
+      "min-width": "0",
+      "align-self": "flex-end",
+      "padding-block-end": "calc(var(--horizontal-tab-indicator-gap, var(--space-1-5)) + var(--horizontal-tab-indicator-width, 2px))",
+    });
+    const labelLine = rules.find((rule) => rule.selector === ".ui-horizontal-tab-label::after");
+    expect(declarations(labelLine)).toMatchObject({
+      content: '""',
+      position: "absolute",
+      "inset-inline": "0",
+      "inset-block-end": "var(--ui-horizontal-tab-label-bottom, 0px)",
+      "block-size": "var(--horizontal-tab-indicator-width, 2px)",
+      "border-start-start-radius": "var(--horizontal-tab-hover-line-radius, 2px)",
+      "border-start-end-radius": "var(--horizontal-tab-hover-line-radius, 2px)",
+      background: "transparent",
+      "pointer-events": "none",
+    });
+
     const baseline = rules.find(rule => rule.selector.startsWith(".ui-horizontal-tabs") && rule.selector.endsWith("::before"));
     expect(baseline?.selector).toContain('[aria-orientation="vertical"]');
     expect(baseline?.selector).toContain('[data-tab-appearance="segmented"]');
@@ -115,13 +144,63 @@ describe("横向页面导航外观", () => {
       "inset-block-end": "var(--horizontal-tab-baseline-inset, 0px)",
       "pointer-events": "none",
     });
-    expect(indicator?.selector).toContain('[data-tab-appearance="segmented"]');
-    expect(indicator?.selector).toContain('[aria-orientation="vertical"]');
+
+    expect(indicator).toBeDefined();
+    expect(indicator!.selector).toContain('[data-tab-appearance="segmented"]');
+    expect(indicator!.selector).toContain('[aria-orientation="vertical"]');
+    expect(indicator!.selector).toContain('.ui-horizontal-tab-label::after');
     expect(declarations(indicator)).toMatchObject({
-      "border-block-end": "var(--horizontal-tab-indicator)",
-      "inset-block-end": "0",
-      "pointer-events": "none",
+      background: "var(--horizontal-tab-indicator-color)",
     });
+
+    const hover = rules.find((rule) => rule.selector.includes(":hover") && !rule.selector.includes("::after"));
+    const hoverLine = rules.find((rule) => rule.selector.includes(":hover") && rule.selector.includes("::after")
+      && rule.selector.includes(".ui-horizontal-tab-label"));
+    expect(hover).toBeDefined();
+    expect(hover!.selector).toContain('[aria-orientation="vertical"]');
+    expect(hover!.selector).toContain('[data-tab-appearance="segmented"]');
+    expect(hover!.selector).toContain(":disabled");
+    expect(hover!.selector).toContain('[aria-selected="true"]');
+    expect(declarations(hover)).toMatchObject({
+      background: "transparent",
+      color: "var(--color-text-primary)",
+    });
+    expect(declarations(hover)).not.toHaveProperty("border-end-start-radius");
+    expect(hoverLine).toBeDefined();
+    expect(hoverLine!.selector).toContain(':hover:not(:where(');
+    expect(hoverLine!.selector).toContain('[aria-selected="true"]');
+    expect(hoverLine!.selector).toContain(":disabled");
+    expect(hoverLine!.selector).toContain(".ui-horizontal-tab-label::after");
+    expect(declarations(hoverLine)).toMatchObject({ background: "var(--border-strong)" });
+  });
+
+  it("文字到指示线的净距只由全局 Token 决定，业务样式不得改写标签底距", () => {
+    const offenders: string[] = [];
+    for (const file of sources.filter((f) => f.endsWith(".css") && !SHARED.has(f))) {
+      const css = readFileSync(file, "utf8");
+      if (!css.includes(".ui-horizontal-tab-label")) continue;
+      postcss.parse(css, { from: file }).walkRules((rule) => {
+        const hitsLabel = resolvedSelectors(rule).some((selector) => selector.includes(".ui-horizontal-tab-label"));
+        if (!hitsLabel) return;
+        rule.walkDecls((decl) => {
+          if (decl.prop === "--horizontal-tab-indicator-gap"
+            || decl.prop === "padding-bottom" || decl.prop === "padding-block-end") {
+            offenders.push(`${file}:${decl.source?.start?.line} ${rule.selector} { ${decl.prop} }`);
+          }
+        });
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("所有共享横向页签消费者都渲染标签内容外壳", () => {
+    const consumers = sources.filter((file) =>
+      file.endsWith(".tsx") && !file.endsWith(".test.tsx") && !file.includes("generated")
+      && readFileSync(file, "utf8").includes("ui-horizontal-tabs"));
+    expect(consumers.length).toBeGreaterThan(0);
+    for (const file of consumers) {
+      expect(readFileSync(file, "utf8"), file).toContain("ui-horizontal-tab-label");
+    }
   });
 
   it("能区分真实导航覆盖、纯布局、分段和侧栏独立规则", () => {
@@ -158,11 +237,13 @@ describe("页面导航与分段选择的静态边界", () => {
   const rulesIn = (path: string) =>
     postcss.parse(readFileSync(path, "utf8")).nodes.filter((node) => node.type === "rule");
 
-  it("页面和内容页签共享透明选中面、全宽底线与独立键盘焦点轮廓", () => {
+  it("页面和内容页签共享透明选中面、标签内容宽底线与独立键盘焦点轮廓", () => {
     const rules = rulesIn(CHROME);
     const active = rules.find((rule) =>
-      rule.selector.includes('[role="tab"][aria-selected="true"]') && !rule.selector.includes("::after"));
-    const line = rules.find((rule) => rule.selector.includes('[aria-selected="true"]') && rule.selector.includes("::after"));
+      rule.selector.includes('[role="tab"][aria-selected="true"]') && !rule.selector.includes("::after")
+      && !rule.selector.includes(".ui-horizontal-tab-label"));
+    const line = rules.find((rule) => rule.selector.includes('[aria-selected="true"]')
+      && rule.selector.includes(".ui-horizontal-tab-label::after") && !rule.selector.includes(":hover"));
     const focus = rules.find((rule) => rule.selector.startsWith(".ui-horizontal-tabs") && rule.selector.includes(":focus-visible"));
     expect(active).toBeDefined();
     expect(line).toBeDefined();
@@ -172,7 +253,7 @@ describe("页面导航与分段选择的静态边界", () => {
       expect(line!.selector).toContain(state);
     }
     expect(tokens(line!)).toMatchObject({
-      "inset-inline": "0", "border-block-end": "var(--horizontal-tab-indicator)",
+      background: "var(--horizontal-tab-indicator-color)",
     });
     expect(tokens(focus!)).toMatchObject({
       outline: "2px solid var(--color-border-focus)", "outline-offset": "-2px", "box-shadow": "none",
@@ -190,13 +271,24 @@ describe("页面导航与分段选择的静态边界", () => {
       rule.selector.includes('[data-tab-appearance="segmented"]:not([data-tab-pill="ready"])'));
     const accent = strip.find((rule) => rule.selector === '.ui-tab-pill[data-variant="accent"]');
     const underline = strip.find((rule) => rule.selector === '.ui-tab-pill[data-variant="underline"]');
+    const underlineLine = strip.find((rule) => rule.selector === '.ui-tab-pill[data-variant="underline"]::after');
     expect(fallback).toBeDefined();
     expect(accent).toBeDefined();
     expect(underline).toBeDefined();
+    expect(underlineLine).toBeDefined();
     expect(tokens(fallback!)).toMatchObject({ background: "var(--color-brand-subtle)" });
     expect(tokens(accent!)).toMatchObject({ background: "var(--accent-soft)" });
     expect(tokens(accent!)).not.toHaveProperty("border-block-end");
-    expect(tokens(underline!)).toMatchObject({ "border-block-end": "var(--horizontal-tab-indicator)" });
+    expect(tokens(underline!)).not.toHaveProperty("border-block-end");
+    expect(tokens(underlineLine!)).toMatchObject({
+      "inset-inline": "0",
+      "inset-block-end": "0",
+      "block-size": "var(--horizontal-tab-indicator-width, 2px)",
+      "border-start-start-radius": "var(--horizontal-tab-hover-line-radius, 2px)",
+      "border-start-end-radius": "var(--horizontal-tab-hover-line-radius, 2px)",
+      background: "var(--horizontal-tab-indicator-color, var(--color-brand))",
+      "pointer-events": "none",
+    });
     expect(sectional.filter((rule) =>
       rule.selector.includes('[data-tab-appearance="segmented"]') && rule.selector.includes("::after"))).toEqual([]);
   });

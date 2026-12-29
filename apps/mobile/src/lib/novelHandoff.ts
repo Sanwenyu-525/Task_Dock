@@ -96,9 +96,17 @@ function normalizeChapter(raw: unknown): HandoffChapter | null {
 
 export function parseCompanionHandoff(payload: unknown): CompanionHandoff {
   const empty: CompanionHandoff = { computer: null, phone: null, chapters: [] };
-  if (!isRecord(payload)) return empty;
+  let parsed = payload;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return empty;
+    }
+  }
+  if (!isRecord(parsed)) return empty;
 
-  const root = payload;
+  const root = parsed;
   const settings = isRecord(root.settings) ? root.settings : null;
   const source =
     isRecord(root.handoff)

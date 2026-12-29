@@ -172,6 +172,43 @@ describe("DesktopLayerDrawer", () => {
     await waitFor(() => expect(root.hasAttribute("data-open")).toBe(false));
   });
 
+  it("复用同一分区先显示加载状态，之后才使用真实新文件与数量", async () => {
+    let resolveRefresh: (value: typeof FILES) => void = () => {};
+    const next = { ...FILES, items: [FILES.items[1]] };
+    drawerState.mockResolvedValue({ open: true, zone: "docs" });
+    desktopFiles.mockResolvedValueOnce(FILES).mockImplementationOnce(() =>
+      new Promise<typeof FILES>((resolve) => { resolveRefresh = resolve; })
+    );
+    render(<DesktopLayerDrawer />);
+    await waitFor(() => expect(screen.getByTestId("desktop-layer-drawer-grid").textContent).toContain("report.md"));
+
+    await emit({ open: true, zone: "docs" });
+    expect(screen.getByTestId("desktop-layer-drawer-loading")).toBeTruthy();
+    expect(screen.getByTestId("desktop-layer-drawer-count").textContent).toBe("—");
+    expect(screen.queryByTestId("desktop-layer-drawer-grid")).toBeNull();
+    await act(async () => { resolveRefresh(next); });
+    await waitFor(() => expect(screen.getByTestId("desktop-layer-drawer-grid").textContent).toContain("notes.txt"));
+    expect(screen.getByTestId("desktop-layer-drawer-grid").textContent).not.toContain("report.md");
+    expect(screen.getByTestId("desktop-layer-drawer-count").textContent).toContain("1");
+  });
+
+  it("旧分区迟到响应不覆盖当前抽屉或清掉它的加载状态", async () => {
+    let resolveOld: (value: typeof FILES) => void = () => {};
+    desktopFiles.mockImplementationOnce(() =>
+      new Promise<typeof FILES>((resolve) => { resolveOld = resolve; })
+    ).mockResolvedValueOnce(FILES);
+    render(<DesktopLayerDrawer />);
+    await waitFor(() => expect(drawerListener).not.toBeNull());
+    await emit({ open: true, zone: "docs" });
+    await waitFor(() => expect(desktopFiles).toHaveBeenCalledTimes(1));
+    await emit({ open: true, zone: "dev" });
+    await waitFor(() => expect(screen.getByTestId("desktop-layer-drawer-grid").textContent).toContain("task_dock"));
+
+    await act(async () => { resolveOld({ ...FILES, items: [] }); });
+    expect(screen.getByTestId("desktop-layer-drawer-grid").textContent).toContain("task_dock");
+    expect(screen.getByTestId("desktop-layer-drawer-count").textContent).toContain("1");
+  });
+
   it("读取失败时展示错误信息，事件优先于迟到的初始状态", async () => {
     let resolveState: (value: { open: boolean; zone: string | null }) => void = () => {};
     drawerState.mockReturnValue(
@@ -188,5 +225,20 @@ describe("DesktopLayerDrawer", () => {
       resolveState({ open: true, zone: "docs" });
     });
     expect(screen.getByTestId("desktop-layer-drawer").getAttribute("data-zone")).toBe("dev");
+  });
+});
+
+describe("shortcut-display R1 real drawer", () => {
+  it("常用应用快速抽屉只隐藏显示后缀，原路径保留", async () => {
+    drawerState.mockResolvedValue({open:true,zone:"apps"});
+    desktopFiles.mockResolvedValue({
+      ...FILES,
+      items:[{...FILES.items[0],id:"shortcut-1",name:"中文 应用.LNK",
+        path:"C:/Desktop/中文 应用.LNK",ext:"lnk",is_dir:false,zone:"apps",auto_zone:"apps"}],
+    });
+    render(<DesktopLayerDrawer />);
+    const grid = await screen.findByTestId("desktop-layer-drawer-grid");
+    expect(grid.querySelector(".dld-file")?.getAttribute("title")).toBe("C:/Desktop/中文 应用.LNK");
+    expect(grid.querySelector(".dld-file-name")?.textContent).toBe("中文 应用");
   });
 });

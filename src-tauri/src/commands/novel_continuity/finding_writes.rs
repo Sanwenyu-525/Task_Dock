@@ -40,6 +40,7 @@ pub fn finding_update_in_conn(
     expected: Option<i64>,
     actor: &Principal,
 ) -> AppResult<()> {
+    ensure_finding_write_transaction(conn, actor)?;
     let status = validate_enum(status, "Finding 状态", CONTINUITY_STATUSES)?;
     let reason = validate_text(reason, "状态原因", MAX_REASON, false)?;
     let now = now_iso();
@@ -98,6 +99,7 @@ pub fn finding_delete_in_conn(
     expected: Option<i64>,
     actor: &Principal,
 ) -> AppResult<()> {
+    ensure_finding_write_transaction(conn, actor)?;
     ensure_project(conn, project_id, true)?;
     let before = begin_finding_write(conn, project_id, finding_id, expected)?;
     let status: Option<String> = conn
@@ -122,5 +124,15 @@ pub fn finding_delete_in_conn(
     )?;
     note_finding_write(conn, finding_id, &before, "", expected, actor)?;
     touch_continuity(conn, project_id, actor)?;
+    Ok(())
+}
+
+fn ensure_finding_write_transaction(conn: &Connection, actor: &Principal) -> AppResult<()> {
+    if conn.is_autocommit() {
+        return Err(AppError::Validation("连续性 Finding 状态、证据和历史必须在写事务中一致处理".into()));
+    }
+    if actor.read_only {
+        return Err(AppError::Forbidden("只读主体不能修改或删除连续性 Finding".into()));
+    }
     Ok(())
 }

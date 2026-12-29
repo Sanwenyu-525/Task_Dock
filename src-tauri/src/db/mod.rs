@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 
 use crate::error::{AppError, AppResult};
 
@@ -50,6 +50,28 @@ pub fn like_pattern(term: &str) -> String {
     pattern
 }
 
+/// Read the actual schema version, including committed WAL frames. An unreadable
+/// version is an error, never a new database. No SQLite writer configuration
+/// or migration/seed may run before this guard.
+fn read_supported_schema_version(conn: &Connection) -> AppResult<i64> {
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    migrations::ensure_schema_supported(version, MIGRATIONS.as_slice())?;
+    Ok(version)
+}
+
+/// Inspect existing files through a genuine read-only, WAL-aware connection.
+/// Immutable mode would miss a future version stored in committed WAL frames.
+fn preflight_existing_schema(path: &Path) -> AppResult<()> {
+    if path.try_exists()? {
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        read_supported_schema_version(&conn)?;
+    }
+    Ok(())
+}
+
 pub struct Db {
     /// 唯一写连接：SQLite 单写者，写事务在它上面串行化。
     writer: Mutex<Connection>,
@@ -57,6 +79,9 @@ pub struct Db {
     readers: Vec<Mutex<Connection>>,
     /// 数据库文件路径（内存库为 None），用于诊断 WAL/主库文件大小。
     path: Option<std::path::PathBuf>,
+    // Opaque local event key, computed once from the actual canonical DB path.
+    // No DB polling or mobile connection is needed for a CLI writer to signal it.
+    mobile_change_event: Option<String>,
     next_reader: AtomicUsize,
     /// 读查询延迟采样（轻量原子计数，供性能诊断；采样本身 < 1µs）。
     read_calls: AtomicU64,
@@ -72,18 +97,20 @@ impl Db {
 
     /// 打开（或创建）数据库并执行迁移。
     pub fn open(path: &Path) -> AppResult<Self> {
+        preflight_existing_schema(path)?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let conn = Connection::open(path)?;
+        // The file may have appeared or changed after the read-only preflight.
+        // Revalidate on the actual writer before journal mode or seed writes.
+        let prior_version = read_supported_schema_version(&conn)?;
         configure_writer(&conn)?;
-        let prior_version: i64 = conn
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .unwrap_or(0);
         let mut db = Self {
             writer: Mutex::new(conn),
             readers: Vec::new(),
             path: Some(path.to_path_buf()),
+            mobile_change_event: crate::mobile_sync::change_notifier::commit_event_name(path),
             next_reader: AtomicUsize::new(0),
             read_calls: AtomicU64::new(0),
             read_nanos: AtomicU64::new(0),
@@ -112,6 +139,7 @@ impl Db {
             writer: Mutex::new(conn),
             readers: Vec::new(),
             path: None,
+            mobile_change_event: None,
             next_reader: AtomicUsize::new(0),
             read_calls: AtomicU64::new(0),
             read_nanos: AtomicU64::new(0),
@@ -245,8 +273,9 @@ impl Db {
 
     pub fn migrate(&self) -> AppResult<()> {
         let conn = self.conn();
-        let current: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let current = read_supported_schema_version(&conn)?;
         apply_migrations(&conn, current, MIGRATIONS.as_slice())?;
+        read_supported_schema_version(&conn)?;
         // v12 一次性回填：只在首次升级时扫描历史；导入备份后由 data 模块显式重跑。
         let backfilled: Option<String> = conn
             .query_row(
@@ -274,6 +303,7 @@ impl Db {
     fn seed(&self, prior_version: i64) -> AppResult<()> {
         let now = crate::agents::now_iso();
         let conn = self.conn();
+        read_supported_schema_version(&conn)?;
         // 来源预置由迁移（含 v2 INSERT OR IGNORE）统一完成，避免两份清单漂移。
         // 默认设置
         let defaults: &[(&str, &str)] = &[
@@ -399,7 +429,16 @@ impl Db {
 
     pub fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> AppResult<T>) -> AppResult<T> {
         let conn = self.conn();
-        f(&conn)
+        let before = conn.total_changes();
+        let result = f(&conn);
+        // A closure may return Err after an earlier autocommit statement. The
+        // wake is only a hint; the authenticated reader checks the durable cursor.
+        let changed = conn.is_autocommit() && conn.total_changes() != before;
+        drop(conn);
+        if changed {
+            crate::mobile_sync::change_notifier::signal_commit(self.mobile_change_event.as_deref());
+        }
+        result
     }
 
     /// 为长耗时后台任务打开独立连接（WAL 下可与主写连接并发）：
@@ -410,7 +449,9 @@ impl Db {
             .path
             .as_ref()
             .ok_or_else(|| AppError::Validation("内存数据库不支持后台任务连接".into()))?;
+        preflight_existing_schema(path)?;
         let conn = Connection::open(path)?;
+        read_supported_schema_version(&conn)?;
         configure_writer(&conn)?;
         Ok(conn)
     }
@@ -420,12 +461,20 @@ impl Db {
     /// start or commit a nested transaction. Returning an error rolls back all writes.
     pub fn with_transaction<T>(&self, f: impl FnOnce(&Connection) -> AppResult<T>) -> AppResult<T> {
         let mut conn = self.conn();
+        let before = conn.total_changes();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let value = f(&tx)?;
         tx.commit()?;
+        let changed = conn.total_changes() != before;
+        drop(conn);
+        if changed {
+            crate::mobile_sync::change_notifier::signal_commit(self.mobile_change_event.as_deref());
+        }
         Ok(value)
     }
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod future_schema_tests;

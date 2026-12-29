@@ -3,15 +3,36 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { DesktopShellApp, DesktopShellAppAction } from "../lib/bridge";
+import type { DesktopShellApp, DesktopShellAppAction, DesktopShellApps } from "../lib/bridge";
+import { useLocale } from "../hooks/useLocale";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
+
+export type NativePinAction = Extract<DesktopShellAppAction, "pin_taskbar" | "unpin_taskbar">;
+export type NativePinPhase = "idle" | "pending" | "unconfirmed" | "refreshing";
+
+export function hasCompleteNativePinSnapshot(data: DesktopShellApps | null): data is DesktopShellApps {
+  return data?.pin_source === "shell_complete" && Array.isArray(data.pinned) && Array.isArray(data.all);
+}
+
+/** 仅用权威完整清单和精确身份；库收藏/扫描索引不能当作 Windows 固定属性。
+ * 普通库目标非精确成员时只是发起 Pin 意图，实际身份和状态由后端严格预检。
+ */
+export function nativePinIntent(data: DesktopShellApps | null, targetId: string, readAvailable: boolean): NativePinAction | null {
+  if (!readAvailable || !hasCompleteNativePinSnapshot(data) || !targetId || targetId.startsWith("installed:")) return null;
+  const pinnedMatches = data.pinned.filter(item => item.target_id === targetId);
+  if (pinnedMatches.length === 1) return "unpin_taskbar";
+  if (pinnedMatches.length > 0 || targetId.startsWith("winpin:")) return null;
+  return data.all.filter(item => item.target_id === targetId).length === 1 ? "pin_taskbar" : null;
+}
 
 interface StartMenuContextMenuProps {
   app: DesktopShellApp;
   x: number;
   y: number;
   anchorTop: number;
+  pinIntent: NativePinAction | null;
+  pinPhase: NativePinPhase;
   onAction: (action: DesktopShellAppAction) => void;
   onClose: () => void;
 }
@@ -23,13 +44,24 @@ export default function StartMenuContextMenu({
   x,
   y,
   anchorTop,
+  pinIntent,
+  pinPhase,
   onAction,
   onClose,
 }: StartMenuContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState({ left: x, top: y, ready: false });
   const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const pinned = Boolean(app.is_pinned);
+  const { t } = useLocale();
+  const allowedPinIntent = pinPhase === "idle" ? pinIntent : null;
+  const headerPinStatus = allowedPinIntent === "unpin_taskbar" ? t("desktopShell.nativePinPinned")
+    : allowedPinIntent === "pin_taskbar" ? t("desktopShell.nativePinPreflight") : "";
+  const headerStatus = [app.category, headerPinStatus].filter(Boolean).join(" · ");
+  const pinLabel = allowedPinIntent === "unpin_taskbar" ? t("desktopShell.nativePinUnpin")
+    : allowedPinIntent === "pin_taskbar" ? t("desktopShell.nativePinPin")
+      : pinPhase === "pending" || pinPhase === "refreshing" ? t("desktopShell.nativePinPending")
+        : pinPhase === "unconfirmed" ? t("desktopShell.nativePinRefreshRequired")
+          : t("desktopShell.nativePinUnknown");
 
   useEffect(() => {
     setConfirmUninstall(false);
@@ -52,12 +84,14 @@ export default function StartMenuContextMenu({
           : Math.max(VIEWPORT_MARGIN, window.innerHeight - rect.height - VIEWPORT_MARGIN);
     }
     setPosition({ left, top, ready: true });
-  }, [anchorTop, x, y, confirmUninstall]);
+  }, [anchorTop, x, y, confirmUninstall, headerStatus, pinLabel]);
 
   useEffect(() => {
-    const first = menuRef.current?.querySelector<HTMLButtonElement>("button");
-    first?.focus({ preventScroll: true });
-  }, [confirmUninstall]);
+    const menu = menuRef.current;
+    const focused = document.activeElement;
+    if (menu?.contains(focused) && !(focused instanceof HTMLButtonElement && focused.disabled)) return;
+    menu?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  }, [confirmUninstall, allowedPinIntent]);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -96,10 +130,7 @@ export default function StartMenuContextMenu({
         />
         <div className="ds-start-ctx-head-txt">
           <b data-tip={app.display_name}>{app.display_name}</b>
-          <small>
-            {app.category ? `${app.category} · ` : ""}
-            {pinned ? "已固定到任务栏" : "未固定到任务栏"}
-          </small>
+          {headerStatus ? <small data-tip={headerStatus}>{headerStatus}</small> : null}
         </div>
       </div>
       {confirmUninstall ? (
@@ -132,10 +163,11 @@ export default function StartMenuContextMenu({
             type="button"
             role="menuitem"
             className="ds-start-ctx-item"
-            onClick={() => onAction(pinned ? "unpin_taskbar" : "pin_taskbar")}
+            disabled={!allowedPinIntent}
+            onClick={() => { if (allowedPinIntent) onAction(allowedPinIntent); }}
           >
             <ShellIcon name="pin" size={15} />
-            <span>{pinned ? "从任务栏取消固定" : "固定到任务栏"}</span>
+            <span>{pinLabel}</span>
           </button>
           <button
             type="button"

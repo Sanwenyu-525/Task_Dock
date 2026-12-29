@@ -4,6 +4,7 @@ use super::*;
 
 pub(crate) fn read_journal(data_dir: &Path) -> AppResult<Option<RestoreJournal>> {
     let path = journal_path(data_dir);
+    ensure_managed_file(data_dir, &path)?;
     if !path.exists() {
         return Ok(None);
     }
@@ -27,6 +28,7 @@ pub(crate) fn read_journal(data_dir: &Path) -> AppResult<Option<RestoreJournal>>
 pub(crate) fn write_journal(data_dir: &Path, journal: &mut RestoreJournal) -> AppResult<()> {
     journal.updated_at = now_iso();
     let path = journal_path(data_dir);
+    ensure_managed_file(data_dir, &path)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -34,9 +36,10 @@ pub(crate) fn write_journal(data_dir: &Path, journal: &mut RestoreJournal) -> Ap
         ".journal-{}.tmp",
         &uuid::Uuid::new_v4().to_string()[..8]
     ));
+    ensure_managed_file(data_dir, &tmp)?;
     let bytes = serde_json::to_vec_pretty(journal)?;
     {
-        let mut file = std::fs::File::create(&tmp)?;
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         file.write_all(&bytes)?;
         file.sync_all()?;
     }
@@ -48,6 +51,12 @@ pub(crate) fn write_journal(data_dir: &Path, journal: &mut RestoreJournal) -> Ap
 }
 
 pub(crate) fn remove_journal(data_dir: &Path) {
+    if let Err(error) = ensure_managed_file(data_dir, &journal_path(data_dir))
+        .and_then(|_| ensure_managed_directory(data_dir, &sessions_dir(data_dir)))
+    {
+        tracing::warn!("恢复日志清理被拒绝：{error}");
+        return;
+    }
     let _ = std::fs::remove_file(journal_path(data_dir));
     let _ = std::fs::remove_dir(sessions_dir(data_dir));
     let _ = std::fs::remove_dir(restore_root(data_dir));

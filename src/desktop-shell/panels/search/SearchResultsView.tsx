@@ -2,6 +2,7 @@
 
 import ShellAppIcon from "../../ShellAppIcon";
 import ShellIcon from "../../shellIcons";
+import InstalledAppsNotice from "../../InstalledAppsNotice";
 import { searchCategoryLabel } from "../../startMenuSearchModel";
 import type { SearchRow, SearchScope } from "../../searchPanelModel";
 import { actionDesc, actionIcon, actionLabel, SCOPES } from "./searchLabels";
@@ -146,6 +147,8 @@ interface ResultsViewProps {
   contentError: string | null;
   filesError: string | null;
   installedLoading: boolean;
+  installedError: string | null;
+  onRetryInstalled: () => void;
   onSelect: (index: number) => void;
   onScopeChange: (scope: SearchScope) => void;
   onActivate: (row: SearchRow) => void;
@@ -155,6 +158,8 @@ interface ResultsViewProps {
 
 export function SearchResultsView(props: ResultsViewProps) {
   const { t } = props;
+  const showApps = props.scope === "all" || props.scope === "apps";
+  const appIndexPending = showApps && (props.installedLoading || Boolean(props.installedError));
   const scopeTabs = SCOPES.map((scope) => ({
     ...scope,
     count: props.counts[scope.id],
@@ -177,6 +182,7 @@ export function SearchResultsView(props: ResultsViewProps) {
         ))}
       </div>
 
+      {showApps ? <InstalledAppsNotice loading={props.installedLoading} error={props.installedError} onRetry={props.onRetryInstalled} showLoading /> : null}
       <div className="ds-sp-scroll" role="listbox" aria-label={t("desktopShell.resultCount", { count: props.rows.length })}>
         {props.rows.map((row, index) => (
           <ResultRow
@@ -208,12 +214,10 @@ export function SearchResultsView(props: ResultsViewProps) {
           </div>
         ) : null}
 
-        {props.rows.length === 0 && !props.contentLoading && !props.contentError ? (
+        {props.rows.length === 0 && !props.contentLoading && !props.contentError && !appIndexPending ? (
           <div className="ds-empty">
             <strong>{t("desktopShell.noResults")}</strong>
-            <span>
-              {props.installedLoading ? t("desktopShell.appsIndexing") : t("desktopShell.noResultsHint")}
-            </span>
+            <span>{t("desktopShell.noResultsHint")}</span>
             <span>{t("desktopShell.searchEmptyHint")}</span>
           </div>
         ) : null}

@@ -51,12 +51,14 @@ export interface ArtifactTestSnapshot {
 export interface ArtifactTestRun {
   operationId: string;
   receivedAt: string;
-  targetBinding: "operator_declared";
-  provenance: "operator_imported_report";
+  targetBinding: "operator_declared" | "runner_argument";
+  provenance: "operator_imported_report" | "local_vitest";
+  retestOf?: string;
   snapshot: ArtifactTestSnapshot;
 }
 
 export interface ArtifactTestPage {
+  latestLocalId?: string | null;
   target: ArtifactTestTarget;
   readOnly: boolean;
   current: ArtifactTestCurrent | null;
@@ -77,6 +79,8 @@ export interface ArtifactTestPreview {
 
 export const readArtifactTests = (target: ArtifactTestTarget) =>
   creativeInvoke<ArtifactTestPage>("development_artifact_tests", { target });
+export const runArtifactTest = (input: {target: ArtifactTestTarget; operationId: string; previousId: string | null}) =>
+  creativeInvoke<ArtifactTestRun>("development_artifact_test_run", { input });
 export const previewArtifactTest = (selection: ArtifactTestSelection) =>
   creativeInvoke<ArtifactTestPreview>("development_artifact_test_preview", { selection });
 export const confirmArtifactTest = (request: ConfirmArtifactTest) =>

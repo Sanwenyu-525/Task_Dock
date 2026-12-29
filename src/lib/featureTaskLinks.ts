@@ -60,6 +60,11 @@ export interface CreatedFeatureTask {
 
 export const createFeatureTask = (request: CreateFeatureTaskRequest) =>
   invokeCommand<CreatedFeatureTask>("development_lifecycle_create_feature_task", { request });
+export type FeatureTaskCreationReceipt = { state: "notObserved" }
+  | { state: "committed"; historicalReceipt: { taskId: string; linkId: string } };
+export const queryFeatureTaskCreationReceipt = (original: Readonly<CreateFeatureTaskRequest>) =>
+  invokeCommand<FeatureTaskCreationReceipt>("development_lifecycle_create_feature_task_receipt", { original });
+
 
 export const addFeatureTaskLink = (input: FeatureTaskWrite & { createdBy?: string }) =>
   invokeCommand<FeatureTaskLink>("planning_add_feature_task_link", { ...input });

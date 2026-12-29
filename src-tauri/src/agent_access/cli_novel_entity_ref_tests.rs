@@ -204,3 +204,82 @@ fn entity_refs_same_revision_has_one_winner_and_strict_fields() {
     }
     assert_eq!(refs(&db, &p, &ch)["refsRevision"], 2);
 }
+
+#[test]
+fn entity_ref_cli_distinguishes_retained_history_from_active_chapter_without_discarding_rows() {
+    use crate::commands::project_workspace as workspace;
+    use workspace::chapter_merge as merge;
+
+    let (db, p) = fixture("refs-active-catalog");
+    let target = workspace::novel_chapter_save_impl(
+        &db, None, "cli-novel".into(), None, "现行章".into(), Some(0),
+    ).unwrap().id;
+    let source = workspace::novel_chapter_save_impl(
+        &db, None, "cli-novel".into(), None, "原稿章".into(), Some(1),
+    ).unwrap().id;
+    workspace::novel_chapter_save_content_impl(&db, &target, "前章".into()).unwrap();
+    workspace::novel_chapter_save_content_impl(&db, &source, "后章".into()).unwrap();
+    let person = save(&db, &p, "character", json!({"name":"人物"}), "ref-active-person").unwrap().data;
+    let person = person["id"].as_str().unwrap();
+    let active = add(&db, &p, &source, "character", person, None, "ref-active-original");
+    assert_eq!(active["chapterExists"], true);
+    assert_eq!(active["chapterAvailable"], true);
+    let active_id = active["id"].as_str().unwrap();
+    let input = merge::NovelChapterMergeInput { target_chapter_id: target.clone(), source_chapter_id: source.clone() };
+    let preview = merge::novel_chapter_merge_preview_impl(&db, "cli-novel", input.clone()).unwrap();
+    merge::novel_chapter_merge_apply_impl(&db, "cli-novel", input, &preview.preview_hash).unwrap();
+    let moved = novel::get_entity_ref(&db, &p, "cli-novel", active_id).unwrap();
+    assert_eq!(moved["chapterId"], target);
+    assert_eq!(moved["chapterAvailable"], true);
+    // Model a retained legacy reference after a merge without pretending that
+    // the normal mutation API can create new links to retired chapters.
+    db.with_transaction(|conn| {
+        conn.execute("INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at)
+                      VALUES('refs-foreign-catalog','其他作品','novel','active','t','t')", [])?;
+        Ok(())
+    }).unwrap();
+    let foreign = workspace::novel_chapter_save_impl(
+        &db, None, "refs-foreign-catalog".into(), None, "外部章名不可泄漏".into(), Some(0),
+    ).unwrap().id;
+    db.with_transaction(|conn| {
+        for (id, chapter, note) in [("legacy-retired", &source, "历史证据"), ("invalid-cross-project", &foreign, "无法定位的引用")] {
+            conn.execute("INSERT INTO novel_entity_refs(id,project_id,entity_type,entity_id,chapter_id,note,created_at)
+                          VALUES(?1,'cli-novel','character',?2,?3,?4,'t')",
+                        rusqlite::params![id, person, chapter, note])?;
+        }
+        Ok(())
+    }).unwrap();
+    let historical = novel::get_entity_ref(&db, &p, "cli-novel", "legacy-retired").unwrap();
+    assert_eq!(historical["chapterExists"], true);
+    assert_eq!(historical["chapterAvailable"], false);
+    assert_eq!(historical["chapterTitle"], "原稿章");
+    assert_eq!(historical["note"], "历史证据");
+    let unknown = novel::get_entity_ref(&db, &p, "cli-novel", "invalid-cross-project").unwrap();
+    assert_eq!(unknown["chapterExists"], false);
+    assert_eq!(unknown["chapterAvailable"], false);
+    assert_eq!(unknown["chapterTitle"], "");
+    assert_eq!(refs(&db, &p, &source)["refs"][0]["chapterAvailable"], false);
+    let mut rows = Vec::new();
+    for offset in 0..3 {
+        let outcome = execute_with_request(
+            &db, &p, &Cli { json: true, limit: 1, offset, fields: vec![] },
+            vec!["novel".into(), "ref".into(), "list".into(), "--project-id".into(),
+                 "cli-novel".into(), "--entity-type".into(), "character".into(),
+                 "--entity-id".into(), person.into()],
+            "refs-current-list", &store::NoGuard,
+        ).unwrap();
+        let page = outcome.page.unwrap();
+        assert_eq!(page.total, 3);
+        assert_eq!(page.has_more, offset < 2);
+        rows.extend(outcome.data.as_array().unwrap().iter().cloned());
+    }
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.iter().filter(|r| r["chapterAvailable"] == true).count(), 1);
+    assert!(rows.iter().any(|r| r["id"] == "legacy-retired" && r["chapterAvailable"] == false));
+    assert!(rows.iter().all(|r| r["chapterTitle"] != "外部章名不可泄漏"));
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE workspace_projects SET status='archived' WHERE id='cli-novel'", [])?;
+        Ok(())
+    }).unwrap();
+    assert_eq!(novel::get_entity_ref(&db, &p, "cli-novel", "legacy-retired").unwrap(), historical);
+}

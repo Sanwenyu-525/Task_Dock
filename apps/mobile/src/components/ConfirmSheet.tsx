@@ -45,17 +45,6 @@ export function ConfirmSheet({
       <Text style={[styles.body, { color: tokens.muted }]}>{message}</Text>
       <View style={styles.actions}>
         <PressableScale
-          onPress={onRequestClose}
-          accessibilityRole="button"
-          accessibilityLabel={cancelLabel}
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          style={styles.actionPress}
-          contentStyle={[styles.action, { backgroundColor: tokens.track }]}
-        >
-          <Text style={[styles.actionText, { color: tokens.text }]}>{cancelLabel}</Text>
-        </PressableScale>
-        <PressableScale
           onPress={onConfirm}
           accessibilityRole="button"
           accessibilityLabel={confirmLabel}
@@ -71,6 +60,17 @@ export function ConfirmSheet({
               {confirmLabel}
             </Text>
           )}
+        </PressableScale>
+        <PressableScale
+          onPress={onRequestClose}
+          accessibilityRole="button"
+          accessibilityLabel={cancelLabel}
+          accessibilityState={{ disabled: busy }}
+          disabled={busy}
+          style={styles.actionPress}
+          contentStyle={[styles.action, { backgroundColor: tokens.track }]}
+        >
+          <Text style={[styles.actionText, { color: tokens.text }]}>{cancelLabel}</Text>
         </PressableScale>
       </View>
     </BottomSheet>

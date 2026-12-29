@@ -1,0 +1,32 @@
+/* 桌面浮层材质：仅点名菜单共享角色。保留真实窗口透明，使用可读染色、细光和镜缘语言。
+   这是当前纯 CSS 的可读玻璃表面，不是采样/SVG真实背景折射；IslandGlass 光学实现不在此处复刻。 */
+:where(html:not([data-theme="light"])) :where(.ds-dock-overflow, .ds-dock-menu, .ds-shell-ctx, .dli-menu) {
+  --ds-material-menu-bg:
+    radial-gradient(160px 82px at 12% -16%, rgba(235, 249, 255, .20), transparent 68%),
+    radial-gradient(180px 120px at 96% 116%, rgba(151, 174, 255, .12), transparent 72%),
+    linear-gradient(155deg, rgba(42, 54, 84, .88), rgba(17, 27, 47, .88));
+  --ds-material-menu-ink: #eff5ff;
+  --ds-material-menu-secondary: #cfdded;
+  --ds-material-menu-line: rgba(235, 247, 255, .14);
+  --ds-material-menu-hover: rgba(150, 175, 255, .18);
+  --ds-material-menu-hover-shadow: inset 0 0 0 1px rgba(178, 204, 255, .16);
+  --ds-material-menu-scroll: rgba(220, 235, 255, .34);
+  --ds-material-menu-shadow:
+    inset 0 1px 0 rgba(235, 249, 255, .44), inset 0 0 0 1px rgba(194, 218, 253, .16),
+    0 10px 24px -12px rgba(0, 0, 0, .56);
+}
+:where(html[data-theme="light"]) :where(.ds-dock-overflow, .ds-dock-menu, .ds-shell-ctx, .dli-menu) {
+  --ds-material-menu-bg:
+    radial-gradient(160px 82px at 12% -16%, rgba(255, 255, 255, .30), transparent 68%),
+    radial-gradient(180px 120px at 96% 116%, rgba(155, 186, 248, .18), transparent 72%),
+    linear-gradient(155deg, rgba(247, 251, 255, .86), rgba(224, 237, 253, .89));
+  --ds-material-menu-ink: #14233b;
+  --ds-material-menu-secondary: #30425d;
+  --ds-material-menu-line: rgba(37, 54, 102, .14);
+  --ds-material-menu-hover: rgba(79, 85, 232, .12);
+  --ds-material-menu-hover-shadow: inset 0 0 0 1px rgba(79, 85, 232, .16);
+  --ds-material-menu-scroll: rgba(52, 72, 111, .36);
+  --ds-material-menu-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .86), inset 0 0 0 1px rgba(103, 137, 199, .20),
+    0 10px 24px -12px rgba(35, 54, 94, .32);
+}

@@ -13,8 +13,9 @@ pub fn spawn_supervisor<R: tauri::Runtime>(
     if task.is_some() {
         return;
     }
-    // 投屏事件（帧/状态）要推给前端，先把 AppHandle 挂到投屏状态上。
-    state.cast_state().attach_app(app);
+    // 投屏/控制事件（帧/状态）要推给前端，先把 AppHandle 挂到对应状态上。
+    state.cast_state().attach_app(app.clone());
+    state.control_state().attach_app(app);
     let worker_state = state.clone();
     *task = Some(tauri::async_runtime::spawn(async move {
         run_supervisor(db, worker_state).await;
@@ -108,13 +109,15 @@ pub(crate) async fn run_supervisor(db: Arc<Db>, state: MobileSyncState) {
                 // 投屏监听与手机接入同生共死：主监听退出（关服务/换端口/应用退出）
                 // 时一起 abort，避免留下一个还开着但没人管的端口。
                 let cast_state = state.cast_state();
+                let control_state = state.control_state();
                 let cast_tls = tls.clone();
                 let cast_handle = tokio::spawn(async move {
-                    cast::serve(port, cast_state, cast_tls).await;
+                    cast::serve(port, cast_state, control_state, cast_tls).await;
                 });
                 server::serve(listener, db.clone(), state.clone(), port, tls.clone()).await;
                 cast_handle.abort();
                 state.cast_state().set_stopped(None);
+                state.control_state().shutdown("service_stopped");
                 state.set_stopped();
             }
             Err(e) => {

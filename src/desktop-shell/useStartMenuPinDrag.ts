@@ -4,6 +4,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -52,6 +53,8 @@ interface UseStartMenuPinDragOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   onReorder: (nextOrder: string[], movedId: string, targetIndex: number) => void;
   onDragStart?: () => void;
+  disabled?: boolean;
+  scope?: string | null;
 }
 
 const DRAG_THRESHOLD = 6;
@@ -61,6 +64,8 @@ export function useStartMenuPinDrag({
   gridRef,
   onReorder,
   onDragStart,
+  disabled = false,
+  scope,
 }: UseStartMenuPinDragOptions) {
   const [view, setView] = useState<PinDragView | null>(null);
   const pendingRef = useRef<PendingDrag | null>(null);
@@ -99,8 +104,11 @@ export function useStartMenuPinDrag({
     };
   }, []);
 
+  useLayoutEffect(() => () => cancelRef.current?.(), [disabled, scope]);
+
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
+      if (disabled) return;
       if (event.pointerType === "mouse" && event.button !== 0) return;
       if (pendingRef.current || activeRef.current) return;
       const tile = event.currentTarget;
@@ -210,8 +218,9 @@ export function useStartMenuPinDrag({
         const movedId = current.id;
         const nextOrder = reorderPinnedIds(current.baseOrder, movedId, current.targetIndex);
         cleanup();
-        if (!moved) return;
+        // 已激活拖拽即须抑制松手 click，包括最终落回原格、不产生重排的情况。
         blockNextClick(false);
+        if (!moved) return;
         callbacksRef.current.onReorder(nextOrder, movedId, current.targetIndex);
         // 落位回弹：从松手时的浮起位置动画回到新格子；jsdom 无 animate 时跳过。
         requestAnimationFrame(() => {
@@ -258,7 +267,7 @@ export function useStartMenuPinDrag({
       window.addEventListener("pointercancel", onCancel);
       window.addEventListener("keydown", onKeyDown, true);
     },
-    [blockNextClick, gridRef],
+    [blockNextClick, gridRef, disabled],
   );
 
   const getTileStyle = useCallback(

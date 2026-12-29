@@ -22,6 +22,22 @@ function goalState(overrides: Partial<NovelDailyGoalState> = {}): NovelDailyGoal
 afterEach(() => cleanup());
 
 describe("NovelDailyGoalCard", () => {
+  it("distinguishes local publication status from a real error without claiming phone delivery", () => {
+    const { rerender } = render(<NovelDailyGoalCard state={goalState({ snapshotPublication: "pending" })} onOpenSettings={vi.fn()} />);
+    expect(screen.getByRole("status").textContent).toBe("字数已在本地记录，待手机快照发布。");
+    expect(screen.getByRole("status").getAttribute("data-publication")).toBe("pending");
+    expect(screen.queryByRole("alert")).toBeNull();
+    rerender(<NovelDailyGoalCard state={goalState({ snapshotPublication: "unknown" })} onOpenSettings={vi.fn()} />);
+    expect(screen.getByRole("status").textContent).toBe("手机快照状态待核对。");
+    rerender(<NovelDailyGoalCard state={goalState({ snapshotPublication: "unavailable" })} onOpenSettings={vi.fn()} />);
+    expect(screen.getByRole("status").textContent).toBe("手机快照不可用，本地字数已保留。");
+    rerender(<NovelDailyGoalCard state={goalState({ snapshotPublication: "published" })} onOpenSettings={vi.fn()} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    rerender(<NovelDailyGoalCard state={goalState({ snapshotPublication: "pending" })} error="真实读取错误" onOpenSettings={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toBe("真实读取错误");
+    expect(screen.getByRole("status").textContent).toBe("字数已在本地记录，待手机快照发布。");
+  });
+
   it("renders split words, progress and remaining gap", () => {
     render(<NovelDailyGoalCard state={goalState()} onOpenSettings={vi.fn()} />);
 

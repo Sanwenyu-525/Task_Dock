@@ -6,6 +6,7 @@ pub(super) fn build_import_plan_in_conn(
     project_id: &str,
     request: NovelImportPreviewRequest,
 ) -> AppResult<CachedPlan> {
+    let restore_epoch = source_restore_epoch(conn)?;
     let mode = request
         .mode
         .clone()
@@ -357,6 +358,7 @@ pub(super) fn build_import_plan_in_conn(
         &plan_files,
         &items,
         &cached_files,
+        restore_epoch.as_deref(),
     );
     let plan = NovelImportPlan {
         plan_id: plan_id.clone(),
@@ -373,6 +375,7 @@ pub(super) fn build_import_plan_in_conn(
 
     Ok(CachedPlan {
         project_id: project_id.to_string(),
+        restore_epoch,
         expires_at: Instant::now() + PLAN_TTL,
         request,
         plan,

@@ -6,6 +6,9 @@
 //
 // 手机端只读：这里只做解析、分组、搜索、状态派生与本地 seen 比较，不产生任何写入。
 
+import type { NovelDraftOutboxMap } from "./novelDraftOutbox";
+import { validNovelDraftDestination } from "./sync/novelDraftDestination";
+
 export type CompanionKind = "character" | "location" | "worldview" | "timeline";
 
 export const COMPANION_KINDS: readonly CompanionKind[] = [
@@ -432,18 +435,36 @@ export type ReviewPhoneStatus = "pending" | "returned" | "resolved";
 
 export const REVIEW_STATUS_LABEL: Record<ReviewPhoneStatus, string> = {
   pending: "待修改",
-  returned: "已回传待复核",
+  returned: "已提交待接收/复核",
   resolved: "已解决",
 };
 
 export const RESOLVED_ISSUE_STATUSES = new Set(["fixed", "wont_fix", "false_positive"]);
 
+/** 本机发送记录只证明曾提交，不是电脑收件回执。旧授权/本机保留不可冒充已提交。 */
+export function collectSubmittedReviewIssueIds(
+  outbox: NovelDraftOutboxMap | null | undefined,
+  projectId: string,
+  destination: string | null | undefined,
+  mirrorDestination: string | null | undefined,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  const verified = validNovelDraftDestination(destination);
+  // 同一个本机小说 id 也可能来自旧电脑镜像；当前镜像与发送授权必须一致。
+  if (!verified || mirrorDestination !== verified) return ids;
+  for (const record of Object.values(outbox?.[projectId] ?? {})) {
+    if (record.projectId !== projectId || record.held || record.destination !== verified || record.status !== "pending") continue;
+    for (const id of record.reviewIssueIds ?? []) if (id) ids.add(id);
+  }
+  return ids;
+}
+
 /**
  * 派生手机端意见状态：
  * 1. 快照状态 fixed/wont_fix/false_positive → resolved（只读）；
- * 2. 未关闭且本机 outbox 记录的 reviewIssueIds 关联该 issue → returned；
+ * 2. 未关闭且已确认当前授权的本机发送记录关联该 issue → returned（不表示电脑已收到）；
  * 3. 其余 pending。
- * returnedIssueIds 由调用方从本机草稿 outbox 记录聚合。
+ * returnedIssueIds 只能来自 collectSubmittedReviewIssueIds 的已核准本机记录。
  */
 export function deriveReviewPhoneStatus(
   issue: Pick<CompanionReviewIssue, "id" | "status">,
@@ -497,35 +518,31 @@ function normalizeParagraphText(text: string): string {
 }
 
 /**
- * 定位意见对应段落：优先合法的 issue.paragraphIndex；否则用 evidence 首行
- * （先全文、再前 12 个字符）在段落中查找。找不到返回 -1。
+ * Locate the actual current text, not a guessed desktop paragraph number.
+ * Desktop's paragraph estimate can differ from the mobile line splitter or
+ * refer to an old draft. With evidence, require a unique complete first
+ * evidence line; a repeated quote or a shared 12-character prefix cannot
+ * prove the intended paragraph. Without evidence, the recorded paragraph is
+ * useful only for an explicit approximate user navigation, not a marker.
  */
 export function locateReviewParagraph(
   issue: Pick<CompanionReviewIssue, "paragraphIndex" | "evidence">,
   paragraphs: readonly string[],
 ): number {
-  if (
-    Number.isInteger(issue.paragraphIndex) &&
-    issue.paragraphIndex !== null &&
-    issue.paragraphIndex >= 0 &&
-    issue.paragraphIndex < paragraphs.length &&
-    normalizeParagraphText(paragraphs[issue.paragraphIndex] ?? "").length > 0
-  ) {
-    return issue.paragraphIndex;
+  const full = normalizeParagraphText(normalizeEvidenceKey(issue.evidence));
+  if (!full) {
+    const recorded=issue.paragraphIndex;
+    return recorded!==null && Number.isInteger(recorded) && recorded>=0 && recorded<paragraphs.length &&
+      normalizeParagraphText(paragraphs[recorded]??"").length>0 ? recorded : -1;
   }
-
-  const key = normalizeEvidenceKey(issue.evidence);
-  if (!key) return -1;
-  const full = normalizeParagraphText(key);
-  const prefix = full.slice(0, 12);
-  const candidates = [full, prefix].filter((item) => item.length > 0);
-  for (const candidate of candidates) {
-    for (let i = 0; i < paragraphs.length; i += 1) {
-      const para = normalizeParagraphText(paragraphs[i] ?? "");
-      if (para && para.includes(candidate)) return i;
+  let match=-1;
+  for(let i=0;i<paragraphs.length;i++){
+    if(normalizeParagraphText(paragraphs[i]??"").includes(full)){
+      if(match>=0)return -1;
+      match=i;
     }
   }
-  return -1;
+  return match;
 }
 
 // ── 本机 seen / ack 比较 ───────────────────────────────────────────────────

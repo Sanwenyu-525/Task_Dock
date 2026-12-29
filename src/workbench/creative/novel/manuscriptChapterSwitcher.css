@@ -1,7 +1,4 @@
-//! 章节切换下拉（正文卡顶栏「第 N 章」触发器）。
-//!
-//! 设计对齐原型 `#chap-menu`：按卷分组列出全书章节，当前章品牌高亮边框 +
-//! 打勾；键盘 ↑/↓ 移动、Enter 选中、Esc / 外部点击关闭。样式只复用全局 Token。
+/* 章节切换菜单：按卷分组，使用公共浮层定位。 */
 
 .msx-switcher {
   position: relative;
@@ -14,7 +11,9 @@
   align-items: center;
   gap: var(--space-1-5);
   min-height: 28px;
-  max-width: 280px;
+  /* 顶栏位置区在窄窗会继续压缩，按钮不得按长标题的 intrinsic width 溢出。 */
+  min-width: 0;
+  max-width: min(100%, 280px);
   padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -53,24 +52,16 @@
   color: var(--text-tertiary);
 }
 
+/* 外壳定位、表面及层级继承公共 Popover；这里只限制分组章节列表自身滚动。 */
 .msx-switcher-menu {
-  position: absolute;
-  top: calc(100% + var(--space-1-5));
-  left: 0;
-  z-index: var(--z-menu);
-  width: min(304px, calc(100vw - 16px));
-  max-height: min(432px, calc(100vh - 80px));
+  position: relative;
+  box-sizing: border-box;
+  width: min(304px, var(--popover-max-w, calc(100vw - 16px)));
+  max-height: min(432px, var(--popover-max-h, calc(100vh - 16px)));
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--surface-overlay);
-  box-shadow: var(--elev-3);
-}
-
-.msx-switcher-menu[hidden] {
-  display: none;
 }
 
 .msx-switcher-group {
@@ -118,8 +109,14 @@
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
-  outline: none;
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+/* 键盘焦点独立于当前章选中态，且不增加控件尺寸。 */
+.msx-switcher-trigger:focus-visible,
+.msx-switcher-option:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
 }
 
 .msx-switcher-option:hover,

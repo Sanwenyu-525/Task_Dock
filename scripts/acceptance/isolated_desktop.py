@@ -1,6 +1,9 @@
 """Run a Windows acceptance command and its children on a private Win32 desktop."""
 
 import os
+import ctypes
+from datetime import datetime, timezone
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -118,6 +121,100 @@ def check_pid(pid):
         job.Close()
 
 
+def spawn_owned(pid_file_arg, command):
+    """Spawn an exact executable, suspended, in this already-verified desktop/Job.
+
+    Publish identity only after assigning/checking the real candidate process.
+    Never resume a process whose image, desktop launcher, or Job cannot be proven.
+    """
+    current, _ = check_desktop()
+    check_pid(os.getpid())
+    win32api.SetErrorMode(win32con.SEM_FAILCRITICALERRORS | win32con.SEM_NOGPFAULTERRORBOX)
+    if not command:
+        raise ValueError("Owned launch requires an executable")
+    executable = Path(command[0])
+    if not executable.is_absolute():
+        raise ValueError("Owned launch requires an absolute executable path")
+    executable = executable.resolve(strict=True)
+    if not executable.is_file() or executable.suffix.casefold() != ".exe":
+        raise ValueError("Owned launch requires an existing .exe")
+    data_dir = Path(os.environ["TASK_DOCK_DATA_DIR"]).resolve()
+    pid_file = Path(pid_file_arg)
+    if (not pid_file.is_absolute() or pid_file.parent.resolve() != data_dir.parent
+            or not pid_file.parent.is_dir() or pid_file.exists()):
+        raise ValueError("Owned PID record must be a new file in the private run directory")
+
+    job = win32job.OpenJobObject(win32job.JOB_OBJECT_QUERY | win32job.JOB_OBJECT_ASSIGN_PROCESS,
+                                 False, current)
+    process = thread = None
+    std_handles = []
+    finished = False
+    try:
+        startup = win32process.STARTUPINFO()
+        startup.lpDesktop = "WinSta0\\" + current
+        startup.dwFlags = win32con.STARTF_USESTDHANDLES
+        caller = win32api.GetCurrentProcess()
+        for field, stream in (("hStdInput", sys.stdin), ("hStdOutput", sys.stdout), ("hStdError", sys.stderr)):
+            handle = win32api.DuplicateHandle(caller, msvcrt.get_osfhandle(stream.fileno()), caller,
+                                              0, True, win32con.DUPLICATE_SAME_ACCESS)
+            std_handles.append(handle)
+            setattr(startup, field, handle)
+        argv = [str(executable), *command[1:]]
+        process, thread, pid, _ = win32process.CreateProcess(
+            str(executable), subprocess.list2cmdline(argv), None, None, True,
+            win32con.CREATE_SUSPENDED | win32con.CREATE_NO_WINDOW,
+            dict(os.environ), os.getcwd(), startup)
+
+        # Query the actual image of the still-suspended process, not an arbitrary matching name.
+        image_path = ctypes.create_unicode_buffer(32768)
+        length = ctypes.c_uint32(len(image_path))
+        query = ctypes.WinDLL("kernel32", use_last_error=True).QueryFullProcessImageNameW
+        query.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_uint32)]
+        query.restype = ctypes.c_int
+        if not query(int(process), 0, image_path, ctypes.byref(length)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        observed = Path(image_path.value).resolve(strict=True)
+        if os.path.normcase(str(observed)) != os.path.normcase(str(executable)):
+            raise RuntimeError("Owned executable image mismatch")
+
+        # Inherited membership is valid; otherwise assign explicitly while still suspended.
+        if not win32job.IsProcessInJob(process, job):
+            win32job.AssignProcessToJobObject(job, process)
+        if not win32job.IsProcessInJob(process, job):
+            raise RuntimeError("Candidate is not a member of this acceptance Job")
+        # The outer launcher owns the lifetime handle. Holding this extra Job
+        # handle while waiting on a long-lived candidate would prevent
+        # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE from firing when the driver exits.
+        job.Close()
+        job = None
+        record = {"pid": pid, "path": str(observed), "desktop": current,
+                  "launcherPid": os.getpid(), "jobVerifiedBeforeResume": True,
+                  "checkedAt": datetime.now(timezone.utc).isoformat()}
+        # Exclusive creation: stale identity must not be reused/overwritten.
+        with pid_file.open("x", encoding="utf-8") as stream:
+            json.dump(record, stream)
+            stream.flush()
+        if win32process.ResumeThread(thread) != 1:
+            raise RuntimeError("Owned candidate was not in the expected suspended state")
+        while win32event.WaitForSingleObject(process, 500) == win32event.WAIT_TIMEOUT:
+            pass
+        result = win32process.GetExitCodeProcess(process)
+        finished = True
+        return result
+    finally:
+        try:
+            if (process is not None and not finished and
+                    win32event.WaitForSingleObject(process, 0) == win32event.WAIT_TIMEOUT):
+                # This is the exact handle we created, never an external process-name lookup.
+                win32process.TerminateProcess(process, 2)
+        finally:
+            for handle in [thread, process, *std_handles]:
+                if handle is not None:
+                    handle.Close()
+            if job is not None:
+                job.Close()
+
+
 def check_port(port):
     """An open loopback port can belong to a completely different user's desktop."""
     if not 0 < port <= 65535:
@@ -142,6 +239,8 @@ def main(args):
     if len(args) == 2 and args[0] == "--check-pid":
         check_pid(int(args[1]))
         return 0
+    if len(args) >= 3 and args[0] == "--spawn-owned":
+        return spawn_owned(args[1], args[2:])
     if len(args) < 2 or args[0] not in ("--", "--child"):
         raise ValueError("用法: python scripts/acceptance/isolated_desktop.py -- <exe> [args...]")
     command = args[1:]

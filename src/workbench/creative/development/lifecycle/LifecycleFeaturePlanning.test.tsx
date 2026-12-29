@@ -8,7 +8,7 @@ import { lifecyclePage } from "./lifecycleFixtures.testHelpers";
 import { planningDetail, planningFeature, planningIssue, planningLink, planningRequirement } from "./featurePlanningFixtures.testHelpers";
 
 const api = vi.hoisted(() => ({ queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn(), collabIssueGet: vi.fn(),
-  createLifecycleFeature: vi.fn(), linkLifecycleObjects: vi.fn() }));
+  createLifecycleFeature: vi.fn(), queryLifecycleFeatureCreationReceipt: vi.fn(), queryLifecycleLinks: vi.fn(), linkLifecycleObjects: vi.fn() }));
 vi.mock("../../../../lib/developmentLifecycle", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycle")>(),
   queryLifecycleItems: api.queryLifecycleItems, queryLifecycleObject: api.queryLifecycleObject,
@@ -16,16 +16,26 @@ vi.mock("../../../../lib/developmentLifecycle", async (original) => ({
 vi.mock("../../../../lib/developmentLifecycleTrace", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleTrace")>(),
   createLifecycleFeature: api.createLifecycleFeature, linkLifecycleObjects: api.linkLifecycleObjects,
+  queryLifecycleFeatureCreationReceipt: api.queryLifecycleFeatureCreationReceipt, queryLifecycleLinks: api.queryLifecycleLinks,
 }));
 vi.mock("../../../../lib/collab", async (original) => ({
   ...await original<typeof import("../../../../lib/collab")>(), collabIssueGet: api.collabIssueGet,
 }));
 import { LifecycleObjectDetail } from "./LifecycleObjectDetail";
 import { LifecycleWorkspace } from "./LifecycleWorkspace";
+import { FeatureCreationStoreContext, createFeatureCreationStore } from "./featureCreationPending";
+import type { ReactNode } from "react";
+
+function isolatedRender(element: ReactNode) {
+  const store = createFeatureCreationStore();
+  return render(element, { wrapper: ({ children }) => <FeatureCreationStoreContext.Provider value={store}>
+    {children}
+  </FeatureCreationStoreContext.Provider> });
+}
 
 function renderDetail(detail = planningDetail(), readOnly = false) {
   const props = { detail, readOnly, plans: lifecyclePage().plans, onSelect: vi.fn(), onClose: vi.fn(), onChanged: vi.fn() };
-  return { ...render(<LifecycleObjectDetail {...props} />), props };
+  return { ...isolatedRender(<LifecycleObjectDetail {...props} />), props };
 }
 
 function renderWorkspace(detail = planningDetail(), features = [planningFeature()], plans: LifecyclePlan[] = [
@@ -41,7 +51,7 @@ function renderWorkspace(detail = planningDetail(), features = [planningFeature(
     : state.detail);
   const props = { workspaceProjectId: "root-a", workspaceProjectTitle: "文件工具", active: true, archived: false,
     onPlans: vi.fn(), onOpenFeature: vi.fn(), onNotice: vi.fn() };
-  return { ...render(<LifecycleWorkspace {...props} />), props, state };
+  return { ...isolatedRender(<LifecycleWorkspace {...props} />), props, state };
 }
 
 async function openPlanning() {
@@ -73,6 +83,8 @@ function savedSource(source: LifecycleDetail, target: WorkItem) {
 beforeEach(() => {
   localStorage.clear(); vi.resetAllMocks();
   api.collabIssueGet.mockResolvedValue(planningIssue());
+  api.queryLifecycleFeatureCreationReceipt.mockResolvedValue({ state: "notObserved" });
+  api.queryLifecycleLinks.mockResolvedValue({ links: [planningLink()], truncated: false });
 });
 afterEach(cleanup);
 
@@ -244,6 +256,9 @@ describe("需求进入功能规划的明确确认与结果", () => {
     const latest = { ...props.detail, item: { ...props.detail.item, nativeRevision: 4,
       nativeStatus: { namespace: "issue", value: "open", label: "重新打开" } }, description: "其他人随后更新的正文" };
     rerender(<LifecycleObjectDetail {...props} detail={latest} />);
+    api.queryLifecycleObject.mockImplementation(async ref => ref.kind === "feature"
+      ? { item: persisted, description: "", relations: [], relationsTruncated: false } : latest);
+    api.queryLifecycleLinks.mockResolvedValue({ links: [planningLink(persisted)], truncated: false });
     api.createLifecycleFeature.mockResolvedValue({ featureId: persisted.ref.id, link: planningLink(persisted), replayed: true });
     await userEvent.click(within(dialog).getByRole("button", { name: "重试并找回保存结果" }));
     await waitFor(() => expect(api.createLifecycleFeature).toHaveBeenCalledTimes(3));
@@ -252,7 +267,7 @@ describe("需求进入功能规划的明确确认与结果", () => {
     expect(screen.getByText(persisted.ref.id)).toBeTruthy();
   });
 
-  it("首次 IPC 异常实际未提交，原请求重试明确 CONFLICT 后才允许重读草稿并改用新 revision", async () => {
+  it("首次 IPC 异常未提交：精确重试冲突、两次未见回执与更高来源 revision 后才允许重读草稿并改用新 revision", async () => {
     const { state } = renderWorkspace();
     api.createLifecycleFeature.mockRejectedValueOnce(new AppError("首次通信中断", { code: "IPC_ERROR" }))
       .mockRejectedValueOnce(new AppError("原请求未提交且版本已变化", { code: "CONFLICT" }));
@@ -263,8 +278,14 @@ describe("需求进入功能规划的明确确认与结果", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "重试并找回保存结果" }));
     await within(dialog).findByText("原请求未提交且版本已变化");
     expect(api.createLifecycleFeature.mock.calls[1][0]).toEqual(api.createLifecycleFeature.mock.calls[0][0]);
-    expect(within(dialog).getByRole("textbox", { name: "功能目标（必填）" })).toHaveProperty("disabled", false);
+    const original = api.createLifecycleFeature.mock.calls[0][0];
+    expect(within(dialog).getByRole("textbox", { name: "功能目标（必填）" })).toHaveProperty("disabled", true);
+    expect(within(dialog).queryByRole("button", { name: "重新读取并核对" })).toBeNull();
     state.detail = { ...state.detail, item: { ...state.detail.item, nativeRevision: 4 } };
+    await userEvent.click(within(dialog).getByRole("button", { name: "核对本次保存回执" }));
+    await waitFor(() => expect(api.queryLifecycleFeatureCreationReceipt).toHaveBeenCalledTimes(2));
+    expect(api.queryLifecycleFeatureCreationReceipt.mock.calls.map(call => call[0])).toEqual([original, original]);
+    await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "功能目标（必填）" })).toHaveProperty("disabled", false));
     await userEvent.click(within(dialog).getByRole("button", { name: "重新读取并核对" }));
     await within(dialog).findByText("已读取最新来源，草稿已保留");
     expect(within(dialog).getByRole("textbox", { name: "功能目标（必填）" })).toHaveProperty("value", "需要保留的规划目标");
@@ -274,6 +295,108 @@ describe("需求进入功能规划的明确确认与结果", () => {
     expect(api.createLifecycleFeature.mock.calls[2][0]).toEqual(expect.objectContaining({ expectedIssueRevision: 4, title: "需要保留的规划目标" }));
     expect(api.createLifecycleFeature.mock.calls[2][0].operationId).not.toBe(api.createLifecycleFeature.mock.calls[0][0].operationId);
     await screen.findByText("功能规划已保存");
+  });
+});
+
+describe("R16 原始创建请求与只读历史回执", () => {
+  it("仅创建恢复为只读时仍保留原详情其他可用动作", async () => {
+    const detail = planningDetail();
+    detail.item.actions = [{ id: "start", enabled: true }];
+    isolatedRender(<LifecycleObjectDetail detail={detail} plans={lifecyclePage().plans}
+      readOnly={false} featureCreationReadOnly onClose={vi.fn()} onChanged={vi.fn()} onSelect={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "规划为功能" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "开始处理" })).toBeTruthy();
+    expect(api.createLifecycleFeature).not.toHaveBeenCalled();
+  });
+
+  it("当前项目归档后读取已提交历史 ID，不再写入，真实当前功能与关系核对后才允许导航", async () => {
+    const { props, state, rerender } = renderWorkspace();
+    const persisted = planningFeature("archived-before-receipt");
+    state.features = [persisted];
+    api.createLifecycleFeature.mockRejectedValueOnce(new AppError("写后回执丢失", { code: "TIMEOUT" }));
+    api.queryLifecycleFeatureCreationReceipt.mockResolvedValue({ state: "committed",
+      historicalReceipt: { featureId: persisted.ref.id, linkId: "link-a" } });
+    api.queryLifecycleLinks.mockResolvedValue({ links: [planningLink(persisted)], truncated: false });
+    const dialog = await openPlanning();
+    await userEvent.click(within(dialog).getByRole("button", { name: "创建功能并关联需求" }));
+    await within(dialog).findByText("写后回执丢失");
+    const original = api.createLifecycleFeature.mock.calls[0][0];
+    rerender(<LifecycleWorkspace {...props} archived />);
+    expect(within(dialog).queryByRole("button", { name: "重试并找回保存结果" })).toBeNull();
+    const detailReadsBefore = api.queryLifecycleObject.mock.calls.length;
+    await userEvent.click(within(dialog).getByRole("button", { name: "核对本次保存回执" }));
+    expect(api.queryLifecycleFeatureCreationReceipt).toHaveBeenCalledWith(original);
+    await within(dialog).findByText("功能规划已保存");
+    expect(api.queryLifecycleObject.mock.calls.slice(detailReadsBefore).map(call => call[0])).toEqual([persisted.ref]);
+    expect(api.queryLifecycleLinks).toHaveBeenCalledWith(persisted.ref, 200);
+    expect(api.createLifecycleFeature).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(dialog).getByRole("button", { name: "在项目规划中打开" }));
+    expect(props.onOpenFeature).toHaveBeenCalledWith(persisted.ref, state.detail.item.ref);
+  });
+
+  it("真实工作项刷新卸载表单后，同根归档来源仍可重新进入原请求的只读核对", async () => {
+    const { props, rerender } = renderWorkspace();
+    api.createLifecycleFeature.mockRejectedValueOnce(new AppError("原保存响应未知", { code: "TIMEOUT" }));
+    const dialog = await openPlanning();
+    await userEvent.click(within(dialog).getByRole("button", { name: "创建功能并关联需求" }));
+    await within(dialog).findByText("原保存响应未知");
+    const original = api.createLifecycleFeature.mock.calls[0][0];
+    await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    rerender(<LifecycleWorkspace {...props} archived />);
+    const source = await screen.findByRole("dialog", { name: "导出中文文件名" });
+    await userEvent.click(await within(source).findByRole("button", { name: "核对功能创建回执" }));
+    const recovery = screen.getByRole("dialog", { name: "需求进入功能规划" });
+    expect(within(recovery).getByRole("textbox", { name: "功能目标（必填）" })).toHaveProperty("value", original.title);
+    expect(within(recovery).queryByRole("button", { name: "重试并找回保存结果" })).toBeNull();
+    await userEvent.click(within(recovery).getByRole("button", { name: "核对本次保存回执" }));
+    await within(recovery).findByText(/尚未观察到提交回执/);
+    expect(api.queryLifecycleFeatureCreationReceipt).toHaveBeenCalledWith(original);
+    expect(api.createLifecycleFeature).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["removed", "truncated", "wrongScope", "readError"] as const)(
+    "历史确已提交但当前对象核对为 %s 时不伪造或导航到原关系", async (kind) => {
+      const { props } = renderWorkspace();
+      const target = planningFeature();
+      api.createLifecycleFeature.mockRejectedValueOnce(new AppError("写后通信中断", { code: "IPC_ERROR" }));
+      api.queryLifecycleFeatureCreationReceipt.mockResolvedValue({ state: "committed",
+        historicalReceipt: { featureId: target.ref.id, linkId: "link-a" } });
+      if (kind === "readError") api.queryLifecycleLinks.mockRejectedValue(new AppError("当前读取失败", { code: "NOT_FOUND" }));
+      else api.queryLifecycleLinks.mockResolvedValue({ links: kind === "wrongScope" ? [{
+        ...planningLink(), workspaceProjectId: "other-root",
+      }] : [], truncated: kind === "truncated" });
+      const dialog = await openPlanning();
+      await userEvent.click(within(dialog).getByRole("button", { name: "创建功能并关联需求" }));
+      await within(dialog).findByText("写后通信中断");
+      await userEvent.click(within(dialog).getByRole("button", { name: "核对本次保存回执" }));
+      await within(dialog).findByText("历史回执已确认：曾成功提交功能");
+      await waitFor(() => expect(within(dialog).queryByText("正在核对当前功能与追溯关系…")).toBeNull());
+      expect(within(dialog).getByText(target.ref.id)).toBeTruthy();
+      expect(within(dialog).getByText("link-a")).toBeTruthy();
+      expect(within(dialog).queryByRole("button", { name: "查看功能详情" })).toBeNull();
+      expect(props.onOpenFeature).not.toHaveBeenCalled();
+      expect(api.createLifecycleFeature).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("首次未见回执与来源 revision 读取之间发生提交时，第二次观察恢复真实历史而不解锁新写", async () => {
+    const { state } = renderWorkspace();
+    api.createLifecycleFeature.mockRejectedValueOnce(new AppError("原响应未知", { code: "TIMEOUT" }))
+      .mockRejectedValueOnce(new AppError("原版本冲突", { code: "CONFLICT" }));
+    api.queryLifecycleFeatureCreationReceipt.mockResolvedValueOnce({ state: "notObserved" })
+      .mockResolvedValueOnce({ state: "committed", historicalReceipt: { featureId: "feature-a", linkId: "link-a" } });
+    const dialog = await openPlanning();
+    await userEvent.click(within(dialog).getByRole("button", { name: "创建功能并关联需求" }));
+    await within(dialog).findByText("原响应未知");
+    const original = api.createLifecycleFeature.mock.calls[0][0];
+    await userEvent.click(within(dialog).getByRole("button", { name: "重试并找回保存结果" }));
+    await within(dialog).findByText("原版本冲突");
+    state.detail = { ...state.detail, item: { ...state.detail.item, nativeRevision: 4 } };
+    await userEvent.click(within(dialog).getByRole("button", { name: "核对本次保存回执" }));
+    await within(dialog).findByText("功能规划已保存");
+    expect(api.queryLifecycleFeatureCreationReceipt.mock.calls.map(call => call[0])).toEqual([original, original]);
+    expect(api.createLifecycleFeature.mock.calls.map(call => call[0])).toEqual([original, original]);
+    expect(within(dialog).queryByRole("button", { name: "创建功能并关联需求" })).toBeNull();
   });
 });
 

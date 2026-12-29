@@ -12,7 +12,7 @@ use tauri::State;
 
 mod deletion;
 mod reads;
-mod store;
+pub(super) mod store;
 pub(crate) use deletion::*;
 pub use reads::*;
 pub use store::*;
@@ -43,17 +43,22 @@ pub struct ObjectResearchRecord {
 pub struct ObjectResearchPage {
     pub items: Vec<ObjectResearchRecord>,
     pub has_more: bool,
+    pub supports_request_id: bool,
+    pub supports_pending_operations: bool,
 }
 
 #[tauri::command]
-pub fn novel_object_research_save(
-    db: State<'_, Arc<Db>>,
+pub fn novel_object_research_save<R:tauri::Runtime>(
+    webview:tauri::Webview<R>, db: State<'_, Arc<Db>>,
     project_id: String,
     target_kind: String,
     target_id: String,
     source: ObjectResearchSourceDraft,
+    request_id: Option<String>,
+    pending_guard: Option<super::novel_pending_operations::DispatchGuard>,
 ) -> AppResult<ObjectResearchRecord> {
-    save_object_research_impl(&db, &project_id, &target_kind, &target_id, source)
+    if pending_guard.is_some(){crate::development_lifecycle::links::require_receipt_webview(&webview,"调研原请求")?;}
+    store::save_object_research_guarded(&db, &project_id, &target_kind, &target_id, source, request_id.as_deref(),pending_guard.as_ref())
 }
 
 #[tauri::command]
@@ -87,7 +92,7 @@ pub fn novel_object_research_note(
     })
 }
 
-fn target_descriptor(kind: &str) -> AppResult<(&'static str, &'static str)> {
+pub(super) fn target_descriptor(kind: &str) -> AppResult<(&'static str, &'static str)> {
     match kind {
         "worldview" => Ok(("novel_worldview_entries", "name")),
         "timeline_event" => Ok(("novel_timeline_events", "title")),

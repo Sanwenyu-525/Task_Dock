@@ -34,6 +34,7 @@ pub fn row_to_ref(row: &rusqlite::Row) -> rusqlite::Result<NovelEntityRef> {
         chapter_created_at: row.get("chapter_created_at")?,
         volume_created_at: row.get("volume_created_at")?,
         chapter_exists: row.get::<_, i64>("chapter_exists")? != 0,
+        chapter_available: row.get::<_, bool>("chapter_available")?,
     })
 }
 
@@ -48,6 +49,8 @@ pub const REF_SELECT: &str = "
            c.sort_order AS chapter_sort_order,
            c.created_at AS chapter_created_at,
            CASE WHEN c.id IS NOT NULL THEN 1 ELSE 0 END AS chapter_exists,
+           EXISTS(SELECT 1 FROM novel_active_chapters a
+                  WHERE a.id = r.chapter_id AND a.project_id = r.project_id) AS chapter_available,
            COALESCE(
              (SELECT name FROM novel_characters WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'character'),
              (SELECT name FROM novel_worldview_entries WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'worldview')

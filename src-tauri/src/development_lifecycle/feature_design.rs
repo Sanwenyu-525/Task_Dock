@@ -1,5 +1,6 @@
 //! Feature design materials are Visual Workbench documents with an explicit illustrates link.
 mod query;
+pub mod review;
 
 use super::links::{guard, operation_replay, record_operation, request_digest};
 use crate::collab::{
@@ -85,6 +86,8 @@ pub struct FeatureDesignDocument {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeatureDesignPage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_state: Option<String>,
     pub items: Vec<FeatureDesignDocument>,
     pub total: i64,
     pub page: i64,
@@ -146,7 +149,14 @@ pub fn list(db: &Db, request: &FeatureDesignQuery) -> AppResult<FeatureDesignPag
     db.with_read(|conn| {
         let tx = conn.unchecked_transaction()?;
         let (_, read_only) = request.scope.feature_state(&tx, &Actor::ui())?;
-        let page = query::page(&tx, request, read_only)?;
+        let mut page = query::page(&tx, request, read_only)?;
+        if matches!(request.mode, ListMode::Linked)
+            && request.document_id.is_none()
+            && request.query.is_none()
+            && page.total <= 100
+        {
+            page.review_state = Some(review::page(&tx, &request.scope, 1)?.state);
+        }
         tx.commit()?;
         Ok(page)
     })

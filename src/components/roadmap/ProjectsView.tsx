@@ -16,7 +16,10 @@ import { ConfirmDialog, EmptyState } from "../ui";
 import {
   PLANNING_PROJECT_STATUS_LABELS,
   type PlanningPlan,
+  type PlanDeletePreview,
+  planningPreviewPlanDelete,
 } from "../../lib/bridge";
+import { errorMessage } from "../../lib/errors";
 import { usePlanningStore } from "../../store/usePlanningStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useProjectContext } from "../../workbench/ProjectContext";
@@ -28,6 +31,77 @@ import { PlanningProgressBar, findScrollParent } from "./PlanningBits";
 export interface ProjectsViewProps {
   onOpenFeatures: () => void;
   onOpenMilestones: () => void;
+}
+
+// Backend impact categories are deliberately displayed as records, links or
+// preservation effects, not summed into a misleading number of objects.
+const PLAN_DELETE_GROUPS = [
+  { title: "删除记录", labels: {
+    milestonesDeleted: "计划节点（阶段 / 里程碑）", featuresDeleted: "功能", stepsDeleted: "开发步骤",
+    activityDeleted: "规划活动记录", issuesDeleted: "需求 / 问题", evidenceDeleted: "协作证据记录",
+    collabPlansDeleted: "协作方案", visualDocsDeleted: "可视化文档", visualAssetsDeleted: "可视化资产记录",
+    aiJobsDeleted: "AI 任务记录", visualVersionsDeleted: "可视化历史版本", importRecordsDeleted: "需求导入关联记录",
+  } },
+  { title: "解除关联", labels: {
+    issueLinksDeleted: "需求关联", collabPlanLinksDeleted: "协作方案关联", visualLinksDeleted: "可视化关联",
+    issueFeatureLinksDeleted: "需求与功能关联", issueTaskLinksDeleted: "需求与任务关联",
+    issueItemLinksDeleted: "需求与事项关联", issueCapabilityLinksDeleted: "需求与能力关联",
+    taskScheduleLinksDeleted: "任务排期关联", planDependenciesDeleted: "阶段依赖",
+    collabPlansDetached: "保留的协作方案解除需求关联", visualDocsDetached: "保留的可视化文档解除方案关联",
+    visualAssetsDetached: "保留的可视化资产解除文档关联", aiJobsDetached: "保留的 AI 任务解除方案 / 文档关联",
+    releaseRetrosDetached: "保留的版本复盘解除计划 / 需求关联",
+    capabilityRequirementsDetached: "能力需求解除阶段关联", deliverablesDetached: "交付物解除阶段关联",
+  } },
+  { title: "保留与补建", labels: {
+    planVersionsPreserved: "保留计划历史版本", tasksPreserved: "保留任务",
+    workspaceTaskMembershipsAdded: "补建项目任务关联",
+  } },
+] as const;
+
+const planDeleteKnownKeys = new Set<string>(PLAN_DELETE_GROUPS.flatMap((group) => Object.keys(group.labels)));
+
+function validPlanDeletePreview(preview: PlanDeletePreview, projectId: string, plan: PlanningPlan): boolean {
+  if (!preview || preview.projectId !== projectId || preview.planId !== plan.id ||
+      preview.archived !== plan.archived || !Number.isSafeInteger(preview.planRevision) || preview.planRevision < 0 ||
+      !Number.isSafeInteger(preview.rootRevision) || preview.rootRevision < 0 ||
+      typeof preview.title !== "string" || typeof preview.isActive !== "boolean" ||
+      (preview.successorId !== null && typeof preview.successorId !== "string") ||
+      (preview.blocked !== null && typeof preview.blocked !== "string") ||
+      typeof preview.requiresChecked !== "boolean" || typeof preview.previewHash !== "string" ||
+      !/^[0-9a-f]{64}$/.test(preview.previewHash) ||
+      !Array.isArray(preview.impact)) return false;
+  const seen = new Set<string>();
+  for (const entry of preview.impact) {
+    if (!entry || typeof entry.key !== "string" || seen.has(entry.key) ||
+        !Number.isSafeInteger(entry.count) || entry.count < 0 || typeof entry.requiresChecked !== "boolean" ||
+        (entry.count > 0 && !planDeleteKnownKeys.has(entry.key))) return false;
+    seen.add(entry.key);
+  }
+  return [...planDeleteKnownKeys].every((key) => seen.has(key)) &&
+    preview.requiresChecked === preview.impact.some((entry) => entry.count > 0 && entry.requiresChecked);
+}
+
+type PlanDeletion = { plan: PlanningPlan } & (
+  | { phase: "loading" }
+  | { phase: "ready" | "submitting"; preview: PlanDeletePreview }
+  | { phase: "error"; message: string }
+);
+
+function PlanDeleteImpact({ preview, successorName }: { preview: PlanDeletePreview; successorName?: string }) {
+  const counts = new Map(preview.impact.map((entry) => [entry.key, entry.count]));
+  return <div className="planning-delete-impact">
+    <p>确定删除计划「{preview.title}」？删除不可撤销。</p>
+    {preview.blocked ? <p role="alert">{preview.blocked}。</p> : null}
+    {preview.successorId ? <p>继任计划：{successorName ?? "#" + preview.successorId.slice(0, 8)}</p> : null}
+    {PLAN_DELETE_GROUPS.map((group) => {
+      const rows = Object.entries(group.labels).filter(([key]) => (counts.get(key) ?? 0) > 0);
+      return rows.length ? <section key={group.title}>
+        <strong>{group.title}</strong>
+        <ul>{rows.map(([key, label]) => <li key={key}><span>{label}：</span><strong>{counts.get(key)}</strong></li>)}</ul>
+      </section> : null;
+    })}
+    {preview.requiresChecked ? <p className="planning-delete-impact-note">本次涉及协作数据，请核对以上影响后再确认。</p> : null}
+  </div>;
 }
 
 function planProgressText(p: PlanningPlan): string {
@@ -46,7 +120,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
   const loadedForPlan = usePlanningStore((s) => s.loadedForPlan);
   const selectPlan = usePlanningStore((s) => s.selectPlan);
   const archivePlan = usePlanningStore((s) => s.archivePlan);
-  const deletePlan = usePlanningStore((s) => s.deletePlan);
+  const deletePlanChecked = usePlanningStore((s) => s.deletePlanChecked);
   const milestones = usePlanningStore((s) => s.milestones);
   const milestonesLoading = usePlanningStore((s) => s.milestonesLoading);
   const activity = usePlanningStore((s) => s.activity);
@@ -59,7 +133,10 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
 
   /** null = 列表态；非空 = 页面内编辑态（只编辑当前项目范围内的计划）。 */
   const [editor, setEditor] = useState<{ plan: PlanningPlan } | null>(null);
-  const [deletingPlan, setDeletingPlan] = useState<PlanningPlan | null>(null);
+  const [deletion, setDeletion] = useState<PlanDeletion | null>(null);
+  const deletionTicket = useRef<symbol | null>(null);
+  const [actionPending, setActionPending] = useState(false);
+  const actionPendingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   /** 进入编辑前列表的滚动位置：返回时恢复，避免用户回到列表顶部。 */
   const listScrollTop = useRef(0);
@@ -74,9 +151,38 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
   );
   // 数据已加载的计划（可来自计划版本之外的同项目计划，显示层以 Store 为准）。
   const activePlan = useMemo(
-    () => plans.find((p) => p.id === activePlanId) ?? null,
-    [plans, activePlanId],
+    () => projectPlans.find((p) => p.id === activePlanId) ?? null,
+    [projectPlans, activePlanId],
   );
+  // 根归档禁止本页所有写操作；计划归档只限制普通编辑，活动根仍可明确恢复或删除历史计划。
+  const rootWritable = Boolean(projectId && selectedProject?.id === projectId && selectedProject?.status === "active");
+  const canManagePlan = rootWritable && activePlan !== null;
+  const canEditPlan = canManagePlan && !activePlan?.archived;
+  const manageDisabled = !canManagePlan || actionPending;
+  const editDisabled = !canEditPlan || actionPending;
+
+  // 事件执行时再次核对真实选中身份与状态，不能依赖上次渲染时捕获的对象。
+  const currentManageTarget = (plan: PlanningPlan): PlanningPlan | null => {
+    if (!rootWritable || actionPendingRef.current || plan.workspace_project_id !== projectId) return null;
+    const state = usePlanningStore.getState();
+    if (state.activePlanId !== plan.id) return null;
+    const current = state.plans.find((p) => p.id === plan.id && p.workspace_project_id === projectId);
+    return current && current.archived === plan.archived ? current : null;
+  };
+
+  const deletionScope = useMemo(() => ({
+    projectId, rootWritable, planId: activePlan?.id, archived: activePlan?.archived,
+  }), [projectId, rootWritable, activePlan?.id, activePlan?.archived]);
+  const deletionScopeRef = useRef(deletionScope);
+  deletionScopeRef.current = deletionScope;
+  const deletionAllowed = Boolean(deletion && canManagePlan &&
+    deletion.plan.id === activePlan?.id && deletion.plan.workspace_project_id === projectId &&
+    deletion.plan.archived === activePlan?.archived);
+  // 范围/状态变化即废弃旧预览；已提交操作仍由后端决定，不在新范围展示旧确认。
+  useEffect(() => {
+    setDeletion(null);
+    return () => { deletionTicket.current = null; };
+  }, [deletionScope]);
 
   /**
    * 左侧里程碑只展示当前计划的真实记录；不补占位里程碑，也不从功能数量反推。
@@ -102,9 +208,11 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
 
   /** 进入编辑态前记住列表滚动位置；返回时一次性恢复（页面级单一滚动容器）。 */
   const openEditor = (plan: PlanningPlan) => {
+    const current = currentManageTarget(plan);
+    if (!current || current.archived) return;
     const sc = findScrollParent(rootRef.current);
     if (sc) listScrollTop.current = sc.scrollTop;
-    setEditor({ plan });
+    setEditor({ plan: current });
     window.requestAnimationFrame(() => {
       const container = findScrollParent(rootRef.current);
       if (container) container.scrollTop = 0;
@@ -119,21 +227,96 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
     });
   };
 
+  // 已提交的请求由后端决定事务结果；等待期间禁止提出相互冲突的生命周期操作。
+  const runPlanAction = async (action: () => Promise<unknown>, success: string, failure: string) => {
+    actionPendingRef.current = true;
+    setActionPending(true);
+    try {
+      await action();
+      showToast(success, { kind: "success" });
+    } catch (e) {
+      showToast(`${failure}：${String(e)}`, { kind: "error" });
+    } finally {
+      actionPendingRef.current = false;
+      setActionPending(false);
+    }
+  };
+
   const handleArchive = () => {
-    if (!activePlan) return;
-    const next = !activePlan.archived;
-    archivePlan(activePlan.id, next)
-      .then(() =>
-        showToast(next ? "计划已归档" : "计划已恢复", { kind: "success" }),
-      )
-      .catch((e) => showToast(`操作失败：${String(e)}`, { kind: "error" }));
+    const current = activePlan && currentManageTarget(activePlan);
+    if (!current) return;
+    const next = !current.archived;
+    void runPlanAction(() => archivePlan(current.id, next), next ? "计划已归档" : "计划已恢复", "操作失败");
+  };
+
+  const loadDeletePreview = async (plan: PlanningPlan) => {
+    const current = currentManageTarget(plan);
+    if (!current || !projectId || deletionTicket.current) return;
+    const ticket = Symbol();
+    deletionTicket.current = ticket;
+    setDeletion({ plan: current, phase: "loading" });
+    const stillCurrent = () => deletionTicket.current === ticket && deletionScopeRef.current === deletionScope;
+    try {
+      const preview = await planningPreviewPlanDelete(projectId, current.id);
+      if (!stillCurrent()) return;
+      if (!validPlanDeletePreview(preview, projectId, current)) {
+        setDeletion({ plan: current, phase: "error", message: "删除影响不完整或包含不支持的影响类型，请重新预览。" });
+        return;
+      }
+      setDeletion({ plan: current, phase: "ready", preview });
+    } catch (cause) {
+      if (stillCurrent()) setDeletion({ plan: current, phase: "error", message: errorMessage(cause) });
+    } finally {
+      if (deletionTicket.current === ticket) deletionTicket.current = null;
+    }
+  };
+
+  const openDelete = () => {
+    if (deletion || !activePlan) return;
+    void loadDeletePreview(activePlan);
+  };
+
+  const cancelDelete = () => {
+    if (actionPendingRef.current || deletion?.phase === "submitting") return;
+    deletionTicket.current = null;
+    setDeletion(null);
+  };
+
+  const confirmDelete = async () => {
+    if (deletion?.phase !== "ready" || deletion.preview.blocked || deletionTicket.current) return;
+    const current = currentManageTarget(deletion.plan);
+    if (!current || !projectId || !validPlanDeletePreview(deletion.preview, projectId, current)) return;
+    const preview = deletion.preview;
+    const ticket = Symbol();
+    deletionTicket.current = ticket;
+    actionPendingRef.current = true;
+    setActionPending(true);
+    setDeletion({ plan: current, phase: "submitting", preview });
+    const stillCurrent = () => deletionTicket.current === ticket && deletionScopeRef.current === deletionScope;
+    try {
+      await deletePlanChecked({
+        projectId: preview.projectId, planId: preview.planId,
+        expectedPlanRevision: preview.planRevision, expectedRootRevision: preview.rootRevision,
+        previewHash: preview.previewHash, confirm: true,
+      });
+      if (stillCurrent()) setDeletion(null);
+      showToast(`计划「${preview.title}」已删除`, { kind: "success" });
+    } catch (cause) {
+      if (stillCurrent()) setDeletion({ plan: current, phase: "error",
+        message: `${errorMessage(cause)}。请重新预览以核对当前状态，不会自动重试删除。` });
+    } finally {
+      if (deletionTicket.current === ticket) deletionTicket.current = null;
+      actionPendingRef.current = false;
+      setActionPending(false);
+    }
   };
 
   // ── 页面内编辑态：整块内容区切换为表单，不叠遮罩 ──
   if (editor) {
     return (
       <div className="planning-projects planning-editor-page" ref={rootRef}>
-        <ProjectEditorView plan={editor.plan} onClose={closeEditor} />
+        <ProjectEditorView plan={editor.plan} readOnly={!canEditPlan || editor.plan.id !== activePlan?.id ||
+          editor.plan.workspace_project_id !== projectId} onClose={closeEditor} />
       </div>
     );
   }
@@ -235,7 +418,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                 </p>
               ) : activeMilestones.length === 0 ? (
                 <button className="planning-side-add" onClick={onOpenMilestones}>
-                  <Flag size={12} aria-hidden="true" /> 新建首个里程碑
+                  <Flag size={12} aria-hidden="true" /> {canEditPlan ? "新建首个里程碑" : "查看里程碑"}
                 </button>
               ) : (
                 <ul className="planning-side-milestone-list">
@@ -280,6 +463,11 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
 
           <section className="planning-project-main">
             <div className="planning-toolbar planning-overview-toolbar">
+              {activePlan && !canEditPlan && (
+                <span className="planning-muted" role="status">
+                  {!rootWritable ? (selectedProject?.status === "archived" ? "项目已归档，只读" : "当前范围只读") : "计划已归档，恢复后可编辑"}
+                </span>
+              )}
               <div className="planning-toolbar-actions">
                 <button className="btn sm" onClick={onOpenFeatures} disabled={!activePlan}>
                   <LayoutDashboard size={13} aria-hidden="true" /> 功能列表
@@ -291,7 +479,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                   className="icon-btn sm"
                   data-tip="编辑计划"
                   aria-label="编辑计划"
-                  disabled={!activePlan}
+                  disabled={editDisabled}
                   onClick={() => activePlan && openEditor(activePlan)}
                 >
                   <Pencil size={13} />
@@ -301,6 +489,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                     className="icon-btn sm"
                     data-tip="恢复计划"
                     aria-label="恢复计划"
+                    disabled={manageDisabled}
                     onClick={handleArchive}
                   >
                     <ArchiveRestore size={13} />
@@ -310,7 +499,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                     className="icon-btn sm"
                     data-tip="归档计划（当前计划需要先有未归档的继任计划）"
                     aria-label="归档计划"
-                    disabled={!activePlan}
+                    disabled={manageDisabled}
                     onClick={handleArchive}
                   >
                     <Archive size={13} />
@@ -318,10 +507,10 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                 )}
                 <button
                   className="icon-btn sm"
-                  data-tip="删除计划（影响其功能、步骤与历史）"
+                  data-tip="删除计划（先核对全部影响）"
                   aria-label="删除计划"
-                  disabled={!activePlan}
-                  onClick={() => activePlan && setDeletingPlan(activePlan)}
+                  disabled={manageDisabled}
+                  onClick={openDelete}
                 >
                   <Trash2 size={13} />
                 </button>
@@ -399,10 +588,10 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                     <PlanningProgressBar value={stats.progress_percent} large />
                   ) : (
                     <p className="planning-section-empty">
-                      这个计划还没有功能。先登记要交付的功能，再拆分步骤记录进度。
+                      {canEditPlan ? "这个计划还没有功能。先登记要交付的功能，再拆分步骤记录进度。" : "当前计划没有功能记录。"}
                     </p>
                   )}
-                  {!stats.has_features && (
+                  {!stats.has_features && canEditPlan && (
                     <button className="btn sm primary" onClick={onOpenFeatures}>
                       <Plus size={13} aria-hidden="true" /> 添加功能
                     </button>
@@ -425,7 +614,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
                     </p>
                   ) : activity.length === 0 && !activityLoading ? (
                     <p className="planning-recent-empty">
-                      还没有进度记录。进入功能详情勾选步骤或写开发日志后，这里会展示最近动态。
+                      {canEditPlan ? "还没有进度记录。进入功能详情勾选步骤或写开发日志后，这里会展示最近动态。" : "当前计划没有进度记录。"}
                     </p>
                   ) : (
                     <ul className="planning-act-list planning-recent-list">
@@ -504,7 +693,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
             {stats.has_features ? (
               <PlanningProgressBar value={stats.progress_percent} />
             ) : (
-              <p>尚未添加功能。先登记交付范围，再拆分开发步骤。</p>
+              <p>{canEditPlan ? "尚未添加功能。先登记交付范围，再拆分开发步骤。" : "当前计划没有功能记录。"}</p>
             )}
           </div>
           {activeMilestones.length > 0 && (
@@ -524,24 +713,24 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
       )}
 
       <ConfirmDialog
-        open={deletingPlan !== null}
+        open={deletionAllowed}
         title="删除计划"
-        detail={
-          deletingPlan
-            ? `确定删除计划「#${deletingPlan.id.slice(0, 8)} · ${deletingPlan.name}」？其 ${deletingPlan.stats.feature_total} 个功能、全部开发步骤与进度历史将一并删除，且无法恢复。若这是项目的最后一个计划，将被拒绝；请在项目工作空间删除整个项目。`
-            : ""
-        }
+        detail={deletion?.phase === "loading" ? (
+          <p role="status"><Spinner size={13} aria-hidden="true" /> 正在核对删除影响…</p>
+        ) : deletion?.phase === "error" ? (
+          <div><p role="alert">{deletion.message}</p>
+            <button type="button" className="btn sm" onClick={() => void loadDeletePreview(deletion.plan)}>重新预览</button>
+          </div>
+        ) : deletion ? (
+          <PlanDeleteImpact preview={deletion.preview}
+            successorName={projectPlans.find((p) => p.id === deletion.preview.successorId)?.name} />
+        ) : null}
         danger
         confirmLabel="删除计划"
-        onConfirm={() => {
-          const p = deletingPlan;
-          setDeletingPlan(null);
-          if (!p) return;
-          deletePlan(p.id)
-            .then(() => showToast(`计划「${p.name}」已删除`, { kind: "success" }))
-            .catch((e) => showToast(`删除失败：${String(e)}`, { kind: "error" }));
-        }}
-        onCancel={() => setDeletingPlan(null)}
+        confirmDisabled={deletion?.phase !== "ready" || Boolean(deletion.preview.blocked)}
+        busy={deletion?.phase === "submitting"}
+        onConfirm={() => void confirmDelete()}
+        onCancel={cancelDelete}
       />
     </div>
   );

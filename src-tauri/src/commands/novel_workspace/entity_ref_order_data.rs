@@ -61,9 +61,7 @@ pub fn entity_ref_reorder_data_in_conn(
     let group_label = ref_group_label(&entity_type, entity_kind.as_deref());
 
     ensure_novel_project(conn, &project_id, true)?;
-    if owner_of_chapter(conn, &chapter_id)? != project_id {
-        return Err(AppError::Validation("章节不属于当前项目".into()));
-    }
+    super::entity_ref_data::ensure_writable_ref_chapter(conn, &project_id, &chapter_id)?;
 
     // 以数据库为唯一事实：先读出该分组现有成员，再与请求逐项比对。
     let existing = read_ref_group(

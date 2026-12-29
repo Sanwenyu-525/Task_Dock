@@ -5,7 +5,7 @@
 - 上游：[product-requirements.md](product-requirements.md)、[test-and-acceptance.md](test-and-acceptance.md)
 
 > 规模用 S/M/L 表示相对工作量（**不是工期承诺**）。所有阶段都必须遵守
-> `AGENTS.md`：任务登记 → `task verify` → `task ready` → 集成快照 → 构建 → 验收。
+> `docs/INTEGRATION_BUILD.md`：任务登记 → `task verify` → `task ready` → 集成快照 → 构建 → 验收。
 
 ---
 

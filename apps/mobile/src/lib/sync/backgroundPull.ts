@@ -62,6 +62,7 @@ export type BackgroundPullSkipReason =
   | "unpaired"
   | "legacy_connection"
   | "no_token"
+  | "auth_invalid"
   | "metered_network"
   | "unknown_network"
   | "in_flight";
@@ -112,6 +113,8 @@ export function describeBackgroundSkipReason(reason: BackgroundPullSkipReason | 
       return "旧连接需重新配对";
     case "no_token":
       return "本机配对令牌不可用";
+    case "auth_invalid":
+      return "授权失效，后台同步已暂停";
     case "metered_network":
       return "当前是计费网络（已开启仅 Wi-Fi 同步）";
     case "unknown_network":

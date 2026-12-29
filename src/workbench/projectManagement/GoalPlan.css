@@ -366,7 +366,9 @@
   background: var(--surface-raised);
 }
 
-@media (max-width: 860px) {
+/* 量 ui-page 容器而不量视口：工作台最小窗宽 960，原视口断点 860 永远不命中，
+   最小窗口下主栏约 720px 时概览头仍保持横排，统计被推到最右、中间留出大块空白。 */
+@container ui-page (max-width: 860px) {
   .pm-basics-hero {
     flex-direction: column;
   }

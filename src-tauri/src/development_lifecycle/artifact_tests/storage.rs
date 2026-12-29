@@ -84,7 +84,7 @@ pub(super) fn record(conn: &Connection, run: &Run, digest: &str) -> AppResult<()
         ],
         |r| r.get(0),
     )?;
-    if exists {
+    if exists && run.provenance != "local_vitest" {
         return Err(AppError::Conflict(
             "这份报告已关联当前制品，请重新读取历史记录".into(),
         ));
@@ -102,7 +102,7 @@ pub(super) fn record(conn: &Connection, run: &Run, digest: &str) -> AppResult<()
         conn,
         &t.workspace_project_id,
         ACTION,
-        "已关联制品测试报告",
+        if run.provenance == "local_vitest" { "已执行本机制品测试" } else { "已关联制品测试报告" },
         serde_json::json!({
             "operationId":run.operation_id,"devProjectId":t.dev_project_id,"buildId":t.build_id,
             "commit":s.current.commit,"artifactName":artifact.name,"artifactSha256":artifact.sha256,

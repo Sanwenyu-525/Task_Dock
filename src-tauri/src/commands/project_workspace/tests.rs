@@ -385,6 +385,103 @@ fn items_support_parent_cycle_guard_and_cascade_delete() {
         .is_empty());
 }
 
+/// 桌面共享事项保存必须在写事务内检查项目状态，不能只依赖仍然有效的事项 revision。
+#[test]
+fn checked_item_save_respects_archive_and_revision_across_shared_workspaces() {
+    let db = Db::open_in_memory().unwrap();
+    let unrelated = create_project(&db, "其他项目", "development");
+
+    for &kind in PROJECT_KINDS {
+        let project = create_project(&db, kind, kind);
+        let save = |id, revision, title: &str, status: &str| {
+            workspace_item_save_checked_impl(
+                &db,
+                id,
+                project.id.clone(),
+                None,
+                title.into(),
+                Some("stage".into()),
+                Some(status.into()),
+                Some(2),
+                Some(r#"{"source":"ui"}"#.into()),
+                revision,
+            )
+        };
+        let original = save(None, None, "原事项", "todo").unwrap();
+        let original_state = serde_json::to_value(&original).unwrap();
+
+        // 归档只推动项目 revision，不会把已有事项 revision 悄悄重置。
+        workspace_project_set_status_impl(&db, &project.id, "archived".into()).unwrap();
+        let archived = workspace_item_list_impl(&db, &project.id).unwrap();
+        assert_eq!(archived.len(), 1, "{kind}");
+        assert_eq!(serde_json::to_value(&archived[0]).unwrap(), original_state);
+
+        // 确认旧窗口使用仍有效的CAS令牌也不能写，未带令牌的旧兼容路径同样拒绝。
+        let forbidden = [
+            save(None, None, "归档后创建", "todo"),
+            save(
+                Some(original.id.clone()),
+                Some(original.revision),
+                "迟到更新",
+                "done",
+            ),
+            save(Some(original.id.clone()), None, "旧入口更新", "done"),
+        ];
+        for result in forbidden {
+            assert!(
+                matches!(result, Err(AppError::Validation(message)) if message.contains("项目已归档")),
+                "{kind} archived write must be rejected"
+            );
+        }
+        let retained = workspace_item_list_impl(&db, &project.id).unwrap();
+        assert_eq!(retained.len(), 1, "{kind}");
+        assert_eq!(serde_json::to_value(&retained[0]).unwrap(), original_state);
+
+        // 归档某项目不影响仍有效的其他项目。
+        let other = workspace_item_save_checked_impl(
+            &db,
+            None,
+            unrelated.id.clone(),
+            None,
+            format!("{kind} active control"),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(other.project_id, unrelated.id);
+
+        workspace_project_set_status_impl(&db, &project.id, "active".into()).unwrap();
+        let updated = save(
+            Some(original.id.clone()),
+            Some(original.revision),
+            "恢复后更新",
+            "done",
+        )
+        .unwrap();
+        assert_eq!(updated.status, "done");
+        assert_eq!(updated.revision, original.revision + 1);
+        let stale = save(
+            Some(original.id.clone()),
+            Some(original.revision),
+            "过期更新",
+            "blocked",
+        );
+        assert!(matches!(stale, Err(AppError::Conflict(_))));
+        let current = workspace_item_list_impl(&db, &project.id).unwrap();
+        assert_eq!(current.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&current[0]).unwrap(),
+            serde_json::to_value(&updated).unwrap()
+        );
+        let created = save(None, None, "恢复后创建", "todo").unwrap();
+        assert_eq!(created.project_id, project.id);
+        assert_eq!(workspace_item_list_impl(&db, &project.id).unwrap().len(), 2);
+    }
+}
+
 #[test]
 fn task_links_require_existing_task_and_are_idempotent() {
     let db = Db::open_in_memory().unwrap();

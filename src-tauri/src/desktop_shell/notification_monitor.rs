@@ -1,4 +1,4 @@
-//! 通知横幅与未读红点的运行态：轮询系统通知 / Task Dock 未读通知，维护后端权威队列。
+//! 通知横幅与未读红点的运行态：系统通知只读计数，Task Dock 未读通知维护后端权威横幅队列。
 //!
 //! 生命周期绑定桌面壳层：启用时启动，关闭壳层 / 退出应用前停止；原生任务栏预览期间
 //! 抑制横幅但继续记录已见，退出预览后不补弹。队列增删通过 `desktop-shell://notification-banner`
@@ -137,6 +137,21 @@ pub fn emit_unread_changed(app: &AppHandle, db: &Db) {
     );
 }
 
+/// Windows 自行展示系统通知；这里只读计数，不生成自绘横幅。
+/// 读取失败保留上次成功值；权限不可用则清零。
+fn update_system_readback(
+    state: &mut SharedState,
+    access: PermissionState,
+    read_count: Option<usize>,
+) -> bool {
+    if access != PermissionState::Allowed {
+        state.system_unread = 0;
+    } else if let Some(count) = read_count {
+        state.system_unread = count;
+    }
+    state.tracker.remove_source_pending("system")
+}
+
 fn poll_once(app: &AppHandle, db: &Db) {
     let (enabled, native_preview) = {
         let state = super::lock_state();
@@ -156,18 +171,8 @@ fn poll_once(app: &AppHandle, db: &Db) {
     let db_unread = db_unread_count(db);
 
     let (changed, items, unread, unread_changed) = with_shared(|state| {
-        let mut changed = false;
-        if let Some(list) = system_list.as_deref() {
-            state.system_unread = list.len();
-            changed |= if native_preview {
-                state.tracker.ignore_system(list)
-            } else {
-                state.tracker.observe_system(list)
-            };
-        } else if access != PermissionState::Allowed {
-            state.system_unread = 0;
-            changed |= state.tracker.mark_system_unavailable();
-        }
+        let mut changed =
+            update_system_readback(state, access, system_list.as_ref().map(Vec::len));
         if let Some(rows) = taskdock_rows.as_deref() {
             changed |= if native_preview {
                 state.tracker.ignore_taskdock(rows)
@@ -330,4 +335,60 @@ pub fn take_focus() -> Option<String> {
 pub fn discard_system_notification(app: &AppHandle, id: u32) {
     let key = super::notification_tracker::system_key(id);
     let _ = dismiss(app, &key);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::notifications::SystemNotification;
+
+    #[test]
+    fn windows_notifications_update_only_unread_never_banner() {
+        let mut state = SharedState::default();
+        for count in [0, 1, 1, 3, 2, 0] {
+            assert!(!update_system_readback(&mut state, PermissionState::Allowed, Some(count)));
+            assert_eq!(state.system_unread, count);
+            assert!(state.tracker.pending().is_empty());
+        }
+        assert!(!update_system_readback(&mut state, PermissionState::Allowed, Some(5)));
+        assert!(!update_system_readback(&mut state, PermissionState::Allowed, None));
+        assert_eq!(state.system_unread, 5);
+        for access in [PermissionState::Denied, PermissionState::Unspecified, PermissionState::Unavailable] {
+            assert!(!update_system_readback(&mut state, PermissionState::Allowed, Some(2)));
+            assert!(!update_system_readback(&mut state, access, None));
+            assert_eq!(state.system_unread, 0);
+            assert!(state.tracker.pending().is_empty());
+        }
+        assert!(!update_system_readback(&mut state, PermissionState::Allowed, Some(4)));
+        assert_eq!(state.system_unread, 4);
+        assert!(state.tracker.pending().is_empty());
+    }
+
+    #[test]
+    fn windows_readback_discards_legacy_system_banner_but_keeps_taskdock() {
+        let mut state = SharedState::default();
+        state.tracker.observe_system(&[]);
+        assert!(state.tracker.observe_system(&[SystemNotification {
+            id: 7, app_name: "Windows".into(), title: "system".into(),
+            body: "body".into(), created_at: "2026-12-27T08:00:00Z".into(),
+        }]));
+        state.tracker.observe_taskdock(&[]);
+        let own = ShellNotificationItem {
+            id: "own".into(), kind: "focus".into(), title: "own".into(),
+            body: "body".into(), created_at: "2026-12-27T08:01:00Z".into(),
+        };
+        assert!(state.tracker.observe_taskdock(std::slice::from_ref(&own)));
+        assert_eq!(state.tracker.pending().len(), 2);
+        assert!(update_system_readback(&mut state, PermissionState::Allowed, None));
+        assert_eq!(state.tracker.pending().len(), 1);
+        assert_eq!(state.tracker.pending()[0].key, "td-own");
+        assert!(!update_system_readback(&mut state, PermissionState::Denied, None));
+        assert_eq!(state.tracker.pending()[0].key, "td-own");
+        assert!(!update_system_readback(&mut state, PermissionState::Allowed, Some(1)));
+        assert_eq!(state.tracker.pending()[0].key, "td-own");
+        assert!(state.tracker.ignore_taskdock(std::slice::from_ref(&own)));
+        assert!(!update_system_readback(&mut state, PermissionState::Allowed, Some(2)));
+        assert!(!state.tracker.observe_taskdock(std::slice::from_ref(&own)));
+        assert!(state.tracker.pending().is_empty());
+    }
 }

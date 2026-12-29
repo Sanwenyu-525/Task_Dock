@@ -248,7 +248,8 @@ export type AddDraftHistoryVersionResult =
  * 向某章历史追加一个版本（新→旧）：
  * - 标题 / 正文规范化，正文超上限或缺少 id / 归属返回 invalid；
  * - 与最近一版正文相同则去重（duplicate），不产生新版本；
- * - delta 相对追加前的最近一版计算，写入后按 maxVersions 丢弃最旧版本，并重算全部 delta。
+ * - delta 相对追加前的最近一版计算，按 maxVersions 裁剪此同源候选数组，并重算全部 delta。
+ * 注意：正式持久层不能将混合/未认领历史直接传入此通用裁剪工具，必须先核验保留资格。
  */
 export function addDraftHistoryVersion(
   versions: readonly NovelDraftHistoryVersion[],
@@ -614,9 +615,9 @@ export function draftHistoryCapacityNote(
 ): string {
   const max = settings.maxVersions;
   if (settings.autoIntervalMin === 0) {
-    return `自动留痕已关闭；手动留痕、发送到电脑前快照与恢复前备份仍会保留。最多保留 ${max} 个版本，超出后丢弃最旧的版本。`;
+    return `自动留痕已关闭；手动留痕、发送到电脑前快照和恢复前备份仍可使用。每章最多保留 ${max} 个版本，仅裁剪已核实同源的最旧版本，未核实的旧历史保留。没有安全位置时暂不新增；尚未达到50版可提高上限后重试。`;
   }
-  return `自动留痕每 ${settings.autoIntervalMin} 分钟一次，最多保留 ${max} 个版本；超出后丢弃最旧的版本，手动 / 发送前 / 恢复前快照同样计入上限。`;
+  return `自动留痕每 ${settings.autoIntervalMin} 分钟一次，每章最多保留 ${max} 个版本，仅裁剪已核实同源的最旧版本；旧历史不自动认领或清除。手动 / 发送前 / 恢复前快照同样计入上限，没有安全位置时暂不新增；尚未达到50版可提高上限后重试。`;
 }
 
 // ── 另存为笔记 ─────────────────────────────────────────────────────────────

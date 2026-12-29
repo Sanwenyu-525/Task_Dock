@@ -11,6 +11,8 @@ use task_dock_lib::commands::development_lifecycle_actions::{
 mod atomicity;
 #[path = "intake_confirm.rs"]
 mod confirm;
+#[path = "issue_journey.rs"]
+mod journey;
 
 const TABLES: &[&str] = &[
     "collab_issues",

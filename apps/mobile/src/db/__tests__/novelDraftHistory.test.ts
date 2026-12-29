@@ -1,15 +1,7 @@
-// 草稿历史 kv 持久层：map / 设置读写、record 去重与裁剪、发送标记、恢复前备份。
-// kv 用内存 Map 替身，不碰真实 SQLite；纯函数逻辑已在 lib 测试覆盖，这里只验编排与落盘。
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const store = vi.hoisted(() => new Map<string, string>());
-
-vi.mock("../kv", () => ({
-  getSetting: vi.fn(async (key: string) => (store.has(key) ? store.get(key)! : null)),
-  setSetting: vi.fn(async (key: string, value: string) => {
-    store.set(key, value);
-  }),
-}));
+// 草稿历史持久层：真实隔离 Node SQLite；保留原设置、去重、裁剪、发送、恢复断言。
+import { beforeEach, describe, expect, it } from "vitest";
+import { closeDatabase, openDatabase } from "../database";
+import { getSetting, setSetting } from "../kv";
 
 import {
   getChapterDraftHistory,
@@ -23,11 +15,14 @@ import {
   saveNovelDraftHistorySettings,
 } from "../novelDraftHistory";
 import type { NovelDraftHistoryTrigger } from "../../lib/novelDraftHistory";
+import type { DraftHistoryOriginProof } from "../novelDraftHistory";
+import { openVerifiedHistorySource, saveVerifiedHistoryDraft } from "./novelHistorySourceFixture";
 
 const PROJECT = "p-1";
 const CHAPTER = "c-1";
 const NOW = new Date("2026-12-23T01:30:00+08:00").getTime();
 let seq = 0;
+let source: DraftHistoryOriginProof | undefined;
 
 async function record(
   content: string,
@@ -35,6 +30,8 @@ async function record(
   extra: Record<string, unknown> = {},
 ) {
   seq += 1;
+  const savedAt = typeof extra.savedAt === "number" ? extra.savedAt : NOW + seq * 1000;
+  if (source) source = await saveVerifiedHistoryDraft(source, PROJECT, CHAPTER, "第一章", content, savedAt);
   return recordNovelDraftHistoryVersion({
     projectId: PROJECT,
     chapterId: CHAPTER,
@@ -44,13 +41,15 @@ async function record(
     savedAt: NOW + seq * 1000,
     now: NOW + seq * 1000,
     ...extra,
+    ...(source ? {source} : {}),
   });
 }
 
-beforeEach(() => {
-  store.clear();
+beforeEach(async () => {
+  await closeDatabase();
+  await openDatabase();
   seq = 0;
-  vi.clearAllMocks();
+  source = undefined;
 });
 
 describe("设置读写", () => {
@@ -64,7 +63,7 @@ describe("设置读写", () => {
       maxVersions: 50,
     });
     expect(saved).toEqual({ autoIntervalMin: 10, maxVersions: 50 });
-    expect(store.get(NOVEL_DRAFT_HISTORY_SETTINGS_KEY)).toContain('"autoIntervalMin":10');
+    expect(await getSetting(NOVEL_DRAFT_HISTORY_SETTINGS_KEY)).toContain('"autoIntervalMin":10');
     expect(await getNovelDraftHistorySettings()).toEqual({
       autoIntervalMin: 10,
       maxVersions: 50,
@@ -72,7 +71,7 @@ describe("设置读写", () => {
   });
 
   it("损坏 JSON 回落默认", async () => {
-    store.set(NOVEL_DRAFT_HISTORY_SETTINGS_KEY, "{broken");
+    await setSetting(NOVEL_DRAFT_HISTORY_SETTINGS_KEY, "{broken");
     expect(await getNovelDraftHistorySettings()).toEqual({
       autoIntervalMin: 3,
       maxVersions: 20,
@@ -91,21 +90,22 @@ describe("recordNovelDraftHistoryVersion", () => {
 
     const map = await getNovelDraftHistoryMap();
     expect(map[PROJECT][CHAPTER]).toHaveLength(1);
-    expect(store.get(NOVEL_DRAFT_HISTORY_KEY)).toContain("正文一");
+    expect(await getSetting(NOVEL_DRAFT_HISTORY_KEY)).toContain("正文一");
     expect(await getChapterDraftHistory(PROJECT, CHAPTER)).toHaveLength(1);
   });
 
   it("与最近版本相同内容不重复写盘", async () => {
     await record("相同正文");
-    const before = store.get(NOVEL_DRAFT_HISTORY_KEY);
+    const before = await getSetting(NOVEL_DRAFT_HISTORY_KEY);
     const duplicate = await record("相同正文");
     expect(duplicate.added).toBe(false);
     if (duplicate.added) throw new Error("expected duplicate");
     expect(duplicate.reason).toBe("duplicate");
-    expect(store.get(NOVEL_DRAFT_HISTORY_KEY)).toBe(before);
+    expect(await getSetting(NOVEL_DRAFT_HISTORY_KEY)).toBe(before);
   });
 
-  it("按设置上限裁剪最旧版本（合法上限 10）", async () => {
+  it("按设置上限裁剪已核实同源最旧版本（合法上限 10）", async () => {
+    source = await openVerifiedHistorySource(PROJECT, CHAPTER);
     await saveNovelDraftHistorySettings({ autoIntervalMin: 3, maxVersions: 10 });
     for (let i = 1; i <= 12; i += 1) {
       // 每次内容不同，避免去重
@@ -178,16 +178,19 @@ describe("restoreNovelDraftHistoryVersion", () => {
     expect(versions[1].id).toBe(old.version.id);
   });
 
-  it("当前稿与最近一版相同时不产生重复备份，但仍返回目标", async () => {
+  it("已核实同源当前稿与最近一版相同时不产生重复备份，但仍返回目标", async () => {
+    source = await openVerifiedHistorySource(PROJECT, CHAPTER);
     const latest = await record("最近内容", "auto", { savedAt: NOW + 2000 });
     if (!latest.added) throw new Error("expected latest");
     const older = await record("更早内容", "manual", { savedAt: NOW + 1000 });
     if (!older.added) throw new Error("expected older");
 
+    source = await saveVerifiedHistoryDraft(source, PROJECT, CHAPTER, "第一章", "最近内容", NOW + 3000);
     const result = await restoreNovelDraftHistoryVersion({
       projectId: PROJECT,
       chapterId: CHAPTER,
       targetId: older.version.id,
+      source,
       currentTitle: "第一章",
       currentContent: "最近内容", // 与最新历史相同
       now: NOW,

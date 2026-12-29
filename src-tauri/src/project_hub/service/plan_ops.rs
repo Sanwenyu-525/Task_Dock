@@ -258,6 +258,16 @@ fn plan_container_root(conn: &Connection, project_id: &str) -> AppResult<(String
     .ok_or_else(|| AppError::NotFound("工作空间项目不存在".into()))
 }
 
+/// Direct plan mutations that already resolve the actual parent must observe
+/// its lifecycle state in the same transaction, without changing root metadata.
+pub(crate) fn require_writable_plan_root_by_id(
+    conn: &Connection,
+    project_id: &str,
+) -> AppResult<()> {
+    let (status, _) = plan_container_root(conn, project_id)?;
+    require_writable_plan_root(&status)
+}
+
 fn check_plan_container_write(
     conn: &Connection,
     project_id: &str,
@@ -446,7 +456,7 @@ pub fn restore_project_plan(
 ///   **清空阶段归属、保留实体**。交付物与能力需求是项目级业务数据，
 ///   不因计划删除而消失；需要继续挂阶段的，由用户在继任计划中重新指定；
 /// - `plan_versions`：保留为历史快照（只读历史，不随计划删除）。
-pub fn delete_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
+fn delete_plan_unchecked_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
     let plan = load_plan_row(conn, plan_id)?;
     let project_id = plan
         .project_id
@@ -456,6 +466,7 @@ pub fn delete_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
         .map(str::to_string);
     let now = now_iso();
     if let Some(project_id) = project_id.as_deref() {
+        require_writable_plan_root_by_id(conn, project_id)?;
         let total: i64 = conn.query_row(
             &format!("SELECT COUNT(*) FROM planning_projects WHERE {OWNED_PLANS_WHERE}"),
             params![project_id],
@@ -563,12 +574,12 @@ pub fn delete_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
         // 能力需求与交付物：清空阶段归属，保留实体（项目级业务数据）。
         for phase_id in &phase_ids {
             detached_capabilities += conn.execute(
-                "UPDATE project_capability_requirements SET phase_id = NULL, updated_at = ?3
+                "UPDATE project_capability_requirements SET phase_id = NULL, revision = revision + 1, updated_at = ?3
                   WHERE project_id = ?1 AND phase_id = ?2",
                 params![project_id, phase_id, now],
             )?;
             detached_deliverables += conn.execute(
-                "UPDATE project_deliverables SET phase_id = NULL, updated_at = ?3
+                "UPDATE project_deliverables SET phase_id = NULL, revision = revision + 1, updated_at = ?3
                   WHERE project_id = ?1 AND phase_id = ?2",
                 params![project_id, phase_id, now],
             )?;
@@ -576,7 +587,7 @@ pub fn delete_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
         // 兜底：清理指向「已不属于本项目任何计划」的阶段 ID（历史脏数据）。
         // 只清能力/交付物的阶段归属；任务关联不动其他计划的行。
         conn.execute(
-            "UPDATE project_capability_requirements SET phase_id = NULL, updated_at = ?2
+            "UPDATE project_capability_requirements SET phase_id = NULL, revision = revision + 1, updated_at = ?2
               WHERE project_id = ?1 AND phase_id IS NOT NULL
                 AND phase_id NOT IN (SELECT id FROM planning_milestones
                                       WHERE project_id IN (SELECT id FROM planning_projects
@@ -584,7 +595,7 @@ pub fn delete_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
             params![project_id, now],
         )?;
         conn.execute(
-            "UPDATE project_deliverables SET phase_id = NULL, updated_at = ?2
+            "UPDATE project_deliverables SET phase_id = NULL, revision = revision + 1, updated_at = ?2
               WHERE project_id = ?1 AND phase_id IS NOT NULL
                 AND phase_id NOT IN (SELECT id FROM planning_milestones
                                       WHERE project_id IN (SELECT id FROM planning_projects
@@ -628,9 +639,64 @@ pub fn delete_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
     Ok(())
 }
 
+// Every id-only route must use the same actual hidden-effect guard.
+// Only checked deletion can reach the private body after an exact preview.
+pub fn delete_plan_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
+    delete_plan_legacy_guarded_tx(conn, plan_id)
+}
+
+pub fn delete_plan_legacy_guarded_tx(conn: &Connection, plan_id: &str) -> AppResult<()> {
+    super::plan_delete_impact::require_legacy_no_hidden(conn, plan_id)?;
+    delete_plan_unchecked_tx(conn, plan_id)
+}
+
+pub fn delete_plan_legacy_guarded(db: &Db, plan_id: &str) -> AppResult<()> {
+    db.with_transaction(|conn| delete_plan_legacy_guarded_tx(conn, plan_id))
+}
+
+/// Caller supplies the consistent read snapshot; IPC checks authority inside it.
+pub(crate) fn preview_plan_delete_in_conn(
+    conn: &Connection, project_id: &str, plan_id: &str,
+) -> AppResult<PlanDeletePreview> {
+    super::plan_delete_impact::preview_in_conn(conn, project_id, plan_id)
+}
+
+pub fn preview_plan_delete(db: &Db, project_id: &str, plan_id: &str) -> AppResult<PlanDeletePreview> {
+    db.with_read(|conn| {
+        // Multiple SELECTs must observe a single consistent snapshot.
+        let tx = conn.unchecked_transaction()?;
+        let preview = preview_plan_delete_in_conn(&tx, project_id, plan_id)?;
+        tx.commit()?;
+        Ok(preview)
+    })
+}
+
+/// Caller supplies the single write transaction, including its authority check.
+/// The private destructive body is unreachable until the exact preview matches.
+pub(crate) fn delete_plan_checked_in_conn(
+    conn: &Connection, request: &PlanDeleteConfirmation,
+) -> AppResult<PlanDeleteResult> {
+    let preview = super::plan_delete_impact::verify_in_conn(conn, request)?;
+    delete_plan_unchecked_tx(conn, &preview.plan_id)?;
+    Ok(PlanDeleteResult {
+        project_id: preview.project_id,
+        plan_id: preview.plan_id,
+        deleted: true,
+        impact: preview.impact,
+        successor_id: preview.successor_id,
+    })
+}
+
+pub fn delete_plan_checked(db: &Db, request: &PlanDeleteConfirmation) -> AppResult<PlanDeleteResult> {
+    db.with_transaction(|conn| delete_plan_checked_in_conn(conn, request))
+}
+
 pub fn delete_plan(db: &Db, plan_id: &str) -> AppResult<()> {
     db.with_transaction(|conn| delete_plan_tx(conn, plan_id))
 }
 
 #[cfg(test)]
 mod containers_tests;
+
+#[cfg(test)]
+mod archive_gate_tests;

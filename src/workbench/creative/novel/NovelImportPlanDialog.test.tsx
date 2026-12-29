@@ -9,7 +9,7 @@ afterEach(cleanup);
 function skippedPlan(count = 1): NovelImportPlan {
   return {
     planId: "skip-plan", planHash: "hash", projectId: "project", mode: "chapter_files", targetVolumeId: null,
-    createdAt: "2026-12-08T00:00:00Z", expiresAt: "2026-12-08T00:10:00Z", files: [],
+    createdAt: "2026-12-08T00:00:00Z", expiresAt: "2099-12-08T00:10:00Z", files: [],
     summary: { total: count, create: 0, update: 0, link: 0, skip: count, conflict: 0 },
     items: Array.from({ length: count }, (_, index) => ({
       key: `item-${index}`, fileId: `file-${index}`, relativePath: `副本/第${index + 1}章.txt`,
@@ -24,7 +24,7 @@ function skippedPlan(count = 1): NovelImportPlan {
 it("仅有双变冲突时提供明确的登记操作", () => {
   const plan: NovelImportPlan = {
     planId: "plan", planHash: "hash", projectId: "project", mode: "new_chapters", targetVolumeId: null,
-    createdAt: "2026-12-06T00:00:00Z", expiresAt: "2026-12-06T00:10:00Z", files: [], items: [],
+    createdAt: "2026-12-06T00:00:00Z", expiresAt: "2099-12-06T00:10:00Z", files: [], items: [],
     summary: { total: 2, create: 0, update: 0, link: 0, skip: 0, conflict: 2 },
   };
   const apply = vi.fn();
@@ -79,4 +79,33 @@ it("超过 200 项仍可逐页检查跳过原因，新计划从第一页开始",
   view.rerender(<NovelImportPlanDialog plan={{ ...plan, planId: "new-plan" }} {...props} />);
   expect(items()).toHaveLength(200);
   expect((screen.getByRole("button", { name: "上一页" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it.each(["expired","apply-failed"] as const)("保留 %s 计划明细供核对，但不重复应用旧计划", reason => {
+  const plan=skippedPlan();
+  plan.summary={total:1,create:1,update:0,link:0,skip:0,conflict:0};
+  plan.items[0]={...plan.items[0],action:"create"};
+  if(reason==="expired") plan.expiresAt="2000-01-01T00:00:00Z";
+  const apply=vi.fn(), close=vi.fn();
+  render(<NovelImportPlanDialog plan={plan} busy={false} error={reason==="apply-failed"?"未确认导入结果，请重新预览。":null} onClose={close} onApply={apply}/>);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(within(screen.getByRole("list",{name:"逐项导入计划"})).getAllByRole("listitem")).toHaveLength(1);
+  expect(screen.queryByRole("button",{name:/开始导入/})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"返回重新预览"}));
+  expect(close).toHaveBeenCalledOnce();
+  expect(apply).not.toHaveBeenCalled();
+});
+
+it("提交未知时显示核对原操作，即使预览已过期也由后端先查已提交回执",()=>{
+  const plan=skippedPlan();
+  plan.summary={total:1,create:1,update:0,link:0,skip:0,conflict:0};
+  plan.items[0]={...plan.items[0],action:"create"};
+  plan.expiresAt="2000-01-01T00:00:00Z";
+  const apply=vi.fn(),close=vi.fn();
+  render(<NovelImportPlanDialog plan={plan} busy={false} error="提交结果尚未确认" outcomeUnknown onClose={close} onApply={apply}/>);
+  expect(screen.getByText(/若已提交读取原回执/)).toBeTruthy();
+  expect(screen.queryByRole("button",{name:/开始导入|返回重新预览/})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"核对／重试原操作"}));
+  expect(apply).toHaveBeenCalledExactlyOnceWith();
+  expect(close).not.toHaveBeenCalled();
 });

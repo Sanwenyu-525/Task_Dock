@@ -1,0 +1,728 @@
+/*! 组件库 R5 探索版补充样式：应用外壳（页头/页签/滚动区/页脚）、复用面板、弹窗正文与规范页演示版面。
+    与 r5.css 配套使用，全部字面量仍以局部或项目 Token 表达。 */
+
+.cl-r5 {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  --r5-w-160: 160px;
+  --r5-w-240: 240px;
+  --r5-w-260: 260px;
+  --r5-w-320: 320px;
+  --r5-w-420: 420px;
+  --r5-w-440: 440px;
+}
+
+.cl-r5 *,
+.cl-r5 *::before,
+.cl-r5 *::after {
+  box-sizing: border-box;
+}
+
+/* 应用外壳：对齐 R10 原型的页头、模块页签与页脚 */
+.cl-r5 .wb-pagehead3 {
+  padding: var(--r5-s-16) var(--r5-s-20) 0;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.cl-r5 .wb-module-heading3 {
+  display: flex;
+  align-items: center;
+  gap: var(--r5-s-10);
+  margin-bottom: var(--r5-s-12);
+  min-width: 0;
+}
+
+.cl-r5 .wb-module-heading3 h1 {
+  margin: 0;
+  font-size: var(--r5-fs-23);
+  line-height: 1.15;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+
+.cl-r5 .wb-module-heading3 .titlemark {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r5-rad-9);
+  flex: none;
+}
+
+.cl-r5 .wb-module-heading3 .subtitle {
+  font-size: var(--r5-fs-12);
+  margin-top: var(--r5-s-4);
+  color: var(--muted);
+}
+
+.cl-r5 .r5-head-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--r5-s-8);
+  min-width: 0;
+}
+
+.cl-r5 .r5-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--r5-s-6);
+  height: var(--control);
+  padding: 0 var(--r5-s-10);
+  border: 1px solid var(--line);
+  border-radius: var(--r5-rad-8);
+  background: var(--surface);
+  color: var(--secondary);
+  font-family: inherit;
+  font-size: var(--r5-fs-12);
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.cl-r5 .r5-tool:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.cl-r5 .r5-tool.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cl-r5 .r5-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cl-r5 .r5-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--r5-s-5);
+  border-radius: var(--r5-rad-99);
+  background: var(--sub);
+  color: var(--muted);
+  font-size: var(--r5-fs-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-r5 .r5-source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--r5-s-6);
+  min-width: 0;
+}
+
+.cl-r5 .r5-source .source-select {
+  height: var(--control);
+  min-width: 180px;
+  font-family: inherit;
+  font-size: var(--r5-fs-12);
+}
+
+.cl-r5 .module-nav3 {
+  display: flex;
+  align-items: center;
+  gap: var(--r5-s-20);
+  height: 42px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.cl-r5 .module-nav3::-webkit-scrollbar {
+  display: none;
+}
+
+.cl-r5 .module-nav3 button {
+  display: flex;
+  align-items: center;
+  gap: var(--r5-s-6);
+  height: 42px;
+  padding: 0 var(--r5-s-2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--secondary);
+  font-family: inherit;
+  font-size: var(--r5-fs-13);
+  font-weight: 550;
+  white-space: nowrap;
+  position: relative;
+  cursor: pointer;
+  transition: color 0.12s;
+}
+
+.cl-r5 .module-nav3 button::after {
+  content: "";
+  position: absolute;
+  left: var(--r5-s-2);
+  right: var(--r5-s-2);
+  bottom: 0;
+  height: 2px;
+  border-radius: var(--r5-rad-2) var(--r5-rad-2) 0 0;
+  background: transparent;
+  transition: background 0.12s;
+  pointer-events: none;
+}
+
+.cl-r5 .module-nav3 button:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.cl-r5 .module-nav3 button:hover:not(.active)::after {
+  background: var(--line-strong);
+}
+
+.cl-r5 .module-nav3 button.active {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.cl-r5 .module-nav3 button.active::after {
+  background: var(--accent);
+}
+
+.cl-r5 .module-nav3 button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--r5-rad-4);
+}
+
+.cl-r5 .module-nav3 button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.cl-r5 .module-nav3 .navcount {
+  font-size: var(--r5-fs-11);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-r5 .r2-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.cl-r5 .r2-page {
+  width: 100%;
+  max-width: 1800px;
+  margin: 0 auto;
+  padding: var(--r5-s-16) var(--r5-s-20) var(--r5-s-20);
+}
+
+.cl-r5 .wb-footer3 {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--r5-s-14);
+  height: 30px;
+  padding: 0 var(--r5-s-16);
+  font-size: var(--r5-fs-11);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cl-r5 .r5-subnav {
+  display: flex;
+  align-items: center;
+  gap: var(--r5-s-10);
+  margin-bottom: var(--r5-s-12);
+}
+
+.cl-r5 .r5-subnav-title {
+  font-size: var(--r5-fs-13);
+  font-weight: 650;
+  color: var(--secondary);
+}
+
+/* 一行式字段（图标 + 输入 + 尾部操作）压过项目全局 .field 的纵向表单排版 */
+.cl-r5 .field {
+  flex-direction: row;
+  justify-content: flex-start;
+}
+
+.cl-r5 .r5-reuse-panel {
+  min-width: 0;
+}
+
+.cl-r5 .r5-copy-path {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r5-rad-6);
+  background: transparent;
+  color: var(--muted);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.cl-r5 .r5-copy-path:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.cl-r5 .r5-inline-code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.cl-r5 .r5-inline-code:hover {
+  color: var(--accent);
+}
+
+/* 经典工程工作台入口与返回按钮（位于 .cl-r5 外部，使用项目全局 Token） */
+.cl-r5-classic-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cl-r5-classic-return {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: var(--z-sticky);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: var(--space-8);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  box-shadow: 0 6px 20px -8px rgba(15, 23, 42, 0.28);
+  cursor: pointer;
+}
+
+.cl-r5-classic-return:hover {
+  border-color: var(--color-brand);
+  color: var(--color-brand-text);
+}
+
+.cl-r5-classic-return:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* 弹窗正文（经 Dialog Portal 渲染，不在 .cl-r5 作用域内） */
+.r5-modal-text {
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+}
+
+.r5-modal-long {
+  display: grid;
+  gap: var(--space-3);
+  max-height: 40vh;
+  overflow: auto;
+  padding-right: var(--space-2);
+  font-size: var(--font-size-body);
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+  scrollbar-gutter: stable;
+}
+
+.r5-modal-long p {
+  margin: 0;
+}
+
+/* 模式库新建/编辑记录弹窗表单（Portal 内，独立于 .cl-r5 作用域） */
+.r5-record-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.r5-record-form label {
+  display: grid;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.r5-record-form .field,
+.r5-record-form .select {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-secondary);
+}
+
+.r5-record-form .field:focus,
+.r5-record-form .select:focus {
+  outline: none;
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px var(--color-brand-subtle);
+}
+
+.r5-record-form .field[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+
+.r5-record-form .field::placeholder {
+  color: var(--color-text-muted);
+}
+
+.r5-record-form .formnote4 {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.r5-record-form .formnote4.error4 {
+  color: var(--color-error);
+}
+
+/* 示例与参数调试中的行内控件 */
+.cl-r5 .r5-switch-row {
+  display: flex;
+  align-items: center;
+  gap: var(--r5-s-10);
+  font-size: var(--r5-fs-13);
+  color: var(--text);
+}
+
+.cl-r5 .switch {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  flex: none;
+  cursor: pointer;
+}
+
+.cl-r5 .switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cl-r5 .switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 状态格中的只读选择/搜索示意保持单行，避免窄格内换行 */
+.cl-r5 .state-visual5 .fakeinput {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--r5-s-4);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cl-r5 .state-visual5 .fakeinput svg {
+  flex: none;
+}
+
+/* 弹窗 / 确认框状态格中的缩小版弹层示意 */
+.cl-r5 .state-visual5 .pv-dialog {
+  width: 100%;
+  max-width: 170px;
+  padding: var(--r5-s-6) var(--r5-s-8);
+  gap: var(--r5-s-4);
+  border-radius: var(--r5-rad-6);
+  box-shadow: none;
+  cursor: default;
+  pointer-events: none;
+}
+
+.cl-r5 .state-visual5 .pv-dialog-head {
+  font-size: var(--r5-fs-10);
+}
+
+.cl-r5 .state-visual5 .pv-dialog-foot {
+  margin-top: 0;
+  gap: var(--r5-s-4);
+}
+
+.cl-r5 .state-visual5 .pv-dialog-foot .pv-mini {
+  height: 16px;
+  padding: 0 var(--r5-s-5);
+  font-size: var(--r5-fs-9);
+}
+
+.cl-r5 .r5-table-demo {
+  width: min(100%, var(--r5-w-440));
+  margin: 0 auto;
+}
+
+.cl-r5 .r5-table-demo .pg-lcbody5 {
+  max-height: 220px;
+}
+
+/* 设计规范：间距、层级、反馈、图标、表面与文案演示 */
+.cl-r5 .r5-stack-demo {
+  display: grid;
+  gap: var(--r5-s-10);
+  margin-bottom: var(--r5-s-16);
+}
+
+.cl-r5 .r5-space-row {
+  display: flex;
+  align-items: center;
+  gap: var(--r5-s-12);
+  font-size: var(--r5-fs-12);
+  color: var(--secondary);
+}
+
+.cl-r5 .r5-space-row code {
+  min-width: 92px;
+  color: var(--muted);
+  font-size: var(--r5-fs-12);
+}
+
+.cl-r5 .r5-space-row > span:last-child {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-r5 .r5-space-bar {
+  display: inline-block;
+  height: 10px;
+  border-radius: var(--r5-rad-5);
+  background: var(--accent);
+  opacity: 0.75;
+}
+
+.cl-r5 .r5-tree-demo {
+  background: var(--sub);
+}
+
+.cl-r5 .r5-feedback-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--r5-s-12);
+}
+
+.cl-r5 .r5-feedback-grid .empty {
+  min-height: 170px;
+}
+
+.cl-r5 .r5-feedback-grid .empty.is-loading svg {
+  animation: r5-spin 1s linear infinite;
+  color: var(--accent);
+}
+
+.cl-r5 .r5-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: var(--r5-s-10);
+  margin-bottom: var(--r5-s-12);
+}
+
+.cl-r5 .r5-icon-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--r5-s-8);
+  padding: var(--r5-s-10) var(--r5-s-12);
+  border: 1px solid var(--line);
+  border-radius: var(--r5-rad-8);
+  background: var(--surface);
+  font-size: var(--r5-fs-12);
+  color: var(--secondary);
+  min-width: 0;
+}
+
+.cl-r5 .r5-icon-cell svg {
+  flex: none;
+  color: var(--text);
+}
+
+.cl-r5 .r5-icon-cell span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-r5 .r5-elev-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--r5-s-12);
+  margin-bottom: var(--r5-s-12);
+}
+
+.cl-r5 .r5-elev-card {
+  display: grid;
+  align-content: center;
+  gap: var(--r5-s-4);
+  min-height: 96px;
+  padding: var(--r5-s-16);
+  border: 1px solid var(--line);
+  border-radius: var(--r5-rad-10);
+}
+
+.cl-r5 .r5-elev-card b {
+  font-size: var(--r5-fs-13);
+  color: var(--text);
+}
+
+.cl-r5 .r5-elev-card span {
+  font-size: var(--r5-fs-12);
+  color: var(--muted);
+}
+
+.cl-r5 .r5-content-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--r5-s-12);
+}
+
+.cl-r5 .r5-do,
+.cl-r5 .r5-dont {
+  display: grid;
+  gap: var(--r5-s-6);
+  padding: var(--r5-s-14);
+  border: 1px solid var(--line);
+  border-radius: var(--r5-rad-10);
+  background: var(--surface);
+  font-size: var(--r5-fs-13);
+}
+
+.cl-r5 .r5-do {
+  border-color: color-mix(in srgb, var(--good) 32%, var(--line));
+  background: var(--good-bg);
+}
+
+.cl-r5 .r5-dont {
+  border-color: color-mix(in srgb, var(--bad) 32%, var(--line));
+  background: var(--bad-bg);
+}
+
+.cl-r5 .r5-do b {
+  color: var(--good);
+}
+
+.cl-r5 .r5-dont b {
+  color: var(--bad);
+}
+
+.cl-r5 .r5-do p,
+.cl-r5 .r5-dont p {
+  margin: 0;
+  color: var(--secondary);
+  line-height: 1.6;
+}
+
+@keyframes r5-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 1100px) {
+  .cl-r5 .module-nav3 {
+    gap: var(--r5-s-12);
+  }
+
+  .cl-r5 .r5-source .source-select {
+    min-width: 150px;
+  }
+}
+
+@media (max-width: 900px) {
+  .cl-r5 .wb-pagehead3,
+  .cl-r5 .r2-page {
+    padding-left: var(--r5-s-16);
+    padding-right: var(--r5-s-16);
+  }
+
+  .cl-r5 .wb-module-heading3 {
+    flex-wrap: wrap;
+  }
+
+  .cl-r5 .r5-head-tools {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .cl-r5 .wb-module-heading3 .subtitle {
+    display: none;
+  }
+
+  .cl-r5 .module-nav3 button svg {
+    display: none;
+  }
+
+  .cl-r5 .r5-feedback-grid,
+  .cl-r5 .r5-elev-grid,
+  .cl-r5 .r5-content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .cl-r5 .wb-pagehead3,
+  .cl-r5 .r2-page {
+    padding-left: var(--r5-s-12);
+    padding-right: var(--r5-s-12);
+  }
+
+  .cl-r5 .r5-source .source-select {
+    min-width: 120px;
+    max-width: 160px;
+  }
+
+  .cl-r5 .module-nav3 {
+    gap: var(--r5-s-12);
+  }
+
+  .cl-r5 .module-nav3 .navcount,
+  .cl-r5 .wb-footer3 .foot-extra3 {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-r5 .r5-feedback-grid .empty.is-loading svg {
+    animation: none;
+  }
+}

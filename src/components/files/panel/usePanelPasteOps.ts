@@ -2,7 +2,7 @@
 //! 粘贴来源解析、拖出系统、网络载荷落盘。
 //! 只做「把意图变成后端任务」，布局与呈现仍由面板本身承担；外部来源恒为复制语义。
 
-import { useCallback, useEffect} from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useLocale } from "../../../hooks/useLocale";
 import { errorMessage } from "../../../lib/errors";
 import { isLogged, startOperation} from "../../../lib/diagnostics";
@@ -10,23 +10,18 @@ import { showDeleteJobOutcome } from "../fsOpFeedback";
 import {
   fsDeleteVerifiedDuplicates,
   fsStat,
-  type FsOpReport,
   type VerifiedDuplicateDeleteGroup,
 } from "../../../lib/bridge";
-import { resolveClipboardPasteSource } from "../../../lib/filesWorkspace/clipboardPaste";
+import { claimCutPaste, resolveClipboardPasteSource, type CutPasteLease } from "../../../lib/filesWorkspace/clipboardPaste";
 import { finishFileJob, registerFileJob } from "../../../lib/filesWorkspace/fileJobs";
 import { FW_EVENT } from "../../../lib/filesWorkspace/events";
 import { invalidateDirs } from "../../../lib/filesWorkspace/dirCache";
 import { hasPane} from "../../../lib/filesWorkspace/model";
-import {
-  getFwClipboard,
-  setFwClipboard,
-} from "../../../lib/filesWorkspace/interactions";
+import { getFwClipboard } from "../../../lib/filesWorkspace/interactions";
 import { useFilesWorkspaceStore } from "../../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../../store/useUiStore";
 import { parentOf, basename,  samePath } from "../../../lib/filesWorkspace/pathUtils";
 import {
-  remainingSourcesAfterTransfer,
   pickAutomaticTarget,
   type TransferEffect,
 } from "../../../lib/filesWorkspace/transfer";
@@ -41,42 +36,55 @@ export function usePanelPasteOps(deps: PanelPasteOpsDeps) {
 
   const { pageActive, hydrated, paneTargets, requestTransfer, previewSelectionRef, setTransferPicker, fileActionContextEpoch, lastTransferTargetRef, dropPaneEpochs } = deps;
 
+  const pendingCutLease = useRef<CutPasteLease | null>(null);
+  // 卸载/切换页面只放弃未提交意图；已接受和结果未知的剪切不能因视图变化重放。
+  useEffect(() => () => pendingCutLease.current?.abandon(), [pageActive, hydrated]);
+
   const resolvePasteSource = useCallback(
     async (targetDir: string, validateContext?: () => boolean): Promise<boolean> => {
       if (!targetDir || (validateContext && !validateContext())) return false;
       // 来源判定共享内核（系统剪贴板读取/归一 + 内部剪贴板优先级），与胶囊粘贴同一份实现。
+      // 先占原剪切意图，再异步判定系统来源：同一批次不能因后发剪贴板读取先返回而抢走原目标。
+      // 系统新文件若胜出仍可独立复制，立即放弃本次尚未提交的内部占用。
+      const captured = getFwClipboard();
+      const context = () => !validateContext || validateContext();
+      const reservation = captured?.mode === "cut"
+        ? claimCutPaste({ kind: "internal", ...captured }, context)
+        : null;
+      const reservedLease = reservation?.kind === "claimed" ? reservation.lease : undefined;
+      if (reservedLease) pendingCutLease.current = reservedLease;
       const source = await resolveClipboardPasteSource();
-      if (validateContext && !validateContext()) return false;
-      if (!source) return false;
+      if (!context() || !source) { reservedLease?.abandon(); return false; }
       if (source.kind === "system") {
+        reservedLease?.abandon();
         await requestTransfer(source.files, targetDir, "copy", undefined, validateContext);
         return true;
       }
       const clip = source;
-      // 剪切语义（P0）：失败不静默清空；after 只保留未完成项，并继承同一 sysSeqAtSet
-      // （载荷没变，序列号口径也不变）。
-      const after =
-        clip.mode === "cut"
-          ? (report: FsOpReport | null) => {
-              // 旧任务只可收尾原剪切板，不能清除后来的复制或剪切。
-              if (getFwClipboard()?.paths !== clip.paths) return;
-              const pending = remainingSourcesAfterTransfer(report, clip.paths);
-              setFwClipboard(
-                pending.length
-                  ? {
-                      mode: "cut",
-                      paths: pending,
-                      sourcePaneId: clip.sourcePaneId,
-                      sysSeqAtSet: clip.sysSeqAtSet,
-                    }
-                  : null,
-              );
-            }
-          : undefined;
-      await requestTransfer(clip.paths, targetDir, clip.mode === "copy" ? "copy" : "move", after, validateContext);
+      if (clip.mode === "copy") {
+        reservedLease?.abandon();
+        await requestTransfer(clip.paths, targetDir, "copy", undefined, validateContext);
+        return true;
+      }
+      if (captured?.paths !== clip.paths) reservedLease?.abandon();
+      const claim = captured?.paths === clip.paths && reservation
+        ? reservation : claimCutPaste(clip, context);
+      if (claim.kind !== "claimed") {
+        if (claim.kind !== "stale") showToast(t(claim.kind === "busy" ? "fw.paste.cutBusy" : "fw.paste.cutUnconfirmed"),
+          { kind: "warning" });
+        return true;
+      }
+      const lease = claim.lease;
+      pendingCutLease.current = lease;
+      try {
+        await requestTransfer(clip.paths, targetDir, "move", undefined, lease.canProceed, lease);
+      } catch (error) {
+        lease.abandon(); // 仅能释放尚未提交；提交后的异常保守锁住原批次。
+        throw error;
+      }
       return true;
     },
-    [requestTransfer],
+    [requestTransfer, showToast, t],
   );
 
   /**

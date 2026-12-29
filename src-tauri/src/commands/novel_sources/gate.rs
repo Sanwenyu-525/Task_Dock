@@ -5,9 +5,10 @@
 
 use std::collections::HashSet;
 
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::commands::novel_workspace::ensure_novel_project;
+use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 use super::types::NovelSourceRootDraft;
@@ -122,4 +123,14 @@ pub fn ensure_project_writable(conn: &rusqlite::Connection, project_id: &str) ->
 
 pub fn ensure_project_readable(conn: &rusqlite::Connection, project_id: &str) -> AppResult<()> {
     ensure_novel_project(conn, project_id, false)
+}
+
+/// 自动扫描和冲突处理可并行提交。计数、行、归属和预览确认共用同一 SQLite 读快照。
+pub(super) fn read_source_snapshot<T>(db: &Db, read: impl FnOnce(&Connection) -> AppResult<T>) -> AppResult<T> {
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let result = read(&tx)?;
+        tx.commit()?;
+        Ok(result)
+    })
 }

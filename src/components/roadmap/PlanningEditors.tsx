@@ -138,10 +138,11 @@ function EditorShell({
 export interface ProjectEditorViewProps {
   /** 编辑目标计划（ADR-0010 / ADR-0027：不再承担「新建项目」入口，创建统一走顶栏）。 */
   plan: PlanningPlan;
+  readOnly?: boolean;
   onClose: () => void;
 }
 
-export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
+export function ProjectEditorView({ plan, readOnly = false, onClose }: ProjectEditorViewProps) {
   const updatePlan = usePlanningStore((s) => s.updatePlan);
   const updateProjectRoot = usePlanningStore((s) => s.updateProjectRoot);
   const updateProjectAndPlan = usePlanningStore((s) => s.updateProjectAndPlan);
@@ -178,6 +179,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
   }, []);
 
   const patch = <T,>(setter: (v: T) => void) => (v: T) => {
+    if (readOnly || busyRef.current) return;
     setDirty(true);
     setter(v);
   };
@@ -198,7 +200,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
   };
 
   const submit = async () => {
-    if (busyRef.current) return;
+    if (busyRef.current || readOnly) return;
     if (!name.trim()) {
       setError("项目名称不能为空");
       return;
@@ -271,7 +273,8 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
   return (
     <EditorShell
       title="编辑计划"
-      subtitle={`名称、描述与目标日期属于项目。执行状态仅影响计划 #${plan.id.slice(0, 8)}。`}
+      subtitle={readOnly ? "当前计划或项目已不可写。草稿仍保留，暂不能保存。"
+        : `名称、描述与目标日期属于项目。执行状态仅影响计划 #${plan.id.slice(0, 8)}。`}
       backLabel="返回项目总览"
       dirty={dirty}
       busy={busy}
@@ -286,7 +289,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
             type="button"
             className="btn primary"
             onClick={() => void submit()}
-            disabled={busy || !name.trim()}
+            disabled={busy || readOnly || !name.trim()}
           >
             {busy ? <Spinner size={13} aria-hidden="true" /> : null}
             保存
@@ -302,6 +305,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
         <input
           className="input"
           value={name}
+          disabled={busy || readOnly}
           maxLength={100}
           placeholder="例如：Task Dock v1.0"
           aria-label="项目名称"
@@ -314,6 +318,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
         <textarea
           className="input"
           value={description}
+          disabled={busy || readOnly}
           maxLength={2000}
           rows={3}
           placeholder="这个项目要做什么（可选）"
@@ -325,6 +330,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
         <span className="form-label">计划执行状态</span>
         <Select
           value={status}
+          disabled={busy || readOnly}
           options={PROJECT_STATUS_OPTIONS}
           onChange={(v) => patch(setStatus)(v)}
           ariaLabel="计划执行状态"
@@ -335,6 +341,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
         <span className="form-label">目标日期（可选）</span>
         <DatePicker
           value={targetDate}
+          disabled={busy || readOnly}
           ariaLabel="目标日期"
           onChange={patch(setTargetDate)}
         />
@@ -346,6 +353,7 @@ export function ProjectEditorView({ plan, onClose }: ProjectEditorViewProps) {
 export interface FeatureEditorViewProps {
   /** null = 新建；否则编辑该功能 */
   feature: PlanningFeature | null;
+  readOnly?: boolean;
   /** 新建时预选的里程碑（从里程碑视图进入时使用） */
   initialMilestoneId?: string | null;
   onClose: () => void;
@@ -358,6 +366,7 @@ export interface FeatureEditorViewProps {
  */
 export function FeatureEditorView({
   feature,
+  readOnly = false,
   initialMilestoneId,
   onClose,
   onSaved,
@@ -392,6 +401,7 @@ export function FeatureEditorView({
   }, []);
 
   const patch = <T,>(setter: (v: T) => void) => (v: T) => {
+    if (readOnly) return;
     setDirty(true);
     setter(v);
   };
@@ -417,7 +427,7 @@ export function FeatureEditorView({
   };
 
   const submit = async () => {
-    if (busyRef.current) return;
+    if (busyRef.current || readOnly) return;
     if (!title.trim()) {
       setError("功能名称不能为空");
       return;
@@ -459,7 +469,8 @@ export function FeatureEditorView({
     <EditorShell
       title={feature ? "编辑功能" : "新增功能"}
       subtitle={
-        feature ? "修改功能信息与验收标准，保存后回到功能列表。" : "登记功能与验收标准，保存后回到功能列表。"
+        readOnly ? "当前计划或项目已不可写。草稿仍保留，暂不能保存。"
+          : feature ? "修改功能信息与验收标准，保存后回到功能列表。" : "登记功能与验收标准，保存后回到功能列表。"
       }
       backLabel="返回功能列表"
       dirty={dirty}
@@ -475,7 +486,7 @@ export function FeatureEditorView({
             type="button"
             className="btn primary"
             onClick={() => void submit()}
-            disabled={busy || !title.trim() || !activeProjectId}
+            disabled={busy || readOnly || !title.trim() || !activeProjectId}
           >
             {busy ? <Spinner size={13} aria-hidden="true" /> : null}
             {feature ? "保存" : "创建"}
@@ -491,6 +502,7 @@ export function FeatureEditorView({
         <input
           className="input"
           value={title}
+          disabled={readOnly}
           maxLength={200}
           placeholder="例如：登录与账号系统"
           aria-label="功能名称"
@@ -503,6 +515,7 @@ export function FeatureEditorView({
         <textarea
           className="input"
           value={description}
+          disabled={readOnly}
           maxLength={2000}
           rows={3}
           placeholder="这个功能要解决什么问题、交付什么结果（可选）"
@@ -515,6 +528,7 @@ export function FeatureEditorView({
           <span className="form-label">开发状态</span>
           <Select
             value={status}
+            disabled={readOnly}
             options={FEATURE_STATUS_OPTIONS}
             onChange={(v) => patch(setStatus)(v)}
             ariaLabel="开发状态"
@@ -525,6 +539,7 @@ export function FeatureEditorView({
           <span className="form-label">优先级</span>
           <Select
             value={priority}
+            disabled={readOnly}
             options={PRIORITY_OPTIONS}
             onChange={(v) => patch(setPriority)(v)}
             ariaLabel="优先级"
@@ -537,6 +552,7 @@ export function FeatureEditorView({
           <span className="form-label">关联里程碑（可选）</span>
           <Select
             value={milestoneId}
+            disabled={readOnly}
             options={milestoneOptions}
             onChange={(v) => patch(setMilestoneId)(v)}
             ariaLabel="关联里程碑"
@@ -547,6 +563,7 @@ export function FeatureEditorView({
           <span className="form-label">目标日期（可选）</span>
           <DatePicker
             value={targetDate}
+            disabled={readOnly}
             ariaLabel="目标日期"
             onChange={patch(setTargetDate)}
           />
@@ -557,6 +574,7 @@ export function FeatureEditorView({
         <textarea
           className="input"
           value={acceptance}
+          disabled={readOnly}
           maxLength={4000}
           rows={4}
           placeholder={"例如：\n登录成功后 3 秒内进入工作台\n错误密码连续 5 次触发限流提示"}
@@ -574,12 +592,13 @@ export function FeatureEditorView({
 export interface MilestoneEditorViewProps {
   /** null = 新建；否则编辑该里程碑 */
   milestone: PlanningMilestone | null;
+  readOnly?: boolean;
   onClose: () => void;
   onSaved?: (milestone: PlanningMilestone) => void;
 }
 
 /** 里程碑新建/编辑（名称、描述、目标日期）。 */
-export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEditorViewProps) {
+export function MilestoneEditorView({ milestone, readOnly = false, onClose, onSaved }: MilestoneEditorViewProps) {
   const createMilestone = usePlanningStore((s) => s.createMilestone);
   const updateMilestone = usePlanningStore((s) => s.updateMilestone);
   const showToast = useUiStore((s) => s.showToast);
@@ -602,6 +621,7 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
   }, []);
 
   const patch = <T,>(setter: (v: T) => void) => (v: T) => {
+    if (readOnly) return;
     setDirty(true);
     setter(v);
   };
@@ -622,7 +642,7 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
   };
 
   const submit = async () => {
-    if (busyRef.current) return;
+    if (busyRef.current || readOnly) return;
     if (!name.trim()) {
       setError("里程碑名称不能为空");
       return;
@@ -659,7 +679,8 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
     <EditorShell
       title={milestone ? "编辑计划节点" : "新建里程碑"}
       subtitle={
-        milestone ? "修改节点名称、说明与目标日期，保存后回到里程碑列表。" : "填写里程碑名称，可选填目标日期和说明。"
+        readOnly ? "当前计划或项目已不可写。草稿仍保留，暂不能保存。"
+          : milestone ? "修改节点名称、说明与目标日期，保存后回到里程碑列表。" : "填写里程碑名称，可选填目标日期和说明。"
       }
       backLabel="返回里程碑列表"
       dirty={dirty}
@@ -675,7 +696,7 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
             type="button"
             className="btn primary"
             onClick={() => void submit()}
-            disabled={busy || !name.trim()}
+            disabled={busy || readOnly || !name.trim()}
           >
             {busy ? <Spinner size={13} aria-hidden="true" /> : null}
             {milestone ? "保存" : "创建"}
@@ -691,6 +712,7 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
         <input
           className="input"
           value={name}
+          disabled={readOnly}
           maxLength={100}
           placeholder="例如：MVP / v1.0"
           aria-label={milestone ? "节点名称" : "里程碑名称"}
@@ -702,6 +724,7 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
         <span className="form-label">目标日期（可选）</span>
         <DatePicker
           value={targetDate}
+          disabled={readOnly}
           ariaLabel={milestone ? "节点目标日期" : "里程碑目标日期"}
           onChange={patch(setTargetDate)}
         />
@@ -711,6 +734,7 @@ export function MilestoneEditorView({ milestone, onClose, onSaved }: MilestoneEd
         <textarea
           className="input"
           value={description}
+          disabled={readOnly}
           maxLength={2000}
           rows={2}
           placeholder="需要交付什么"

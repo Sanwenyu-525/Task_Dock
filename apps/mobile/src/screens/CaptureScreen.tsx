@@ -16,8 +16,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   BackHandler,
   Image,
+  Linking,
   PermissionsAndroid,
   ScrollView,
   StyleSheet,
@@ -42,6 +44,7 @@ import { AppBar } from "../components/AppBar";
 import { Badge } from "../components/Badge";
 import { GlassCard } from "../components/GlassCard";
 import { iconTileRadius } from "../components/IconTile";
+import { PermissionSheet } from "../components/PermissionSheet";
 import { PressableScale } from "../components/PressableScale";
 import {
   QuickTaskConfirmSheet,
@@ -76,11 +79,13 @@ import {
   persistIntoCaptureStore,
 } from "../lib/capture/storage";
 import { describeQuotaRejection, planCaptureBatch } from "../lib/capture/limits";
+import { pendingTaskGroupTitle } from "./taskGroups";
 import { clearCaptureDraft, loadCaptureDraft, saveCaptureDraft } from "../lib/capture/draft";
 import { formatBytes, formatDuration } from "../lib/capture/summary";
 import { describeError } from "../lib/errors";
 import { newId } from "../lib/id";
 import { useWindowInsets } from "../lib/insets";
+import { classifyVoiceError, isVoiceCancellationError } from "../lib/voiceDrafting";
 import type { CaptureIntent, Nav, RouteKey } from "../lib/nav";
 import { consumePendingShare, subscribePendingShare } from "../lib/pendingShare";
 import { notifyWidgetDataChanged } from "../lib/widgetSnapshot";
@@ -136,8 +141,7 @@ function destinationForIntent(next: CaptureIntent): SaveDestination {
   return next === "task" || next === "quick_task" ? "task" : "capture";
 }
 
-const QUICK_TASK_NO_SPEECH_COPY =
-  "这台设备没有可用的语音识别，直接打字也可以：会同样识别时间和提醒";
+const QUICK_TASK_NO_SPEECH_COPY = "本机不支持语音识别，可直接打字。";
 
 /** 一句话解析结果的一行摘要（给正文输入区的实时预览用）；没有结构化信息时返回 null */
 function quickDraftSummary(draft: QuickTaskDraft, now: number): string | null {
@@ -219,6 +223,12 @@ export function CaptureScreen({
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  /** 刚创建的任务：结果卡据此显示标题、「已加入任务页」说明与「查看任务」入口 */
+  const [savedTask, setSavedTask] = useState<{
+    id: string;
+    title: string;
+    dueAt: number | null;
+  } | null>(null);
   /** 记录因超限/权限被拒绝的分享项，必须显示给用户，不能静默吞掉 */
   const [rejected, setRejected] = useState<string[]>([]);
   const [recording, setRecording] = useState(false);
@@ -246,6 +256,9 @@ export function CaptureScreen({
   const [dictateBusy, setDictateBusy] = useState(false);
   const [dictatePartial, setDictatePartial] = useState("");
   const [speechCap, setSpeechCap] = useState<SpeechCapabilities | null>(null);
+  /** 麦克风 / 相机被系统永久关闭（不再询问）时的应用内兜底弹层 */
+  const [micHelpOpen, setMicHelpOpen] = useState(false);
+  const [cameraHelpOpen, setCameraHelpOpen] = useState(false);
 
   const { showToast } = useToast();
 
@@ -263,6 +276,7 @@ export function CaptureScreen({
     setTaskConfirmOpen(false);
     setPendingTask(null);
     setResult(null);
+    setSavedTask(null);
     if (intent === "quick_task" && !speechRecognitionAvailable) {
       showToast(QUICK_TASK_NO_SPEECH_COPY, "warn");
     }
@@ -532,7 +546,7 @@ export function CaptureScreen({
   }, [destination, nav, recording, stopRecordingSafely, text]);
 
   const confirmDiscard = useCallback(() => {
-    Alert.alert(`清空列表中的 ${items.length} 项？`, "只删除当前列表里的内容，其他采集会话与已保存附件不受影响。", [
+    Alert.alert(`清空列表中的 ${items.length} 项？`, "只删除当前列表内容，不影响已保存文件。", [
       { text: "保留", style: "cancel" },
       {
         text: "清空",
@@ -728,17 +742,28 @@ export function CaptureScreen({
     }
   }, [showToast, stageFiles, staging]);
 
+  /** 麦克风权限被系统永久拒绝（不再询问）：弹应用自己的 PermissionSheet，主操作先给键盘输入；
+   * 「去系统设置开启」只做兜底（系统已不再弹授权窗，应用无法再次呼叫系统权限弹窗）。 */
+  const showMicSettingsAlert = useCallback(() => setMicHelpOpen(true), []);
+
+  /** 麦克风永久拒绝弹层的首选替代路径：切回正文键盘输入，不需要任何权限 */
+  const useKeyboardInstead = useCallback(() => {
+    setMicHelpOpen(false);
+    setMode("compose");
+  }, []);
+
   const startRecording = useCallback(async () => {
     if (recording || voiceBusy) return;
     if (!voiceRecorderAvailable) {
-      showToast("当前构建未包含录音模块，请安装新版安装包后再用语音速记", "warn");
+      showToast("当前版本不支持录音，请更新应用", "warn");
       return;
     }
     setVoiceBusy(true);
     try {
       const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-        showToast("没有麦克风权限，无法录音；可在系统设置里允许后重试", "warn");
+        if (granted === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) showMicSettingsAlert();
+        else showToast("没有麦克风权限，再点一次可重新授权", "warn");
         return;
       }
       const started = VoiceRecorder?.startRecording(`voice_${sessionId.current}`);
@@ -753,7 +778,7 @@ export function CaptureScreen({
     } finally {
       setVoiceBusy(false);
     }
-  }, [recording, sessionId, showToast, voiceBusy]);
+  }, [recording, sessionId, showMicSettingsAlert, showToast, voiceBusy]);
 
   const finishRecording = useCallback(async () => {
     if (!recording || !VoiceRecorder || voiceBusy) return;
@@ -807,10 +832,18 @@ export function CaptureScreen({
   }, [showToast, stopRecordingSafely]);
 
   // ── 语音转文字（系统 SpeechRecognizer，与录音互斥）───────────────────
-  // 进入语音页时探测一次能力：没有识别服务的机型直接禁用该分段并说明原因，
-  // 而不是让用户点了才失败。
+  /** 重新探测语音识别能力；授权/收回或从系统设置返回后，旧的 permission=false 不能继续沿用 */
+  const refreshSpeechCap = useCallback(async (): Promise<SpeechCapabilities | null> => {
+    const capabilities = await getSpeechCapabilities();
+    setSpeechCap(capabilities);
+    return capabilities;
+  }, []);
+
+  // 进入语音页、切到「转成文字」都重新探测：能力里带麦克风权限状态，
+  // 只在进页面时探测一次，会把授权前的「缺少麦克风权限」一直留在界面上
+  // （录音保存已获授权可用，但转成文字仍显示缺权限）。
   useEffect(() => {
-    if (mode !== "voice") return;
+    if (mode !== "voice" || voiceTab !== "dictate") return;
     let active = true;
     void getSpeechCapabilities().then((capabilities) => {
       if (active) setSpeechCap(capabilities);
@@ -818,12 +851,21 @@ export function CaptureScreen({
     return () => {
       active = false;
     };
-  }, [mode]);
+  }, [mode, voiceTab]);
+
+  // 从系统设置开完麦克风权限回到前台：复验一次能力，状态即时跟上。
+  useEffect(() => {
+    if (mode !== "voice") return;
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") void refreshSpeechCap();
+    });
+    return () => subscription.remove();
+  }, [mode, refreshSpeechCap]);
 
   const startDictation = useCallback(async () => {
     if (dictating || dictateBusy) return;
     if (!speechRecognitionAvailable) {
-      showToast("当前构建未包含语音识别模块，请安装新版安装包后再用", "warn");
+      showToast("当前版本不支持语音识别，请更新应用", "warn");
       return;
     }
     // 麦克风只能被一方占用：录音还在跑时先按「取消」处理，不并行。
@@ -832,15 +874,18 @@ export function CaptureScreen({
     setDictatePartial("");
     try {
       const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+      // 权限结果可能刚变化（首次允许 / 仅本次允许被收回）：立刻重探能力，别让旧快照继续显示缺权限。
+      await refreshSpeechCap();
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-        showToast("没有麦克风权限，无法语音识别；可在系统设置里允许后重试", "warn");
+        if (granted === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) showMicSettingsAlert();
+        else showToast("没有麦克风权限，再点一次可重新授权", "warn");
         return;
       }
       setDictating(true);
       const result = await listenOnce({ language: "zh-CN", onPartial: setDictatePartial });
       const spoken = result.text.trim();
       if (!spoken) {
-        showToast("没有识别到内容，请再说一次或改用录音", "warn");
+        showToast("没听清，请再说一次", "warn");
         return;
       }
       // 直接写进采集正文：用户点「转成文字」要的就是这段文字。
@@ -861,15 +906,18 @@ export function CaptureScreen({
         "success",
       );
     } catch (error) {
-      const message = describeError(error);
-      // 用户主动取消不是错误，不弹红条。
-      if (!message.includes("已取消")) showToast(`语音识别失败：${message}`, "danger");
+      // 取消不是错误；其余错误先重探能力，再按统一分类给可执行文案（权限/服务权限/不可用/超时/网络）。
+      if (!isVoiceCancellationError(error)) {
+        const latest = await refreshSpeechCap();
+        const classified = classifyVoiceError(error, latest);
+        showToast(`语音识别失败：${classified.message}`, "danger");
+      }
     } finally {
       setDictating(false);
       setDictateBusy(false);
       setDictatePartial("");
     }
-  }, [destination, dictateBusy, dictating, recording, showToast, stopRecordingSafely, text]);
+  }, [destination, dictateBusy, dictating, recording, refreshSpeechCap, showMicSettingsAlert, showToast, stopRecordingSafely, text]);
 
   /** 用户点「说完了」：停止采集，系统仍会回传最终识别结果。 */
   const finishDictation = useCallback(() => {
@@ -1012,9 +1060,15 @@ export function CaptureScreen({
               : "已保存为笔记";
         if (items.length > 0) {
           // 文本与附件生命周期不同：文本走同步（可能还没上传成功），附件留在本机等待传送
-          message += ` · ${items.length} 个附件留在本机（文字同步与附件传送分开显示）`;
+          message += ` · ${items.length} 个附件留在本机`;
         }
         if (saved.duplicated) message = "这条内容已经保存过，没有重复创建记录";
+
+        // 新建成功且未重复的任务：结果卡与 Toast 都要明确说明「已创建」、任务在哪、怎么去看
+        const createdTask =
+          destination === "task" && saved.taskId && !saved.duplicated
+            ? { id: saved.taskId, title: saved.content, dueAt: taskOverride?.dueAt ?? null }
+            : null;
 
         // 提醒排期：任务已经落库，排期失败只记原因提示，不影响保存结果
         let reminderFailure: string | null = null;
@@ -1062,10 +1116,11 @@ export function CaptureScreen({
             }
           }
         } else if (items.length > 0) {
-          message += "；附件不会自动上传，需要时在同步页开启或手动发送";
+          message += "；附件仅存本机，不会自动上传";
         }
 
         setResult(message);
+        setSavedTask(createdTask);
         setTaskConfirmOpen(false);
         setPendingTask(null);
         replaceItems([]);
@@ -1090,6 +1145,11 @@ export function CaptureScreen({
         setMode("compose");
         if (reminderFailure) {
           showToast(`任务已创建，但提醒未排期：${reminderFailure}`, "warn");
+        } else if (destination === "task") {
+          showToast(
+            createdTask ? `已创建任务：${createdTask.title}` : "这条任务已经创建过，没有重复创建",
+            createdTask ? "success" : "info",
+          );
         }
         return true;
       } catch (error) {
@@ -1114,7 +1174,7 @@ export function CaptureScreen({
   const handleSave = useCallback(async () => {
     if (saving) return;
     if (!canSave) {
-      showToast("先输入内容，或拍一张照片、录一段语音、选一个文件", "warn");
+      showToast("请输入内容或添加附件", "warn");
       return;
     }
     if (recording) {
@@ -1167,16 +1227,27 @@ export function CaptureScreen({
     setMode("compose");
   }, [saving]);
 
+  /** 相机权限被系统永久拒绝（不再询问）：弹应用自己的 PermissionSheet，主操作先给相册选图；
+   * 「去系统设置开启」只做兜底（系统已不再弹授权窗，应用无法再次呼叫系统权限弹窗）。 */
+  const showCameraSettingsAlert = useCallback(() => setCameraHelpOpen(true), []);
+
+  /** 相机永久拒绝弹层的首选替代路径：从相册选图，不需要相机权限 */
+  const pickFromAlbumInstead = useCallback(() => {
+    setCameraHelpOpen(false);
+    void pickImages();
+  }, [pickImages]);
+
   const openCamera = useCallback(async () => {
     if (!permission?.granted) {
       const response = await requestPermission();
       if (!response.granted) {
-        showToast("没有相机权限，可改用相册导入", "warn");
+        if (response.canAskAgain === false) showCameraSettingsAlert();
+        else showToast("没有相机权限，再点一次可重新授权", "warn");
         return;
       }
     }
     setMode("camera");
-  }, [permission?.granted, requestPermission, showToast]);
+  }, [permission?.granted, requestPermission, showCameraSettingsAlert, showToast]);
 
   const totalBytes = useMemo(() => items.reduce((sum, item) => sum + item.size, 0), [items]);
   const totalDuration = useMemo(
@@ -1191,7 +1262,7 @@ export function CaptureScreen({
     if (!raw) return null;
     const at = Date.now();
     const summary = quickDraftSummary(buildQuickTaskDraft(raw, at), at);
-    return summary ? `识别到：${summary} · 创建前先确认` : null;
+    return summary ? `识别到：${summary}` : null;
   }, [destination, text]);
 
   // ── 系统分享快捷处理（J）：不替换采集流程，只在分享来源的会话里提供入口 ──
@@ -1245,6 +1316,9 @@ export function CaptureScreen({
   const sharedText = shareQuick?.text.trim() ?? "";
   const sharedIsLink = isHttpLink(sharedText);
   const showShareQuick = Boolean(shareQuick && (sharedText || shareQuick.imageUri));
+  /** 任务已创建的结果卡：去掉结果文案里的「已创建任务」前缀，避免与卡片标题重复 */
+  const savedTaskDetail =
+    savedTask && result ? result.replace(/^已创建任务\s*(?:·\s*)?/, "").trim() : "";
 
   return (
     <View style={styles.container} testID="capture-screen">
@@ -1354,7 +1428,7 @@ export function CaptureScreen({
             </View>
           </View>
           <Text style={[styles.cameraHint, { color: tokens.faint }]}>
-            每按一次记一张，最多 {MAX_CAPTURE_ITEMS} 张；点「完成」回到保存页
+            每按一次记一张，最多 {MAX_CAPTURE_ITEMS} 张
           </Text>
         </View>
       ) : null}
@@ -1374,7 +1448,7 @@ export function CaptureScreen({
             }}
             onDisabledPress={() =>
               showToast(
-                speechCap?.reason ?? "这台设备没有可用的语音识别服务，可以改用录音保存",
+                speechCap?.reason ?? "本机无语音识别，可改用录音保存",
                 "warn",
               )
             }
@@ -1431,21 +1505,21 @@ export function CaptureScreen({
               ]}
             >
               {recording
-                ? "正在录音…再次点击中央按钮停止"
+                ? "正在录音…再点一次停止"
                 : voiceBusy
                   ? "正在保存录音…"
                   : voiceResult
                     ? playingId === voiceResult.id
                       ? "正在试听录音"
                       : "录音已完成"
-                    : "点击麦克风开始录音"}
+                    : "点麦克风开始录音"}
             </Text>
             <Text style={[styles.voiceHelper, { color: tokens.faint }]}>
               {recording
-                ? "停止后录音会保存到本机，可试听、删除或重新录制"
+                ? "停止后自动保存到本机"
                 : voiceResult
-                  ? "录音已保存在本机素材库；保存后可按当前目标继续处理"
-                  : "进入页面不会自动录音，点击后才会申请麦克风权限"}
+                  ? "已保存到本机素材库"
+                  : "点击后才会开始录音"}
             </Text>
 
             {recording ? (
@@ -1555,19 +1629,19 @@ export function CaptureScreen({
                 </PressableScale>
                 <Text style={[styles.voiceState, { color: dictating ? tokens.text : tokens.muted }]}>
                   {dictating
-                    ? "正在听…说完了点一下中央按钮"
+                    ? "正在听…说完再点一次"
                     : dictateBusy
                       ? "正在准备语音识别…"
                       : quickEntry && destination === "task"
-                        ? "点麦克风说一句，比如「明天下午三点提醒我交房租」"
-                        : "点麦克风开始说话，文字会写进采集正文"}
+                        ? "点麦克风说一句"
+                        : "点麦克风开始说话"}
                 </Text>
                 <Text style={[styles.voiceHelper, { color: tokens.faint }]}>
                   {speechCap
                     ? speechCap.onDevice
-                      ? "本机支持离线识别，声音不会离开这台设备"
+                      ? "离线识别 · 仅在本机"
                       : speechCap.reason ?? "识别结果会经过系统语音服务"
-                    : "正在检查本机语音识别能力…"}
+                    : "正在检查语音能力…"}
                 </Text>
                 {dictatePartial ? (
                   <View style={[styles.dictatePreview, { backgroundColor: tokens.track }]}>
@@ -1590,8 +1664,7 @@ export function CaptureScreen({
             )}
           </GlassCard>
           <Text style={[styles.voiceHint, { color: tokens.faint }]}>
-            录音只存这台手机，不会自动上传；「转成文字」用的是系统语音识别，是否离线取决于机型。
-            需要保留原始音频（方便以后补转写）就用「录音保存」。
+            录音只存本机；转文字由系统识别。
           </Text>
         </ScrollView>
       ) : null}
@@ -1606,15 +1679,56 @@ export function CaptureScreen({
             <GlassCard style={[styles.resultCard, { borderColor: tokens.ok }]}>
               <View style={styles.resultRow}>
                 <AppIcon name="success" size={18} color={tokens.ok} />
-                <Text style={[styles.resultText, { color: tokens.text }]}>{result}</Text>
+                <Text style={[styles.resultText, { color: tokens.text }]}>
+                  {savedTask ? "任务已创建" : result}
+                </Text>
               </View>
+              {savedTask ? (
+                <>
+                  <Text numberOfLines={2} style={[styles.resultTaskTitle, { color: tokens.text }]}>
+                    {savedTask.title}
+                  </Text>
+                  {savedTaskDetail ? (
+                    <Text style={[styles.resultTaskMeta, { color: tokens.textSoft }]}>
+                      {savedTaskDetail}
+                    </Text>
+                  ) : null}
+                  <Text style={[styles.resultTaskMeta, { color: tokens.muted }]}>
+                    {`已加入「任务」页的「${pendingTaskGroupTitle(savedTask.dueAt, Date.now())}」分组。`}
+                  </Text>
+                </>
+              ) : null}
               <View style={styles.resultActions}>
+                {savedTask ? (
+                  <PressableScale
+                    onPress={() => nav.push("task_detail", undefined, undefined, savedTask.id)}
+                    accessibilityLabel="查看任务"
+                    accessibilityHint="打开刚创建的任务详情"
+                    contentStyle={[styles.resultPrimary, { backgroundColor: tokens.accentFill }]}
+                  >
+                    <Text style={[styles.resultPrimaryText, { color: tokens.onAccent }]}>查看任务</Text>
+                  </PressableScale>
+                ) : null}
                 <PressableScale
-                  onPress={() => setResult(null)}
+                  onPress={() => {
+                    setResult(null);
+                    setSavedTask(null);
+                  }}
                   accessibilityLabel="继续采集"
-                  contentStyle={[styles.resultPrimary, { backgroundColor: tokens.accentFill }]}
+                  contentStyle={
+                    savedTask
+                      ? [styles.resultGhost, { borderColor: tokens.cardBorder }]
+                      : [styles.resultPrimary, { backgroundColor: tokens.accentFill }]
+                  }
                 >
-                  <Text style={[styles.resultPrimaryText, { color: tokens.onAccent }]}>继续采集</Text>
+                  <Text
+                    style={[
+                      styles.resultPrimaryText,
+                      { color: savedTask ? tokens.accentText : tokens.onAccent },
+                    ]}
+                  >
+                    继续采集
+                  </Text>
                 </PressableScale>
                 <PressableScale
                   onPress={() => nav.back()}
@@ -1657,7 +1771,7 @@ export function CaptureScreen({
                 <View style={styles.shareHeadText}>
                   <Text style={[styles.shareTitle, { color: tokens.text }]}>分享内容快捷处理</Text>
                   <Text style={[styles.shareHint, { color: tokens.muted }]}>
-                    内容已在本机；选择工具不会上传，也不会自动发起网络请求
+                    内容已在本机，处理不会上传
                   </Text>
                 </View>
               </View>
@@ -1685,7 +1799,7 @@ export function CaptureScreen({
                       label="保存为笔记"
                       onPress={() => {
                         setDestination("note");
-                        showToast("已切到「保存为笔记」，检查内容后点底部保存", "info");
+                        showToast("已切到「保存为笔记」，请在底部保存", "info");
                       }}
                     />
                   </View>
@@ -1707,7 +1821,7 @@ export function CaptureScreen({
                     />
                   </View>
                   <Text style={[styles.shareHint, { color: tokens.muted }]}>
-                    发送到电脑走已配对的文件互传；未配对时会明确提示，不会显示成已发送。
+                    通过已配对的文件互传发送
                   </Text>
                 </View>
               ) : null}
@@ -1722,8 +1836,8 @@ export function CaptureScreen({
               multiline
               placeholder={
                 quickEntry && destination === "task"
-                  ? "说一句，比如「明天下午三点提醒我交房租」"
-                  : "快速记一句…也可以只拍照/录音，保存时自动带上时间"
+                  ? "说一句，比如「明天下午三点交房租」"
+                  : "记一句，或添加照片、录音、文件"
               }
               placeholderTextColor={tokens.faint}
               style={[styles.input, { color: tokens.text, borderColor: tokens.cardBorder }]}
@@ -1788,7 +1902,7 @@ export function CaptureScreen({
                     {item.kind === "audio" ? (
                       <View style={styles.transcriptBox}>
                         <Text style={[styles.transcriptLabel, { color: tokens.muted }]}>
-                          尚未转写 · 可手写要点
+                          语音要点
                         </Text>
                         <TextInput
                           underlineColorAndroid="transparent"
@@ -1796,7 +1910,7 @@ export function CaptureScreen({
                           onChangeText={(value) => handleTranscript(item, value)}
                           onBlur={() => void persistTranscript(item, transcript)}
                           multiline
-                          placeholder="写下这段语音的要点（可选）"
+                          placeholder="写下要点（可选）"
                           placeholderTextColor={tokens.faint}
                           style={[
                             styles.transcriptInput,
@@ -1840,6 +1954,7 @@ export function CaptureScreen({
             <PressableScale
               onPress={() => {
                 setResult(null);
+                setSavedTask(null);
                 setVoiceResultId(null);
                 setElapsedMs(0);
                 setMode("voice");
@@ -1881,13 +1996,13 @@ export function CaptureScreen({
                 </Text>
               ) : (
                 <Text style={[styles.saveHint, { color: tokens.faint }]}>
-                  标题取第一行文字，正文保留完整内容与附件；附件可在任务页打开
+                  首行作标题
                 </Text>
               )
             ) : null}
             {destination === "note" ? (
               <Text style={[styles.saveHint, { color: tokens.faint }]}>
-                保存到笔记，图片和录音随笔记保留在本机
+                附件随笔记保存在本机
               </Text>
             ) : null}
           </GlassCard>
@@ -1909,9 +2024,7 @@ export function CaptureScreen({
             <View style={styles.sendText}>
               <Text style={[styles.sendLabel, { color: tokens.textSoft }]}>同时发送到电脑</Text>
               <Text style={[styles.sendHint, { color: tokens.faint }]}>
-                {paired
-                  ? "通过已配对的安全连接传原始附件；失败可在同步页重试"
-                  : "尚未配对桌面端，开启后请先在设备页完成配对"}
+                {paired ? "通过安全连接发送" : "需先配对电脑"}
               </Text>
             </View>
             <ToggleSwitch
@@ -1951,6 +2064,36 @@ export function CaptureScreen({
         busy={saving}
         onConfirm={(value) => void handleQuickTaskConfirm(value)}
         onRequestClose={closeTaskConfirm}
+      />
+
+      <PermissionSheet
+        visible={micHelpOpen}
+        title="麦克风权限已关闭"
+        message="系统不再弹出麦克风授权询问。"
+        primaryLabel="先用键盘输入"
+        onPrimary={useKeyboardInstead}
+        fallbackLabel="去系统设置开启麦克风"
+        onFallback={() => {
+          setMicHelpOpen(false);
+          void Linking.openSettings();
+        }}
+        onRequestClose={() => setMicHelpOpen(false)}
+        accessibilityLabel="麦克风权限兜底选项"
+      />
+
+      <PermissionSheet
+        visible={cameraHelpOpen}
+        title="相机权限已关闭"
+        message="系统不再弹出相机授权询问。"
+        primaryLabel="从相册选图"
+        onPrimary={pickFromAlbumInstead}
+        fallbackLabel="去系统设置开启相机"
+        onFallback={() => {
+          setCameraHelpOpen(false);
+          void Linking.openSettings();
+        }}
+        onRequestClose={() => setCameraHelpOpen(false)}
+        accessibilityLabel="相机权限兜底选项"
       />
     </View>
   );
@@ -1995,7 +2138,17 @@ const styles = StyleSheet.create({
   resultCard: { padding: space.md, gap: space.sm, borderWidth: 1 },
   resultRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
   resultText: { flex: 1, fontSize: font.body, lineHeight: 20 },
+  resultTaskTitle: { fontSize: font.title, fontWeight: "700", lineHeight: 22 },
+  resultTaskMeta: { fontSize: font.label, lineHeight: 17 },
   resultActions: { flexDirection: "row", alignItems: "center", gap: space.md },
+  resultGhost: {
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radius.control,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   resultPrimary: {
     minHeight: 40,
     paddingHorizontal: space.lg,

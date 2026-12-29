@@ -47,7 +47,21 @@ pub(super) fn execute_novel(
     guard: &dyn WriteGuard,
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
+    if sub == "chapter" && action == "update-content" {
+        let input = chapter_content_args(args)?;
+        let (summary, revision) = novel::update_chapter_content_with_request(
+            db, principal, &input.project, &input.chapter, input.content,
+            input.expected_revision, request_id, guard,
+        )?;
+        return Ok((json!({ "summary": summary, "revision": revision }), None));
+    }
     let project = required_project(args)?;
+    if sub == "rules" && action == "save" {
+        return Ok((novel::save_creative_rules(db, principal, &project, parse_payload(args, "novel.rules.save")?, request_id, guard)?, None));
+    }
+    if sub == "rules" && matches!(action.as_str(), "get" | "list") {
+        return Ok((to_value(novel::get_creative_rules(db, principal, &project)?)?, None));
+    }
     if sub == "writing-activity" {
         return writing_activity_cli::execute(db, principal, &project, &action, args, request_id, guard);
     }
@@ -299,14 +313,11 @@ pub(super) fn execute_novel(
             let id = required(args, "--chapter-id")?;
             to_value(novel::read_chapter_content(db, principal, &project, &id)?)?
         }
-        ("chapter", "update-content") => {
+        ("chapter", "annotations") => {
             let id = required(args, "--chapter-id")?;
-            let content = content_from_args(args)?;
-            let expected = optional_i64(args, "--expected-revision")?;
-            let (summary, revision) = novel::update_chapter_content_with_request(
-                db, principal, &project, &id, content, expected, request_id, guard,
-            )?;
-            json!({ "summary": summary, "revision": revision })
+            let (items,p) = novel::list_chapter_annotations(db, principal, &project, &id, limit, offset)?;
+            page = Some(p);
+            to_value(items)?
         }
         ("character", "list") => {
             let (items, p) = novel::list_characters_filtered(

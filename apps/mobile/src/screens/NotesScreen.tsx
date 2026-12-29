@@ -161,12 +161,12 @@ export function NotesScreen({
   const keyExtractor = useCallback((row: NoteListRow) => row.key, []);
 
   const emptyCopy = searching
-    ? { title: "没有匹配的笔记", hint: `没有标题或正文包含「${query.trim()}」的笔记` }
+    ? { title: "没有匹配的笔记", hint: "换个关键词试试" }
     : filter === "favorited"
-      ? { title: "还没有收藏的笔记", hint: "在笔记编辑页点「收藏」，收藏的笔记会出现在这里" }
+      ? { title: "还没有收藏的笔记", hint: "在编辑页点「收藏」" }
       : filter === "pinned"
-        ? { title: "还没有置顶笔记", hint: "在笔记编辑页点右上角图钉，置顶的笔记会排在最前" }
-        : { title: "还没有笔记", hint: "点右下角 + 写下第一篇；也可以先在收集箱速记，稍后整理" };
+        ? { title: "还没有置顶笔记", hint: "在编辑页点图钉" }
+        : { title: "还没有笔记", hint: "点右下角 + 新建" };
 
   return (
     <View style={styles.container}>

@@ -51,7 +51,7 @@ import type {
 } from "../domain/types";
 import { describeError } from "../lib/errors";
 import type { AppNav } from "../lib/nav";
-import { shouldConsumeCreateSignal, shouldConsumeSignal } from "../lib/nav";
+import { shouldConsumeCreateSignal } from "../lib/nav";
 import { notifyWidgetDataChanged } from "../lib/widgetSnapshot";
 import { rescheduleAllReminders, SNOOZE_SETTING_KEY } from "../notifications/reminderEngine";
 import { cancelReminder, scheduleReminder } from "../notifications/reminders";
@@ -75,8 +75,8 @@ const SCOPE_OPTIONS: SegmentOption<TaskScope>[] = [
  * 不能伪装成可用筛选项，但点上去必须有明确说明（旧实现是 disabled 静默吞点击）。
  */
 const SCOPE_UNAVAILABLE_COPY: Record<Exclude<TaskScope, "mine">, string> = {
-  project: "项目任务暂未开放：移动端目前只支持个人任务，项目数据请在桌面端查看。",
-  team: "团队任务暂未开放：移动端目前只支持个人任务，团队协作请在桌面端使用。",
+  project: "移动端暂不支持项目任务，请在桌面端查看。",
+  team: "移动端暂不支持团队任务，请在桌面端查看。",
 };
 
 /** 主筛选只放状态：日期范围是次级筛选，两者正交，不再混在同一个胶囊组里 */
@@ -104,27 +104,27 @@ function emptyCopyFor(
   period: TaskPeriodFilter,
 ): { title: string; hint: string } {
   if (status === "completed") {
-    return { title: "还没有完成的任务", hint: "完成第一件后，这里会慢慢累积你的记录" };
+    return { title: "还没有完成的任务", hint: "完成后会显示在这里" };
   }
   if (period === "overdue") {
-    return { title: "没有逾期任务", hint: "保持这个节奏，别让截止日期追上来" };
+    return { title: "没有逾期任务", hint: "继续保持" };
   }
   if (period === "today") {
-    return { title: "今天没有到期任务", hint: "没有卡在今天的事，可以推进别的工作" };
+    return { title: "今天没有到期任务", hint: "可以推进其他安排" };
   }
   if (period === "week") {
-    return { title: "本周没有到期任务", hint: "本周还没有需要收尾的事" };
+    return { title: "本周没有到期任务", hint: "暂无需要收尾的事项" };
   }
   if (period === "later") {
-    return { title: "以后没有安排任务", hint: "把想到的事先记下来，之后再排时间" };
+    return { title: "以后没有安排任务", hint: "有想法先记下来" };
   }
   if (period === "undated") {
-    return { title: "没有无日期任务", hint: "所有任务都已经安排了时间" };
+    return { title: "没有无日期任务", hint: "所有任务都已安排时间" };
   }
   if (status === "pending") {
-    return { title: "没有待办任务", hint: "手上的事都处理完了，先歇一会儿" };
+    return { title: "没有待办任务", hint: "先歇一会儿" };
   }
-  return { title: "还没有任务", hint: "点右上角 + 记下第一件事；还没想清楚的先丢进收集箱" };
+  return { title: "还没有任务", hint: "点右上角 + 新建第一条" };
 }
 
 /** 动作表副标题：截止时间 + 重复规则，避免用户在动作表里看不出这是循环任务 */
@@ -139,8 +139,6 @@ export function TasksScreen({
   nav,
   openCreateSignal = 0,
   onConsumeCreateSignal,
-  focusSearchSignal = 0,
-  onConsumeSearchSignal,
 }: {
   version?: number;
   /** Shell 注入的导航对象；用于轻点行主体进入任务详情 */
@@ -149,9 +147,6 @@ export function TasksScreen({
   openCreateSignal?: number;
   /** 消费后由 Shell 立刻归零，避免页面卸载重挂时再次打开弹层 */
   onConsumeCreateSignal?: () => void;
-  /** 首页放大镜发出的「聚焦搜索框」信号；0 = 无信号 */
-  focusSearchSignal?: number;
-  onConsumeSearchSignal?: () => void;
 }) {
   const { tokens } = useTheme();
   const reduceMotion = useReduceMotion();
@@ -504,25 +499,6 @@ export function TasksScreen({
     openCreate();
     onConsumeCreateSignal?.();
   }, [onConsumeCreateSignal, openCreate, openCreateSignal]);
-
-  /**
-   * 首页放大镜 → 聚焦搜索框。
-   *
-   * 这里不用导航参数，也不用 setTimeout：信号由 Shell 传递、页面消费后归零。
-   * 页面从 display:none 变为可见的同一帧里，原生输入框可能还没完成布局，
-   * 所以先同步 focus 一次，下一帧再补一次（对齐键盘弹出时机）。
-   * 只消费一次，不会在之后每次重渲染时抢焦点。
-   */
-  const lastSearchSignal = useRef(0);
-  useEffect(() => {
-    if (!shouldConsumeSignal(focusSearchSignal, lastSearchSignal.current)) return;
-    lastSearchSignal.current = focusSearchSignal;
-    searchRef.current?.focus();
-    requestAnimationFrame(() => {
-      if (mounted.current) searchRef.current?.focus();
-    });
-    onConsumeSearchSignal?.();
-  }, [focusSearchSignal, onConsumeSearchSignal]);
 
   const renderRow = useCallback(
     ({ item }: ListRenderItemInfo<TaskListRow>) => {

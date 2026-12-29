@@ -83,6 +83,7 @@ const STAGE_TYPE_OPTIONS: SelectOption<StageRelationType>[] = STAGE_RELATION_TYP
 import { ArcJourneyBody } from "./ArcJourneyBody";
 import { useArcNodeNavigation } from "./useArcNodeNavigation";
 import { useArcData, type ArcDataState } from "./useArcData";
+import { arcLocationIssue, compatibleSceneOptions, withCurrentLocation } from "./arcLocationReferences";
 import { useArcWriteSession, requireArcRevision } from "./useArcWriteSession";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 const ARC_OPERATION_KINDS = ["novel.character_arc", "novel.character_arc_node", "novel.relation_stage", "novel.character_relation", "novel.character", "novel.chapter", "novel.volume", "novel.outline", "novel.timeline", "novel.scene"];
@@ -167,16 +168,6 @@ function useCharacterSearch(projectId: string) {
 /** 同结构草稿是否一致：只用于未保存离开保护，不做字段级 diff 展示。 */
 function sameDraft(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/** 当前值不在选项里时补一条只读回显，避免辅助数据失败后下拉显示空白。 */
-function withCurrentOption<T extends string>(
-  options: Array<SelectOption<T>>,
-  value: T | null,
-  label: string | undefined,
-): Array<SelectOption<T>> {
-  if (!value || !label || options.some((option) => option.value === value)) return options;
-  return [{ value, label }, ...options];
 }
 
 function RetryButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
@@ -349,46 +340,46 @@ function NodeEditor({
     nodeTarget && nodeTarget !== "new" ? nodes.find((node) => node.id === nodeTarget) ?? null : null;
   const chapterOptions = useMemo(
     () =>
-      withCurrentOption(
+      withCurrentLocation(
         data.chapterOptions.map((item) => ({ value: item.id, label: item.label })),
         draft.chapterId,
-        currentNode?.chapterTitle,
+        currentNode?.chapterId === draft.chapterId ? currentNode?.chapterTitle : undefined,
+        "不关联章节",
       ),
-    [data.chapterOptions, draft.chapterId, currentNode?.chapterTitle],
+    [data.chapterOptions, draft.chapterId, currentNode?.chapterId, currentNode?.chapterTitle],
   );
   const sceneOptions = useMemo(
     () =>
-      withCurrentOption(
-        data.scenes.map((item) => ({
-          value: item.id,
-          label: `${item.title}（${
-            data.chapters.find((chapter) => chapter.id === item.chapterId)?.title ?? "未归章"
-          }）`,
-        })),
+      withCurrentLocation(
+        compatibleSceneOptions(data, draft.chapterId),
         draft.sceneId,
-        currentNode?.sceneTitle,
+        currentNode?.sceneId === draft.sceneId ? currentNode?.sceneTitle : undefined,
+        "不关联场景",
       ),
-    [data.scenes, data.chapters, draft.sceneId, currentNode?.sceneTitle],
+    [data.scenes, data.chapters, data.auxErrors.chapters, data.auxLoading, draft.chapterId, draft.sceneId, currentNode?.sceneId, currentNode?.sceneTitle],
   );
   const eventOptions = useMemo(
     () =>
-      withCurrentOption(
+      withCurrentLocation(
         data.events.map((item) => ({ value: item.id, label: item.title })),
         draft.timelineEventId,
-        currentNode?.timelineEventTitle,
+        currentNode?.timelineEventId === draft.timelineEventId ? currentNode?.timelineEventTitle : undefined,
+        "不关联事件",
       ),
-    [data.events, draft.timelineEventId, currentNode?.timelineEventTitle],
+    [data.events, draft.timelineEventId, currentNode?.timelineEventId, currentNode?.timelineEventTitle],
   );
   const outlineOptions = useMemo(
     () =>
-      withCurrentOption(
+      withCurrentLocation(
         data.outlineNodes.map((item) => ({ value: item.id, label: item.title })),
         draft.outlineNodeId,
-        currentNode?.outlineNodeTitle,
+        currentNode?.outlineNodeId === draft.outlineNodeId ? currentNode?.outlineNodeTitle : undefined,
+        "不关联大纲",
       ),
-    [data.outlineNodes, draft.outlineNodeId, currentNode?.outlineNodeTitle],
+    [data.outlineNodes, draft.outlineNodeId, currentNode?.outlineNodeId, currentNode?.outlineNodeTitle],
   );
   const errors = validateArcNodeDraft(draft);
+  const locationIssue = arcLocationIssue(draft, data);
   const chapterBroken = Boolean(data.auxErrors.chapters);
   const sceneBroken = Boolean(data.auxErrors.scenes);
   const eventBroken = Boolean(data.auxErrors.events);
@@ -414,7 +405,7 @@ function NodeEditor({
           <button
             type="button"
             className="novel-btn novel-btn-primary"
-            disabled={archived || saving}
+            disabled={archived || saving || Boolean(locationIssue)}
             onClick={onSave}
           >
             {saving ? "保存中…" : "保存节点"}
@@ -431,6 +422,7 @@ function NodeEditor({
         </div>
       )}
       <FormSection title="节点信息">
+        {locationIssue && <p className="novel-field-error" role="status">{locationIssue}</p>}
         <Field label="节点标题" htmlFor="arc-node-title">
           <input
             id="arc-node-title"
@@ -469,7 +461,7 @@ function NodeEditor({
               value={draft.chapterId}
               options={chapterOptions}
               placeholder="不关联章节"
-              disabled={archived || saving || chapterBroken}
+              disabled={archived || saving || data.auxLoading || chapterBroken}
               onChange={(chapterId) => setDraft({ ...draft, chapterId: chapterId || null })}
             />
           </Field>
@@ -479,7 +471,7 @@ function NodeEditor({
               value={draft.sceneId}
               options={sceneOptions}
               placeholder="不关联场景"
-              disabled={archived || saving || sceneBroken}
+              disabled={archived || saving || data.auxLoading || sceneBroken}
               onChange={(sceneId) => setDraft({ ...draft, sceneId: sceneId || null })}
             />
           </Field>
@@ -489,7 +481,7 @@ function NodeEditor({
               value={draft.timelineEventId}
               options={eventOptions}
               placeholder="不关联事件"
-              disabled={archived || saving || eventBroken}
+              disabled={archived || saving || data.auxLoading || eventBroken}
               onChange={(timelineEventId) =>
                 setDraft({ ...draft, timelineEventId: timelineEventId || null })
               }
@@ -501,7 +493,7 @@ function NodeEditor({
               value={draft.outlineNodeId}
               options={outlineOptions}
               placeholder="不关联大纲"
-              disabled={archived || saving || planningBroken}
+              disabled={archived || saving || data.auxLoading || planningBroken}
               onChange={(outlineNodeId) =>
                 setDraft({ ...draft, outlineNodeId: outlineNodeId || null })
               }
@@ -755,9 +747,16 @@ function RelationStagePanel({
   const deletion = useArcDeletion(projectId, setSaveError);
   const writeSession = useArcWriteSession(projectId, archived);
   const stageBase = useRef<{ id: string | null; revision?: number; draft: RelationStageDraft } | null>(null);
+  const stageDirty = Boolean(stageBase.current && !sameDraft(draft, stageBase.current.draft));
+  function canSwitchStage() {
+    if (saving) return false;
+    if (!stageDirty) return true;
+    onNotice("info", "请先保存或放弃当前关系阶段草稿，再切换。");
+    return false;
+  }
   useModuleGuard({
     id: `novel-relation-stages:${projectId}`, label: creating ? "新增关系阶段" : "编辑关系阶段",
-    dirty: Boolean(stageBase.current && !sameDraft(draft, stageBase.current.draft)),
+    dirty: stageDirty,
     discard: discardStageDraft,
   });
   useEffect(() => {
@@ -766,23 +765,21 @@ function RelationStagePanel({
   }, [projectId]);
 
   useEffect(() => {
-    if (data.relations.length === 0) {
-      setRelationId("");
-      return;
-    }
-    if (!data.relations.some((relation) => relation.id === relationId)) {
-      setRelationId(data.relations[0].id);
-    }
+    if (!relationId && !stageDirty && data.relations.length > 0) setRelationId(data.relations[0].id);
+    // 已选关系被 CLI 删除时保留原ID，尤其不允许新建草稿悄悄改挂另一人物关系。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.relations]);
 
   const relationOptions = useMemo(
     () =>
-      data.relations.map((relation) => ({
-        value: relation.id,
-        label: `${relation.fromName} → ${relation.toName}（${relation.relationType}）`,
-      })),
-    [data.relations],
+      [
+        ...(!relationId || data.relations.some(row => row.id === relationId) ? [] : [{ value: relationId, label: `原关系不可用 · ${relationId}`, disabled: true }]),
+        ...data.relations.map((relation) => ({
+          value: relation.id,
+          label: `${relation.fromName} → ${relation.toName}（${relation.relationType}）`,
+        })),
+      ],
+    [data.relations, relationId],
   );
   const relation = data.relations.find((item) => item.id === relationId) ?? null;
   const stages = useMemo(
@@ -818,7 +815,7 @@ function RelationStagePanel({
       setDraft(next);
       return;
     }
-    setDraft(emptyStageDraft());
+    stageBase.current = null; setDraft(emptyStageDraft());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, stages, creating]);
 
@@ -827,46 +824,46 @@ function RelationStagePanel({
   const eventBroken = Boolean(data.auxErrors.events);
   const chapterOptions = useMemo(
     () =>
-      withCurrentOption(
+      withCurrentLocation(
         data.chapters.map((item) => ({ value: item.id, label: item.title })),
         draft.chapterId,
-        selected?.chapterTitle,
+        selected?.chapterId === draft.chapterId ? selected?.chapterTitle : undefined,
+        "不关联章节",
       ),
-    [data.chapters, draft.chapterId, selected?.chapterTitle],
+    [data.chapters, draft.chapterId, selected?.chapterId, selected?.chapterTitle],
   );
   const sceneOptions = useMemo(
     () =>
-      withCurrentOption(
-        data.scenes.map((item) => ({
-          value: item.id,
-          label: `${item.title}（${
-            data.chapters.find((chapter) => chapter.id === item.chapterId)?.title ?? "未归章"
-          }）`,
-        })),
+      withCurrentLocation(
+        compatibleSceneOptions(data, draft.chapterId),
         draft.sceneId,
-        selected?.sceneTitle,
+        selected?.sceneId === draft.sceneId ? selected?.sceneTitle : undefined,
+        "不关联场景",
       ),
-    [data.scenes, data.chapters, draft.sceneId, selected?.sceneTitle],
+    [data.scenes, data.chapters, data.auxErrors.chapters, data.auxLoading, draft.chapterId, draft.sceneId, selected?.sceneId, selected?.sceneTitle],
   );
   const startEventOptions = useMemo(
     () =>
-      withCurrentOption(
+      withCurrentLocation(
         data.events.map((item) => ({ value: item.id, label: item.title })),
         draft.startEventId,
-        selected?.startEventTitle,
+        selected?.startEventId === draft.startEventId ? selected?.startEventTitle : undefined,
+        "不关联起始事件",
       ),
-    [data.events, draft.startEventId, selected?.startEventTitle],
+    [data.events, draft.startEventId, selected?.startEventId, selected?.startEventTitle],
   );
   const endEventOptions = useMemo(
     () =>
-      withCurrentOption(
+      withCurrentLocation(
         data.events.map((item) => ({ value: item.id, label: item.title })),
         draft.endEventId,
-        selected?.endEventTitle,
+        selected?.endEventId === draft.endEventId ? selected?.endEventTitle : undefined,
+        "不关联结束事件",
       ),
-    [data.events, draft.endEventId, selected?.endEventTitle],
+    [data.events, draft.endEventId, selected?.endEventId, selected?.endEventTitle],
   );
   const errors = validateStageDraft(draft);
+  const locationIssue = arcLocationIssue(draft, data);
   const relationsBroken = Boolean(data.auxErrors.relations);
   const auxBroken = chapterBroken || sceneBroken || eventBroken;
   const auxLabel = [
@@ -884,6 +881,8 @@ function RelationStagePanel({
     setSaveError(null);
     try {
       if (!relation) throw new Error("所属关系已删除或不可用，草稿仍保留；请复制所需内容后放弃修改");
+      if (data.auxLoading || relationsBroken) throw new Error("所属关系尚未核验，请重新读取后保存。");
+      if (locationIssue) throw new Error(locationIssue);
       if (!creating && !selected) throw new Error("该阶段已删除，草稿仍保留；请复制所需内容后放弃修改");
       const saved = await novelRelationStageSave(
         projectId,
@@ -966,12 +965,15 @@ function RelationStagePanel({
                 ariaLabel="关系阶段所属关系"
                 value={relationId}
                 options={relationOptions}
-                disabled={saving}
+                disabled={saving || data.auxLoading || relationsBroken}
                 onChange={(id) => {
+                  if (id === relationId || !canSwitchStage()) return;
                   deletion.cancel();
+                  stageBase.current = null;
                   setRelationId(id);
                   setCreating(false);
                   setSelectedId(null);
+                  setDraft(emptyStageDraft()); setSaveError(null);
                 }}
               />
             </Field>
@@ -985,8 +987,9 @@ function RelationStagePanel({
               <button
                 type="button"
                 className="novel-btn novel-btn-primary"
-                disabled={archived || saving}
+                disabled={archived || saving || !relation || data.auxLoading || relationsBroken}
                 onClick={() => {
+                  if (!canSwitchStage()) return;
                   setCreating(true);
                   setSelectedId(null);
                   const next = emptyStageDraft(stages.length);
@@ -1013,9 +1016,13 @@ function RelationStagePanel({
                       className={`novel-stage-row${selectedId === stage.id ? " is-selected" : ""}`}
                       aria-label={`关系阶段 ${stage.label}`}
                       onClick={() => {
+                        if ((!creating && selectedId === stage.id) || !canSwitchStage()) return;
                         setSelectedId(stage.id);
                         setCreating(false);
-                        setDraft(stageDraftFrom(stage));
+                        const next = stageDraftFrom(stage);
+                        stageBase.current = { id: stage.id, revision: stage.revision, draft: next };
+                        setDraft(next);
+                        setSaveError(null);
                       }}
                     >
                       <span>
@@ -1054,6 +1061,7 @@ function RelationStagePanel({
                 </div>
               </header>
               <FormSection title="阶段定义">
+                {locationIssue && <p className="novel-field-error" role="status">{locationIssue}</p>}
                 {auxBroken && (
                   <div className="novel-arc-aux-note" role="status">
                     <span>{`${auxLabel} 列表读取失败，对应选择器暂时只能回显已保存项。`}</span>
@@ -1144,7 +1152,7 @@ function RelationStagePanel({
                       value={draft.chapterId}
                       options={chapterOptions}
                       placeholder="不关联章节"
-                      disabled={archived || saving || chapterBroken}
+                      disabled={archived || saving || data.auxLoading || chapterBroken}
                       onChange={(chapterId) => setDraft({ ...draft, chapterId: chapterId || null })}
                     />
                   </Field>
@@ -1154,7 +1162,7 @@ function RelationStagePanel({
                       value={draft.sceneId}
                       options={sceneOptions}
                       placeholder="不关联场景"
-                      disabled={archived || saving || sceneBroken}
+                      disabled={archived || saving || data.auxLoading || sceneBroken}
                       onChange={(sceneId) => setDraft({ ...draft, sceneId: sceneId || null })}
                     />
                   </Field>
@@ -1164,7 +1172,7 @@ function RelationStagePanel({
                       value={draft.startEventId}
                       options={startEventOptions}
                       placeholder="不关联起始事件"
-                      disabled={archived || saving || eventBroken}
+                      disabled={archived || saving || data.auxLoading || eventBroken}
                       onChange={(startEventId) =>
                         setDraft({ ...draft, startEventId: startEventId || null })
                       }
@@ -1176,7 +1184,7 @@ function RelationStagePanel({
                       value={draft.endEventId}
                       options={endEventOptions}
                       placeholder="不关联结束事件"
-                      disabled={archived || saving || eventBroken}
+                      disabled={archived || saving || data.auxLoading || eventBroken}
                       onChange={(endEventId) =>
                         setDraft({ ...draft, endEventId: endEventId || null })
                       }
@@ -1187,7 +1195,7 @@ function RelationStagePanel({
                   <button
                     type="button"
                     className="novel-btn novel-btn-primary"
-                    disabled={archived || saving}
+                    disabled={archived || saving || Boolean(locationIssue)}
                     onClick={() => void saveStage()}
                   >
                     {saving ? "保存中…" : creating ? "创建阶段" : "保存阶段"}
@@ -1306,6 +1314,7 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
   }, [resolvedSelectedId]);
 
   function startCreate() {
+    if (!canSwitchArc()) return;
     arcRevision.current = undefined;
     const targetCharacterId = resolvedCharacterId;
     if (!targetCharacterId) return;
@@ -1335,7 +1344,7 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
   }
 
   function startEdit() {
-    if (!resolvedSelected) return;
+    if (!canSwitchArc() || !resolvedSelected) return;
     arcRevision.current = resolvedSelected.revision;
     const next = arcDraftFrom(resolvedSelected);
     setCreating(false);
@@ -1356,6 +1365,7 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
   }
 
   function startAddNode() {
+    if (!canSwitchArc()) return;
     nodeRevision.current = undefined;
     if (!resolvedSelected) return;
     nodeEditorArc.current = resolvedSelected.id;
@@ -1366,6 +1376,7 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
   }
 
   function openNode(node: NovelCharacterArcNode) {
+    if (nodeTarget === node.id || !canSwitchArc()) return;
     nodeEditorArc.current = node.arcId;
     nodeRevision.current = node.revision;
     const next = arcNodeDraftFrom(node);
@@ -1498,6 +1509,8 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
     setSaveError(null);
     try {
       if (!data.arcs.some((row) => row.id === resolvedSelected.id) || (nodeTarget !== "new" && !data.nodes.some((row) => row.id === nodeTarget))) throw new Error("节点或所属弧光已删除，草稿仍保留；请复制所需内容后取消编辑");
+      const locationIssue = arcLocationIssue(nodeDraft, data);
+      if (locationIssue) throw new Error(locationIssue);
       await novelCharacterArcNodeSave(
         projectId,
         resolvedSelected.id,
@@ -1738,6 +1751,9 @@ export function CharacterArcPanel(props: CreativeModuleProps) {
                     nodes={nodes}
                     navigation={navigation}
                     chapterOptions={data.chapterOptions}
+                    chapterCatalogReady={!data.auxLoading && !data.auxErrors.chapters}
+                    scenes={data.scenes}
+                    sceneCatalogReady={!data.auxLoading && !data.auxErrors.scenes}
                     archived={archived}
                     onAddNode={startAddNode}
                     onSelectNode={openNode}

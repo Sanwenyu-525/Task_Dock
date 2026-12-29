@@ -11,6 +11,37 @@ export type ManuscriptChapterMergeHistoryProps = {
   onOpenRevision?: (chapterId: string, revisionId: string) => void;
 };
 
+/** 合章历史包括当前章及历次合入来源的祖先记录，而非仅当前章。
+ * 不允许错误项目、与祖先链无关的记录或重复 ID 被当成当前章节的历史。 */
+function verifyHistory(rows: ManuscriptChapterMergeRecord[], projectId: string, chapterId: string) {
+  const byTarget = new Map<string, ManuscriptChapterMergeRecord[]>();
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (row.projectId !== projectId || !row.id || ids.has(row.id) || !row.targetChapterId || !row.sourceChapterId ||
+      row.sourceChapterId === row.targetChapterId || !row.sourceBeforeRevisionId || !row.targetBeforeRevisionId || !row.targetAfterRevisionId) {
+      throw new Error("返回的合章记录身份不一致，请重新读取。");
+    }
+    ids.add(row.id);
+    const entries = byTarget.get(row.targetChapterId) ?? [];
+    entries.push(row);
+    byTarget.set(row.targetChapterId, entries);
+  }
+  const visited = new Set<string>();
+  const pending = [chapterId];
+  let covered = 0;
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    for (const row of byTarget.get(id) ?? []) {
+      covered++;
+      pending.push(row.sourceChapterId);
+    }
+  }
+  if (covered !== rows.length) throw new Error("返回的合章记录不属于当前章节的历史，请重新读取。");
+  return rows;
+}
+
 /** 只读列表不读取版本正文；版本打开及关闭由宿主负责。 */
 export function ManuscriptChapterMergeHistory(props: ManuscriptChapterMergeHistoryProps) {
   return <ChapterMergeHistory key={JSON.stringify([props.projectId, props.chapterId])} {...props} />;
@@ -24,7 +55,7 @@ function ChapterMergeHistory({ projectId, chapterId, refreshKey, onOpenRevision 
     let active = true;
     setRecords(null); setError("");
     void novelChapterMergeList(projectId, chapterId).then(rows => {
-      if (active) setRecords(rows);
+      if (active) setRecords(verifyHistory(rows, projectId, chapterId));
     }).catch(cause => {
       if (active) setError(`无法读取合章记录：${errorText(cause)}`);
     });

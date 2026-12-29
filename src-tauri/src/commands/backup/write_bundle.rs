@@ -6,6 +6,22 @@ pub(super) fn write_bundle_snapshot(
     db: &Db, sources: BackupSources<'_>, target: &Path, kind: BackupKind,
     clipboard_passphrase: Option<&str>, with_recovery: bool, rollback_session: Option<&Path>,
 ) -> AppResult<(BackupWriteResult, Option<String>)> {
+    let clipboard_dir = sources
+        .clipboard_dir
+        .map(|root| prepare_backup_source_root(sources.data_dir, root, "clipboard"))
+        .transpose()?;
+    let shelf_dir = sources
+        .shelf_dir
+        .map(|root| prepare_backup_source_root(sources.data_dir, root, "shelf"))
+        .transpose()?;
+    let archive_dir = if kind.is_full() {
+        sources
+            .archive_dir
+            .map(|root| prepare_backup_source_root(sources.data_dir, root, "archive"))
+            .transpose()?
+    } else {
+        None
+    };
     let voice_pack_dir = sources
         .data_dir
         .map(|data_dir| data_dir.join("audio").join("voice-packs"));
@@ -231,13 +247,14 @@ pub(super) fn write_bundle_snapshot(
                     asset_rows.push(row?);
                 }
             }
-            if let Some(root) = sources.clipboard_dir {
+            if let Some(root) = clipboard_dir.as_deref() {
                 for (item_id, role, rel) in &asset_rows {
                     // 剪贴板段加密时，图片字节也必须在 BEK 下，且必须是可移植明文：
                     // 本机 CEK 容器先解出 PNG，再按 BEK 分块密封。
                     let written = match sealed_clipboard.as_ref() {
                         Some(created) => {
-                            let abs = root.join(rel);
+                            safe_asset_rel(rel)?;
+                            let abs = checked_managed_source(root, rel)?;
                             let stored = std::fs::read(&abs).map_err(|e| {
                                 AppError::Validation(format!(
                                     "剪贴板资产缺失或不可读（{}）：{}",
@@ -312,6 +329,7 @@ pub(super) fn write_bundle_snapshot(
                                 rows.len()
                             ))
                         })?;
+                    let root = prepare_backup_source_root(sources.data_dir, &root, "collab-assets")?;
                     let canon_root = root.canonicalize().map_err(|_| {
                         AppError::Validation("协作资产目录不存在，无法打包图片".to_string())
                     })?;
@@ -382,7 +400,7 @@ pub(super) fn write_bundle_snapshot(
                     shelf_thumb_rels.push(format!("thumbs/{}.png", row?));
                 }
             }
-            if let Some(root) = sources.shelf_dir {
+            if let Some(root) = shelf_dir.as_deref() {
                 for rel in &shelf_managed_rels {
                     safe_shelf_rel(rel)?;
                     let record = format!("shelf/{rel}");
@@ -401,10 +419,10 @@ pub(super) fn write_bundle_snapshot(
                 }
                 // 缩略图是可再生装饰：存在才打包，缺失不阻断备份
                 for rel in &shelf_thumb_rels {
+                    safe_shelf_rel(rel)?;
                     if !root.join(rel).exists() {
                         continue;
                     }
-                    safe_shelf_rel(rel)?;
                     let record = format!("shelf/{rel}");
                     let size = write_asset_unchecked(&mut writer, root, rel, &record)?;
                     shelf_count += 1;
@@ -470,9 +488,9 @@ pub(super) fn write_bundle_snapshot(
             let mut archives = 0usize;
             let mut archive_bytes = 0u64;
             if kind.is_full() {
-                if let Some(dir) = sources.archive_dir {
-                    for (name, path) in list_archive_files(dir)? {
-                        archive_bytes += write_archive(&mut writer, &path, &name)?;
+                if let Some(dir) = archive_dir.as_deref() {
+                    for (name, _) in list_archive_files(dir)? {
+                        archive_bytes += write_archive(&mut writer, dir, &name)?;
                         archives += 1;
                     }
                 }

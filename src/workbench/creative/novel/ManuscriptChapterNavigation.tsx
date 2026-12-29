@@ -43,17 +43,17 @@ export function ManuscriptCrossModuleActions({
 
   return (
     <>
-      {projectId && <button type="button" className="ws-btn novel-msx-tool" disabled={disabled}
+      {projectId && <button type="button" className="ws-btn novel-msx-tool" aria-label="本书资料" data-tip="本书资料" disabled={disabled}
         onMouseDown={keepEditorFocused} onClick={() => setResourcesProjectId(projectId)}>
         <BookOpen size={14} aria-hidden="true" /><span className="novel-msx-tool-label">本书资料</span>
       </button>}
       {onOpenRevisions && chapterId && (
-        <button type="button" className="ws-btn novel-msx-tool" disabled={disabled}
+        <button type="button" className="ws-btn novel-msx-tool" aria-label="版本与差异" data-tip="版本与差异" disabled={disabled}
           onMouseDown={keepEditorFocused} onClick={() => onOpenRevisions(chapterId)}>
           <History size={14} aria-hidden="true" /><span className="novel-msx-tool-label">版本与差异</span>
         </button>
       )}
-      {onOpenOutline && <button type="button" className="ws-btn novel-msx-tool" disabled={archived || disabled}
+      {onOpenOutline && <button type="button" className="ws-btn novel-msx-tool" aria-label="按大纲写下一章" data-tip="按大纲写下一章" disabled={archived || disabled}
         onMouseDown={keepEditorFocused} onClick={onOpenOutline}>
         <Sparkles size={14} aria-hidden="true" /><span className="novel-msx-tool-label">按大纲写下一章</span>
       </button>}
@@ -86,6 +86,7 @@ export function ManuscriptChapterStepper({
       previous={previous} next={next} label="章节切换"
       previousLabel="上一章" nextLabel="下一章"
       firstHint="已经是第一章" lastHint="已经是最后一章"
+      previousShortcut="Alt+↑" nextShortcut="Alt+↓"
       onSelect={onSelectChapter}
     />
   );

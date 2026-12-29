@@ -33,6 +33,15 @@ pub struct ManifestItem {
     pub requires_artifact: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<super::releases::artifacts::ReleaseReview>,
+    // Delivery records have their own CAS revision. The displayed summary omits
+    // fields such as kind, phase, and review timestamps, so it is not an identity.
+    // Older published/withdrawn manifests deserialize without inventing a revision.
+    #[serde(default, rename = "sourceRevision", skip_serializing_if = "Option::is_none")]
+    pub source_revision: Option<i64>,
+    // A development item's timestamp is display-only, not a unique version.
+    // Reuse the content-bound acceptance scope (identity, fields, effective revision).
+    #[serde(default, rename = "sourceScopeVersion", skip_serializing_if = "Option::is_none")]
+    pub source_scope_version: Option<String>,
 }
 
 pub fn candidates(conn: &Connection, root: &str, kind: &str) -> AppResult<(Vec<Trace>, bool)> {
@@ -68,17 +77,25 @@ pub fn snapshot(conn: &Connection, root: &str, refs: &[ItemRef]) -> AppResult<Ve
             return Err(AppError::Validation("清单中有重复对象".into()));
         }
         let sql=match item.kind.as_str(){
-            "feature"=>"SELECT f.title,f.status||' · r'||f.revision FROM planning_features f JOIN planning_projects p ON p.id=f.project_id WHERE f.id=?2 AND p.workspace_project_id=?1 AND p.archived=0",
-            "bug"=>"SELECT i.title,i.status||' · r'||i.revision FROM collab_issues i JOIN planning_projects p ON p.id=i.project_id WHERE i.id=?2 AND i.kind='bug' AND i.status<>'archived' AND p.archived=0 AND p.workspace_project_id=?1 AND (i.workspace_project_id='' OR i.workspace_project_id=?1)",
-            "deliverable"=>"SELECT title,status||CASE WHEN target_path<>'' THEN ' · '||target_path ELSE '' END||CASE WHEN external_url<>'' THEN ' · '||external_url ELSE '' END||CASE WHEN evidence<>'' THEN ' · '||evidence ELSE '' END FROM project_deliverables WHERE id=?2 AND project_id=?1",
-            "build"=>"SELECT l.build_id,'构建关联 '||coalesce(d.name,'')||' · '||l.note FROM dws_task_links l JOIN workspace_projects w ON w.id=l.project_id LEFT JOIN dev_projects d ON d.id=COALESCE(l.dev_project_id,w.dev_project_id) WHERE l.id=?2 AND l.project_id=?1 AND l.build_id<>''",
-            "item"=>"SELECT title, status||CASE WHEN stage<>'' THEN ' · '||stage ELSE '' END||' · 更新 '||updated_at FROM workspace_items WHERE id=?2 AND project_id=?1 AND status<>'archived'",
+            "feature"=>"SELECT f.title,f.status||' · r'||f.revision,NULL FROM planning_features f JOIN planning_projects p ON p.id=f.project_id WHERE f.id=?2 AND p.workspace_project_id=?1 AND p.archived=0",
+            "bug"=>"SELECT i.title,i.status||' · r'||i.revision,NULL FROM collab_issues i JOIN planning_projects p ON p.id=i.project_id WHERE i.id=?2 AND i.kind='bug' AND i.status<>'archived' AND p.archived=0 AND p.workspace_project_id=?1 AND (i.workspace_project_id='' OR i.workspace_project_id=?1)",
+            "deliverable"=>"SELECT title,status||CASE WHEN target_path<>'' THEN ' · '||target_path ELSE '' END||CASE WHEN external_url<>'' THEN ' · '||external_url ELSE '' END||CASE WHEN evidence<>'' THEN ' · '||evidence ELSE '' END,revision FROM project_deliverables WHERE id=?2 AND project_id=?1",
+            "build"=>"SELECT l.build_id,'构建关联 '||coalesce(d.name,'')||' · '||l.note,NULL FROM dws_task_links l JOIN workspace_projects w ON w.id=l.project_id LEFT JOIN dev_projects d ON d.id=COALESCE(l.dev_project_id,w.dev_project_id) WHERE l.id=?2 AND l.project_id=?1 AND l.build_id<>''",
+            "item"=>"SELECT title, status||CASE WHEN stage<>'' THEN ' · '||stage ELSE '' END||' · 更新 '||updated_at,NULL FROM workspace_items WHERE id=?2 AND project_id=?1 AND status<>'archived'",
             _=>return Err(AppError::Validation("不支持的版本清单对象".into())),
         };
-        let (title, detail) = conn
-            .query_row(sql, params![root, item.id], |r| Ok((r.get(0)?, r.get(1)?)))
+        let (title, detail, source_revision) = conn
+            .query_row(sql, params![root, item.id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<i64>>(2)?)))
             .optional()?
             .ok_or_else(|| AppError::NotFound("清单对象已失效或不属于当前可写项目".into()))?;
+        let source_scope_version = if item.kind == "item" {
+            let source = crate::commands::project_workspace::workspace_item_get_in_conn(
+                conn, root, &item.id,
+            )?;
+            Some(super::item_quality::scope_version(&source)?)
+        } else {
+            None
+        };
         let trace = trace(conn, root, item)?;
         let (requires_artifact, review) = super::releases::artifacts::binding(conn, root, item)?;
         manifest.push(ManifestItem {
@@ -89,6 +106,8 @@ pub fn snapshot(conn: &Connection, root: &str, refs: &[ItemRef]) -> AppResult<Ve
             trace,
             requires_artifact,
             review,
+            source_revision,
+            source_scope_version,
         });
     }
     Ok(manifest)

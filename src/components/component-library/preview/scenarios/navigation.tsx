@@ -211,7 +211,7 @@ export const navigationScenarios: Record<string, PreviewScenario[]> = {
     {
       scenarioId: "default",
       title: "默认分页",
-      description: "两项面板切换，选中指示线由 useTabStrip 驱动。",
+      description: "两项面板切换，选中指示线由 useTabStrip 驱动；未选中项悬停显示文字下方 2px 短横线，不铺悬停底色。",
       initialProps: { activeId: "components", items: tabItems, size: "md" },
       Adapter: TabsAdapter,
       contextRequirements: [...ctx],

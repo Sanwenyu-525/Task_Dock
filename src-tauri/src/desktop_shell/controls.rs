@@ -2,7 +2,7 @@
 //!
 //! - 电源：锁定 / 睡眠 / 关机 / 重启（关机与重启前按需启用 SeShutdownPrivilege）；
 //! - 系统界面：任务视图（Win+Tab）、显示桌面（Win+D）、打开 Windows 设置页（ms-settings URI）；
-//! - 音量：WinMM 默认输出设备（`waveOutGetVolume` / `waveOutSetVolume`）；
+//! - 音量：当前 Core Audio 默认播放端点主音量（eRender / eConsole）；
 //! - 亮度：Dxva2 主显示器亮度（`GetMonitorBrightness` / `SetMonitorBrightness`，动态加载，
 //!   不支持时返回 None，前端禁用滑杆）。
 //!
@@ -53,6 +53,7 @@ pub fn settings_uri(action: &str) -> Option<&'static str> {
 }
 
 /// 纯函数：16 位立体声音量（低 16 左声道、高 16 右声道）→ 0–100。
+#[cfg(test)]
 pub fn stereo_to_percent(raw: u32) -> u8 {
     let left = raw & 0xFFFF;
     let right = (raw >> 16) & 0xFFFF;
@@ -61,6 +62,7 @@ pub fn stereo_to_percent(raw: u32) -> u8 {
 }
 
 /// 纯函数：0–100 → 16 位立体声双声道值。
+#[cfg(test)]
 pub fn percent_to_stereo(percent: u8) -> u32 {
     let clamped = percent.min(100) as u32;
     let channel = ((clamped as f64) * 65535.0 / 100.0).round() as u32;
@@ -74,6 +76,12 @@ pub fn brightness_to_percent(min: u32, current: u32, max: u32) -> u8 {
     }
     let span = (max - min) as f64;
     (((current.saturating_sub(min) as f64) * 100.0 / span).round() as u32).min(100) as u8
+}
+
+/// Native boundary: zero is valid; malformed device output is not a brightness.
+fn validated_brightness_to_percent(min: u32, current: u32, max: u32) -> Option<u8> {
+    (max > min && current >= min && current <= max)
+        .then(|| brightness_to_percent(min, current, max))
 }
 
 /// 纯函数：0–100 → 亮度原始值（min..=max）。
@@ -204,13 +212,15 @@ pub fn virtual_desktop_action(action: &str) -> Result<(), String> {
 mod imp {
     use std::mem::size_of;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, FreeLibrary, GetLastError, HANDLE, HMODULE, LUID};
-    use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTOPRIMARY};
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::Devices::Display::PHYSICAL_MONITOR;
+    use windows_sys::Win32::Foundation::{CloseHandle, FreeLibrary, GetLastError, HANDLE, HMODULE, LUID, POINT};
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromPoint, HMONITOR, MONITOR_DEFAULTTOPRIMARY};
     use windows_sys::Win32::Security::{
         AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, SE_PRIVILEGE_ENABLED,
         SE_SHUTDOWN_NAME, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
     };
-    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
     use windows_sys::Win32::System::Power::SetSuspendState;
     use windows_sys::Win32::System::Shutdown::{
         ExitWindowsEx, LockWorkStation, EWX_FORCEIFHUNG, EWX_POWEROFF, EWX_REBOOT,
@@ -224,15 +234,14 @@ mod imp {
     };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetDesktopWindow, GetWindowThreadProcessId, SW_SHOWNORMAL,
+        GetWindowThreadProcessId, SW_SHOWNORMAL,
     };
 
     use super::{
-        brightness_to_percent, next_virtual_desktop_id, percent_to_brightness, percent_to_stereo,
-        settings_uri, stereo_to_percent,
+        brightness_to_percent, next_virtual_desktop_id, percent_to_brightness, settings_uri,
+        validated_brightness_to_percent,
     };
 
-    const WAVE_MAPPER: u32 = 0xFFFF_FFFF;
     const VK_TAB: u16 = 0x09;
     const VK_D: u16 = 0x44;
     const VK_CONTROL: u16 = 0x11;
@@ -244,116 +253,198 @@ mod imp {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    #[link(name = "winmm")]
-    extern "system" {
-        fn waveOutGetVolume(device: u32, volume: *mut u32) -> u32;
-        fn waveOutSetVolume(device: u32, volume: u32) -> u32;
-    }
-
     pub fn get_volume() -> Option<u8> {
-        let mut raw = 0u32;
-        let res = unsafe { waveOutGetVolume(WAVE_MAPPER, &mut raw) };
-        if res != 0 {
-            return None;
-        }
-        Some(stereo_to_percent(raw))
+        super::super::audio::master_volume()
     }
 
     pub fn set_volume(percent: u8) -> Result<(), String> {
-        let value = percent_to_stereo(percent);
-        let res = unsafe { waveOutSetVolume(WAVE_MAPPER, value) };
-        if res == 0 {
-            Ok(())
-        } else {
-            Err(format!("设置系统音量失败（WinMM 错误码 {res}）"))
-        }
+        super::super::audio::set_master_volume(percent)
     }
 
     type GetMonitorBrightnessFn =
-        unsafe extern "system" fn(HMONITOR, *mut u32, *mut u32, *mut u32) -> i32;
-    type SetMonitorBrightnessFn = unsafe extern "system" fn(HMONITOR, u32) -> i32;
+        unsafe extern "system" fn(HANDLE, *mut u32, *mut u32, *mut u32) -> BOOL;
+    type SetMonitorBrightnessFn = unsafe extern "system" fn(HANDLE, u32) -> BOOL;
+    type CountPhysicalMonitorsFn = unsafe extern "system" fn(HMONITOR, *mut u32) -> BOOL;
+    type GetPhysicalMonitorsFn =
+        unsafe extern "system" fn(HMONITOR, u32, *mut PHYSICAL_MONITOR) -> BOOL;
+    type DestroyPhysicalMonitorFn = unsafe extern "system" fn(HANDLE) -> BOOL;
 
-    /// 动态加载的 dxva2 模块与函数指针；Drop 时释放模块，避免泄漏。
+    // DDC/CI reads and writes can overlap with metrics polling. Serialize the
+    // read/compare/set/readback transaction; never let a poll race its readback.
+    static BRIGHTNESS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct DxvaLibrary(HMODULE);
+
+    impl Drop for DxvaLibrary {
+        fn drop(&mut self) {
+            if !self.0.is_null() && unsafe { FreeLibrary(self.0) } == 0 {
+                tracing::warn!("释放显示器控制系统库失败");
+            }
+        }
+    }
+
+    /// Use SDK-compatible physical HANDLEs and PHYSICAL_MONITOR (packed binding).
     struct Dxva2 {
-        module: HMODULE,
+        _library: DxvaLibrary,
+        count: CountPhysicalMonitorsFn,
+        enumerate: GetPhysicalMonitorsFn,
+        destroy: DestroyPhysicalMonitorFn,
         get: GetMonitorBrightnessFn,
         set: SetMonitorBrightnessFn,
     }
 
-    impl Drop for Dxva2 {
-        fn drop(&mut self) {
-            if !self.module.is_null() {
-                unsafe { FreeLibrary(self.module) };
-            }
-        }
-    }
-
     impl Dxva2 {
         fn load() -> Option<Self> {
-            let module = unsafe { LoadLibraryW(wide("dxva2.dll").as_ptr()) };
+            // Only a system DLL may be used, never a project/current-directory copy.
+            let module = unsafe {
+                LoadLibraryExW(wide("dxva2.dll").as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32)
+            };
             if module.is_null() {
                 return None;
             }
-            let Some(get_proc) =
-                (unsafe { GetProcAddress(module, b"GetMonitorBrightness\0".as_ptr()) })
-            else {
-                unsafe { FreeLibrary(module) };
-                return None;
-            };
-            let Some(set_proc) =
-                (unsafe { GetProcAddress(module, b"SetMonitorBrightness\0".as_ptr()) })
-            else {
-                unsafe { FreeLibrary(module) };
-                return None;
-            };
-            let get: GetMonitorBrightnessFn = unsafe { std::mem::transmute(get_proc) };
-            let set: SetMonitorBrightnessFn = unsafe { std::mem::transmute(set_proc) };
-            Some(Self { module, get, set })
+            let library = DxvaLibrary(module);
+            let count = unsafe { GetProcAddress(module, b"GetNumberOfPhysicalMonitorsFromHMONITOR\0".as_ptr()) }?;
+            let enumerate = unsafe { GetProcAddress(module, b"GetPhysicalMonitorsFromHMONITOR\0".as_ptr()) }?;
+            let destroy = unsafe { GetProcAddress(module, b"DestroyPhysicalMonitor\0".as_ptr()) }?;
+            let get = unsafe { GetProcAddress(module, b"GetMonitorBrightness\0".as_ptr()) }?;
+            let set = unsafe { GetProcAddress(module, b"SetMonitorBrightness\0".as_ptr()) }?;
+            Some(Self {
+                _library: library,
+                count: unsafe { std::mem::transmute::<_, CountPhysicalMonitorsFn>(count) },
+                enumerate: unsafe { std::mem::transmute::<_, GetPhysicalMonitorsFn>(enumerate) },
+                destroy: unsafe { std::mem::transmute::<_, DestroyPhysicalMonitorFn>(destroy) },
+                get: unsafe { std::mem::transmute::<_, GetMonitorBrightnessFn>(get) },
+                set: unsafe { std::mem::transmute::<_, SetMonitorBrightnessFn>(set) },
+            })
+        }
+
+        fn primary_physical(&self, logical: HMONITOR) -> Result<PhysicalMonitor<'_>, String> {
+            let mut count = 0u32;
+            if unsafe { (self.count)(logical, &mut count) } == 0 {
+                return Err("无法获取主显示器的物理设备".into());
+            }
+            if count != 1 {
+                return Err("主显示器没有唯一可确认的物理设备，不支持安全亮度控制".into());
+            }
+            let mut raw = PHYSICAL_MONITOR::default(); // SDK packed structure, initially all zero.
+            let ok = unsafe { (self.enumerate)(logical, 1, &mut raw) };
+            // Copy this packed field by value. Never form an unaligned reference.
+            let handle = raw.hPhysicalMonitor;
+            let monitor = PhysicalMonitor { dxva: self, handle };
+            if ok == 0 || handle.is_null() {
+                // A failed enumeration may still have populated an owned handle.
+                let cleanup = monitor.close();
+                return Err(match cleanup {
+                    Ok(()) => "无法获取主显示器的物理控制句柄".into(),
+                    Err(error) => format!("无法确认物理控制句柄；{error}"),
+                });
+            }
+            Ok(monitor)
+        }
+    }
+
+    struct PhysicalMonitor<'a> {
+        dxva: &'a Dxva2,
+        handle: HANDLE,
+    }
+
+    impl PhysicalMonitor<'_> {
+        fn release(&mut self) -> Result<(), String> {
+            // Consume ownership before closing: a failed release is uncertain,
+            // not a license to blindly close the same native handle twice.
+            let handle = std::mem::replace(&mut self.handle, std::ptr::null_mut());
+            if handle.is_null() {
+                return Ok(());
+            }
+            if unsafe { (self.dxva.destroy)(handle) } != 0 {
+                Ok(())
+            } else {
+                let error = format!("释放物理显示器句柄失败（Windows 错误码 {}）", unsafe { GetLastError() });
+                tracing::warn!("{error}");
+                Err(error)
+            }
+        }
+
+        fn close(mut self) -> Result<(), String> {
+            self.release()
+        }
+    }
+
+    impl Drop for PhysicalMonitor<'_> {
+        fn drop(&mut self) {
+            let _ = self.release();
         }
     }
 
     fn primary_monitor() -> HMONITOR {
-        unsafe { MonitorFromWindow(GetDesktopWindow(), MONITOR_DEFAULTTOPRIMARY) }
+        // The primary monitor contains the virtual-screen origin, even when
+        // secondary monitors have negative coordinates or a larger desktop rect.
+        unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) }
+    }
+
+    fn with_primary_physical<T>(
+        action: impl FnOnce(&Dxva2, HANDLE) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _serial = BRIGHTNESS_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let logical = primary_monitor();
+        if logical.is_null() {
+            return Err("无法获取主显示器".into());
+        }
+        let dxva = Dxva2::load().ok_or_else(|| "系统亮度控制不可用".to_string())?;
+        let monitor = dxva.primary_physical(logical)?;
+        let result = action(&dxva, monitor.handle);
+        match (result, monitor.close()) {
+            (Ok(value), Ok(())) => Ok(value),
+            (Err(error), Ok(())) => Err(error),
+            (Ok(_), Err(cleanup)) => Err(format!("亮度操作已返回成功，但{cleanup}")),
+            (Err(error), Err(cleanup)) => Err(format!("{error}；{cleanup}")),
+        }
+    }
+
+    fn read_brightness_range(dxva: &Dxva2, handle: HANDLE) -> Result<(u32, u32, u32), String> {
+        let mut min = 0u32;
+        let mut current = 0u32;
+        let mut max = 0u32;
+        let ok = unsafe { (dxva.get)(handle, &mut min, &mut current, &mut max) };
+        if ok == 0 {
+            return Err("当前显示器不支持系统亮度读取".into());
+        }
+        if validated_brightness_to_percent(min, current, max).is_none() {
+            return Err("显示器返回的亮度范围无效".into());
+        }
+        Ok((min, current, max))
     }
 
     pub fn get_brightness() -> Option<u8> {
-        let monitor = primary_monitor();
-        if monitor.is_null() {
-            return None;
-        }
-        let dxva = Dxva2::load()?;
-        let mut min = 0u32;
-        let mut current = 0u32;
-        let mut max = 0u32;
-        let ok = unsafe { (dxva.get)(monitor, &mut min, &mut current, &mut max) };
-        if ok == 0 || max <= min {
-            return None;
-        }
-        Some(brightness_to_percent(min, current, max))
+        with_primary_physical(|dxva, handle| {
+            let (min, current, max) = read_brightness_range(dxva, handle)?;
+            validated_brightness_to_percent(min, current, max)
+                .ok_or_else(|| "显示器返回的亮度范围无效".to_string())
+        }).ok()
     }
 
     pub fn set_brightness(percent: u8) -> Result<(), String> {
-        let monitor = primary_monitor();
-        if monitor.is_null() {
-            return Err("未找到主显示器".into());
+        if percent > 100 {
+            return Err("显示器亮度必须在 0 到 100 之间".into());
         }
-        let Some(dxva) = Dxva2::load() else {
-            return Err("当前显示器不支持系统亮度控制".into());
-        };
-        let mut min = 0u32;
-        let mut current = 0u32;
-        let mut max = 0u32;
-        let ok = unsafe { (dxva.get)(monitor, &mut min, &mut current, &mut max) };
-        if ok == 0 || max <= min {
-            return Err("当前显示器不支持系统亮度控制".into());
-        }
-        let target = percent_to_brightness(min, max, percent);
-        let res = unsafe { (dxva.set)(monitor, target) };
-        if res == 0 {
+        with_primary_physical(|dxva, handle| {
+            let (min, current, max) = read_brightness_range(dxva, handle)?;
+            let target = percent_to_brightness(min, max, percent);
+            // PointerUp/Blur/KeyUp can repeat the same committed target.
+            if current == target {
+                return Ok(());
+            }
+            if unsafe { (dxva.set)(handle, target) } == 0 {
+                return Err(format!("设置显示器亮度失败（Windows 错误码 {}）", unsafe { GetLastError() }));
+            }
+            let (read_min, read_current, read_max) = read_brightness_range(dxva, handle)
+                .map_err(|error| format!("亮度设置请求已发送，但无法确认回读：{error}"))?;
+            if (read_min, read_current, read_max) != (min, target, max) {
+                let observed = brightness_to_percent(read_min, read_current, read_max);
+                return Err(format!("亮度设置请求已发送，但未确认目标值；当前读回 {observed}%"));
+            }
             Ok(())
-        } else {
-            Err(format!("设置显示器亮度失败（Dxva2 错误码 {res}）"))
-        }
+        })
     }
 
     fn enable_shutdown_privilege() -> Result<(), String> {
@@ -673,6 +764,15 @@ mod tests {
         let raw = percent_to_stereo(62);
         assert_eq!(stereo_to_percent(raw), 62);
         assert_eq!(stereo_to_percent(0xFFFF_FFFF), 100);
+    }
+
+    #[test]
+    fn brightness_native_range_distinguishes_valid_zero_from_unknown() {
+        assert_eq!(validated_brightness_to_percent(0, 0, 100), Some(0));
+        assert_eq!(validated_brightness_to_percent(10, 10, 110), Some(0));
+        assert_eq!(validated_brightness_to_percent(10, 9, 110), None);
+        assert_eq!(validated_brightness_to_percent(10, 111, 110), None);
+        assert_eq!(validated_brightness_to_percent(10, 10, 10), None);
     }
 
     #[test]

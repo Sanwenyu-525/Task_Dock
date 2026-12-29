@@ -83,7 +83,7 @@ DTO 全部 `#[serde(rename_all = "camelCase")]`。错误走 `AppError`（NotFoun
 | 命令 | 入参 | 返回 | 说明 |
 |---|---|---|---|
 | `dev_project_list` | – | `{ projects: DevProject[] }` | 按 name 排序；附 `exists`（root_path 是否仍为存在的目录） |
-| `dev_project_save` | `{ id?: string \| null, name, rootPath, note? }` | `{ project: DevProject }` | id 空=新建（UUID）；rootPath 必须绝对路径且目录存在（否则 InvalidInput）；root_path 唯一索引冲突 → Conflict |
+| `dev_project_save` | `{ id?: string \| null, name, rootPath, note? }` | `{ project: DevProject }` | id 空=新建（UUID）；rootPath 必须绝对路径且目录存在（否则 InvalidInput）；新增或改变登记路径时比对实际规范化目录身份（别名同目录 → Conflict），写事务内重核登记范围；不可规范化的新目录明确 Validation，历史不可访问登记保留且不猜测其身份；保留原显示路径和现有记录，原路径备注更新不改历史 |
 | `dev_project_delete` | `{ id }` | `{ ok: true }` | 删除项目（不清理 current 设置键） |
 | `dev_project_probe` | `{ rootPath }` | `DevGitInfo` | 只读 git 探测，见 §5 |
 | `dev_handoff_save` | `{ taskId?: string \| null, title, contentMd, sourceSummary? }` | `{ pack: DevHandoffPack }` | version = 同 (taskId 非空 ? taskId : title) 下 max+1；sourceSummary 由前端序列化为 JSON 字符串 |

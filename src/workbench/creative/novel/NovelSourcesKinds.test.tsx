@@ -177,3 +177,54 @@ it("未预览的正文候选在建计划前按内容推导默认正文节，设�
   await act(async () => { await hook.result.current.buildPlan(); });
   expect(hook.result.current.error).toContain("没有正文候选分节");
 });
+it.each([[[]], [[{fileId:"正文A",keys:[],total:0}]], [[{fileId:"正文A",keys:["s1","s1"],total:2}]]] as const)(
+  "缺失或无效默认正文分节不能自动扩大成整文件导入 %#", async (response) => {
+    rows=[chapter("正文A")];
+    api.novelSourceDefaultSectionKeys.mockResolvedValueOnce(response);
+    const hook=renderHook(()=>useNovelSources({open:true,projectId:"p1",archived:false,onNotice:notice}));
+    await waitFor(()=>expect(hook.result.current.selectedFileIds.has("正文A")).toBe(true));
+    await act(async()=>{await hook.result.current.buildPlan();});
+    expect(hook.result.current.error).toMatch(/正文候选分节/);
+    expect(api.novelImportPreview).not.toHaveBeenCalled();
+    expect(hook.result.current.selectedFileIds.has("正文A")).toBe(true);
+  });
+
+it("文件预览返回跨根或旧内容版本不展示、更不拿来推导默认分节；允许重新读取",async()=>{
+  rows=[chapter("正文A")];
+  const file=rows[0];
+  const s=section("correct","第一章","chapter");
+  api.novelSourceFilePreview.mockResolvedValueOnce(previewOf({...file,rootId:"another-root"},[section("wrong","错误分节","chapter")]))
+    .mockResolvedValueOnce(previewOf({...file,contentHash:"old-version"},[section("wrong","错误分节","chapter")]))
+    .mockResolvedValueOnce(previewOf(file,[s]));
+  const h=renderHook(()=>useNovelSources({open:true,projectId:"p1",archived:false,onNotice:notice}));
+  await waitFor(()=>expect(h.result.current.selectedFileIds.has(file.id)).toBe(true));
+  act(()=>h.result.current.openPreview(file));
+  await waitFor(()=>expect(h.result.current.previewError).toContain("不一致"));
+  expect(h.result.current.preview).toBeNull();
+  expect(h.result.current.sectionSelection.keysFor(file.id)).toBeUndefined();
+  act(()=>h.result.current.retryPreview());
+  await waitFor(()=>expect(h.result.current.previewError).toContain("不一致"));
+  expect(h.result.current.preview).toBeNull();
+  act(()=>h.result.current.retryPreview());
+  await waitFor(()=>expect(h.result.current.preview?.sections).toEqual([s]));
+  expect(h.result.current.previewError).toBeNull();
+});
+
+it("手动改判请求同步防连点，关闭重开后晚到错误不污染新资料窗口",async()=>{
+  rows=[chapter("正文A")];
+  const props={open:true,projectId:"p1",archived:false,onNotice:notice};
+  const h=renderHook(options=>useNovelSources(options),{initialProps:props});
+  await waitFor(()=>expect(h.result.current.selectedFileIds.has("正文A")).toBe(true));
+  let reject!:(error:Error)=>void;
+  api.novelSourceFileSetKind.mockImplementationOnce(()=>new Promise((_,fail)=>{reject=fail;}));
+  let first!:Promise<void>;
+  act(()=>{first=h.result.current.setFileKind(rows[0],"setting");void h.result.current.setFileKind(rows[0],"outline");});
+  expect(api.novelSourceFileSetKind).toHaveBeenCalledTimes(1);
+  expect(h.result.current.kindBusy).toBe("正文A");
+  h.rerender({...props,open:false});
+  h.rerender(props);
+  await act(async()=>{reject(new Error("旧窗口改判失败"));await first;});
+  expect(h.result.current.kindBusy).toBeNull();
+  expect(h.result.current.error ?? "").not.toContain("旧窗口改判失败");
+  expect(h.result.current.selectedFileIds.has("正文A")).toBe(true);
+});

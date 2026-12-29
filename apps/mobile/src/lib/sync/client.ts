@@ -7,7 +7,7 @@
 import { AppError, isAppError, toAppError } from "../errors";
 import { safeLog } from "../safeLog";
 
-import { AAD_PULL, AAD_PUSH, decryptEnvelope, encryptEnvelope } from "./crypto";
+import { AAD_NOVEL_RECEIPTS, AAD_PULL, AAD_PUSH, decryptEnvelope, encryptEnvelope } from "./crypto";
 import { parsePullResult, parsePushResult, type Op, type PullResult, type PushResult } from "./protocol";
 
 /** 单次请求超时；与 docs/MOBILE_STACK.md §3.6 一致 */
@@ -19,6 +19,8 @@ const MAX_BACKOFF_MS = 60_000;
 const MAX_RETRIES = 6;
 const DEFAULT_PULL_LIMIT = 500;
 const MAX_PULL_LIMIT = 500;
+/** 可选端点在旧桌面端上的「不存在」应答：按不支持返回空体，不走错误与重试。 */
+const UNSUPPORTED_ENDPOINT_STATUSES: readonly number[] = [404, 405];
 /**
  * pull 时声明的附加实体能力（桌面端 v170 只读小说空间）。默认实体（task/note/capture/life_*）
  * 始终下发；只有声明了这三类，桌面端才会把小说项目 / 卷 / 章带回来。旧桌面端不认识该参数时
@@ -58,14 +60,24 @@ export interface SyncClientOptions {
   fetchImpl?: FetchLike;
 }
 
+export type NovelReceiptQueryItem={kind:"excerpt";id:string}|{kind:"draft";id:string;projectId:string;chapterId:string;payloadHash:string};
+
 export interface SyncClient {
-  pull(since: string, limit?: number): Promise<PullResult>;
+  pull(since: string, limit?: number, entities?: string): Promise<PullResult>;
   /**
    * `echo.traceId`：把上一轮 pull 收到的链路 ID 原样回传（JSON 字段 `traceId`）。
    * 移动端只回传不生成；桌面端只透传回包、不参与鉴权。无值时字段整个缺省，
    * 与旧客户端/旧服务端完全兼容。
+   * singleAttempt is candidate-only: one invocation of the existing
+   * FetchLike, with no client automatic retry after an unknown response.
+   * It is local control, never a wire field or evidence of remote delivery.
    */
-  push(ops: readonly Op[], echo?: { traceId?: string }): Promise<PushResult>;
+  push(ops: readonly Op[], echo?: { traceId?: string; singleAttempt?: boolean }): Promise<PushResult>;
+  /**
+   * 查询小说摘录提交的处理回执（POST /v1/novel/receipts，AAD 见 crypto.AAD_NOVEL_RECEIPTS）。
+   * 返回解密后的响应体；旧桌面端答 404/405 时返回 null（端点不支持，由调用方降级）。
+   */
+  novelReceipts(items: readonly NovelReceiptQueryItem[], options?:{singleAttempt?:boolean}): Promise<unknown>;
   /** 取消所有在途请求与退避定时器；取消后客户端仍可继续发起新请求 */
   cancel(): void;
 }
@@ -145,7 +157,9 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     });
   }
 
-  async function attempt(operation: ActiveOperation, url: string, init: FetchInitLike): Promise<unknown> {
+  async function attempt(
+    operation: ActiveOperation, url: string, init: FetchInitLike, optional = false,
+  ): Promise<unknown> {
     if (operation.cancelled) throw cancelledError();
 
     const controller = new AbortController();
@@ -160,9 +174,11 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
 
     try {
       const response = await fetchImpl(url, { ...init, signal: controller.signal });
-      if (!response.ok) throw new HttpStatusError(response.status);
+      if (!response.ok && !(optional && UNSUPPORTED_ENDPOINT_STATUSES.includes(response.status))) {
+        throw new HttpStatusError(response.status);
+      }
       try {
-        return await response.json();
+        return response.ok ? await response.json() : null;
       } catch (error) {
         throw new AppError("validation", "同步响应不是合法 JSON", error);
       }
@@ -190,18 +206,20 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     url: string,
     init: FetchInitLike,
     parse: (body: unknown) => T,
+    optional = false,
+    retryBudget = MAX_RETRIES,
   ): Promise<T> {
     let lastError: unknown = null;
 
-    for (let attemptIndex = 0; attemptIndex <= MAX_RETRIES; attemptIndex += 1) {
+    for (let attemptIndex = 0; attemptIndex <= retryBudget; attemptIndex += 1) {
       if (operation.cancelled) throw cancelledError();
 
       try {
-        return parse(await attempt(operation, url, init));
+        return parse(await attempt(operation, url, init, optional));
       } catch (error) {
         lastError = error;
         if (operation.cancelled) throw cancelledError();
-        if (attemptIndex >= MAX_RETRIES || !isRetryable(error)) break;
+        if (attemptIndex >= retryBudget || !isRetryable(error)) break;
 
         const delay = Math.min(
           RETRY_DELAYS_MS[Math.min(attemptIndex, RETRY_DELAYS_MS.length - 1)],
@@ -211,6 +229,9 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
       }
     }
 
+    if (lastError instanceof HttpStatusError && lastError.status === 401) {
+      throw new AppError("validation", "同步授权已失效（HTTP 401），本机数据已保留，请重新配对", lastError, "unauthorized");
+    }
     if (isAppError(lastError)) throw lastError;
     throw toAppError(lastError, "network");
   }
@@ -222,13 +243,13 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     };
   }
 
-  function pull(since: string, limit = DEFAULT_PULL_LIMIT): Promise<PullResult> {
+  function pull(since: string, limit = DEFAULT_PULL_LIMIT, entities = PULL_EXTRA_ENTITIES): Promise<PullResult> {
     const operation = createOperation();
     const safeLimit = Math.min(
       Math.max(Number.isFinite(limit) ? Math.trunc(limit) : DEFAULT_PULL_LIMIT, 1),
       MAX_PULL_LIMIT,
     );
-    const url = `${baseUrl}/v1/changes?since=${encodeURIComponent(since)}&limit=${safeLimit}&entities=${PULL_EXTRA_ENTITIES}`;
+    const url = `${baseUrl}/v1/changes?since=${encodeURIComponent(since)}&limit=${safeLimit}&entities=${entities === PULL_EXTRA_ENTITIES ? PULL_EXTRA_ENTITIES : encodeURIComponent(entities)}`;
     const parse = (body: unknown) =>
       parsePullResult(
         options.syncKey ? decryptEnvelope(options.syncKey, AAD_PULL, body) : body,
@@ -241,7 +262,7 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     );
   }
 
-  function push(ops: readonly Op[], echo?: { traceId?: string }): Promise<PushResult> {
+  function push(ops: readonly Op[], echo?: { traceId?: string; singleAttempt?: boolean }): Promise<PushResult> {
     // 空队列不发请求，避免无意义的鉴权与流量
     if (ops.length === 0) return Promise.resolve({ ack: [], conflicts: [] });
 
@@ -268,6 +289,38 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
         body,
       },
       parse,
+      false,
+      echo?.singleAttempt === true ? 0 : MAX_RETRIES,
+    ).finally(() => {
+      active.delete(operation);
+    });
+  }
+
+  function novelReceipts(items: readonly NovelReceiptQueryItem[], receiptOptions?:{singleAttempt?:boolean}): Promise<unknown> {
+    // 空列表不发请求；协议单次上限 100 条由调用方切批。
+    if (items.length === 0) return Promise.resolve(null);
+    const operation = createOperation();
+    const url = `${baseUrl}/v1/novel/receipts`;
+    const payload = { version: 1, items };
+    const body = JSON.stringify(
+      options.syncKey ? encryptEnvelope(options.syncKey, AAD_NOVEL_RECEIPTS, payload) : payload,
+    );
+    // 旧桌面端 404/405 → 空体（不支持），不进入解密与重试。
+    const parse = (response: unknown) =>
+      response === null ? null
+        : options.syncKey ? decryptEnvelope(options.syncKey, AAD_NOVEL_RECEIPTS, response) : response;
+
+    return request(
+      operation,
+      url,
+      {
+        method: "POST",
+        headers: { ...headers(), "Content-Type": "application/json" },
+        body,
+      },
+      parse,
+      true,
+      receiptOptions?.singleAttempt===true?0:MAX_RETRIES,
     ).finally(() => {
       active.delete(operation);
     });
@@ -278,5 +331,5 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     active.clear();
   }
 
-  return { pull, push, cancel };
+  return { pull, push, novelReceipts, cancel };
 }

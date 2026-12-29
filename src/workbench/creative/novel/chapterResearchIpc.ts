@@ -28,13 +28,13 @@ export interface ChapterResearchRecord extends ChapterResearchSource {
 }
 
 export function novelChapterResearchSave(projectId: string, chapterId: string,
-  expectedContentSha256: string, source: ChapterResearchSource, anchor: ChapterResearchAnchor | null,
+  expectedContentSha256: string, source: ChapterResearchSource, anchor: ChapterResearchAnchor | null, requestId?: string, pendingGuard?: {generation:string;digest:string},
 ) {
-  return creativeInvoke<ChapterResearchRecord>("novel_chapter_research_save", { projectId, chapterId, expectedContentSha256, source, anchor });
+  return creativeInvoke<ChapterResearchRecord>("novel_chapter_research_save", { projectId, chapterId, expectedContentSha256, source, anchor, ...(requestId ? { requestId } : {}), ...(pendingGuard ? {pendingGuard} : {}) });
 }
 
 export function novelChapterResearchList(projectId: string, chapterId: string | null, limit: number, offset: number) {
-  return creativeInvoke<{ items: ChapterResearchRecord[]; hasMore: boolean }>("novel_chapter_research_list", { projectId, chapterId, limit, offset });
+  return creativeInvoke<{ items: ChapterResearchRecord[]; hasMore: boolean; supportsRequestId?: boolean; supportsPendingOperations?: boolean }>("novel_chapter_research_list", { projectId, chapterId, limit, offset });
 }
 
 export function novelChapterResearchNote(projectId: string, recordId: string) {

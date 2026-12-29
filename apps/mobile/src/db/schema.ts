@@ -533,6 +533,82 @@ CREATE TABLE IF NOT EXISTS novel_companion_snapshots (
 );
 `;
 
+// v16：手机小说摘录「提交记录」（摘录 + 想法送交电脑端处理前的持久登记）。
+// 一条记录 = 一次提交：id 即 outbox op_id（入队前生成 UUID v4），payload_json 为冻结载荷，
+// payload_hash 为其 SHA-256（电脑端收件时重算比对）。delivery_state 记录投递生命周期；
+// queued 记录绑定入队时的电脑身份（destination），换电脑后只能变为 stale_pair，绝不自动改投。
+// receipt_* 保存电脑端处理回执；legacy_source_key 标记从 kv novel.annotations.v1 导入的来源，
+// 部分唯一索引保证重复导入不产生重复记录。本表只 push 不 pull，记录永不删除。
+export const MIGRATION_16 = `
+CREATE TABLE IF NOT EXISTS novel_intake_submissions (
+  id TEXT PRIMARY KEY NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'excerpt',
+  project_id TEXT NOT NULL,
+  chapter_id TEXT NOT NULL,
+  paragraph_index INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  destination TEXT,
+  delivery_state TEXT NOT NULL,
+  prepared_at INTEGER NOT NULL,
+  sent_at INTEGER,
+  receipt_status TEXT, receipt_revision INTEGER, received_at TEXT, resolved_at TEXT,
+  receipt_target_kind TEXT, receipt_target_id TEXT, receipt_reason TEXT,
+  receipt_checked_at INTEGER,
+  legacy_source_key TEXT, imported_at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_novel_intake_submissions_legacy ON novel_intake_submissions(legacy_source_key) WHERE legacy_source_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_novel_intake_submissions_scope ON novel_intake_submissions(project_id, chapter_id, paragraph_index);
+`;
+
+/** v17: ordinary annotation mirrors and immutable delivery snapshots, partitioned by paired source. */
+export const MIGRATION_17 = `
+CREATE TABLE IF NOT EXISTS novel_annotations (
+  destination TEXT NOT NULL,
+  id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  chapter_id TEXT NOT NULL,
+  paragraph_index INTEGER NOT NULL,
+  local_json TEXT NOT NULL,
+  local_deleted INTEGER NOT NULL DEFAULT 0,
+  server_rev INTEGER NOT NULL DEFAULT 0,
+  server_json TEXT,
+  server_deleted INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  pending_json TEXT,
+  awaiting_pull INTEGER NOT NULL DEFAULT 0,
+  conflict_json TEXT,
+  PRIMARY KEY (destination,id)
+);
+CREATE INDEX IF NOT EXISTS idx_novel_annotations_scope ON novel_annotations(destination,project_id,chapter_id,paragraph_index);
+CREATE TABLE IF NOT EXISTS novel_annotation_cursors (
+  destination TEXT PRIMARY KEY NOT NULL,
+  cursor TEXT NOT NULL,
+  complete INTEGER NOT NULL DEFAULT 0
+);
+`;
+/** v18: retain both sides and the immutable rejected operation after an explicit choice. */
+export const MIGRATION_18 = `
+CREATE TABLE IF NOT EXISTS novel_annotation_resolutions (
+  resolution_id TEXT PRIMARY KEY NOT NULL,
+  destination TEXT NOT NULL,
+  annotation_id TEXT NOT NULL,
+  local_json TEXT NOT NULL,
+  local_deleted INTEGER NOT NULL,
+  server_rev INTEGER NOT NULL,
+  server_json TEXT NOT NULL,
+  server_deleted INTEGER NOT NULL,
+  pending_json TEXT,
+  conflict_json TEXT NOT NULL,
+  choice TEXT NOT NULL,
+  resolved_at INTEGER NOT NULL
+);
+`;
+/** v19: explicit annotation/excerpt kind is stored in the existing JSON.
+ * Semantic downgrade fence only: no table rewrite, no inferred historical
+ * kind, and no change to old frozen queue payloads. The existing user_version
+ * guard prevents an older binary from discarding this new semantic field. */
+export const MIGRATION_19 = `SELECT 1;`;
 /** 解析顺序即执行顺序；末尾追加新迁移，不要插入或重排。 */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: MIGRATION_1 },
@@ -550,6 +626,10 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 13, sql: MIGRATION_13 },
   { version: 14, sql: MIGRATION_14 },
   { version: 15, sql: MIGRATION_15 },
+  { version: 16, sql: MIGRATION_16 },
+  { version: 17, sql: MIGRATION_17 },
+  { version: 18, sql: MIGRATION_18 },
+  { version: 19, sql: MIGRATION_19 },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

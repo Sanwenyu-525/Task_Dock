@@ -68,11 +68,15 @@ pub(crate) fn reveal_workbench(win: &Window) -> AppResult<()> {
 /// 「隐藏 → 打开」不能假定系统一定会再送来一次 Resized：不同还原入口（Win+D、
 /// 任务栏、外部 ShowWindow）对 tao 标志的更新时机并不一致。这里显式清掉区域
 /// 指纹再套用一次当前外框，保证还原后的窗口不会停在旧的小区域上被整块裁掉。
+///
+/// 只清指纹、不动角部曲线：这里作用于**同一个窗口**，前端已按 WebView2 能力
+/// 下发过 corner 指数（squircle）；若把曲线重置回圆弧，原生区域会按圆弧裁掉
+/// CSS 超椭圆弧，四角露出白洞（2026-12-26 正式包白角问题）。
 pub(crate) fn reapply_workbench_frame(win: &Window) {
     let Some(webview_window) = win.app_handle().get_webview_window(WINDOW_LABEL) else {
         return;
     };
-    reset_workbench_frame_state();
+    invalidate_workbench_frame_key();
     let _ = sync_workbench_frame(&webview_window);
 }
 

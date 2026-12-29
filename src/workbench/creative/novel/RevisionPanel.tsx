@@ -47,10 +47,13 @@ import {
 } from "./revisionsReview";
 import { ArchivedBanner, Field, LoadError } from "./shared";
 import { useRevisionData } from "./useRevisionData";
+import { RevisionImpactPanel } from "./RevisionImpactPanel";
+import { MaterialEvidencePanel } from "./MaterialEvidencePanel";
 import { useRevisionActions } from "./useRevisionActions";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import { useRevisionChapterNavigation } from "./useRevisionChapterNavigation";
 import { RevisionChapterDirectory, revisionChapterTitle } from "./RevisionChapterDirectory";
+import { ProjectAnnotationPendingHistory } from "./ProjectAnnotationPendingHistory";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import "./revisionOverview.css";
 
@@ -78,7 +81,7 @@ export interface RevisionPanelProps extends CreativeModuleProps {
 
 export function RevisionPanel({ projectId, archived, onNotice, switchModule, navigateTo, openManuscriptChapter,
   navigationRequest, onNavigationConsumed }: RevisionPanelProps) {
-  const data = useRevisionData(projectId);
+  const data = useRevisionData(projectId, navigationRequest?.target.moduleId === "revisions");
   const actions = useRevisionActions({ projectId, archived, onNotice }, data);
   const { chapters, volumes, snapshot, chapterId, list, selectedId, compareId, diff, loadError,
     preview, previewOpen, previewLoading, previewError, setChapterId, setSelectedId, setCompareId,
@@ -86,6 +89,8 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   const { source, note, createOpen, restoreTarget, deleteTarget, setSource, setNote, setCreateOpen,
     setRestoreTarget, setDeleteTarget, restoredRevisionNo, createSnapshot, restore, deleteSnapshot } = actions;
   const busy = data.busy || actions.busy;
+  const activeChapterIds = useMemo(() => new Set(chapters.filter(chapter => chapter.projectId === projectId).map(chapter => chapter.id)),
+    [chapters, projectId]);
   /** 写操作失败提示（创建/恢复/删除）；diff 失败由 data.actionError 单独承担，二者不混用。 */
   const writeError = actions.actionError;
   const diffError = data.actionError;
@@ -97,6 +102,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
     useRevisionChapterNavigation({ projectId, navigationRequest, onNavigationConsumed, onNotice, data,
       blocked: createOpen || Boolean(restoreTarget) || Boolean(deleteTarget) || actions.busy });
   const retryTimer = useRef<number | null>(null);
+  const attemptedImpactKeys = useRef(new Set<string>());
   useEffect(() => { setFocusIndex(0); }, [chapterId]);
   useEffect(() => () => { if (retryTimer.current !== null) window.clearTimeout(retryTimer.current); }, []);
   useProjectOperationRefresh(projectId, REVISION_OPERATION_KINDS, () => { void data.reload(); },
@@ -179,6 +185,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
     return (
       <div className="novel-rev-shell">
         <LoadError message={loadError} onRetry={() => void loadInitial()} />
+        <ProjectAnnotationPendingHistory projectId={projectId}/>
       </div>
     );
   }
@@ -195,6 +202,26 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
   const showDiffError = Boolean(selected) && !diff && Boolean(diffError) && !previewError;
   const diffLoading = Boolean(selected) && !diff && !showDiffError && !previewError && data.busy;
   const previewReady = Boolean(preview && selected && preview.id === selected.id);
+  const impactKey = diff ? JSON.stringify([projectId, chapterId, diff.from.revisionId, diff.to.revisionId,
+    diff.from.contentSha256, diff.to.contentSha256]) : null;
+  const compareSnapshot = compareId ? list?.revisions.find(row => row.id === compareId) : null;
+  const expectedToHash = compareId
+    ? compareSnapshot?.projectId === projectId && compareSnapshot.chapterId === chapterId ? compareSnapshot.contentSha256 : null
+    : list?.chapter.contentSha256;
+  // Only the displayed, authoritative version pair qualifies for an automatic read.
+  // Old/incomplete responses remain available for explicit analysis, never auto-trigger it.
+  const autoAnalyzeImpact = Boolean(diff && list && selected && activeChapterIds.has(chapterId) &&
+    !busy && !loadError && !diffError && selected.projectId === projectId && selected.chapterId === chapterId &&
+    diff.from.revisionId === selected.id && diff.to.revisionId === compareId &&
+    diff.from.contentSha256 === selected.contentSha256 && diff.to.contentSha256 === expectedToHash &&
+    /^[0-9a-f]{64}$/i.test(diff.from.contentSha256) && /^[0-9a-f]{64}$/i.test(diff.to.contentSha256) &&
+    diff.from.contentSha256 !== diff.to.contentSha256);
+
+  function claimImpactAnalysis(): boolean {
+    if (!impactKey || attemptedImpactKeys.current.has(impactKey)) return false;
+    attemptedImpactKeys.current.add(impactKey);
+    return true;
+  }
 
   return (
     <div className="novel-rev-shell">
@@ -222,6 +249,8 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
           </span>
         </div>
       </header>
+
+      <ProjectAnnotationPendingHistory projectId={projectId}/>
 
       {/* 刷新失败但已有列表：保留快照行，叠加可重试提示，不伪装成「没有快照」。 */}
       {loadError && list && (
@@ -680,6 +709,16 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule, nav
                   </div>
                   )}
 
+                  {selected && <MaterialEvidencePanel projectId={projectId} selected={selected} currentContentSha256={list?.chapter.contentSha256 ?? ""} archived={archived} />}
+                  {diff && (
+                    <RevisionImpactPanel key={impactKey}
+                      projectId={projectId} chapterId={chapterId} diff={diff} activeChapterIds={activeChapterIds}
+                      autoAnalyze={autoAnalyzeImpact} claimAnalysis={claimImpactAnalysis}
+                      onOpenChapter={id => {
+                        if (activeChapterIds.has(id)) setChapterId(id);
+                        else { onNotice("info", "所选章节已不在有效目录，请重新分析。"); void loadInitial(); }
+                      }} />
+                  )}
                   {previewOpen && previewReady && preview && (
                     <section className="novel-rev-preview-panel" aria-label="快照正文预览">
                       <header className="novel-rev-preview-head">

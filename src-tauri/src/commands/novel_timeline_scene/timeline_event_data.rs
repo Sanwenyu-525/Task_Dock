@@ -135,7 +135,7 @@ pub fn timeline_event_links_set_data_in_conn(
 
     ensure_novel_project(conn, &project_id, true)?;
     ensure_timeline_event(conn, &project_id, &event_id)?;
-    let mut normalized = Vec::new();
+    let mut normalized = HashMap::new();
     for draft in links {
         let entity_type =
             validate_enum(&draft.entity_type, "关联对象类型", EVENT_LINK_ENTITY_TYPES)?;
@@ -159,18 +159,45 @@ pub fn timeline_event_links_set_data_in_conn(
         }
         let role = validate_text(&draft.role, "关联角色", MAX_SHORT_CHARS, true)?;
         let note = validate_text(&draft.note, "关联备注", MAX_NOTE_CHARS, true)?;
-        normalized.push((entity_type, entity_id, role, note));
+        let fields = (role, note);
+        match normalized.entry((entity_type, entity_id)) {
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(fields);
+            }
+            std::collections::hash_map::Entry::Occupied(entry) => {
+                if entry.get() != &fields {
+                    return Err(AppError::Validation(
+                        "同一关联对象存在不同角色或备注，请合并后再保存".into(),
+                    ));
+                }
+            }
+        }
     }
-    conn.execute(
-        "DELETE FROM novel_timeline_event_links WHERE project_id = ?1 AND event_id = ?2",
-        params![project_id, event_id],
-    )?;
+    // Keep the identity and creation timestamp of retained links. Only remove
+    // keys the caller explicitly removed, rather than deleting and recreating
+    // the entire set on every note edit.
+    let existing = conn.prepare(
+        "SELECT entity_type,entity_id FROM novel_timeline_event_links WHERE project_id=?1 AND event_id=?2",
+    )?.query_map(params![project_id, event_id], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?.collect::<rusqlite::Result<Vec<_>>>()?;
+    for key in existing {
+        if !normalized.contains_key(&key) {
+            conn.execute(
+                "DELETE FROM novel_timeline_event_links WHERE project_id=?1 AND event_id=?2 AND entity_type=?3 AND entity_id=?4",
+                params![project_id, event_id, key.0, key.1],
+            )?;
+        }
+    }
     let now = now_iso();
-    for (entity_type, entity_id, role, note) in normalized {
+    for ((entity_type, entity_id), (role, note)) in normalized {
         conn.execute(
-            "INSERT OR IGNORE INTO novel_timeline_event_links
+            "INSERT INTO novel_timeline_event_links
                     (id, project_id, event_id, entity_type, entity_id, role, note, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(project_id,event_id,entity_type,entity_id) DO UPDATE
+                    SET role=excluded.role,note=excluded.note
+                 WHERE novel_timeline_event_links.role<>excluded.role OR novel_timeline_event_links.note<>excluded.note",
             params![
                 uuid::Uuid::new_v4().to_string(),
                 project_id,

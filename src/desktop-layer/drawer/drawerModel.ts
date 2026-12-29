@@ -1,10 +1,11 @@
 //! 默认态左侧分区胶囊与快速抽屉的纯函数：分区过滤、预览截断、暂存架预览与文案键。
 
-import type { DesktopFileItem, DesktopFiles } from "../../lib/bridge/desktopLayer";
+import type { DesktopPartitionId, DesktopFileItem, DesktopFiles } from "../../lib/bridge/desktopLayer";
 import type { ShelfItem, ShelfPage } from "../../lib/contracts/models";
 import type { CabinZone } from "../cabin/cabinModel";
 
-export type DrawerZone = CabinZone | "shelf";
+import { isPartitionId } from "../partitionCatalog";
+export type DrawerZone = DesktopPartitionId | "shelf";
 
 /** 悬停进入胶囊后弹出抽屉前的停留时间（毫秒，与 AD 方案一致）。 */
 export const DRAWER_HOVER_DELAY_MS = 170;
@@ -15,10 +16,10 @@ export const DRAWER_SHELF_LIMIT = 4;
 
 export const DRAWER_ZONES: readonly CabinZone[] = ["dev", "docs", "apps", "inbox"];
 
-const ZONE_SET = new Set<string>(["dev", "docs", "apps", "inbox", "shelf"]);
+
 
 export function isDrawerZone(value: unknown): value is DrawerZone {
-  return typeof value === "string" && ZONE_SET.has(value);
+  return value === "shelf" || isPartitionId(value);
 }
 
 export function normalizeDrawerZone(value: unknown): DrawerZone | null {

@@ -10,9 +10,11 @@ import { LifecycleObjectDetail } from "./LifecycleObjectDetail";
 import { planningDetail, planningFeature } from "./featurePlanningFixtures.testHelpers";
 
 const api = vi.hoisted(() => ({ queryFeatureDesigns: vi.fn(), writeFeatureDesign: vi.fn(), queryLifecycleObject: vi.fn(),
+  queryDesignReview: vi.fn(), writeDesignReview: vi.fn(),
   collabVisualWorkspaceGet: vi.fn() }));
 vi.mock("../../../../lib/developmentFeatureDesign", () => ({
   queryFeatureDesigns: api.queryFeatureDesigns, writeFeatureDesign: api.writeFeatureDesign,
+  queryDesignReview: api.queryDesignReview, writeDesignReview: api.writeDesignReview,
 }));
 vi.mock("../../../../lib/developmentLifecycle", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycle")>(), queryLifecycleObject: api.queryLifecycleObject,
@@ -278,5 +280,44 @@ describe("从已规划功能管理设计资料", () => {
     expect(screen.queryByText("过期项目画布")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "打开设计画布：新项目画布" }));
     await waitFor(() => expect(useUiStore.getState().workspaceVisualFocusRequest).toMatchObject({ workspaceProjectId: "root-other", documentId: "doc-new" }));
+  });
+});
+
+describe("功能设计评审", () => {
+  const subject = { title: "导出", description: "需求正文", criteria: "可恢复" };
+  const base = { subject, state: "unsubmitted", sequence: 0, scopeVersion: "v1", documents: [], history: [], readOnly: false };
+  const pending = { ...base, state: "pending", sequence: 1, history: [
+    { subject, sequence: 1, actor: "本机", state: "pending", solution: "按批导出", note: "", at: "2026-12-26T12:00:00Z", documents: [] },
+  ] };
+  it("提交后回读，退回必须有意见，修改后可再次提交", async () => {
+    api.queryDesignReview.mockResolvedValueOnce(base).mockResolvedValueOnce(pending).mockResolvedValue({
+      ...pending, state: "changes_requested", sequence: 2,
+      history: [{ ...pending.history[0], sequence: 2, state: "changes_requested", note: "增加恢复方式" }],
+    });
+    api.writeDesignReview.mockResolvedValue({ sequence: 1 });
+    render(<FeatureDesignLinks {...props} />);
+    const dialog = await openDialog("设计与技术方案评审");
+    fireEvent.change(await dialog.findByLabelText("技术方案"), { target: { value: "按批导出" } });
+    fireEvent.click(dialog.getByText("提交评审"));
+    const reject = await dialog.findByRole("button", { name: "退回修改" });
+    expect((reject as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText(/评审意见/), { target: { value: "增加恢复方式" } });
+    fireEvent.click(reject);
+    expect(await dialog.findByText(/上次意见/)).toBeTruthy();
+    expect(api.writeDesignReview).toHaveBeenLastCalledWith(expect.objectContaining({
+      scope, expectedSequence: 1, action: "reject", note: "增加恢复方式", solution: "",
+    }));
+    const submit = dialog.getByText("重新提交评审") as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText("技术方案"), { target: { value: "按批导出，断点恢复" } });
+    expect(submit.disabled).toBe(false);
+  });
+  it("归档功能只能读取历史", async () => {
+    api.queryDesignReview.mockResolvedValue(pending);
+    render(<FeatureDesignLinks {...props} readOnly />);
+    fireEvent.click(screen.getByRole("button", { name: "查看设计评审" }));
+    expect(await screen.findByText(/只读模式/)).toBeTruthy();
+    expect(screen.queryByText("确认通过评审")).toBeNull();
+    expect(api.writeDesignReview).not.toHaveBeenCalled();
   });
 });

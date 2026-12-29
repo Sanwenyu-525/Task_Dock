@@ -112,17 +112,17 @@ export function ProjectSpacePlaceholder() {
   return (
     <View
       accessible
-      accessibilityLabel="项目数据尚未同步到手机"
+      accessibilityLabel="项目空间暂未接入，移动端尚无项目同步链路"
       accessibilityState={{ disabled: true }}
       style={[styles.placeholder, { borderColor: tokens.cardBorderStrong }]}
     >
       <IconTile name="project" size={36} tone="neutral" />
       <View style={styles.placeholderText}>
         <Text style={[styles.placeholderTitle, { color: tokens.text }]}>
-          项目数据尚未同步到手机
+          项目空间暂未接入
         </Text>
-        <Text numberOfLines={1} style={[styles.placeholderHint, { color: tokens.muted }]}>
-          桌面端接入后显示项目与事项
+        <Text style={[styles.placeholderHint, { color: tokens.muted }]}>
+          当前仅在桌面端查看项目与事项
         </Text>
       </View>
     </View>

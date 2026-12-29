@@ -299,8 +299,8 @@ export function CaptureReviewScreen({ nav }: { nav: Nav }) {
     Alert.alert(
       current.mime.startsWith("image/") ? "重拍这一张？" : "删除这份文档？",
       current.mime.startsWith("image/")
-        ? "当前照片会从本次采集会话中删除，不会影响其他照片。"
-        : "这份 PDF 会从本次采集会话中删除；已保存的相册或电脑副本不受影响。",
+        ? "只删除本次采集里的这张照片。"
+        : "只删除本次采集里的这份 PDF。",
       [
       { text: "取消", style: "cancel" },
       {
@@ -381,7 +381,7 @@ export function CaptureReviewScreen({ nav }: { nav: Nav }) {
             occurredAt,
             note: receiptNote.trim() || undefined,
           });
-          showToast("已保存为生活票据，可在生活页继续关联购买记录", "success");
+          showToast("已保存为生活票据", "success");
         } else if (receiptMode === "link") {
           if (!linkedPurchase) throw new Error("请选择一条要关联的购买记录");
           await createDocumentLink({
@@ -402,7 +402,7 @@ export function CaptureReviewScreen({ nav }: { nav: Nav }) {
           const purchaseName = receiptPurchaseName.trim();
           if (!purchaseName) throw new Error("请填写购买商品名称");
           if (receiptTotal.trim() && !receiptCurrency.trim()) {
-            throw new Error("请选择货币：未配置默认货币时不自动假设人民币");
+            throw new Error("请选择货币");
           }
           const created = await createPurchase({
             name: purchaseName,
@@ -944,7 +944,7 @@ export function CaptureReviewScreen({ nav }: { nav: Nav }) {
               showToast(`备注保存失败：${describeError(error)}`, "danger");
             });
           }}
-          placeholder="备注（只保存在本机素材记录里）"
+          placeholder="备注（仅存本机）"
           placeholderTextColor={tokens.faint}
           style={[styles.noteInput, { color: tokens.text, backgroundColor: tokens.card, borderColor: tokens.cardBorder }]}
           underlineColorAndroid="transparent"
@@ -956,7 +956,7 @@ export function CaptureReviewScreen({ nav }: { nav: Nav }) {
         <CheckRow
           checked={choice.local}
           title="TaskDock 本机暂存"
-          hint="生成应用私有副本，卸载应用会被清理；不等于系统相册"
+          hint="应用内副本，卸载会清除"
           onPress={() => toggleDestination("local")}
         />
         <CheckRow
@@ -964,8 +964,8 @@ export function CaptureReviewScreen({ nav }: { nav: Nav }) {
           title={isImage ? "系统相册" : "系统下载目录"}
           hint={
             isImage
-              ? "通过 MediaStore 写入 Pictures/TaskDock"
-              : "通过 MediaStore 把 PDF 写入 Downloads/TaskDock"
+              ? "保存到 Pictures/TaskDock"
+              : "保存到 Downloads/TaskDock"
           }
           onPress={() => toggleDestination("album")}
         />

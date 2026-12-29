@@ -1,0 +1,49 @@
+/* Inline expanded controls within the annotation row, not a modal or card. */
+.novel-annotation-revision-inline {
+  flex: 1 1 100%;
+  min-width: 0;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+/* In the annotation inspector the action disclosure is a vertical stack.
+ * Keep expanded controls in that stack rather than wrapping into another
+ * column and scrolling the entire annotation list sideways. */
+.novel-annotation-inspector .novel-annotation-ai-actions {
+  flex-wrap: nowrap;
+}
+.novel-annotation-inspector .novel-annotation-ai-actions > .novel-annotation-revision-inline {
+  flex: 0 0 auto;
+  inline-size: 100%;
+}
+
+/* Receipt status and the required privacy boundary are separate visual levels.
+ * Technical details stay in the existing collapsed disclosure. */
+.novel-annotation-revision-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+.novel-annotation-revision-status > .ui-status-badge {
+  flex: 0 0 auto;
+}
+.novel-annotation-revision-policy {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-1-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+  min-inline-size: 0;
+}
+.novel-annotation-revision-policy > svg {
+  margin-block-start: 2px;
+}
+.novel-annotation-revision-policy p {
+  margin: 0;
+}
+.novel-annotation-revision-policy p + p {
+  margin-block-start: var(--space-1);
+}

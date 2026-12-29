@@ -38,33 +38,7 @@ fn require_phase_in_project(
 
 /// Resolve the owning plan in the write transaction, never from client project context.
 fn require_milestone_plan_writable(conn: &Connection, plan_id: &str) -> AppResult<Option<String>> {
-    let (archived, workspace_id, root_id, workspace_status): (
-        i64,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    ) = conn
-        .query_row(
-            "SELECT p.archived, p.workspace_project_id, w.id, w.status
-               FROM planning_projects p
-               LEFT JOIN workspace_projects w ON w.id = COALESCE(NULLIF(p.workspace_project_id, ''), p.id)
-              WHERE p.id = ?1",
-            [plan_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-        )
-        .optional()?
-        .ok_or_else(|| AppError::Validation(format!("项目不存在: {plan_id}")))?;
-    if archived != 0 {
-        return Err(AppError::Forbidden("归档计划的阶段和里程碑为只读".into()));
-    }
-    match workspace_status.as_deref() {
-        Some("archived") => Err(AppError::Forbidden("归档项目的阶段和里程碑为只读".into())),
-        None if workspace_id.as_deref().is_some_and(|id| !id.is_empty()) => {
-            Err(AppError::NotFound("计划所属项目不存在或已删除".into()))
-        }
-        // A truly standalone legacy plan has neither an explicit owner nor a legacy root.
-        _ => Ok(root_id),
-    }
+    super::projects::require_plan_content_writable(conn, plan_id, "阶段和里程碑")
 }
 
 pub fn create_milestone_impl(
@@ -382,6 +356,21 @@ pub fn delete_milestone_checked_impl(
                      WHERE project_id = ?1 AND (phase_id = ?2 OR depends_on_phase_id = ?2)",
                     rusqlite::params![workspace_id, id],
                 )?;
+                // These phase references are weak: preserve the project-level entities
+                // and their evidence, but invalidate stale edit revisions in this transaction.
+                let now = now_iso();
+                conn.execute(
+                    "UPDATE project_capability_requirements
+                     SET phase_id = NULL, updated_at = ?3, revision = revision + 1
+                     WHERE project_id = ?1 AND phase_id = ?2",
+                    rusqlite::params![workspace_id, id, now],
+                )?;
+                conn.execute(
+                    "UPDATE project_deliverables
+                     SET phase_id = NULL, updated_at = ?3, revision = revision + 1
+                     WHERE project_id = ?1 AND phase_id = ?2",
+                    rusqlite::params![workspace_id, id, now],
+                )?;
             }
         }
         if kind == "phase" {
@@ -392,6 +381,14 @@ pub fn delete_milestone_checked_impl(
                 rusqlite::params![now_iso(), project_id, id],
             )?;
         }
+        // The FK would clear milestone_id without advancing the feature CAS.
+        // Detach only valid same-plan references in this mutation transaction.
+        conn.execute(
+            "UPDATE planning_features
+             SET milestone_id = NULL, updated_at = ?1, revision = revision + 1
+             WHERE project_id = ?2 AND milestone_id = ?3",
+            rusqlite::params![now_iso(), project_id, id],
+        )?;
         let changed = conn.execute(
             "DELETE FROM planning_milestones WHERE id = ?1 AND (?2 IS NULL OR revision = ?2)",
             rusqlite::params![id, expected_revision],
@@ -476,9 +473,7 @@ pub fn add_note_tx(
     let message = check_text(&message, "记录内容", 2000)?;
     let now = now_iso();
     let id = new_id();
-    if !project_exists(conn, &project_id)? {
-        return Err(AppError::Validation(format!("项目不存在: {}", project_id)));
-    }
+    super::projects::require_plan_content_writable(conn, &project_id, "开发日志")?;
     if let Some(fid) = &feature_id {
         let belongs: Option<String> = conn
             .query_row(

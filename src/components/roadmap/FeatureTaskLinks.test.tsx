@@ -246,6 +246,8 @@ describe("P2 Task → Feature / source recovery", () => {
       actionErrorCode="TASK_LINK_BLOCKED_BY_FEATURE"
       onAddLink={vi.fn()} onRemoveLink={unlink} />);
     fireEvent.click(screen.getByRole("button", { name: "解除关联" }));
+    const confirmDialog = await screen.findByRole("dialog");
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "解除关联" }));
     fireEvent.click(await screen.findByRole("button", { name: "查看阻塞的关联功能" }));
     fireEvent.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "打开功能详情：验收功能" }));
     await waitFor(() => expect(io.openPlanningFeature).toHaveBeenCalled());

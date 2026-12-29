@@ -152,6 +152,26 @@ pub fn target(
         planning_project_id,
     })
 }
+/// For new Development Space task relationships only. Reuse the same root-level
+/// writable source as item editing, without turning historical reads or unlink
+/// into task writes. The caller already validates the issue/feature and task.
+pub(crate) fn require_new_task_relation_source(
+    conn: &Connection,
+    root: &str,
+    task: &str,
+) -> AppResult<()> {
+    let target = EntityRef {
+        workspace_project_id: root.into(),
+        kind: "task".into(),
+        id: task.into(),
+        planning_project_id: None,
+    };
+    if !super::super::item_write::task_has_writable_source(conn, &target)? {
+        return Err(AppError::Forbidden("任务没有可写的项目归属，不能新增研发关系".into()));
+    }
+    Ok(())
+}
+
 pub fn relation(issue: &Issue, kind: &str, relation: &str) -> AppResult<()> {
     let allowed = match (issue.kind == "bug", kind) {
         (true, "feature") => "affects",

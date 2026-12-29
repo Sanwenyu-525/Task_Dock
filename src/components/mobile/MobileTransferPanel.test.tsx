@@ -102,6 +102,16 @@ describe("MobileTransferPanel", () => {
     expect(body?.classList.contains("mobile-body")).toBe(true);
   });
 
+  it("页签只保留图标 + 标题的单行文字，说明交给页头副标题", () => {
+    const { container } = render(<MobileTransferPanel />);
+    const tabs = [...container.querySelectorAll<HTMLButtonElement>(".mobile-pane-tab")];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["文件互传", "屏幕控制", "手机投屏"]);
+    expect(container.querySelector(".mobile-pane-tab-hint")).toBeNull();
+    for (const tab of tabs) {
+      expect(tab.querySelector(".ui-horizontal-tab-label")).toBeTruthy();
+    }
+  });
+
   it("左右方向键在三个功能区之间循环移动，Home/End 跳到首尾", async () => {
     const user = userEvent.setup();
     render(<MobileTransferPanel />);

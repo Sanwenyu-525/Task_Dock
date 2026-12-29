@@ -73,6 +73,15 @@ describe("规划功能 Agent 关联", () => {
     );
   });
 
+  it("归档功能保存原Agent链接且可查看会话，不允许解除关联", async () => {
+    render(<FeatureAgentLinks featureId="feature-1" readOnly />);
+    expect(await screen.findByText("Codex CLI")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "解除 codex 会话关联" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "跳转 Agent 会话 external-session-1" }));
+    expect(useUiStore.getState().agentFocus).toMatchObject({ sourceId: "codex", sessionId: "session-row-1" });
+    expect(api.unlink).not.toHaveBeenCalled();
+  });
+
   it("未匹配到真实会话时显示未知且禁用跳转", async () => {
     api.list.mockResolvedValueOnce([
       {

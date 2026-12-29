@@ -214,6 +214,32 @@ pub(super) fn verify(
     Ok((task, files, truncated))
 }
 
+pub(super) fn patch(snapshot: &GitReviewSnapshot) -> AppResult<String> {
+    let repo = repo_root(&snapshot.repository)?;
+    let c = &snapshot.candidate;
+    let diff = git_read(
+        &repo,
+        &[
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--ignore-submodules=none",
+            &c.from_commit,
+            &c.to_commit,
+            "--",
+        ],
+    )?;
+    if diff.truncated || snapshot.files_truncated || diff.stdout.is_empty() {
+        return Err(AppError::Validation(
+            "差异为空或超出完整显示范围，请拆分后重新核对".into(),
+        ));
+    }
+    String::from_utf8(diff.stdout)
+        .map_err(|_| AppError::Validation("差异不是有效的 UTF-8 文本，请拆分核对".into()))
+}
+
 fn parse_changes(bytes: &[u8], truncated: bool) -> AppResult<(Vec<FileChange>, bool)> {
     let invalid = || AppError::Validation("Git 文件变更输出不完整或路径无法识别".into());
     let mut files = Vec::new();

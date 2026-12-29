@@ -1,3 +1,4 @@
+use super::projects::require_plan_content_writable;
 use super::*;
 
 pub fn add_step_impl(
@@ -38,6 +39,7 @@ pub fn update_step_tx(
             |r| r.get(0),
         )
         .map_err(AppError::from)?;
+    require_plan_content_writable(conn, &project_id, "功能和步骤")?;
     crate::project_hub::service::check_expected_revision_tx(
         conn,
         "planning_features",
@@ -90,15 +92,17 @@ pub fn update_step_impl(db: &Db, id: String, patch: StepPatch) -> AppResult<Plan
 pub fn delete_step_impl(db: &Db, id: String) -> AppResult<PlanningFeature> {
     let now = now_iso();
     db.with_transaction(|conn| {
-        let feature_id: String = conn
+        let (feature_id, project_id): (String, String) = conn
             .query_row(
-                "SELECT feature_id FROM planning_feature_steps WHERE id = ?1",
+                "SELECT s.feature_id, f.project_id FROM planning_feature_steps s
+                 JOIN planning_features f ON f.id = s.feature_id WHERE s.id = ?1",
                 rusqlite::params![id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(AppError::from)?
             .ok_or_else(|| AppError::Validation(format!("步骤不存在: {}", id)))?;
+        require_plan_content_writable(conn, &project_id, "功能和步骤")?;
         conn.execute(
             "DELETE FROM planning_feature_steps WHERE id = ?1",
             rusqlite::params![id],
@@ -121,6 +125,7 @@ pub fn reorder_steps_impl(
 ) -> AppResult<PlanningFeature> {
     db.with_transaction(|conn| {
         let current = load_feature_tx(conn, &feature_id)?;
+        require_plan_content_writable(conn, &current.project_id, "功能和步骤")?;
         let mut remaining: std::collections::HashSet<_> =
             current.steps.iter().map(|step| step.id.as_str()).collect();
         for id in &ids {
@@ -133,7 +138,11 @@ pub fn reorder_steps_impl(
         if !remaining.is_empty() {
             return Err(AppError::Conflict("步骤清单已变化或不完整，请刷新后重试".into()));
         }
-        if ids.is_empty() {
+        // A truly unchanged order is not a content write. Equal IDs alone are
+        // insufficient when historical sort values need normalizing after deletes.
+        if current.steps.iter().zip(&ids).enumerate().all(|(i, (step, id))| {
+            step.id.as_str() == id.as_str() && step.sort_order == i as i64
+        }) {
             return Ok(current);
         }
         let now = now_iso();
@@ -145,7 +154,7 @@ pub fn reorder_steps_impl(
             )?;
         }
         conn.execute(
-            "UPDATE planning_features SET updated_at = ?1 WHERE id = ?2",
+            "UPDATE planning_features SET revision = revision + 1, updated_at = ?1 WHERE id = ?2",
             rusqlite::params![now, feature_id],
         )?;
         load_feature_tx(conn, &feature_id)

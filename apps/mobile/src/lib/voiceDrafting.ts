@@ -21,6 +21,7 @@ export interface VoiceInsertResult {
 
 export type VoiceRecognitionErrorCode =
   | "permission"
+  | "service_permission"
   | "unavailable"
   | "no_match"
   | "timeout"
@@ -58,6 +59,7 @@ export type VoiceDraftAction =
   | { type: "OPEN"; selection: VoiceTextSelection }
   | { type: "START" }
   | { type: "PARTIAL"; text: string }
+  | { type: "COMMIT"; text: string }
   | { type: "TICK"; elapsedMs: number }
   | { type: "STOP" }
   | { type: "FINISH"; text: string; onDevice: boolean }
@@ -84,6 +86,40 @@ export function hasNonCollapsedSelection(selection: VoiceTextSelection): boolean
 /** 语音文本只做换行与首尾空白归一化，不压缩中文/英文词间空格。 */
 export function normalizeVoiceTranscript(text: unknown): string {
   return String(text ?? "").replace(/\r\n?/g, "\n").trim();
+}
+
+/**
+ * 合并连续识别的相邻两段文本。
+ *
+ * 每段最终结果只包含该段自己的内容（Android 的 partial 是当前段的前缀，
+ * 不能与已提交段直接拼接，否则会重复）。中文之间不插空格；仅当边界两侧
+ * 都是 ASCII 字母/数字时补一个空格，避免英文单词被粘连。
+ */
+export function joinVoiceSegments(previous: unknown, next: unknown): string {
+  const a = normalizeVoiceTranscript(previous);
+  const b = normalizeVoiceTranscript(next);
+  if (!a) return b;
+  if (!b) return a;
+  const last = a[a.length - 1];
+  const first = b[0];
+  const asciiWord = /[A-Za-z0-9]/;
+  if (asciiWord.test(last) && asciiWord.test(first)) {
+    return `${a} ${b}`;
+  }
+  return a + b;
+}
+
+/**
+ * 分段连续识别时，哪些错误属于“这一段没听清/超时”，可以自动重启下一段。
+ * 权限、网络、麦克风占用等致命错误不自动重试，交给 UI 分类与用户操作。
+ */
+export function isRestartableDictationError(error: unknown): boolean {
+  if (isVoiceCancellationError(error)) return false;
+  const classified = classifyVoiceError(error, {
+    available: true,
+    permission: true,
+  });
+  return classified.code === "no_match" || classified.code === "timeout";
 }
 
 function normalizeForEndAppend(content: string): string {
@@ -236,12 +272,22 @@ export function classifyVoiceError(
   if (isVoiceCancellationError(error)) {
     return { code: "cancelled", message: message || "已取消语音识别" };
   }
+  if (capabilities?.permission === false) {
+    return { code: "permission", message: "需要麦克风权限才能口述" };
+  }
   if (
     PERMISSION_CODES.has(code) ||
     lowerCode.includes("permission") ||
-    capabilities?.permission === false ||
     /权限/.test(message)
   ) {
+    // TaskDock 自身已有麦克风权限时，系统识别服务报权限不足通常意味着
+    // 该服务（如 vivo 助理）未被允许使用麦克风，不能再引导去 TaskDock 设置页。
+    if (capabilities?.permission === true) {
+      return {
+        code: "service_permission",
+        message: "TaskDock 已获麦克风权限，但系统语音识别服务未被允许使用麦克风",
+      };
+    }
     return { code: "permission", message: "需要麦克风权限才能口述" };
   }
   if (
@@ -298,6 +344,18 @@ export function voiceDraftReducer(state: VoiceDraftState, action: VoiceDraftActi
       };
     case "PARTIAL":
       return { ...state, partial: action.text };
+    case "COMMIT": {
+      // 一段识别结束（或连续识别的某一段定稿）：把最终文本并入已提交前缀，
+      // 清掉当前段的中间结果，避免下一段 partial 与旧文本重叠/重复。
+      if (state.phase !== "listening" && state.phase !== "processing") return state;
+      const segment = normalizeVoiceTranscript(action.text);
+      if (!segment) return state;
+      return {
+        ...state,
+        transcript: joinVoiceSegments(state.transcript, segment),
+        partial: "",
+      };
+    }
     case "TICK":
       return state.phase === "listening" ? { ...state, elapsedMs: action.elapsedMs } : state;
     case "STOP":
@@ -349,5 +407,128 @@ export function voiceDraftReducer(state: VoiceDraftState, action: VoiceDraftActi
       return createInitialVoiceDraftState(state.selection);
     default:
       return state;
+  }
+}
+
+/**
+ * 聆听中输入框展示的完整文本：已定稿的历史段 + 当前段的实时中间结果。
+ * partial 只代表当前段，不能直接替换掉已经定稿的 transcript。
+ */
+export function buildListeningDisplay(committed: string, partial: string): string {
+  return joinVoiceSegments(committed, partial);
+}
+
+export interface DictationSegmentResult {
+  text: string;
+  onDevice: boolean;
+}
+
+export interface SegmentedDictationDeps {
+  /** 启动一个识别段；onPartial 只回传该段的实时中间结果。 */
+  listenSegment: (handlers: {
+    onPartial?: (text: string) => void;
+  }) => Promise<DictationSegmentResult>;
+  /** 用户已点停止：当前段收尾后合并已有文本并返回。 */
+  isStopped: () => boolean;
+  /** 用户取消/面板关闭：抛出取消错误，由组件走关闭路径。 */
+  isCancelled: () => boolean;
+  /** 代际失效（重试、关闭）时停止重启并丢弃结果。 */
+  isActive?: () => boolean;
+  /** 当前段的实时中间文本。 */
+  onPartial?: (text: string) => void;
+  /** 某一段拿到最终文本并已并入累计结果。 */
+  onSegment?: (segmentText: string, accumulated: string) => void;
+  /** 测试可注入的延时；生产默认 180ms。 */
+  delay?: (ms: number) => Promise<void>;
+  restartDelayMs?: number;
+}
+
+function createDictationCancelledError(): Error & { code: string } {
+  const error = new Error("已取消语音识别") as Error & { code: string };
+  error.code = "cancelled";
+  return error;
+}
+
+/**
+ * 分段连续听写编排（纯异步流程，不直接依赖原生模块）。
+ *
+ * 系统识别服务在一次会话结束（用户停顿、静音超时、onResults）后会释放麦克风；
+ * 这里在用户未停止/取消时自动开启下一段，并把每段最终文本顺序合并，实现
+ * “说着话文字持续出现”。
+ *
+ * - 中间结果只用于实时展示，定稿以每段 onResults 的 text 为准，避免重复；
+ * - 静音/无匹配/超时这类“这一段没听到”的错误自动重启，不打断连续听写；
+ * - 权限、网络、麦克风占用等致命错误向上抛出，由组件分类展示；
+ * - 停止时若最后一段报错（常见于停止时正好静音），仍返回已累计文本；
+ * - 取消或代际失效立即抛出取消错误，不写入任何内容。
+ */
+export async function runSegmentedDictation(
+  deps: SegmentedDictationDeps,
+): Promise<DictationSegmentResult> {
+  const delay =
+    deps.delay ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const restartDelayMs = deps.restartDelayMs ?? 180;
+
+  let committed = "";
+  let onDevice = false;
+
+  const abortIfInactive = (): void => {
+    if (deps.isCancelled() || (deps.isActive && !deps.isActive())) {
+      throw createDictationCancelledError();
+    }
+  };
+
+  while (true) {
+    abortIfInactive();
+    if (deps.isStopped()) {
+      return { text: committed, onDevice };
+    }
+
+    let segment: DictationSegmentResult;
+    try {
+      segment = await deps.listenSegment({
+        onPartial: (text) => {
+          if (deps.isActive && !deps.isActive()) return;
+          deps.onPartial?.(text);
+        },
+      });
+    } catch (error) {
+      if (deps.isCancelled() || isVoiceCancellationError(error)) {
+        throw createDictationCancelledError();
+      }
+      if (deps.isStopped()) {
+        return { text: committed, onDevice };
+      }
+      if (deps.isActive && !deps.isActive()) {
+        throw createDictationCancelledError();
+      }
+      if (isRestartableDictationError(error)) {
+        await delay(restartDelayMs);
+        abortIfInactive();
+        if (deps.isStopped()) {
+          return { text: committed, onDevice };
+        }
+        continue;
+      }
+      throw error;
+    }
+
+    const text = normalizeVoiceTranscript(segment.text);
+    if (segment.onDevice) onDevice = true;
+    if (text) {
+      committed = joinVoiceSegments(committed, text);
+      deps.onSegment?.(text, committed);
+    }
+
+    if (deps.isStopped()) {
+      return { text: committed, onDevice };
+    }
+
+    // 自然结束（停顿出结果）后留一个很短的间隔再开下一段，减少麦克风抢占。
+    await delay(restartDelayMs);
+    abortIfInactive();
+    if (deps.isStopped()) {
+      return { text: committed, onDevice };
+    }
   }
 }

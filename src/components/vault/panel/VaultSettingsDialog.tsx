@@ -67,7 +67,7 @@ export function VaultSettingsDialog({
             className={tab === value ? "active" : ""}
             onClick={() => setTab(value as typeof tab)}
           >
-            {label}
+            <span className="ui-horizontal-tab-label">{label}</span>
           </button>
         ))}
       </div>

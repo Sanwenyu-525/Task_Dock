@@ -76,6 +76,18 @@ fn assert_subject(
         }
         return Ok(());
     }
+    if kind == "task" {
+        // Evidence attachment writes must belong to an actual project task,
+        // not a global task ID that merely exists. Historical reads are unchanged.
+        return conceal_object_existence(actor, (|| {
+            let scope = super::actor::resolve_planning_scope(conn, project_id)?;
+            super::actor::assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+            scope.ensure_writable()?;
+            crate::development_lifecycle::links::guard::plan(conn, &scope.workspace_project_id, project_id, true)?;
+            crate::development_lifecycle::links::guard::target(conn, &scope.workspace_project_id, "task", id, None, true)?;
+            Ok(())
+        })());
+    }
     let project = subject_owner_project(conn, kind, id)?
         .ok_or_else(|| AppError::NotFound("证据主体不存在".to_string()))?;
     if kind != "task" && project != project_id {
@@ -268,6 +280,57 @@ pub fn attach_path(
     Ok(row)
 }
 
+/// Dedicated checked manual screenshot path. The caller owns the outer immediate
+/// transaction and commits the pending file guard only after SQLite COMMIT.
+/// Generic evidence attachment behavior is deliberately unchanged.
+pub(crate) fn insert_checked_task_screenshot(
+    conn:&Connection, actor:&Actor, root_id:&str, plan_id:&str, task_id:&str,
+    root_dir:&Path, image:&super::assets::PreparedVisualImage,
+    pending:&mut super::assets::PendingVisualFiles,
+)->AppResult<(Evidence,bool)> {
+    use std::io::Write;
+    if conn.is_autocommit(){return Err(AppError::Validation("任务截图必须在事务中保存".into()));}
+    actor.require(Capability::EvidenceWrite)?;
+    assert_project_scope(conn,actor,plan_id)?;
+    assert_subject(conn,actor,plan_id,"task",task_id)?;
+    let (name,bytes,ext,mime,sha)=image.evidence_parts();
+    let title=validate_text(name,"截图标题",200,false)?;
+    let mut stmt=conn.prepare("SELECT id,project_id,subject_kind,subject_id,kind,title,path,sha256,size_bytes,mime,meta_json,created_by,source,created_at,workspace_project_id
+      FROM collab_evidence WHERE project_id=?1 AND subject_kind='task' AND subject_id=?2 AND sha256=?3 LIMIT 2")?;
+    let existing=stmt.query_map(rusqlite::params![plan_id,task_id,sha],|r|Ok((map_row(r)?,r.get::<_,String>(14)?)))?.collect::<Result<Vec<_>,_>>()?;
+    if existing.len()>1{return Err(AppError::Conflict("相同图片存在多份历史附件，需先核对".into()));}
+    if let Some((row,stored_root))=existing.into_iter().next(){
+        if row.kind!="screenshot"||row.mime!=mime||row.size_bytes!=bytes.len() as i64||(!stored_root.is_empty()&&stored_root!=root_id){
+            return Err(AppError::Conflict("相同图片已作为其他类型或范围的附件保存，不能冒充修复截图".into()));
+        }
+        return Ok((row,true)); // caller must verify its actual rooted bytes before reporting success
+    }
+    if count_for_subject(conn,"task",task_id)? >= MAX_EVIDENCE_PER_SUBJECT{
+        return Err(AppError::Validation(format!("单个主体最多 {MAX_EVIDENCE_PER_SUBJECT} 份证据")));
+    }
+    std::fs::create_dir_all(root_dir)?;
+    let root=root_dir.canonicalize()?;
+    let mut dir=root.clone();
+    for component in [sanitize_filename(plan_id),"task".into(),sanitize_filename(task_id)]{
+        let next=dir.join(component);
+        match std::fs::create_dir(&next){Ok(())=>{},Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{},Err(e)=>return Err(e.into())}
+        let canonical=next.canonicalize()?;
+        if canonical.parent()!=Some(dir.as_path())||!canonical.is_dir(){return Err(AppError::Forbidden("证据目录身份不一致".into()));}
+        dir=canonical;
+    }
+    let id=new_id("ev");
+    let path=dir.join(format!("{id}.{ext}"));
+    let mut file=std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
+    pending.track_created(path.clone());
+    file.write_all(bytes)?;file.sync_all()?;drop(file);
+    let row=Evidence{id,project_id:plan_id.into(),subject_kind:"task".into(),subject_id:task_id.into(),kind:"screenshot".into(),title,
+        path:path.to_string_lossy().into_owned(),sha256:sha.into(),size_bytes:bytes.len() as i64,mime:mime.into(),meta_json:"{}".into(),
+        created_by:actor.id.clone(),source:actor.source.clone(),created_at:now_iso()};
+    insert_row(conn,&row)?;
+    conn.execute("UPDATE collab_evidence SET workspace_project_id=?1 WHERE id=?2",rusqlite::params![root_id,row.id])?;
+    Ok((row,false))
+}
+
 pub fn attach_text(
     conn: &Connection,
     actor: &Actor,
@@ -371,6 +434,33 @@ pub(super) fn list_issue_evidence(conn: &Connection, actor: &Actor, issue: &supe
     Ok(result)
 }
 
+// Task evidence may be shared by the same task ID across multiple roots or
+// plans. This legacy plan-scoped entry must never return a combined list.
+pub(super) fn list_task_evidence_for_plan(
+    conn: &Connection,
+    actor: &Actor,
+    project_id: &str,
+    task_id: &str,
+) -> AppResult<Vec<Evidence>> {
+    actor.require(Capability::VisualRead)?;
+    conceal_object_existence(actor, (|| {
+        assert_project_scope(conn, actor, project_id)?;
+        let scope=super::actor::resolve_planning_scope(conn,project_id)?;
+        super::actor::assert_workspace_scope(conn,actor,&scope.workspace_project_id)?;
+        crate::development_lifecycle::links::guard::plan(conn,&scope.workspace_project_id,project_id,false)?;
+        crate::development_lifecycle::links::guard::target(conn,&scope.workspace_project_id,"task",task_id,None,false)?;
+        let mut stmt=conn.prepare(
+            "SELECT id,project_id,subject_kind,subject_id,kind,title,path,sha256,size_bytes,mime,meta_json,created_by,source,created_at
+             FROM collab_evidence WHERE project_id=?1 AND subject_kind='task' AND subject_id=?2
+               AND (workspace_project_id='' OR workspace_project_id=?3)
+             ORDER BY created_at DESC,id"
+        )?;
+        let rows=stmt.query_map(rusqlite::params![project_id,task_id,scope.workspace_project_id],map_row)?
+            .collect::<Result<Vec<_>,_>>()?;
+        Ok(rows)
+    })())
+}
+
 pub fn list_evidence(
     conn: &Connection,
     actor: &Actor,
@@ -378,6 +468,9 @@ pub fn list_evidence(
     subject_id: &str,
 ) -> AppResult<Vec<Evidence>> {
     actor.require(Capability::VisualRead)?;
+    if subject_kind == "task" {
+        return Err(AppError::Validation("任务证据查询必须提供所属项目计划".into()));
+    }
     if subject_kind == "visual" {
         super::visual::load_accessible_document(conn, actor, subject_id, false)?;
     } else {
@@ -441,4 +534,144 @@ pub fn display_path(evidence: &Evidence) -> String {
         .and_then(|n| n.to_str())
         .map(|s| s.to_string())
         .unwrap_or_else(|| "evidence".to_string())
+}
+
+#[cfg(test)]
+mod task_attachment_scope_tests {
+    use super::*;
+    use crate::{collab::actor::ActorKind, db::Db};
+
+    fn seed() -> Db {
+        let db=Db::open_in_memory().unwrap();
+        db.with_transaction(|c|{
+            c.execute_batch("
+                INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at) VALUES
+                  ('root-a','A','development','active','t','t'),('root-b','B','development','active','t','t');
+                INSERT INTO planning_projects(id,name,workspace_project_id,is_active,archived,created_at,updated_at) VALUES
+                  ('plan-a','A','root-a',1,0,'t','t'),('plan-b','B','root-b',1,0,'t','t'),
+                  ('plan-archived','Archived','root-a',0,1,'t','t');
+                INSERT INTO planning_projects(id,name,created_at,updated_at) VALUES('unmapped','Unmapped','t','t');
+                UPDATE workspace_projects SET active_plan_id='plan-a' WHERE id='root-a';
+                UPDATE workspace_projects SET active_plan_id='plan-b' WHERE id='root-b';
+                INSERT INTO tasks(id,title,status,created_at,updated_at) VALUES
+                  ('task-a','A','pending','t','t'),('task-plan','Plan source','pending','t','t'),
+                  ('task-b','B','pending','t','t'),('task-weak','Weak','pending','t','t');
+                INSERT INTO workspace_task_links(project_id,task_id,created_at) VALUES
+                  ('root-a','task-a','t'),('root-b','task-b','t');
+                INSERT INTO task_plan_links(id,task_id,project_id,created_at) VALUES('link-plan','task-plan','root-a','t');
+                INSERT INTO dws_task_links(id,project_id,task_id,created_at,updated_at) VALUES('weak','root-a','task-weak','t','t');
+                INSERT INTO mcp_agents(id,agent_id,display_name,token_hash,scope,created_at,updated_at)
+                  VALUES('agent-a','a','A','hash','project_rw','t','t'),('agent-b','b','B','hash','project_rw','t','t');
+                INSERT INTO mcp_agent_grants(id,agent_row_id,project_id,created_at) VALUES
+                  ('grant-a','agent-a','root-a','t'),('grant-b','agent-b','root-b','t');
+            ")?;
+            Ok(())
+        }).unwrap();
+        db
+    }
+
+    fn agent(id:&str,write:bool)->Actor {
+        Actor{id:format!("mcp:{id}"),name:id.into(),kind:ActorKind::Agent,source:"mcp".into(),
+            agent_row_id:Some(id.into()),can_read:true,can_write:write,can_review:false}
+    }
+    fn assert_owned(db:&Db,actor:&Actor,plan:&str,task:&str)->AppResult<()>{
+        db.with_read(|c|assert_subject(c,actor,plan,"task",task))
+    }
+    #[test]
+    fn task_attachment_scope_requires_real_root_sources_and_writable_plan(){
+        let db=seed();let ui=Actor::ui();
+        assert!(assert_owned(&db,&ui,"plan-a","task-a").is_ok());
+        assert!(assert_owned(&db,&ui,"plan-a","task-plan").is_ok());
+        for (plan,task) in [("plan-a","task-b"),("plan-a","task-weak"),("plan-a","missing"),
+            ("plan-archived","task-a"),("unmapped","task-a")]{
+            assert!(assert_owned(&db,&ui,plan,task).is_err());
+        }
+        db.with_transaction(|c|{c.execute("UPDATE workspace_projects SET status='archived' WHERE id='root-a'",[])?;Ok(())}).unwrap();
+        assert!(assert_owned(&db,&ui,"plan-a","task-a").is_err());
+        assert!(assert_owned(&db,&ui,"plan-b","task-b").is_ok());
+    }
+    #[test]
+    fn authorized_agent_task_membership_and_outer_write_gate_precede_file_or_text_access(){
+        let db=seed();let a=agent("agent-a",true);let b=agent("agent-b",true);
+        assert!(assert_owned(&db,&a,"plan-a","task-a").is_ok());
+        assert!(assert_owned(&db,&b,"plan-a","task-a").is_err());
+        // Existing task in a different root and an absent ID are concealed alike.
+        let denied=assert_owned(&db,&a,"plan-a","task-b").unwrap_err().to_string();
+        let missing=assert_owned(&db,&a,"plan-a","missing").unwrap_err().to_string();
+        assert_eq!(denied,missing);
+        let input=EvidenceInput{subject_kind:"task".into(),subject_id:"task-b".into(),kind:"screenshot".into(),
+            path:Some("fixture-not-read.png".into()),text:Some("fixture text".into()),..Default::default()};
+        db.with_transaction(|c|{
+            assert!(matches!(attach_path(c,&a,"plan-a",&input),Err(AppError::Forbidden(_))));
+            assert!(matches!(attach_text(c,&a,"plan-a",&input),Err(AppError::Forbidden(_))));
+            let mut owned=input.clone();owned.subject_id="task-a".into();
+            assert!(matches!(attach_path(c,&agent("agent-a",false),"plan-a",&owned),Err(AppError::Forbidden(_))));
+            assert!(matches!(attach_text(c,&agent("agent-a",false),"plan-a",&owned),Err(AppError::Forbidden(_))));
+            let count:i64=c.query_row("SELECT COUNT(*) FROM collab_evidence",[],|r|r.get(0))?;
+            assert_eq!(count,0);
+            Ok(())
+        }).unwrap();
+    }
+    fn list(db:&Db,actor:&Actor,plan:&str,task:&str)->AppResult<Vec<Evidence>>{
+        db.with_read(|c|{
+            let result=super::super::service::Core::new(c).list_evidence(actor,plan,Some("task"),Some(task),Some(1),Some(20))?;
+            Ok(result.items)
+        })
+    }
+
+    #[test]
+    fn task_evidence_list_uses_exact_plan_and_compatible_root_for_shared_task_id(){
+        let db=seed();
+        db.with_transaction(|c|{
+            c.execute_batch("
+              INSERT INTO planning_projects(id,name,workspace_project_id,is_active,archived,created_at,updated_at)
+                VALUES('plan-a-other','Other A plan','root-a',0,0,'t','t');
+              INSERT INTO workspace_task_links(project_id,task_id,created_at) VALUES('root-b','task-a','t');
+              INSERT INTO collab_evidence(id,project_id,workspace_project_id,subject_kind,subject_id,kind,title,path,sha256,size_bytes,mime,created_at)
+                VALUES('owned','plan-a','root-a','task','task-a','screenshot','Owned','fixture','sha-a',1,'image/png','t'),
+                      ('legacy','plan-a','','task','task-a','screenshot','Legacy','fixture','sha-l',1,'image/png','t'),
+                      ('wrong-root','plan-a','root-b','task','task-a','screenshot','Mismatch','fixture','sha-x',1,'image/png','t'),
+                      ('other-plan','plan-a-other','root-a','task','task-a','screenshot','Other A','fixture','sha-o',1,'image/png','t'),
+                      ('other-project','plan-b','root-b','task','task-a','screenshot','Other B','fixture','sha-b',1,'image/png','t'),
+                      ('weak','plan-a','root-a','task','task-weak','screenshot','Weak','fixture','sha-w',1,'image/png','t');
+            ")?;
+            Ok(())
+        }).unwrap();
+        let ui=Actor::ui();
+        let ids=|rows:Vec<Evidence>|rows.into_iter().map(|e|e.id).collect::<Vec<_>>();
+        assert_eq!(ids(list(&db,&ui,"plan-a","task-a").unwrap()),vec!["legacy","owned"]);
+        assert_eq!(ids(list(&db,&ui,"plan-a-other","task-a").unwrap()),vec!["other-plan"]);
+        assert_eq!(ids(list(&db,&ui,"plan-b","task-a").unwrap()),vec!["other-project"]);
+        let a=agent("agent-a",true);let b=agent("agent-b",true);
+        assert_eq!(ids(list(&db,&a,"plan-a","task-a").unwrap()),vec!["legacy","owned"]);
+        assert!(list(&db,&a,"plan-b","task-a").is_err());
+        assert!(list(&db,&b,"plan-a","task-a").is_err());
+        assert!(list(&db,&ui,"plan-a","task-weak").is_err());
+        assert!(list(&db,&ui,"unmapped","task-a").is_err());
+        assert!(db.with_read(|c|list_evidence(c,&ui,"task","task-a")).is_err());
+        // Read-only archive history remains accessible in its exact plan.
+        db.with_transaction(|c|{
+            c.execute("UPDATE planning_projects SET archived=1 WHERE id='plan-a'",[])?;
+            c.execute("UPDATE workspace_projects SET status='archived' WHERE id='root-a'",[])?;
+            Ok(())
+        }).unwrap();
+        assert_eq!(ids(list(&db,&ui,"plan-a","task-a").unwrap()),vec!["legacy","owned"]);
+        assert_eq!(ids(list(&db,&agent("agent-a",false),"plan-a","task-a").unwrap()),vec!["legacy","owned"]);
+    }
+
+    #[test]
+    fn task_evidence_list_never_treats_orphaned_task_attachment_as_owned(){
+        let db=seed();let ui=Actor::ui();
+        db.with_transaction(|c|{
+            c.execute("INSERT INTO collab_evidence(id,project_id,workspace_project_id,subject_kind,subject_id,kind,title,path,sha256,size_bytes,mime,created_at)
+              VALUES('orphan','plan-a','root-a','task','task-a','screenshot','Historical','fixture','sha',1,'image/png','t')",[])?;
+            Ok(())
+        }).unwrap();
+        assert_eq!(list(&db,&ui,"plan-a","task-a").unwrap().len(),1);
+        db.with_transaction(|c|{c.execute("DELETE FROM workspace_task_links WHERE project_id='root-a' AND task_id='task-a'",[])?;Ok(())}).unwrap();
+        assert!(list(&db,&ui,"plan-a","task-a").is_err());
+        assert!(list(&db,&ui,"plan-a","missing-task").is_err());
+        // The historical record remains stored; scope fix does not delete it.
+        assert_eq!(db.with_read(|c|Ok(c.query_row("SELECT COUNT(*) FROM collab_evidence WHERE id='orphan'",[],|r|r.get::<_,i64>(0))?)).unwrap(),1);
+    }
 }

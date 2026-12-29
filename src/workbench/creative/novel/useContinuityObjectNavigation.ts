@@ -16,6 +16,7 @@ type Options<M extends ObjectModule> = Pick<CreativeModuleProps, "projectId" | "
 
 type Location<M extends ObjectModule> = {
   projectId: string;
+  scope: object;
   selectionId: string;
   requestId: string;
   target: ObjectTarget<M>;
@@ -25,6 +26,9 @@ export function useContinuityObjectNavigation<M extends ObjectModule>({
   moduleId, projectId, navigationRequest, onNavigationConsumed, navigateTo, onNotice, ready, blocked, selectedId, locate,
 }: Options<M>) {
   const consumed = useRef<string | null>(null);
+  const scopeRef = useRef({ projectId });
+  if (scopeRef.current.projectId !== projectId) scopeRef.current = { projectId };
+  const scope = scopeRef.current;
   const [location, setLocation] = useState<Location<M> | null>(null);
 
   useEffect(() => {
@@ -51,17 +55,18 @@ export function useContinuityObjectNavigation<M extends ObjectModule>({
     if (selectionId === null) {
       onNotice("info", "当前项目已找不到这条关联记录。");
     } else {
-      setLocation({ projectId, selectionId, requestId: request.id, target });
+      setLocation({ projectId, scope, selectionId, requestId: request.id, target });
     }
     consume();
-  }, [moduleId, projectId, navigationRequest, onNavigationConsumed, onNotice, ready, blocked, locate]);
+  }, [moduleId, projectId, scope, navigationRequest, onNavigationConsumed, onNotice, ready, blocked, locate]);
 
-  const activeLocation = location?.projectId === projectId && location.selectionId === selectedId ? location : null;
+  const activeLocation = location?.scope === scope && location.projectId === projectId && location.selectionId === selectedId ? location : null;
   const back = activeLocation && "returnTo" in activeLocation.target ? activeLocation.target.returnTo : undefined;
   return {
     activeLocation,
     returnToFinding: back?.moduleId === "continuity" && navigateTo ? () => navigateTo(back) : undefined,
     returnToOutline: back?.moduleId === "storyPlanning" && navigateTo ? () => navigateTo(back) : undefined,
+    returnToWorldview: back?.moduleId === "worldview" && back.sceneReturn.projectId === projectId && navigateTo ? () => navigateTo(back) : undefined,
     returnToEvent: back?.moduleId === "timeline" && navigateTo ? () => navigateTo(back) : undefined,
   };
 }

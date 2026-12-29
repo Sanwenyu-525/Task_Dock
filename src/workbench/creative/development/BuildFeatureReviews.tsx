@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { errorMessage } from "../../../lib/errors";
+import type { EntityRef } from "../../../lib/developmentLifecycle";
 import { queryLifecycleBuildReviews, type BuildFeatureReviewRef, type BuildFeatureReviews as Page } from "../../../lib/developmentLifecycleDelivery";
 import { D1Chip, D1Empty, D1Note, formatDateTime, verdictTone } from "./ui";
 import { VERDICT_LABELS } from "./types";
@@ -32,9 +33,11 @@ export function BuildFeatureReviews({
   devProjectId: string | null;
   buildId: string;
   /** 未注入时不渲染跳转按钮，改为只读说明。 */
-  onOpenFeature?: (featureId: string) => void;
+  onOpenFeature?: (ref: EntityRef) => void;
 }) {
-  const [page, setPage] = useState<Page | null>(null);
+  const scope = JSON.stringify([workspaceProjectId, devProjectId, buildId]);
+  const [pageResult, setPage] = useState<{ scope: string; data: Page } | null>(null);
+  const page = pageResult?.scope === scope ? pageResult.data : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -53,7 +56,7 @@ export function BuildFeatureReviews({
     setError("");
     queryLifecycleBuildReviews(workspaceProjectId, devProjectId, buildId)
       .then((data) => {
-        if (seq.current === current) setPage(data);
+        if (seq.current === current) setPage({ scope, data });
       })
       .catch((cause) => {
         if (seq.current !== current) return;
@@ -66,7 +69,7 @@ export function BuildFeatureReviews({
     return () => {
       seq.current += 1;
     };
-  }, [workspaceProjectId, devProjectId, buildId, attempt]);
+  }, [workspaceProjectId, devProjectId, buildId, scope, attempt]);
 
   const rows = page?.reviews ?? [];
 
@@ -102,6 +105,8 @@ export function BuildFeatureReviews({
           <div className="d1-build-list">
             {rows.map((row) => {
               const drift = driftLabel(row);
+              const canOpen = row.ref.workspaceProjectId === workspaceProjectId && row.ref.kind === "feature"
+                && Boolean(row.ref.id && row.ref.planningProjectId);
               return (
                 <div className="d1-setting-row" key={`${row.ref.id}:${row.reviewId}`}>
                   <span className="d1-setting-label">
@@ -117,17 +122,17 @@ export function BuildFeatureReviews({
                     {VERDICT_LABELS[row.verdict] ?? row.verdict ?? "未判定"}
                   </D1Chip>
                   {drift ? <D1Chip tone="warning" size="sm">{drift}</D1Chip> : null}
-                  {onOpenFeature ? (
+                  {onOpenFeature && canOpen ? (
                     <button
                       type="button"
                       className="d1-btn"
                       data-size="sm"
                       aria-label={`在质量与验收中核对：${row.title}`}
-                      onClick={() => onOpenFeature(row.ref.id)}
+                      onClick={() => onOpenFeature(row.ref)}
                     >
                       在质量与验收中核对 <ArrowUpRight size={12} />
                     </button>
-                  ) : null}
+                  ) : onOpenFeature && !canOpen ? <span className="d1-setting-desc">功能归属未核实，无法打开原始详情。</span> : null}
                 </div>
               );
             })}

@@ -204,6 +204,11 @@ pub struct NovelChapterSaved {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NovelChapterGot {
     pub chapter: NovelChapter,
+    /// Only present after the scoped current-chapter query verifies membership.
+    /// The legacy/raw history response remains exactly { chapter }.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_project_id: Option<String>,
 }

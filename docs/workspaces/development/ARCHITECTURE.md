@@ -141,7 +141,7 @@ Bug 回归、功能逐项验收和版本快照通过项目根、来源类型和�
 
 **开发事项纳入逐条验收（v168，2026-12-19，产品确认）**：开发事项在「质量与验收」拥有独立的逐条人工验收，不改变功能验收对象（仍是 `planning_features`）。
 
-- 表 `development_item_reviews`（v168，备份规则 822）：`id / workspace_project_id / item_id / item_revision / criteria_version / scope_version / code_snapshot / results_json / actor / created_at`；只追加不可覆盖。`item_revision` 取 `workspace_items.updated_at`，`scope_version` 为 `title/stage/status/updated_at` 的 SHA-256，`criteria_version` 为验收条目文本数组的 SHA-256。
+- 表 `development_item_reviews`（v168，备份规则 822）：`id / workspace_project_id / item_id / item_revision / criteria_version / scope_version / code_snapshot / results_json / actor / created_at`；只追加不可覆盖。`item_revision` 仍取 `workspace_items.updated_at`（展示时间兼容）；`scope_version` 是服务端不透明 SHA-256，包含版本化域标记、真实项目/事项身份、共享事项有效 revision 与完整事项内容（父项、名称、阶段、状态、排序、元数据及创建/修改时间）。详情与质量队列使用同一口径，旧版范围摘要历史只读保留并标为待复验，不迁移或删除；`criteria_version` 为验收条目文本数组的 SHA-256。
 - 写入命令 `development_lifecycle_accept_item`：项目必须活跃、事项未归档；校验 `expectedRevision` 与 `expectedScopeVersion`；适用代码或构建快照必填；验收条目 1–100 条且不可重复；结论限 `pass/fail/blocked/waived`，非通过必须填写说明。幂等重放返回原记录；冲突不落库。
 - 只读命令 `development_lifecycle_item_quality` 返回事项当前范围与最多 100 条历史（多取一行标 `truncated`）；`current` 仅在记录的范围与当前事项一致时为真，否则 `stale` 并带待复验原因。
 - `development_lifecycle_quality_queue` 新增项目级 `items / itemsTotal / itemsTruncated`：排除 `status='archived'` 的事项，不随计划范围筛选变化；状态口径 `unrecorded / current / stale` 与功能验收一致。事项的 `native_status.namespace='item'`。
@@ -422,6 +422,12 @@ D1 evidence association     -> dws_task_links       -> repo/task/handoff/build/a
 重试只允许调用 `context.reload()`；不得新增独立查询、缓存或错误恢复服务。
 
 概览内由 `OverviewPanel` 独立读取的数据源（Git 风险探测、构建台账、计划快照）沿用同一语义：失败不清空上次成功结果，也不把旧数据伪装成当前值。Git 风险刷新失败时保留上次探测字段，在卡片内显示「Git 探测失败：…」警示条与重试，并提供「刷新仓库状态」主动刷新；只有从未成功读取时才显示全部「未读取」。构建台账与计划快照的失败态仍按各自卡片显示原因并支持重试。
+
+加载口径：
+
+- 只有关联了开发项目且 `devStatus === "ready"` 时才触发 `dws_git_risk_probe`；未关联或开发项目加载中不探测工作目录，避免把非仓库目录当仓库探测并造成「未关联」与「正在读取仓库状态」并存的矛盾。
+- 风险探测使用 `--untracked-files=normal`（`probe_detailed_fast` / `probe_detailed_exact_fast`），未跟踪目录折叠为单个目录条目；台账任务路径重叠按目录前缀匹配，不再使用会在大仓库输出数十 MB 的 `-uall` 探测。
+- 计划、构建台账、Agent 接续与仓库状态在首帧及数据未返回前都保持加载态，不用空态或「未读取/不完整」文案闪回；加载期间导航、卡片入口与最近事项表体占位仍可点击，不阻塞切换页面或新建事项。
 
 ## 8. 项目切换状态隔离
 

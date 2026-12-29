@@ -171,6 +171,22 @@ export interface TimelineEventDraft {
   status: EventStatus;
 }
 
+/** Build the explicit save payload for the current time kind. The editor can
+ * keep unsaved values while the user switches back and forth, but hidden fields
+ * must not become contradictory persisted facts or obsolete anchor references.
+ * Other metadata (e.g. calendar, location and precision) keeps its old contract. */
+export function projectTimelineEventDraft(draft: TimelineEventDraft): TimelineEventDraft {
+  const dated = draft.timeKind === "absolute" || draft.timeKind === "interval";
+  const anchored = draft.timeKind === "relative";
+  return {
+    ...draft,
+    startValue: dated ? draft.startValue : "",
+    endValue: draft.timeKind === "interval" ? draft.endValue : "",
+    relativeAnchorEventId: anchored ? draft.relativeAnchorEventId : null,
+    relativeOffset: anchored ? draft.relativeOffset : "",
+  };
+}
+
 export interface NovelTimelineRelation {
   id: string;
   projectId: string;

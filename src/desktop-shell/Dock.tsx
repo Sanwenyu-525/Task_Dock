@@ -1,10 +1,11 @@
 //! Dock 窗口（`desktop-shell-dock`）：居中液态浮岛 —— 开始钮 + 任务视图 + 主区固定/运行中应用
 //! + 「更多固定应用」溢出菜单 + 搜索入口；窗口不聚焦，点击不抢当前应用焦点。
-//! 交互：固定项可拖拽重排、超出 8 个收进溢出菜单、悬停展示运行窗口预览、右键打开跳转列表。
+//! 交互：固定项可拖拽重排、按原生已确认余宽收进溢出菜单、悬停展示窗口预览、右键打开跳转列表。
 
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -23,7 +24,6 @@ import {
   desktopShellOpenPanel,
   desktopShellOpenTaskView,
   desktopShellSetDockMetrics,
-  desktopShellSetDockOrder,
   desktopShellSystemAction,
   emitDesktopShellDockPopSpec,
   onDesktopLayerCabin,
@@ -37,7 +37,9 @@ import {
 import { useLocale } from "../hooks/useLocale";
 import DockContextMenu from "./DockContextMenu";
 import ShellContextMenu from "./ShellContextMenu";
-import { clampPopoverLeft, isPinnedDockApp, splitDockForDisplay } from "./dockModel";
+import { clampPopoverLeft, dockBackdropSizeCss, dockOverflowLabel, dockViewportFits, isPinnedDockApp, sortDockByOrder, splitDockForDisplay } from "./dockModel";
+import { DEFAULT_DOCK_LAYOUT_METRICS, dockSlots, readDockLayoutMetrics } from "./dockLayoutMetrics";
+import { useDockWidthBudget } from "./useDockWidthBudget";
 import { runShellContextCommand } from "./shellContextActions";
 import {
   buildShellContextSpec,
@@ -52,11 +54,14 @@ import { useElementSize } from "./useElementSize";
 import { useGlassSpotlight } from "./useGlassSpotlight";
 import { IslandGlass } from "./IslandGlass";
 import { useIslandTooltip } from "./useIslandTooltip";
-import { useShellBackdrop } from "./useShellMetrics";
+import { useShellBackdropSample } from "./useShellMetrics";
 import { useShellData } from "./useShellData";
+import { usePinnedOrder } from "./usePinnedOrder";
+import { pinOrderHint } from "./pinOrderHints";
 import { useShellTheme } from "./useShellTheme";
 import { useShellAppearance } from "./useShellAppearance";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import { confirmedPanelSession, newerPanelTransition, panelTransitionSeq } from "./panelSession";
 
 const PREVIEW_DELAY_MS = 300;
 const PREVIEW_CLOSE_DELAY_MS = 160;
@@ -96,6 +101,10 @@ export default function Dock() {
   const { t } = useLocale();
   const { data, loading, error, refresh } = useShellData();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [stageFits, setStageFits] = useState(true);
+  const budget = useDockWidthBudget();
+  const [layoutMetrics, setLayoutMetrics] = useState(DEFAULT_DOCK_LAYOUT_METRICS);
+  const menuSessionRef = useRef<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [contextId, setContextId] = useState<string | null>(null);
   const [overflowOpen, setOverflowOpen] = useState(false);
@@ -105,7 +114,7 @@ export default function Dock() {
   const [shelfTotal, setShelfTotal] = useState(0);
   const [overflowDx, setOverflowDx] = useState(0);
   const [anchorDx, setAnchorDx] = useState(0);
-  const backdrop = useShellBackdrop("dock");
+  const sampledBackdrop = useShellBackdropSample("dock", `${budget.state}:${budget.width}`);
   const pillRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const appsRef = useRef<HTMLSpanElement | null>(null);
@@ -117,12 +126,20 @@ export default function Dock() {
   const contextCloseTimerRef = useRef<number | null>(null);
   useShellTheme();
   const appearance = useShellAppearance();
+  const backdropSize = appearance.dock_position === "center" ? dockBackdropSizeCss(sampledBackdrop, window.devicePixelRatio) : null;
+  const backdrop = backdropSize ? sampledBackdrop?.url ?? null : null;
   useGlassSpotlight(pillRef);
 
   useEffect(() => {
     let alive = true;
     let unlisten: UnlistenFn | undefined;
+    let transition: string | null = null;
     void onDesktopShellMenuVisibility((payload) => {
+      if (!alive) return;
+      const seq = panelTransitionSeq(payload.transitionSeq);
+      if (!newerPanelTransition(transition, seq)) return;
+      transition = seq;
+      menuSessionRef.current = payload.open ? confirmedPanelSession(payload.sessionId, seq) : null;
       setMenuOpen(Boolean(payload.open));
       // 菜单打开时刷新一次：同步用户在 Windows 任务栏里新固定/取消固定的应用。
       if (payload.open) void refresh();
@@ -225,21 +242,16 @@ export default function Dock() {
     setShellCtx(null);
   }, [clearPreviewTimers, clearContextCloseTimer]);
 
-  const apps = data?.dock ?? [];
-  const handleReorder = useCallback(
-    async (pinnedIds: string[]) => {
-      try {
-        await desktopShellSetDockOrder(pinnedIds);
-        await refresh();
-      } catch {
-        // 保存失败时保留后端原始顺序，不伪造成功。
-      }
-    },
-    [refresh],
-  );
-  const dockDrag = useDockDrag({ apps, appsRef, onReorder: handleReorder });
+  const pinOrder = usePinnedOrder("dock", data, refresh, !error);
+  const orderHint = pinOrderHint(data, "dock", pinOrder.enabled, !error && !pinOrder.readFailed);
+  const apps = sortDockByOrder(data?.dock ?? [], pinOrder.order);
+  const pinnedCount = apps.filter(isPinnedDockApp).length;
+  const slots = dockSlots(budget.width, layoutMetrics, pinnedCount, apps.length - pinnedCount, backdropSize?.width);
+  const dragScope = JSON.stringify([pinOrder.scope, slots.fixed, slots.running]);
+  const dockDrag = useDockDrag({ apps, appsRef, disabled: !pinOrder.enabled, scope: dragScope, onReorder: pinOrder.submit });
   const allDockApps = dockDrag.orderedApps;
-  const { visible: dockApps, overflow: overflowApps } = splitDockForDisplay(allDockApps);
+  const { visible: dockApps, overflow: overflowApps } = splitDockForDisplay(allDockApps, slots.fixed, slots.running);
+  const overflowLabel = dockOverflowLabel(overflowApps);
   const overflowVisible = overflowOpen && overflowApps.length > 0;
   // 主题化提示气泡：作用域覆盖 Dock 舞台（胶囊 + 本地跳转列表 / 右键菜单）；
   // 预览 / 右键菜单 / 溢出菜单打开时只抑制胶囊上的提示（让位给弹层），弹层内条目仍可提示。
@@ -274,7 +286,15 @@ export default function Dock() {
   }, [overflowApps.length, overflowOpen]);
 
   // 胶囊尺寸测量：舞台高度 = 胶囊 + 本地跳转列表 / 任务栏菜单展开区域，并上报给 Rust 重排窗口。
-  const pillSize = useElementSize(pillRef, [dockApps.length, loading, error]);
+  const pillSize = useElementSize(pillRef, [dockApps.length, overflowApps.length, loading, error, pinOrder.failed, orderHint]);
+  useLayoutEffect(() => {
+    const pill = pillRef.current;
+    if (!pill) return;
+    setLayoutMetrics((old) => {
+      const next = readDockLayoutMetrics(pill, old);
+      return old.chrome === next.chrome && old.overflow === next.overflow && old.pitch === next.pitch ? old : next;
+    });
+  }, [dockApps.length, overflowApps.length, pillSize.w, pinOrder.failed, orderHint]);
 
   const contextApp = contextId ? allDockApps.find((app) => app.target_id === contextId) ?? null : null;
   const previewApp = previewId ? allDockApps.find((app) => app.target_id === previewId) ?? null : null;
@@ -302,28 +322,71 @@ export default function Dock() {
   );
   const stageH = pillSize.h > 0 ? pillSize.h + extraH : 0;
 
+  // 透明 WebView 边缘不是胶囊可用宽高；裁切一帧也会把真实圆角变成直角。
+  // 同时读取实际 pill 与 stage，避免测量 state 还没更新时把新增加的图标裁断。
+  const checkStageFit = useCallback(() => {
+    const stage = stageRef.current;
+    const pill = pillRef.current;
+    const frame = stage?.parentElement;
+    if (!stage || !pill || !frame) return true;
+    const stageRect = stage.getBoundingClientRect();
+    const pillRect = pill.getBoundingClientRect();
+    const width = Math.max(stageRect.width, pillRect.width);
+    const height = Math.max(stageRect.height, pillRect.height);
+    // 未测到布局时等待测量（jsdom 无 layout；真正验证须提供有尺寸的 viewport）。
+    if (width <= 0 || height <= 0) return true;
+    const style = window.getComputedStyle(frame);
+    const pad = (value: string, fallback: number) => {
+      const parsed = Number.parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
+    const horizontal = pad(style.paddingLeft, 24) + pad(style.paddingRight, 24);
+    const vertical = pad(style.paddingTop, 24) + pad(style.paddingBottom, 8);
+    const fits = dockViewportFits(window.innerWidth, window.innerHeight, width, height, horizontal, vertical);
+    setStageFits((previous) => previous === fits ? previous : fits);
+    return fits;
+  }, []);
+
+  // 在浏览器绘制前判断，不通过更改液态玻璃圆角/滤镜掩盖原生窗口裁边。
+  useLayoutEffect(() => { checkStageFit(); });
+
+  const reportEpoch = useRef(0);
   useEffect(() => {
     if (stageW <= 0 || stageH <= 0) return;
-    void desktopShellSetDockMetrics(stageW, stageH).catch(() => {});
-    // 壳层启用时 Rust 会把预创建窗口重置为默认 560 DIP 胶囊宽；此时前端已测量完不再变化，
-    // 窗口被压窄后胶囊左右被裁。窗口尺寸小于舞台（或页面由隐藏变可见）时补报一次真实尺寸。
+    let alive = true;
+    let pending = false;
+    const report = () => {
+      if (!alive || pending) return;
+      pending = true;
+      const epoch = ++reportEpoch.current;
+      void desktopShellSetDockMetrics(stageW, stageH).then(() => {
+        if (alive && epoch === reportEpoch.current) checkStageFit();
+      }).catch(() => {}).finally(() => { pending = false; });
+    };
+    report();
+    // 启用时后端可重置为初始尺寸；每次 native resize 重新检查实际布局。
     const ensureFit = () => {
-      if (window.innerWidth + 1 < stageW || window.innerHeight + 1 < stageH) {
-        void desktopShellSetDockMetrics(stageW, stageH).catch(() => {});
-      }
+      if (!checkStageFit()) report();
     };
     window.addEventListener("resize", ensureFit);
     document.addEventListener("visibilitychange", ensureFit);
+    // 原生定位未确认且没有 resize 回调时，低频重报当前尺寸；已适配 / 隐窗不额外写。
+    const retry = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !checkStageFit()) report();
+    }, 1500);
     return () => {
+      alive = false;
+      ++reportEpoch.current;
+      window.clearInterval(retry);
       window.removeEventListener("resize", ensureFit);
       document.removeEventListener("visibilitychange", ensureFit);
     };
-  }, [stageW, stageH]);
+  }, [stageW, stageH, checkStageFit]);
 
   // 弹层内容签名：目标/名称/运行态/窗口清单（hwnd+标题+前台+最小化）+ 锚点 + 胶囊宽，
   // 避免 2s 轮询刷新把相同预览 / 气泡重复重发；签名不变则不下发。
   const overflowAppsKey = overflowApps
-    .map((app) => `${app.target_id}:${app.running ? 1 : 0}:${app.is_foreground ? 1 : 0}:${app.windows?.length ?? 0}`)
+    .map((app) => `${app.target_id}:${isPinnedDockApp(app) ? 1 : 0}:${app.running ? 1 : 0}:${app.is_foreground ? 1 : 0}:${app.windows?.length ?? 0}`)
     .join("|");
   const previewSpecKey = previewApp
     ? [
@@ -399,7 +462,10 @@ export default function Dock() {
     }
   }
   const shellCtxSpec = shellCtx ? buildShellContextSpec(shellCtx.zone, null, autoHide) : null;
-  const stageStyle = pillSize.w > 0 ? { width: stageW, height: stageH } : undefined;
+  const stageStyle: CSSProperties = {
+    ...(pillSize.w > 0 ? { width: stageW, height: stageH } : {}),
+    ...(stageFits ? {} : { visibility: "hidden" }),
+  };
 
   const toggleOverflow = useCallback(() => {
     if (overflowVisible) {
@@ -420,7 +486,11 @@ export default function Dock() {
   const toggleMenu = useCallback(async () => {
     closePopovers();
     try {
-      if (menuOpen) await desktopShellCloseMenu();
+      if (menuOpen) {
+        const token = menuSessionRef.current;
+        if (token) await desktopShellCloseMenu(token);
+        else await desktopShellCloseMenu();
+      }
       else await desktopShellOpenMenu(false);
     } catch {
       // 失败由 Rust 状态与事件兜底；Dock 不弹窗，保持安静降级。
@@ -465,10 +535,13 @@ export default function Dock() {
   }, [closePopovers]);
 
   const launch = useCallback(
-    async (targetId: string) => {
+    async (targetId: string, dockApp?: DesktopShellApp) => {
       closePopovers();
       try {
-        await desktopShellLaunch(targetId);
+        if (dockApp) await desktopShellLaunch(targetId, undefined, {
+          running: dockApp.running, windows: dockApp.windows ?? [],
+        });
+        else await desktopShellLaunch(targetId);
       } catch {
         // 启动错误在开始菜单内展示；Dock 点击由系统错误提示兜底（不打断桌面）。
       }
@@ -732,11 +805,13 @@ export default function Dock() {
         <div
           className={`ds-island ds-dock-pill${backdrop ? " has-backdrop" : ""}${dockDrag.draggingId ? " ds-pin-dragging" : ""}`}
           ref={pillRef}
+          data-budget-state={budget.state}
+          data-capacity-mode={slots.mode}
           role="toolbar"
           aria-label={t("desktopShell.startMenu")}
         >
           <div className="ds-dock-glass" aria-hidden="true">
-            <IslandGlass kind="dock" backdrop={backdrop} pillRef={pillRef} />
+            <IslandGlass kind="dock" backdrop={backdrop} pillRef={pillRef} backdropSizeCss={backdropSize ?? undefined} />
           </div>
           <button
             type="button"
@@ -787,7 +862,7 @@ export default function Dock() {
                         event.preventDefault();
                         return;
                       }
-                      void launch(app.target_id);
+                      void launch(app.target_id, app);
                     }}
                   >
                     <ShellAppIcon targetId={app.target_id} exePath={app.exe_path} appKey={app.app_user_model_id} name={app.display_name} size={36} />
@@ -797,6 +872,19 @@ export default function Dock() {
               })}
             </span>
           ) : null}
+          {pinOrder.failed || orderHint ? (
+            <button
+              type="button"
+              className="ds-island-btn ds-dock-order-notice"
+              aria-label={t(pinOrder.failed ? "desktopShell.pinOrderSaveFailed" : orderHint!)}
+              data-tip={t(pinOrder.failed ? "desktopShell.pinOrderSaveFailed" : orderHint!)}
+              onClick={() => { pinOrder.dismissError(); void refresh(); }}
+            >
+              <ShellIcon name={pinOrder.failed || orderHint !== "desktopShell.pinOrderFallback" ? "bell" : "pin"} size={14} />
+              <span>{t(pinOrder.failed ? "desktopShell.pinOrderFailedShort" : orderHint === "desktopShell.pinOrderFallback" ? "desktopShell.pinOrderFallbackShort" : "desktopShell.pinOrderReadOnlyShort")}</span>
+            </button>
+          ) : null}
+          {pinOrder.failed ? <span className="ds-sr" role="alert">{t("desktopShell.pinOrderSaveFailed")}</span> : null}
           {overflowApps.length > 0 ? (
             <>
               <span className="ds-divider" aria-hidden="true" />
@@ -804,8 +892,8 @@ export default function Dock() {
                 ref={overflowBtnRef}
                 type="button"
                 className="ds-dock-more-btn"
-                aria-label={`更多固定应用（${overflowApps.length} 个）`}
-                data-tip={`更多固定应用 · ${overflowApps.length} 个`}
+                aria-label={`${overflowLabel}（${overflowApps.length} 个）`}
+                data-tip={`${overflowLabel} · ${overflowApps.length} 个`}
                 aria-haspopup="dialog"
                 aria-controls="dsDockOverflow"
                 aria-expanded={overflowVisible}

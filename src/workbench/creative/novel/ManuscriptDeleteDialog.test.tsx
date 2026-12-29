@@ -55,6 +55,19 @@ it("最新快照受保护时说明保留基线，不能误报为试读反馈阻�
   expect(screen.queryByText(/先在「出版与交付」/)).toBeNull();
 });
 
+it("采纳建议原稿保护不可绕过，损坏不冒充可恢复快照", () => {
+  const protectedPreview = preview(false); protectedPreview.betaReadBindings = [];
+  protectedPreview.impact.pendingBetaFeedbackBlocked = 0; protectedPreview.impact.annotationApplyProtected = true;
+  protectedPreview.integrityValid = false;
+  const onConfirm = vi.fn();
+  render(<ManuscriptDeleteDialog preview={protectedPreview} busy={false} onConfirm={onConfirm} onCancel={vi.fn()} />);
+  expect(screen.getByText(/已采纳批注修改建议的原稿保护快照/)).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("暂不可恢复");
+  expect(screen.queryByText(/是本章最新快照/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "删除快照" })).toBeNull();
+  expect(onConfirm).not.toHaveBeenCalled();
+});
+
 it("从受保护反馈直接定位原交付与反馈 ID，并先关闭删除弹窗", () => {
   const navigateTo = vi.fn(), onCancel = vi.fn();
   render(<ManuscriptDeleteDialog preview={preview(false)} busy={false} onConfirm={vi.fn()} onCancel={onCancel} navigateTo={navigateTo} />);
@@ -62,4 +75,20 @@ it("从受保护反馈直接定位原交付与反馈 ID，并先关闭删除弹�
   expect(onCancel).toHaveBeenCalledOnce();
   expect(navigateTo).toHaveBeenCalledWith({ moduleId: "publish", exportId: "export", betaReadFeedbackId: "feedback" });
   expect(onCancel.mock.invocationCallOrder[0]).toBeLessThan(navigateTo.mock.invocationCallOrder[0]);
+});
+
+it.each([
+  [false, /章节合并记录引用的快照/],
+  [true, /所属章节已并入其他章节/],
+] as const)("合章保护列明真实原因，不误报最新基线；退役章=%s", (retiredChapter, reason) => {
+  const value = preview(false);
+  value.impact.mergeHistoryProtected = true;
+  value.impact.retiredChapter = retiredChapter;
+  const onConfirm = vi.fn();
+  render(<ManuscriptDeleteDialog preview={value} busy={false} onConfirm={onConfirm} onCancel={vi.fn()} />);
+  expect(screen.getByText(reason)).toBeTruthy();
+  expect(screen.queryByText(/是本章最新快照/)).toBeNull();
+  expect(screen.getByText(/处理反馈不会解除合章历史保护/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "删除快照" })).toBeNull();
+  expect(onConfirm).not.toHaveBeenCalled();
 });

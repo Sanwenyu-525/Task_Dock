@@ -9,6 +9,7 @@ import { duplicateTaskTitles, taskCode, taskLabel } from "../../lib/taskDisplay"
 import { formatTaskDay, taskPriorityLabel } from "../../workbench/projectPanelText";
 import { useUiStore } from "../../store/useUiStore";
 import { ambiguousTaskTitles, FeatureTaskCreateButton } from "./FeatureTaskCreateDialog";
+import { usePendingFeatureTaskCreation } from "./featureTaskCreationPending";
 import { TaskExecutionButton } from "../../workbench/creative/development/TaskExecutionButton";
 import "./feature-task-links.css";
 
@@ -26,6 +27,7 @@ export function FeatureTaskLinks(props: FeatureTaskLinksProps) {
 function ScopedFeatureTaskLinks({ workspaceProjectId, planId, featureId, readOnly,
   featureTitle, planningProjectTitle, featureRevision }: FeatureTaskLinksProps) {
   const scope = JSON.stringify([workspaceProjectId, featureId]);
+  const { pending: pendingCreation } = usePendingFeatureTaskCreation({ workspaceProjectId, planningProjectId: planId, featureId });
   const load = useCallback(() => listFeatureTaskLinks(workspaceProjectId, featureId), [workspaceProjectId, featureId]);
   const { query, reload } = useFeatureTaskQuery(scope, load);
   const duplicates = ambiguousTaskTitles(query.rows.map(item => [item.task_title, item.task_id]));
@@ -71,13 +73,14 @@ function ScopedFeatureTaskLinks({ workspaceProjectId, planId, featureId, readOnl
 
   return <section className="planning-detail-block feature-task-trace" aria-label="关联研发任务">
     <div className="feature-task-trace-head"><h4>关联研发任务</h4>
-      {readOnly ? <span>归档只读</span> : <div className="feature-task-actions">
-        {featureTitle && typeof featureRevision === "number" && <FeatureTaskCreateButton
+      {readOnly && !pendingCreation ? <span>归档只读</span> : <div className="feature-task-actions">
+        {readOnly && <span>归档只读</span>}
+        {(pendingCreation || featureTitle && typeof featureRevision === "number") && <FeatureTaskCreateButton
           workspaceProjectId={workspaceProjectId} planningProjectId={planId} planningProjectTitle={planningProjectTitle}
-          featureId={featureId} featureTitle={featureTitle} featureRevision={featureRevision} disabled={busy}
-          onSaved={reload} onOpen={openTask} />}
-        <button type="button" className="btn sm" disabled={busy}
-          onClick={() => { setFailure(null); setPicker(true); }}>关联已有任务</button>
+          featureId={featureId} featureTitle={featureTitle ?? featureId} featureRevision={featureRevision} disabled={busy}
+          readOnly={readOnly || !featureTitle || typeof featureRevision !== "number"} onSaved={reload} onOpen={openTask} />}
+        {!readOnly && <button type="button" className="btn sm" disabled={busy}
+          onClick={() => { setFailure(null); setPicker(true); }}>关联已有任务</button>}
       </div>}
     </div>
     {query.kind === "loading" && <p role="status">正在读取关联研发任务…</p>}

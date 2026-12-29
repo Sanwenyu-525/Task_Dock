@@ -56,6 +56,34 @@ describe("novel handoff pure helpers", () => {
     expect(nested.chapters[0].title).toBe("起雾");
   });
 
+  it("接受快照表保存的 JSON 字符串（真机书架接力卡依赖此入口）", () => {
+    const payload = JSON.stringify({
+      handoff: {
+        computer: {
+          chapterId: "c2",
+          chapterTitle: "第二章 隧道",
+          paragraphIndex: 1,
+          mode: "edit",
+          percent: 0,
+          updatedAt: now,
+        },
+        chapters: [{ id: "c2", title: "第二章 隧道" }],
+      },
+      dailyGoal: {
+        date: "2026-12-24",
+        target: 1200,
+        restDays: [0],
+        todayWords: { computer: 300, phone: 0, total: 300 },
+        achieved: false,
+        updatedAt: now,
+      },
+    });
+    expect(parseCompanionHandoff(payload).computer).toMatchObject({ chapterId: "c2" });
+    expect(parseCompanionDailyGoal(payload, now)?.todayWords.total).toBe(300);
+    expect(parseCompanionHandoff("{bad json").computer).toBeNull();
+    expect(parseCompanionDailyGoal("{bad json", now)).toBeNull();
+  });
+
   it("坏数据降级为空快照，不抛异常", () => {
     expect(parseCompanionHandoff(null)).toEqual({
       computer: null,
@@ -141,7 +169,12 @@ describe("novel daily goal pure helpers", () => {
       dailyGoal: { target: 1000, todayWords: { computer: 620, phone: 460 } },
     }, now)!;
     expect(done.achieved).toBe(true);
-    expect(formatDailyGoalSummary(done).stateLabel).toBe("今日已达标");
+    expect(formatDailyGoalSummary(done).stateLabel).toBe("今日已达标 +80 字");
+
+    const exactlyDone = parseCompanionDailyGoal({
+      dailyGoal: { target: 1000, todayWords: { computer: 1000, phone: 0 } },
+    }, now)!;
+    expect(formatDailyGoalSummary(exactlyDone).stateLabel).toBe("今日已达标");
 
     const unset = parseCompanionDailyGoal({
       dailyGoal: { target: null, todayWords: { computer: 300, phone: 150 } },
@@ -198,9 +231,10 @@ describe("pending handoff target", () => {
       mode: "read" as const,
       source: "computer" as const,
     };
-    setPendingHandoffTarget(target);
-    expect(consumePendingHandoffTarget("p1", "c1")).toBeNull();
-    expect(consumePendingHandoffTarget("p1", "c2")).toEqual(target);
-    expect(consumePendingHandoffTarget("p1", "c2")).toBeNull();
+    const signal = new AbortController().signal;
+    setPendingHandoffTarget(target, signal);
+    expect(consumePendingHandoffTarget("p1", "c1", signal, "read")).toBeNull();
+    expect(consumePendingHandoffTarget("p1", "c2", signal, "read")).toEqual(target);
+    expect(consumePendingHandoffTarget("p1", "c2", signal, "read")).toBeNull();
   });
 });

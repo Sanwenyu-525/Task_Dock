@@ -21,11 +21,11 @@
   --msx-inspector-max: 380px;
   --msx-gap: 12px; /* 正文白卡与两侧栏之间的灰缝；窄档收到 10px */
   --msx-card-radius: 16px; /* 正文白卡圆角 */
-  --msx-pad-x: 22px; /* 编辑器单层水平内边距 */
+  --msx-pad-x: var(--space-6); /* 编辑器单层水平内边距 */
   --msx-body-max: 736px; /* 舒适阅读列（约 46 汉字/行）；宽屏档 928px（约 58 汉字/行） */
   --msx-body-wide: 928px;
   --msx-body-font: 16.5px;
-  --msx-body-lh: 1.88;
+  --msx-body-lh: 1.9;
   --msx-tool-height: var(--btn-height-sm);
   --msx-row-h: 36px;
   --msx-row-font: 12px;
@@ -104,7 +104,8 @@
 /* ── 中央编辑器 ─────────────────────────────────────────────────── */
 
 .novel-msx-root .manuscript-workbench {
-  gap: var(--msx-gap);
+  /* The single resize hit area is the whole gutter; do not add flex gaps on both sides. */
+  gap: 0;
   padding: 0;
   background: transparent;
 }
@@ -211,6 +212,9 @@
   gap: var(--space-2);
   min-width: 0;
   flex: 1 1 auto;
+  /* 位置区自己作查询容器：右侧出现「处理冲突 / 重试保存」等额外动作时，
+     按实际剩余宽度收起面包屑，避免它被挤成两行撑出固定 46px 顶栏。 */
+  container: manuscript-position / inline-size;
 }
 
 /* 正文白卡：16px 圆角 + 1px 描边 + 柔投影，铺满目录与资料栏之间全部宽度，
@@ -219,7 +223,7 @@
   position: relative;
   gap: 0;
   margin: 0;
-  padding: var(--space-3) var(--msx-pad-x) var(--space-2);
+  padding: 0 var(--msx-pad-x) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--msx-card-radius);
   background: var(--msx-canvas);
@@ -312,7 +316,7 @@
 
 /* 章名 h2：正文列顶部，650/行高 1.32，直接接正文。 */
 .novel-msx-root .manuscript-doc-head {
-  margin: var(--space-3) auto var(--space-2);
+  margin: var(--space-6) auto var(--space-2);
 }
 
 /* 顶部信息行：固定在工作台顶部，不随正文滚动。顶栏一行同时承载目录折叠、
@@ -322,7 +326,11 @@
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
+  /* The toolbar spans the card; only the manuscript itself uses the reading measure. */
+  width: auto;
+  max-width: none;
+  margin-inline: calc(0px - var(--msx-pad-x));
   height: 46px;
   padding: 0 var(--space-2-5) 0 var(--space-2);
   border-bottom: 1px solid var(--msx-hair);
@@ -336,6 +344,14 @@
   gap: var(--space-2);
   min-inline-size: 0;
   flex: 1 1 min(100%, 28ch);
+}
+
+/* ≤14em（约 168px，960 展开导航叠加冲突/重试动作时只剩 150–166px）：
+   只保留章节切换器，收起位置面包屑；正常 960 下（244px+）仍显示。 */
+@container manuscript-position (max-width: 14em) {
+  .novel-msx-root .novel-msx-breadcrumb {
+    display: none;
+  }
 }
 
 .novel-msx-head-right {
@@ -510,9 +526,9 @@
 .novel-msx-root .manuscript-editor-title {
   margin: 0;
   padding-inline: 0;
-  font-size: var(--font-size-page-title);
+  font-size: calc(var(--font-size-page-title) + var(--space-0-5));
   font-weight: 650;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.012em;
   line-height: 1.32;
   color: var(--text-primary);
   overflow: hidden;
@@ -645,6 +661,8 @@
 
 .novel-msx-footer-group + .novel-msx-footer-group {
   justify-content: flex-end;
+  /* 万一仍换行，右侧控制组靠右对齐，不从行首悬空。 */
+  margin-inline-start: auto;
 }
 
 /* 自动保存 / 纯文本说明：收进状态条右侧信息图标的 data-tip，不占正文视觉流。 */
@@ -699,7 +717,67 @@
   outline-offset: -1px;
 }
 
+/* 正文字号调节：与阅读宽度同款紧凑分段胶囊；中间显示当前字号，点击恢复默认。
+   Ctrl+滚轮 / Ctrl+加减 / Ctrl+0 共用同一档位。 */
+.novel-msx-font-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.novel-msx-font-btn,
+.novel-msx-font-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--layout-hit-target);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.8;
+  cursor: pointer;
+}
+
+.novel-msx-font-value {
+  min-width: 34px;
+  padding: 0 var(--space-1);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-msx-font-btn:hover:not(:disabled),
+.novel-msx-font-value:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.novel-msx-font-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.novel-msx-font-value:disabled {
+  opacity: 0.8;
+  cursor: default;
+}
+
+.novel-msx-font-btn:focus-visible,
+.novel-msx-font-value:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -1px;
+}
+
 .novel-msx-footer-item.is-strong {
+  color: var(--text-secondary);
+}
+
+/* 选中正文时的字数提示：只在有选区时出现，不占默认状态条空间。 */
+.manuscript-selection-count {
   color: var(--text-secondary);
 }
 
@@ -728,7 +806,7 @@
   color: var(--text-tertiary);
 }
 
-/* ── 右侧本章资料检查器：停靠区，无独立卡片边框 ─────────────────── */
+/* ── 右侧本章资料检查器：停靠区采用与目录同一张独立卡片 ─────────────── */
 
 .novel-msx-root .manuscript-inspector {
   flex: 0 0 var(--msx-inspector-w);
@@ -736,24 +814,27 @@
   min-width: 0;
   min-height: 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: var(--color-bg-sidebar);
-  box-shadow: none;
+  border: 1px solid var(--msx-hair);
+  border-radius: var(--msx-card-radius);
+  background: var(--msx-rail);
+  box-shadow: var(--msx-card-shadow);
   overflow: hidden;
 }
 
 /* 右侧调宽命中带：6px，拖动中由全局 resizer 反馈接管。 */
 .novel-msx-root .manuscript-inspector-resizer {
-  flex: 0 0 6px;
+  flex: 0 0 var(--msx-gap);
+  min-width: 0;
+  width: var(--msx-gap);
   align-self: stretch;
-  --ui-resizer-line: var(--border-subtle);
+  --ui-resizer-line: transparent;
   background: transparent;
 }
 
 .novel-msx-root .manuscript-inspector-resizer:hover,
 .novel-msx-root .manuscript-inspector-resizer:focus-visible,
 .novel-msx-root .manuscript-inspector-resizer.is-dragging {
+  --ui-resizer-line: var(--color-border-strong);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
@@ -789,6 +870,24 @@
   .novel-msx-root .manuscript-inspector {
     flex-basis: auto;
     max-width: none;
+  }
+
+  /* 960 默认/展开导航（ui-page=760/744）下底栏收紧横向间距，使状态条保持单行；
+     命中高度不变，仍保留全部信息与 32px 操作热区。 */
+  .novel-msx-root .novel-msx-footer {
+    column-gap: var(--space-2);
+  }
+
+  .novel-msx-root .novel-msx-footer-group {
+    gap: var(--space-1);
+  }
+
+  .novel-msx-root .novel-msx-footer .manuscript-editor-facts {
+    gap: var(--space-0-5);
+  }
+
+  .novel-msx-root .novel-msx-footer .manuscript-mention-toggle {
+    padding-inline: var(--space-0-5);
   }
 }
 

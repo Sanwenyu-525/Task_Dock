@@ -3,6 +3,8 @@ export const messages = {
   // ── 快速笔记（quick-notes） ──
   "notes.title": "快速笔记",
   "notes.new": "新建笔记",
+  "notes.newShort": "新建",
+  "notes.clearFilters": "清除筛选条件",
   "notes.novelCandidate": "选题与试写",
   "notes.searchPlaceholder": "搜索标题或正文",
   "notes.searchAria": "搜索笔记",
@@ -25,7 +27,6 @@ export const messages = {
   "notes.editorAria": "笔记编辑区",
   "notes.loadingNote": "正在载入笔记…",
   "notes.selectHint": "选择左侧笔记开始编辑，或点击 + 新建",
-  "notes.selectHintDetail": "自动保存 · 支持置顶收藏、关联任务与工作现场",
   "notes.editor.titleAria": "笔记标题",
   "notes.editor.pin": "置顶",
   "notes.editor.unpin": "取消置顶",
@@ -49,7 +50,8 @@ export const messages = {
   "notes.save.overwriteTip": "用本地内容覆盖其他窗口的修改",
   "notes.save.discardLocal": "放弃本地修改",
   "notes.save.discardLocalTip": "放弃本地草稿，加载库里最新内容",
-  "notes.save.charCount": "{count} / {max}",
+  "notes.save.charCount": "{count} 字",
+  "notes.save.charCountOfMax": "{count} / {max}",
   "notes.save.tooLong": "正文超过 {max} 字符上限，请精简后再保存。",
   "notes.restored": "已恢复上次未保存的草稿，确认内容后会自动保存。",
   "notes.link.task": "关联任务",
@@ -59,8 +61,10 @@ export const messages = {
   "notes.link.workspaceAria": "关联工作现场",
   "notes.link.unnamedTask": "未命名任务",
   "notes.link.unnamedWorkspace": "未命名现场",
-  "notes.contentPlaceholder": "开始记录…（输入会自动保存，Ctrl+S 立即保存）",
+  "notes.contentPlaceholder": "开始记录…",
   "notes.contentAria": "笔记正文",
+  "notes.bodyMode.edit": "编辑",
+  "notes.bodyMode.aria": "编辑与阅读切换",
   "notes.unknownError": "未知错误",
 
   // ── 桌面微件（desktop-widgets） ──

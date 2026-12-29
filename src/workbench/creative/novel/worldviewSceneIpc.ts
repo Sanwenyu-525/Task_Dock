@@ -5,6 +5,8 @@ export interface WorldviewSceneReference {
   sceneTitle: string;
   chapterId: string;
   chapterTitle: string;
+  /** 旧宿主未回传可用性时只展示历史关联，不能确认定位。 */
+  chapterAvailable?: boolean;
   volumeTitle: string | null;
   primaryLocation: boolean;
   linked: boolean;

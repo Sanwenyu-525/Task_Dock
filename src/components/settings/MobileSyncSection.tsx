@@ -13,7 +13,7 @@
 //! （胶囊面板 `capsule/MobileLite` 共用同一份）；本文件只负责完整页的三栏工作区、
 //! 详情检查器与 ConfirmDialog 排版。
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -40,6 +40,7 @@ import Spinner from "../ui/Spinner";
 import {
   fileTypeLabel,
   fingerprintLabel,
+  formatLastSeen,
   formatShortStamp,
   formatStamp,
   isImageName,
@@ -95,6 +96,12 @@ export default function MobileSyncSection() {
     canPair,
     fileStatusLabel,
   } = core;
+  /**
+   * 冷启动首次加载（没有可复用的快照）：用与真实结构同尺寸的骨架占位，
+   * 不让「未检测到地址 / 还没有已配对设备 / 0 台」这类假空态先画出来再整体跳成真实内容。
+   */
+  const initialLoading = loading && !status;
+
   /** 右栏检查器选中的传输记录；只从真实 files 列表取，不复制一份独立数据。 */
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
 
@@ -108,6 +115,20 @@ export default function MobileSyncSection() {
   const selectedFile = selectedFileId
     ? files.find((file) => file.id === selectedFileId) ?? null
     : null;
+  const inspectorRef = useRef<HTMLElement>(null);
+
+  // 选中记录后把详情滚入视野：两栏布局（≤1080px）下详情在列表下方，三栏时
+  // 详情已在视野内，block:"nearest" 不会产生多余滚动。遵循减少动态效果偏好。
+  useEffect(() => {
+    if (!selectedFileId || !inspectorRef.current) return;
+    const reduce =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    inspectorRef.current.scrollIntoView?.({
+      block: "nearest",
+      behavior: reduce ? "auto" : "smooth",
+    });
+  }, [selectedFileId]);
 
   // 右栏预览按需拉更高分辨率的真实缩略图；列表缩略图缓存存在时不重复请求。
   useEffect(() => {
@@ -120,10 +141,9 @@ export default function MobileSyncSection() {
       return (
         <div className="mobile-inspector-empty">
           <span className="mobile-inspector-empty-icon" aria-hidden="true">
-            <ArrowDownLeft size={18} />
+            <ArrowDownLeft size={16} />
           </span>
-          <p>从中间传输记录选择一条文件，查看状态、来源设备、暂存架关联和可执行操作。</p>
-          <p className="mobile-inspector-empty-hint">这里不预填文件信息；刷新或删除后会回到空态。</p>
+          <p>选择一条传输记录查看详情</p>
         </div>
       );
     }
@@ -181,14 +201,12 @@ export default function MobileSyncSection() {
         {imported ? (
           <p className="mobile-inspector-note is-success">
             <PackageCheck size={12} aria-hidden="true" />
-            已导入暂存架，可前往暂存架定位原条目。
+            已导入暂存架
           </p>
         ) : failed ? (
           <p className="mobile-inspector-note is-error" role="alert">
             {shelfFailures[selectedFile.id]}
           </p>
-        ) : canShelf ? (
-          <p className="mobile-inspector-note">此文件已就绪，可导入暂存架或直接打开所在目录。</p>
         ) : null}
         <div className="mobile-inspector-actions">
           {selectedFile.status === "ready" ? (
@@ -295,7 +313,13 @@ export default function MobileSyncSection() {
                     {file.direction === "to_desktop"
                       ? ` · ${t("mobileCaptureShelf.device", { device: deviceNameOf(file) })}`
                       : ""}
-                    {stamp ? ` · ${stamp}` : ""}
+                    {stamp ? (
+                      <>
+                        {" · "}
+                        {/* 窄列折行时整段时间一起换，不把「12-26 15:29」拆成两截 */}
+                        <span className="mobile-file-meta-time">{stamp}</span>
+                      </>
+                    ) : null}
                   </span>
                 </button>
                 <span className={`mobile-file-status is-${file.status}`}>
@@ -423,13 +447,23 @@ export default function MobileSyncSection() {
 
   return (
     <>
-      <div className="mobile-sync-workspace">
+      <div className={`mobile-sync-workspace${selectedFile ? " has-selection" : ""}`}>
         <section className="mobile-sync-workspace__devices" aria-label="设备与连接">
           <div className="mobile-workspace-title-row">
             <h3 className="mobile-workspace-title">设备与连接</h3>
             <span className="mobile-workspace-count">
-              {status?.devices.length ?? 0} 台
+              {status ? `${status.devices.length} 台` : "…"}
             </span>
+            <div className="mobile-workspace-actions">
+              <button
+                className="btn sm"
+                onClick={openMobilePairing}
+                disabled={!canPair}
+                data-tip={!canPair ? t("settings.mobileSync.pairDisabled") : undefined}
+              >
+                <QrCode size={12} /> {t("settings.mobileSync.pair")}
+              </button>
+            </div>
           </div>
       <div className="setting-row">
         <span>{t("settings.mobileSync.enabled")}</span>
@@ -469,50 +503,46 @@ export default function MobileSyncSection() {
         </div>
       </div>
 
-      <div className="setting-row mobile-sync-address-row">
-        <span>{t("settings.mobileSync.address")}</span>
-        <div className="btn-row">
-          {status?.base_url ? (
-            <>
-              <code className="token-box mobile-sync-address">{status.base_url}</code>
-              <button
-                className="icon-btn sm"
-                data-tip={t("settings.mobileSync.copyAddress")}
-                aria-label={t("settings.mobileSync.copyAddress")}
-                onClick={() => void copyAddress()}
-              >
-                <Copy size={12} />
-              </button>
-            </>
-          ) : (
-            <span className="setting-value">{t("settings.mobileSync.addressUnknown")}</span>
-          )}
-        </div>
+      <div className="mobile-sync-address-block">
+        <span className="mobile-sync-address-label">{t("settings.mobileSync.address")}</span>
+        {status?.base_url ? (
+          <button
+            type="button"
+            className="mobile-sync-address-bar"
+            data-tip={t("settings.mobileSync.copyAddress")}
+            aria-label={`${t("settings.mobileSync.copyAddress")} ${status.base_url}`}
+            onClick={() => void copyAddress()}
+          >
+            <code className="mobile-sync-address-text">{status.base_url}</code>
+            <Copy size={13} aria-hidden="true" />
+          </button>
+        ) : initialLoading ? (
+          <span className="mobile-sync-address-skeleton mobile-sync-skeleton" aria-hidden="true" />
+        ) : (
+          <span className="mobile-sync-address-empty">
+            {t("settings.mobileSync.addressUnknown")}
+          </span>
+        )}
       </div>
       {status?.fingerprint ? (
         <div className="setting-row">
           <span>{t("settings.mobileSync.fingerprint")}</span>
           <code className="mobile-sync-fingerprint">{fingerprintLabel(status.fingerprint)}</code>
         </div>
+      ) : initialLoading ? (
+        <div className="setting-row mobile-sync-skeleton-row" aria-hidden="true">
+          <span className="mobile-sync-skeleton mobile-sync-skeleton-label" />
+          <span className="mobile-sync-skeleton mobile-sync-skeleton-value" />
+        </div>
       ) : null}
 
-      <div className="setting-row">
-        <span>{t("settings.mobileSync.pair")}</span>
-        <button
-          className="btn sm"
-          onClick={openMobilePairing}
-          disabled={!canPair}
-          data-tip={!canPair ? t("settings.mobileSync.pairDisabled") : undefined}
-        >
-          <QrCode size={12} /> {t("settings.mobileSync.pair")}
-        </button>
-      </div>
-
-      {status?.devices.length ? (
-        <div className="mobile-sync-devices">
-          {status.devices.map((device) => {
+      <div className="mobile-sync-devices-slot">
+        {status?.devices.length ? (
+          <div className="mobile-sync-devices">
+            {status.devices.map((device) => {
             const online = isDeviceOnline(device.last_seen_at, now);
-            const seen = formatStamp(device.last_seen_at);
+            const seen = formatLastSeen(device.last_seen_at, now);
+            const exactSeen = formatStamp(device.last_seen_at);
             return (
               <div className="mobile-sync-device" key={device.id}>
                 <span className="mobile-sync-device-icon" aria-hidden="true">
@@ -526,7 +556,10 @@ export default function MobileSyncSection() {
                     />
                     <span className="mobile-sync-device-name">{device.name}</span>
                   </span>
-                  <span className="mobile-sync-device-meta">
+                  <span
+                    className="mobile-sync-device-meta"
+                    data-tip={!online && exactSeen ? exactSeen : undefined}
+                  >
                     {platformLabel(device.platform)} ·{" "}
                     {online ? (
                       <span
@@ -536,7 +569,10 @@ export default function MobileSyncSection() {
                         {t("settings.mobileSync.online")}
                       </span>
                     ) : seen ? (
-                      `${t("settings.mobileSync.lastSeen")} ${seen}`
+                      <>
+                        {t("settings.mobileSync.lastSeen")}{" "}
+                        <span className="mobile-sync-device-seen">{seen}</span>
+                      </>
                     ) : (
                       t("settings.mobileSync.neverSeen")
                     )}
@@ -552,10 +588,24 @@ export default function MobileSyncSection() {
               </div>
             );
           })}
-        </div>
-      ) : (
-        <div className="setting-note">{t("settings.mobileSync.noDevices")}</div>
-      )}
+          </div>
+        ) : initialLoading ? (
+          <div className="mobile-sync-devices" aria-hidden="true">
+            <div className="mobile-sync-device mobile-sync-device-skeleton">
+              <span className="mobile-sync-skeleton mobile-sync-skeleton-icon" />
+              <div className="mobile-sync-device-main">
+                <span className="mobile-sync-skeleton mobile-sync-skeleton-name" />
+                <span className="mobile-sync-skeleton mobile-sync-skeleton-meta" />
+              </div>
+              <span className="mobile-sync-skeleton mobile-sync-skeleton-action" />
+            </div>
+          </div>
+        ) : (
+          <div className="mobile-sync-device-empty">
+            <div className="setting-note">{t("settings.mobileSync.noDevices")}</div>
+          </div>
+        )}
+      </div>
 
         </section>
 
@@ -563,22 +613,18 @@ export default function MobileSyncSection() {
           <div className="mobile-workspace-title-row">
             <h3 className="mobile-workspace-title">传输记录</h3>
             <span className="mobile-workspace-count">{files.length} 条</span>
+            <div className="mobile-workspace-actions">
+              <button className="btn sm" onClick={() => void pickFiles()} disabled={fileBusy}>
+                <Send size={12} />
+                {fileBusy
+                  ? t("settings.mobileSync.files.sending")
+                  : t("settings.mobileSync.files.send")}
+              </button>
+              <button className="btn sm" onClick={() => void openInbox()}>
+                <FolderOpen size={12} /> {t("settings.mobileSync.files.openInbox")}
+              </button>
+            </div>
           </div>
-      <div className="setting-row mobile-file-toolbar">
-        <span>{t("settings.mobileSync.files.title")}</span>
-        <div className="btn-row">
-          <button className="btn sm" onClick={() => void pickFiles()} disabled={fileBusy}>
-            <Send size={12} />
-            {fileBusy
-              ? t("settings.mobileSync.files.sending")
-              : t("settings.mobileSync.files.send")}
-          </button>
-          <button className="btn sm" onClick={() => void openInbox()}>
-            <FolderOpen size={12} /> {t("settings.mobileSync.files.openInbox")}
-          </button>
-        </div>
-      </div>
-      <div className="setting-note">{t("settings.mobileSync.files.note")}</div>
 
       {filesLoading && files.length === 0 ? (
         <div className="mobile-file-empty" role="status">
@@ -589,6 +635,8 @@ export default function MobileSyncSection() {
             <span className="mobile-file-empty-title">
               {t("settings.mobileSync.files.loading")}
             </span>
+            {/* 与空态说明行同高：加载框切到空态时卡片高度不变。 */}
+            <span className="mobile-sync-skeleton mobile-file-loading-line" aria-hidden="true" />
           </div>
         </div>
       ) : files.length === 0 ? (
@@ -620,7 +668,11 @@ export default function MobileSyncSection() {
 
         </section>
 
-        <aside className="mobile-sync-workspace__inspector" aria-label="传输详情">
+        <aside
+          ref={inspectorRef}
+          className="mobile-sync-workspace__inspector"
+          aria-label="传输详情"
+        >
           <div className="mobile-workspace-title-row">
             <h3 className="mobile-workspace-title">传输详情</h3>
             {selectedFile ? (
@@ -633,8 +685,9 @@ export default function MobileSyncSection() {
         </aside>
       </div>
 
-      <div className="setting-note">{t("settings.mobileSync.firewallNote")}</div>
-      <div className="setting-note">{t("settings.mobileSync.securityNote")}</div>
+      <div className="setting-note mobile-sync-footnote">
+        {t("settings.mobileSync.footnote")}
+      </div>
       {loadError ? (
         <div className="setting-note mobile-sync-error" role="alert">
           {loadError}

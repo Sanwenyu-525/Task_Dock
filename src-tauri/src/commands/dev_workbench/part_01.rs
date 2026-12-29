@@ -265,6 +265,44 @@ pub fn dev_project_list_impl(db: &Db) -> AppResult<Vec<DevProject>> {
     })
 }
 
+// Resolve physical directory identity instead of relying on the spelling stored
+// in the text UNIQUE index. Keep the user-visible path unchanged.
+fn repo_path_conflicts(
+    registered: &[(String, String)],
+    current_id: Option<&str>,
+    root_path: &str,
+) -> AppResult<bool> {
+    if registered
+        .iter()
+        .any(|(id, path)| Some(id.as_str()) == current_id && path == root_path)
+    {
+        // Legacy duplicates remain editable without rewriting or merging their IDs.
+        return Ok(false);
+    }
+    let canonical = std::fs::canonicalize(root_path)
+        .map_err(|e| AppError::Validation(format!("无法确认项目目录的实际路径：{e}")))?;
+    for (id, path) in registered {
+        if Some(id.as_str()) == current_id || !Path::new(path).is_absolute() {
+            continue;
+        }
+        // Old missing/inaccessible paths cannot prove directory identity. Retain
+        // those records; the existing SQL UNIQUE index still guards exact text.
+        if std::fs::canonicalize(path)
+            .ok()
+            .is_some_and(|existing| existing == canonical)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn registered_repo_roots(conn: &rusqlite::Connection) -> AppResult<Vec<(String, String)>> {
+    let mut stmt = conn.prepare("SELECT id,root_path FROM dev_projects ORDER BY id")?;
+    let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
 /// 保存项目：id 空 = 新建（保留各自 created_at），否则按 id 更新。
 /// root_path 必须是存在的绝对路径目录；root_path 唯一，冲突报 Conflict。
 pub fn dev_project_save_impl(
@@ -290,24 +328,37 @@ pub fn dev_project_save_impl(
         return Err(AppError::Validation("项目路径不存在或不是目录".into()));
     }
     let note = note.unwrap_or_default();
-    let id = match id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
-        None => {
-            let id = uuid::Uuid::new_v4().to_string();
-            let now = now_iso();
-            db.with_conn(|conn| {
+    let id = id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let registered = db.with_read(registered_repo_roots)?;
+    if let Some(ref id) = id {
+        if !registered.iter().any(|(existing_id, _)| existing_id == id) {
+            return Err(AppError::NotFound(format!("开发项目不存在: {id}")));
+        }
+    }
+    // Filesystem access can block (especially on mounted drives); do not hold
+    // the database's writer lock while resolving directory aliases.
+    if repo_path_conflicts(&registered, id.as_deref(), root_path)? {
+        return Err(AppError::Conflict("该目录已登记为其他开发项目".into()));
+    }
+    let id = db.with_transaction(|conn| {
+        // Compare the same path registry inside the serialized write transaction.
+        // A concurrent registration/path change must be checked again by the caller.
+        if registered_repo_roots(conn)? != registered {
+            return Err(AppError::Conflict("开发项目目录登记已变化，请重试".into()));
+        }
+        let now = now_iso();
+        match id {
+            None => {
+                let id = uuid::Uuid::new_v4().to_string();
                 conn.execute(
                     "INSERT INTO dev_projects (id, name, root_path, note, created_at, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
                     params![id, name, root_path, note, now],
                 )
                 .map_err(map_unique_conflict)?;
-                Ok(())
-            })?;
-            id
-        }
-        Some(id) => {
-            let now = now_iso();
-            let updated = db.with_conn(|conn| {
+                Ok(id)
+            }
+            Some(id) => {
                 let updated = conn
                     .execute(
                         "UPDATE dev_projects SET name = ?1, root_path = ?2, note = ?3, updated_at = ?4
@@ -315,14 +366,13 @@ pub fn dev_project_save_impl(
                         params![name, root_path, note, now, id],
                     )
                     .map_err(map_unique_conflict)?;
-                Ok::<i64, AppError>(updated as i64)
-            })?;
-            if updated == 0 {
-                return Err(AppError::NotFound(format!("开发项目不存在: {id}")));
+                if updated == 0 {
+                    return Err(AppError::NotFound(format!("开发项目不存在: {id}")));
+                }
+                Ok(id)
             }
-            id
         }
-    };
+    })?;
     dev_project_get_impl(db, &id)
 }
 

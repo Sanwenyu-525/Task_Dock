@@ -98,24 +98,23 @@ export default function MobileTransferPanel() {
         ? t("mobileTransfer.castSubtitle")
         : t("mobileTransfer.subtitle");
 
-  const tabs: Array<{ key: MobilePane; icon: React.ReactNode; title: string; hint: string }> = [
+  // 页签只保留图标 + 标题：各功能区说明由页头副标题随选中项切换，避免同一句
+  // 说明在页签副行和页头里各写一遍，也避免双行页签把下划线压到副行文字上。
+  const tabs: Array<{ key: MobilePane; icon: React.ReactNode; title: string }> = [
     {
       key: "files",
       icon: <ArrowLeftRight size={15} />,
       title: t("mobileTransfer.tabFiles"),
-      hint: t("mobileTransfer.tabFilesHint"),
     },
     {
       key: "screen",
       icon: <MonitorSmartphone size={15} />,
       title: t("mobileTransfer.tabScreen"),
-      hint: t("mobileTransfer.tabScreenHint"),
     },
     {
       key: "cast",
       icon: <Smartphone size={15} />,
       title: t("mobileTransfer.tabCast"),
-      hint: t("mobileTransfer.tabCastHint"),
     },
   ];
 
@@ -147,12 +146,11 @@ export default function MobileTransferPanel() {
                 onClick={() => setPane(tab.key)}
                 onKeyDown={onTabKeyDown}
               >
-                <span className="mobile-pane-tab-icon" aria-hidden="true">
-                  {tab.icon}
-                </span>
-                <span className="mobile-pane-tab-copy">
+                <span className="ui-horizontal-tab-label">
+                  <span className="mobile-pane-tab-icon" aria-hidden="true">
+                    {tab.icon}
+                  </span>
                   <span className="mobile-pane-tab-title">{tab.title}</span>
-                  <span className="mobile-pane-tab-hint">{tab.hint}</span>
                 </span>
               </button>
             );

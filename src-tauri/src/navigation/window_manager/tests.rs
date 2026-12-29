@@ -1,5 +1,35 @@
 use super::*;
 
+#[test]
+fn enumeration_preserves_legacy_partial_but_rejects_dock_incomplete() {
+    // Synthetic Win32 callback: one real-looking record collected before native
+    // enumeration reports failure. No process or window is opened.
+    let snapshot = |complete| {
+        WindowEnumeration::collect(
+            |out| {
+                out.push(win_at(11, 42, "fixture", None));
+                complete
+            },
+            |pid| (pid == 42).then(|| "fixture.exe".to_string()),
+        )
+    };
+    let legacy = snapshot(false).into_legacy();
+    assert_eq!(legacy.len(), 1);
+    assert_eq!(legacy[0].hwnd, 11);
+    assert_eq!(legacy[0].exe_path.as_deref(), Some("fixture.exe"));
+    assert!(snapshot(false).into_checked().is_err());
+    let checked = snapshot(true).into_checked().unwrap();
+    assert_eq!(checked.len(), 1);
+    assert_eq!(checked[0].pid, 42);
+    assert_eq!(checked[0].exe_path.as_deref(), Some("fixture.exe"));
+
+    // A genuinely empty successful snapshot is not an enumeration failure.
+    assert!(WindowEnumeration::collect(|_| true, |_| None)
+        .into_checked().unwrap().is_empty());
+    assert!(WindowEnumeration::collect(|_| false, |_| None)
+        .into_checked().is_err());
+}
+
 #[cfg(windows)]
 #[test]
 fn enumeration_returns_structurally_valid_windows() {
@@ -34,14 +64,34 @@ fn focus_dead_handle_reports_vanished() {
     assert!(matches!(err, FocusError::WindowVanished));
 }
 
-#[cfg(windows)]
 #[test]
-fn close_windows_treats_dead_handle_as_already_closed() {
-    // 随机句柄几乎必然无效：投递前核对直接按「已关闭」处理，不等待
-    let wins = vec![win_at(0x00DEAD00, 999_999, "不存在的窗口", None)];
-    let out = close_windows(&wins);
-    assert_eq!(out.len(), 1);
-    assert!(out[0].closed, "失效句柄应视为已关闭而非仍在打开");
+fn close_rejects_unverified_identity_and_posts_only_on_exact_match() {
+    use std::cell::Cell;
+    let identity = NativeCloseIdentity { hwnd: 123, pid: 17, thread: 19, process_created: 23,
+        class_name: "Window".into(), exe_path: "app.exe".into() };
+    let count = Cell::new(0);
+    let post = || { count.set(count.get() + 1); true };
+    for changed in [
+        NativeCloseIdentity { pid: 18, ..identity.clone() },
+        NativeCloseIdentity { thread: 20, ..identity.clone() },
+        NativeCloseIdentity { process_created: 24, ..identity.clone() },
+        NativeCloseIdentity { class_name: "Other".into(), ..identity.clone() },
+        NativeCloseIdentity { exe_path: "other.exe".into(), ..identity.clone() },
+    ] {
+        assert_eq!(begin_close(&identity, CloseObservation::Present { identity: changed.clone(), visible: true }, post), CloseProgress::Unconfirmed);
+        assert_eq!(verify_close(&identity, CloseObservation::Present { identity: changed, visible: false }), CloseProgress::Unconfirmed);
+    }
+    assert_eq!(begin_close(&identity, CloseObservation::Absent, post), CloseProgress::Unconfirmed);
+    assert_eq!(begin_close(&identity, CloseObservation::Unknown, post), CloseProgress::Unconfirmed);
+    assert_eq!(begin_close(&identity, CloseObservation::Present { identity: identity.clone(), visible: false }, post), CloseProgress::Unconfirmed);
+    assert_eq!(count.get(), 0);
+    assert_eq!(begin_close(&identity, CloseObservation::Present { identity: identity.clone(), visible: true }, || false), CloseProgress::Unconfirmed);
+    assert_eq!(begin_close(&identity, CloseObservation::Present { identity: identity.clone(), visible: true }, post), CloseProgress::Waiting);
+    assert_eq!(count.get(), 1);
+    assert_eq!(verify_close(&identity, CloseObservation::Unknown), CloseProgress::Unconfirmed);
+    assert_eq!(verify_close(&identity, CloseObservation::Present { identity: identity.clone(), visible: true }), CloseProgress::Waiting);
+    assert_eq!(verify_close(&identity, CloseObservation::Present { identity: identity.clone(), visible: false }), CloseProgress::Closed);
+    assert_eq!(verify_close(&identity, CloseObservation::Absent), CloseProgress::Closed);
 }
 
 #[cfg(windows)]
@@ -108,12 +158,12 @@ fn close_windows_gracefully_closes_a_real_window() {
         return;
     };
 
-    let wins = vec![win_at(
+    let wins = vec![imp::qualify_close_test_window(win_at(
         hwnd,
         std::process::id(),
         "taskdock 关闭测试窗口",
         None,
-    )];
+    )).expect("fixture window identity")];
     let out = close_windows(&wins);
     assert_eq!(out.len(), 1);
     assert!(out[0].closed, "WM_CLOSE 投递后消息泵应销毁窗口");
@@ -205,12 +255,12 @@ fn close_windows_counts_tray_hide_as_closed() {
         return;
     };
 
-    let wins = vec![win_at(
+    let wins = vec![imp::qualify_close_test_window(win_at(
         hwnd,
         std::process::id(),
         "taskdock 托盘测试窗口",
         None,
-    )];
+    )).expect("fixture window identity")];
     let out = close_windows(&wins);
     assert_eq!(out.len(), 1);
     assert!(
@@ -639,6 +689,26 @@ fn identity_windows_keep_multi_instance_and_child_process_windows() {
     let narrowed = select_identity_windows(&windows, target, &related, Some("聊天窗口"));
     assert_eq!(narrowed.len(), 1);
     assert_eq!(narrowed[0].hwnd, 3, "子进程持有的窗口应按进程树身份保留");
+}
+
+#[test]
+fn close_exact_owner_matches_only_qualified_exe_and_narrows_title() {
+    let target = r"C:\App\Main.exe";
+    let candidate = |hwnd, owner: &str, title| CloseCandidate {
+        window: win_at(hwnd, 12, title, Some(target)),
+        identity: NativeCloseIdentity { hwnd, pid: 12, thread: 17, process_created: 23,
+            class_name: "C".into(), exe_path: owner.into() },
+    };
+    let rows = vec![candidate(1, target, "home"), candidate(2, r"c:\app\MAIN.EXE", "chat"),
+        candidate(3, r"D:\Other\Main.exe", "foreign"), candidate(4, r"C:\App\Helper.exe", "child")];
+    let select = |exe, hint| super::part_01::select_exact_close_candidates(rows.clone(), exe, hint)
+        .map(|r| r.iter().map(|c| c.window.hwnd).collect::<Vec<_>>());
+    assert_eq!(select(" c:/app/Main.exe ", None).unwrap(), vec![1, 2]);
+    assert_eq!(select(target, Some("CHAT")).unwrap(), vec![2]);
+    assert_eq!(select(target, Some("foreign")).unwrap(), vec![1, 2]);
+    assert!(select(r"C:\App\MainLauncher.exe", None).unwrap_err().contains("暂无可核对的窗口"));
+    assert!(select("", None).is_err());
+    assert!(super::part_01::select_exact_close_candidates(Vec::new(), target, None).is_err());
 }
 
 #[test]

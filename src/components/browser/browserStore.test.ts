@@ -134,6 +134,109 @@ describe("browserStore", () => {
     expect(bridge.browserOpenTab).not.toHaveBeenCalled();
   });
 
+  it("恢复会话后后台预热：跳过活动标签，按离活动标签由近到远预建隐藏子 WebView 并应用缩放", async () => {
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValue({
+      version: 3,
+      tabs: [
+        { url: "https://a.example/", title: "A", zoom: 1 },
+        { url: "https://b.example/", title: "B", zoom: 1 },
+        { url: "https://c.example/", title: "C", zoom: 1 },
+        { url: "https://d.example/", title: "D", zoom: 1.25 },
+      ],
+      groups: [],
+      activeIndex: 1,
+      updatedAt: "",
+    });
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    const activeId = useBrowserStore.getState().activeId!;
+    vi.mocked(bridge.browserOpenTab).mockClear();
+    vi.mocked(bridge.browserSetZoom).mockClear();
+    await useBrowserStore.getState().prewarmRestoredTabs(bounds);
+    const calls = vi.mocked(bridge.browserOpenTab).mock.calls.map(([args]) => args);
+    // 只预建非活动标签；顺序按与活动标签的距离由近到远（等距按下标升序）：a、c、d
+    expect(calls.every((args) => args.active === false && args.tabId !== activeId)).toBe(true);
+    expect(calls.map((args) => args.url)).toEqual([
+      "https://a.example/",
+      "https://c.example/",
+      "https://d.example/",
+    ]);
+    const tabs = useBrowserStore.getState().tabs;
+    expect(tabs.every((tab) => tab.hasWebview)).toBe(true);
+    // 恢复标签带非默认缩放：预建后同步应用
+    expect(bridge.browserSetZoom).toHaveBeenCalledWith(tabs[3]!.id, 1.25);
+    // 再次调用不会重复创建
+    vi.mocked(bridge.browserOpenTab).mockClear();
+    await useBrowserStore.getState().prewarmRestoredTabs(bounds);
+    expect(bridge.browserOpenTab).not.toHaveBeenCalled();
+  });
+
+  it("stopPrewarm 中止后台预热：回收刚创建的隐藏 WebView 且不回写 hasWebview", async () => {
+    vi.mocked(bridge.browserSessionLoad).mockResolvedValue({
+      version: 3,
+      tabs: [
+        { url: "https://a.example/", title: "A", zoom: 1 },
+        { url: "https://b.example/", title: "B", zoom: 1 },
+        { url: "https://c.example/", title: "C", zoom: 1 },
+      ],
+      groups: [],
+      activeIndex: 0,
+      updatedAt: "",
+    });
+    await useBrowserStore.getState().init();
+    await useBrowserStore.getState().ensureActiveNative(bounds);
+    vi.mocked(bridge.browserOpenTab).mockClear();
+    vi.mocked(bridge.browserCloseTab).mockClear();
+    let startedTabId = "";
+    let resolveOpen: (() => void) | null = null;
+    vi.mocked(bridge.browserOpenTab).mockImplementationOnce(({ tabId, url }) => {
+      startedTabId = tabId;
+      return new Promise((resolve) => {
+        resolveOpen = () =>
+          resolve({ tabId, url, title: "", loading: true, canGoBack: false, canGoForward: false });
+      });
+    });
+    const run = useBrowserStore.getState().prewarmRestoredTabs(bounds);
+    expect(startedTabId).not.toBe("");
+    useBrowserStore.getState().stopPrewarm();
+    resolveOpen!();
+    await run;
+    expect(bridge.browserOpenTab).toHaveBeenCalledTimes(1);
+    expect(bridge.browserCloseTab).toHaveBeenCalledWith(startedTabId);
+    expect(useBrowserStore.getState().tabs.find((tab) => tab.id === startedTabId)!.hasWebview).toBe(
+      false,
+    );
+  });
+
+  it("applyExternalOpen：Google 登录转交系统浏览器时写入提示（区分是否拉起成功）", async () => {
+    useBrowserStore.getState().applyExternalOpen({
+      tabId: "tab-1",
+      url: "https://accounts.google.com/v3/signin/identifier",
+      reason: "google-signin",
+      opened: true,
+    });
+    expect(useBrowserStore.getState().notice).toBe(
+      "Google 不允许在应用内浏览器登录账号，已在系统浏览器打开登录页",
+    );
+    useBrowserStore.getState().applyExternalOpen({
+      tabId: "tab-1",
+      url: "https://accounts.google.com/v3/signin/identifier",
+      reason: "google-signin",
+      opened: false,
+    });
+    expect(useBrowserStore.getState().notice).toBe(
+      "Google 不允许在应用内浏览器登录账号，且无法打开系统浏览器",
+    );
+    useBrowserStore.getState().setNotice(null);
+    useBrowserStore.getState().applyExternalOpen({
+      tabId: "tab-1",
+      url: "https://example.com/",
+      reason: "other",
+      opened: true,
+    });
+    expect(useBrowserStore.getState().notice).toBeNull();
+  });
+
   it("会话加载失败回退到一个空白起始页", async () => {
     vi.mocked(bridge.browserSessionLoad).mockRejectedValue(new Error("db locked"));
     await useBrowserStore.getState().init();
@@ -1745,6 +1848,30 @@ describe("标签组（v24）", () => {
       "https://d.example/",
     ]);
     expect(useBrowserStore.getState().groups).toHaveLength(2);
+    await flushBrowserSession();
+  });
+
+  it("moveTabAtIndex 按下标换位：不改变活动标签，越界下标收敛到两端", async () => {
+    const state = await loadSession({
+      tabs: [
+        { url: "https://a.example/" },
+        { url: "https://b.example/" },
+        { url: "https://c.example/" },
+      ],
+      groups: [],
+    });
+    const id = (url: string) => state.tabs.find((tab) => tab.url === url)!.id;
+    const urls = () => useBrowserStore.getState().tabs.map((tab) => tab.url);
+    const activeBefore = useBrowserStore.getState().activeId;
+
+    useBrowserStore.getState().moveTabAtIndex(id("https://c.example/"), 0);
+    expect(urls()).toEqual(["https://c.example/", "https://a.example/", "https://b.example/"]);
+    // 越界下标收敛：目标下标 -1 落到 0，超过末尾落到末尾
+    useBrowserStore.getState().moveTabAtIndex(id("https://b.example/"), -1);
+    expect(urls()).toEqual(["https://b.example/", "https://c.example/", "https://a.example/"]);
+    useBrowserStore.getState().moveTabAtIndex(id("https://c.example/"), 99);
+    expect(urls()).toEqual(["https://b.example/", "https://a.example/", "https://c.example/"]);
+    expect(useBrowserStore.getState().activeId).toBe(activeBefore);
     await flushBrowserSession();
   });
 

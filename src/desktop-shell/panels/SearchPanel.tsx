@@ -4,9 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  desktopShellCloseMenu,
   desktopShellDesktopFiles,
-  desktopShellLaunch,
   desktopShellOpenPanel,
   desktopShellOpenUrl,
   desktopShellSystemAction,
@@ -17,17 +15,19 @@ import { desktopLayerOpenInWorkbench } from "../../lib/bridge/desktopLayer";
 import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
 import ShellIcon from "../shellIcons";
+import InstalledAppsNotice from "../InstalledAppsNotice";
 import { useShellData } from "../useShellData";
 import { useInstalledApps } from "../useInstalledApps";
 import { useStartMenuHistory } from "../useStartMenuHistory";
 import { useStartMenuSearch } from "../useStartMenuSearch";
+import { useSearchResultSelection } from "../useSearchResultSelection";
+import type { PanelSessionGuard } from "../panelSession";
+import { usePanelActionGuard } from "../usePanelActionGuard";
 import { setQuickPanelIntent } from "../quickPanelIntent";
 import { planSearchOpen } from "../../services/searchOpenPlan";
 import {
   filterApps,
   mergeInstalledApps,
-  moveSelection,
-  nextSelectionAfterFilter,
 } from "../shellModel";
 import { nextWorkbenchRequestId } from "../startMenuSearchModel";
 import type { GlobalSearchResult } from "../../lib/globalSearchBridge";
@@ -52,18 +52,23 @@ import { actionLabel } from "./search/searchLabels";
 interface SearchPanelProps {
   /** 浮层每次打开重新挂载：挂载时聚焦搜索框。 */
   focusSearchOnMount?: boolean;
+  session?: PanelSessionGuard;
 }
 
-export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelProps) {
+export default function SearchPanel({ focusSearchOnMount = true, session }: SearchPanelProps) {
   const { t } = useLocale();
   const { data } = useShellData();
-  const { apps: installedApps, loading: installedLoading } = useInstalledApps();
-  const { history, record, clear } = useStartMenuHistory();
+  const { apps: installedApps, loading: installedLoading, error: installedError, refresh: refreshInstalled } = useInstalledApps();
+  const {
+    history, reading: historyReading, readFailed: historyReadFailed, recordFailed: historyRecordFailed,
+    clearing: historyClearing, clearFailed: historyClearFailed, record, clear,
+    retryRead: retryHistoryRead, retryRecord: retryHistoryRecord,
+  } = useStartMenuHistory();
 
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
-  const [selected, setSelected] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const actions = usePanelActionGuard(session, setBusyId);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [files, setFiles] = useState<DesktopFileItem[]>([]);
   const [filesError, setFilesError] = useState<string | null>(null);
@@ -161,7 +166,7 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
     [filteredApps, files, contentGroups, tokens, actionLabels, rawQuery],
   );
 
-  const selectedIndex = nextSelectionAfterFilter(rows.length, selected);
+  const { selectedIndex, resetSelection, selectIndex, moveSelected } = useSearchResultSelection(rows);
   const selectedRow = selectedIndex >= 0 ? rows[selectedIndex] : undefined;
 
   // 结果变化后把选中行滚入可视区（jsdom 无 scrollIntoView 时安全跳过）。
@@ -182,58 +187,59 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
 
   const launchApp = useCallback(
     async (app: DesktopShellApp) => {
-      if (busyId) return;
-      setBusyId(app.target_id);
+      const ticket = actions.begin(app.target_id);
+      if (!ticket) return;
       setLaunchError(null);
       try {
-        const result = await desktopShellLaunch(app.target_id);
+        const result = await ticket.launch(app.target_id);
         if (!result.success) {
-          setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
+          if (ticket.isCurrent()) setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
         } else if (rawQuery) {
           record(rawQuery);
         }
       } catch (cause) {
-        setLaunchError(t("desktopShell.launchFailed", { reason: errorMessage(cause) }));
+        if (ticket.isCurrent()) setLaunchError(t("desktopShell.launchFailed", { reason: errorMessage(cause) }));
       } finally {
-        setBusyId(null);
+        ticket.finish();
       }
     },
-    [busyId, rawQuery, record, t],
+    [actions, rawQuery, record, t],
   );
 
   const openFile = useCallback(
     async (file: DesktopFileItem) => {
-      if (busyId) return;
-      setBusyId(file.id);
+      const ticket = actions.begin(file.id);
+      if (!ticket) return;
       setLaunchError(null);
       try {
         // 用系统默认应用打开本地文件（路径先过后端本地校验与保护目录检查）。
         await fsOpen(file.path);
         if (rawQuery) record(rawQuery);
       } catch (cause) {
-        setLaunchError(t("desktopShell.searchFileOpenFailed", { reason: errorMessage(cause) }));
+        if (ticket.isCurrent()) setLaunchError(t("desktopShell.searchFileOpenFailed", { reason: errorMessage(cause) }));
       } finally {
-        setBusyId(null);
+        ticket.finish();
       }
     },
-    [busyId, rawQuery, record, t],
+    [actions, rawQuery, record, t],
   );
 
   const openContent = useCallback(
     async (item: GlobalSearchResult, category: string) => {
-      if (busyId) return;
+      if (!actions.canStart()) return;
       const plan = planSearchOpen(item, rawQuery);
       if (plan.kind === "unsupported") {
         setLaunchError(t("desktopShell.searchUnsupported"));
         return;
       }
-      setBusyId(`content:${category}:${item.id}`);
+      const ticket = actions.begin(`content:${category}:${item.id}`);
+      if (!ticket) return;
       setLaunchError(null);
       try {
         if (plan.kind === "app") {
-          const result = await desktopShellLaunch(plan.targetId);
+          const result = await ticket.launch(plan.targetId);
           if (!result.success) {
-            setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
+            if (ticket.isCurrent()) setLaunchError(t("desktopShell.launchFailed", { reason: result.reason || "unknown" }));
           } else if (rawQuery) {
             record(rawQuery);
           }
@@ -241,35 +247,38 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
         }
         await desktopLayerOpenInWorkbench(plan.target, nextWorkbenchRequestId());
         if (rawQuery) record(rawQuery);
-        await desktopShellCloseMenu().catch(() => {});
+        await ticket.closeAfterSuccess();
       } catch (cause) {
-        setLaunchError(t("desktopShell.searchOpenFailed", { reason: errorMessage(cause) }));
+        if (ticket.isCurrent()) setLaunchError(t("desktopShell.searchOpenFailed", { reason: errorMessage(cause) }));
       } finally {
-        setBusyId(null);
+        ticket.finish();
       }
     },
-    [busyId, rawQuery, record, t],
+    [actions, rawQuery, record, t],
   );
 
   const openWeb = useCallback(
     async (query: string, url: string, key: string) => {
+      const ticket = actions.begin(key);
+      if (!ticket) return;
       setLaunchError(null);
-      setBusyId(key);
       try {
         await desktopShellOpenUrl(url);
         if (query) record(query);
-        await desktopShellCloseMenu().catch(() => {});
+        await ticket.closeAfterSuccess();
       } catch (cause) {
-        setLaunchError(t("desktopShell.searchWebOpenFailed", { reason: errorMessage(cause) }));
+        if (ticket.isCurrent()) setLaunchError(t("desktopShell.searchWebOpenFailed", { reason: errorMessage(cause) }));
       } finally {
-        setBusyId(null);
+        ticket.finish();
       }
     },
-    [t],
+    [actions, record, t],
   );
 
   const runAction = useCallback(
     async (def: SearchActionDef) => {
+      const ticket = actions.begin(`action:${def.id}`);
+      if (!ticket) return;
       setLaunchError(null);
       try {
         if (def.kind === "system" && def.action) {
@@ -279,22 +288,24 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
           await desktopShellOpenPanel("quick");
         }
       } catch (cause) {
-        setLaunchError(t("desktopShell.searchSystemActionFailed", { reason: errorMessage(cause) }));
+        if (ticket.isCurrent()) setLaunchError(t("desktopShell.searchSystemActionFailed", { reason: errorMessage(cause) }));
+      } finally {
+        ticket.finish();
       }
     },
-    [t],
+    [actions, t],
   );
 
   const activateRow = useCallback(
     (row: SearchRow | undefined) => {
-      if (!row || busyId) return;
+      if (!row || !actions.canStart()) return;
       if (row.kind === "app") void launchApp(row.app);
       else if (row.kind === "file") void openFile(row.file);
       else if (row.kind === "content") void openContent(row.item, row.category);
       else if (row.kind === "web") void openWeb(row.query, row.url, row.key);
       else void runAction(row.action);
     },
-    [busyId, launchApp, openFile, openContent, openWeb, runAction],
+    [actions, launchApp, openFile, openContent, openWeb, runAction],
   );
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -302,7 +313,7 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
       if (rows.length === 0) return;
       event.preventDefault();
       const delta = event.key === "ArrowDown" ? 1 : -1;
-      setSelected((prev) => moveSelection(nextSelectionAfterFilter(rows.length, prev), delta, rows.length));
+      moveSelected(delta);
     } else if (event.key === "Enter") {
       if (selectedIndex < 0) return;
       event.preventDefault();
@@ -312,9 +323,9 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
       // 优先清空关键词；无输入时才关闭面板。
       if (query.trim()) {
         setQuery("");
-        setSelected(0);
+        resetSelection();
       } else {
-        void desktopShellCloseMenu().catch(() => {});
+        actions.closeManual();
       }
     }
   };
@@ -322,14 +333,14 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
   const pickHistory = (term: string) => {
     setQuery(term);
     setScope("all");
-    setSelected(0);
+    resetSelection();
     setLaunchError(null);
     inputRef.current?.focus({ preventScroll: true });
   };
 
   const switchScope = (next: SearchScope) => {
     setScope(next);
-    setSelected(0);
+    resetSelection();
     setLaunchError(null);
     inputRef.current?.focus({ preventScroll: true });
   };
@@ -340,7 +351,7 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
         <ShellIcon name="search" size={17} />
         <input
           ref={inputRef}
-          className="ds-sp-input"
+          className="ds-sp-input input-embedded"
           type="text"
           value={query}
           placeholder={t("desktopShell.searchPlaceholder")}
@@ -350,7 +361,7 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
           onChange={(event) => {
             setQuery(event.target.value);
             setScope("all");
-            setSelected(0);
+            resetSelection();
             setLaunchError(null);
           }}
           onKeyDown={onInputKeyDown}
@@ -362,7 +373,7 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
             aria-label={t("desktopShell.searchClearInput")}
             onClick={() => {
               setQuery("");
-              setSelected(0);
+              resetSelection();
               inputRef.current?.focus({ preventScroll: true });
             }}
           >
@@ -379,6 +390,9 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
 
       <div className="ds-sp-body">
         <div className="ds-sp-main" ref={listRef}>
+          {!searching && installedError ? (
+            <InstalledAppsNotice loading={installedLoading} error={installedError} onRetry={() => void refreshInstalled()} showLoading />
+          ) : null}
           {searching ? (
             <SearchResultsView
               rows={rows}
@@ -390,7 +404,9 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
               contentError={contentError}
               filesError={filesError}
               installedLoading={installedLoading}
-              onSelect={setSelected}
+              installedError={installedError}
+              onRetryInstalled={() => void refreshInstalled()}
+              onSelect={selectIndex}
               onScopeChange={switchScope}
               onActivate={activateRow}
               onRetryContent={retryContent}
@@ -399,6 +415,11 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
           ) : (
             <SearchHomeView
               history={history}
+              historyReading={historyReading}
+              historyReadFailed={historyReadFailed}
+              historyRecordFailed={historyRecordFailed}
+              historyClearing={historyClearing}
+              historyClearFailed={historyClearFailed}
               recommendedApps={recommendedApps}
               recentFiles={recentFileList}
               actions={SEARCH_QUICK_ACTIONS}
@@ -406,6 +427,8 @@ export default function SearchPanel({ focusSearchOnMount = true }: SearchPanelPr
               busyId={busyId}
               onPickHistory={pickHistory}
               onClearHistory={clear}
+              onRetryHistoryRead={retryHistoryRead}
+              onRetryHistoryRecord={retryHistoryRecord}
               onLaunchApp={launchApp}
               onOpenFile={openFile}
               onRunAction={runAction}

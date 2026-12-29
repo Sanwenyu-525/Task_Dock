@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ listManuscriptRecoveries: vi.fn(), writeManuscriptRecovery: vi.fn(), clearManuscriptRecovery: vi.fn() }));
+const api = vi.hoisted(() => ({ listManuscriptRecoveries: vi.fn(), writeManuscriptRecovery: vi.fn(), clearManuscriptRecovery: vi.fn(), clearSavedManuscriptRecovery: vi.fn() }));
 vi.mock("./manuscriptRecoveryIpc", () => api);
 import { ManuscriptRecoveryQueue } from "./manuscriptRecoveryQueue";
 import type { ManuscriptRecoveryWrite } from "./manuscriptRecoveryIpc";
@@ -18,6 +18,7 @@ beforeEach(() => {
   api.listManuscriptRecoveries.mockResolvedValue({ items: [] });
   api.writeManuscriptRecovery.mockImplementation(async input => meta(input));
   api.clearManuscriptRecovery.mockResolvedValue(undefined);
+  api.clearSavedManuscriptRecovery.mockResolvedValue(undefined);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -61,6 +62,7 @@ it("旧检查点回执不能清掉最新输入的待确认状态", async () => {
   expect(report).toHaveBeenLastCalledWith({ pending: true, error: null });
   expect(report.mock.calls.every(([status]) => status.pending)).toBe(true);
   expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
 
   second.resolve(meta(api.writeManuscriptRecovery.mock.calls[1][0])); await tick();
   expect(report).toHaveBeenLastCalledWith({ pending: false, error: null });
@@ -71,8 +73,11 @@ it("正式稿保存与旧checkpoint竞争时先等写入确认，再精确清理
   const q = new ManuscriptRecoveryQueue("p", "c", vi.fn());
   q.capture(snapshot("A")); await tick(); q.saved("A");
   expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
   write.resolve(meta(api.writeManuscriptRecovery.mock.calls[0][0])); await tick(); await vi.advanceTimersByTimeAsync(300);
-  expect(api.clearManuscriptRecovery).toHaveBeenCalledWith({ projectId: "p", chapterId: "c", id: q.id, editorId: q.id, expectedSequence: 1 });
+  expect(api.clearSavedManuscriptRecovery).toHaveBeenCalledWith({ projectId: "p", chapterId: "c", id: q.id, editorId: q.id, expectedSequence: 1,
+    expectedFormalSha256: "sha-recovery", expectedRecoverySha256: "sha-recovery" });
+  expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
   expect(api.writeManuscriptRecovery).toHaveBeenCalledTimes(1);
 });
 
@@ -81,11 +86,12 @@ it("保存旧正文不能清除在保存期间输入的新草稿", async () => {
   q.capture(snapshot("A")); await tick(); q.capture(snapshot("AB")); q.saved("A"); await tick();
   await vi.advanceTimersByTimeAsync(300);
   expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
   expect(api.writeManuscriptRecovery.mock.calls.at(-1)?.[0]).toMatchObject({ content: "AB", sequence: 2 });
 });
 
 it("清理在途期间的新输入必须等清理结束再写更高seq", async () => {
-  const clear = deferred<void>(); api.clearManuscriptRecovery.mockReturnValueOnce(clear.promise);
+  const clear = deferred<void>(); api.clearSavedManuscriptRecovery.mockReturnValueOnce(clear.promise);
   const q = new ManuscriptRecoveryQueue("p", "c", vi.fn());
   q.capture(snapshot("A")); await tick(); q.saved("A"); await tick(); q.capture(snapshot("B"));
   await vi.advanceTimersByTimeAsync(900); expect(api.writeManuscriptRecovery).toHaveBeenCalledTimes(1);
@@ -103,7 +109,7 @@ it("恢复写入失败保留最新值并报告，显式重试后才继续", asyn
   expect(api.writeManuscriptRecovery.mock.calls[1][0]).toMatchObject({ content: "保留", sequence: 1 });
 });
 
-it("正式保存成功后解除同一草稿的恢复失败，仅按已确认版本清理", async () => {
+it("旧检查点与最终成功保存的新稿不同，必须保留旧副本，后续输入才写入新ID", async () => {
   const report = vi.fn();
   const q = new ManuscriptRecoveryQueue("p", "c", report);
   q.capture(snapshot("已确认旧稿")); await tick();
@@ -113,12 +119,46 @@ it("正式保存成功后解除同一草稿的恢复失败，仅按已确认版�
 
   q.saved("已确认旧稿"); await tick();
   expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
   expect(report).toHaveBeenLastCalledWith({ pending: true, error: expect.any(Error) });
 
+  const oldId = q.id;
   q.saved("最新正文"); await tick();
   expect(api.writeManuscriptRecovery).toHaveBeenCalledTimes(2);
-  expect(api.clearManuscriptRecovery).toHaveBeenCalledWith({ projectId: "p", chapterId: "c", id: q.id, editorId: q.id, expectedSequence: 1 });
-  expect(report).toHaveBeenLastCalledWith({ pending: false, error: null });
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.listManuscriptRecoveries).toHaveBeenCalledWith(expect.objectContaining({ releaseEditorId: oldId }));
+  expect(q.id).not.toBe(oldId);
+  expect(report).toHaveBeenLastCalledWith({ pending: false, error: null, retained: { id: oldId, item: undefined } });
+  q.capture(snapshot("后续新输入")); await tick();
+  expect(api.writeManuscriptRecovery.mock.calls[2][0]).toMatchObject({ id: q.id, sequence: 1, content: "后续新输入" });
+});
+
+it("原子清理拒绝时保留旧ID，清理在途期间更新的新输入在新ID写入", async () => {
+  const report = vi.fn(); const q = new ManuscriptRecoveryQueue("p", "c", report);
+  const clear = deferred<void>(); api.clearSavedManuscriptRecovery.mockReturnValueOnce(clear.promise);
+  q.capture(snapshot("A")); await tick(); const oldId = q.id;
+  q.saved("A"); await tick(); q.capture(snapshot("新内容B"));
+  const previous = meta(api.writeManuscriptRecovery.mock.calls[0][0]);
+  api.listManuscriptRecoveries.mockResolvedValueOnce({ items: [{ ...previous, ownerActive: false }] });
+  clear.reject(new Error("content_conflict: 正式稿已变化")); await tick(); await vi.advanceTimersByTimeAsync(300);
+  expect(api.clearSavedManuscriptRecovery).toHaveBeenCalledExactlyOnceWith({ projectId: "p", chapterId: "c",
+    id: oldId, editorId: oldId, expectedSequence: 1, expectedFormalSha256: "sha-recovery", expectedRecoverySha256: "sha-recovery" });
+  expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(q.id).not.toBe(oldId);
+  expect(api.writeManuscriptRecovery.mock.calls.at(-1)?.[0]).toMatchObject({ id: q.id, sequence: 1, content: "新内容B" });
+  expect(report).toHaveBeenCalledWith(expect.objectContaining({ retained: { id: oldId, item: expect.objectContaining({ ownerActive: false }) } }));
+});
+
+it("未保存或失败仍保留检查点，只有明确丢弃当前编辑器草稿可走普通clear", async () => {
+  const q = new ManuscriptRecoveryQueue("p", "c", vi.fn());
+  q.capture(snapshot("未落库正文")); await tick(); await vi.advanceTimersByTimeAsync(400);
+  const id = q.id;
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  q.discard(); await tick();
+  expect(api.clearManuscriptRecovery).toHaveBeenCalledExactlyOnceWith({ projectId: "p", chapterId: "c", id, editorId: id, expectedSequence: 1 });
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
 });
 
 it("正式稿先保存成功时，恢复写的迟到失败不会卡住已保存正文", async () => {
@@ -131,6 +171,7 @@ it("正式稿先保存成功时，恢复写的迟到失败不会卡住已保存�
   write.reject(new Error("late failure")); await tick(); await vi.advanceTimersByTimeAsync(300);
   expect(api.writeManuscriptRecovery).toHaveBeenCalledTimes(1);
   expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
   expect(report).toHaveBeenLastCalledWith({ pending: false, error: null });
 });
 
@@ -152,12 +193,14 @@ it("旧检查点失败仍写入最新草稿，只有最新写入失败才需要�
   expect(api.writeManuscriptRecovery.mock.calls[2][0]).toMatchObject({ sequence: 3, content: "最新输入" });
   expect(report).toHaveBeenLastCalledWith({ pending: true, error: null });
   expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
 
   const error = new Error("latest write failed");
   newest.reject(error); await tick(); await vi.advanceTimersByTimeAsync(1000);
   expect(report).toHaveBeenLastCalledWith({ pending: true, error });
   expect(api.writeManuscriptRecovery).toHaveBeenCalledTimes(3);
   expect(api.clearManuscriptRecovery).not.toHaveBeenCalled();
+  expect(api.clearSavedManuscriptRecovery).not.toHaveBeenCalled();
 
   q.retry(); await tick();
   expect(api.writeManuscriptRecovery.mock.calls[3][0]).toMatchObject({ sequence: 3, content: "最新输入" });

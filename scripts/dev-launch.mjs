@@ -21,7 +21,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { agentBuildCommand, tauriNeedsBuildSlot } from "./agent-build-command.mjs";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -131,6 +131,59 @@ export function parseProcessList(stdout) {
   return rows;
 }
 
+/** 新探测返回 JSON 行；保留旧 pid|path 的未知状态兼容，不把探测失败当作 watcher 健康。 */
+export function parseRuntimeProcesses(stdout) {
+  const rows = [];
+  for (const line of String(stdout ?? "").split(/\r?\n/)) {
+    try {
+      const row = JSON.parse(line);
+      if (!row || !Number.isInteger(row.pid) || row.pid <= 0 || typeof row.path !== "string" || !row.path) continue;
+      rows.push(row);
+    } catch {
+      rows.push(...parseProcessList(line));
+    }
+  }
+  return rows;
+}
+
+/** 保留实际收到的进程行；探测中断绝不把不完整输出当成可靠的空结果或互斥量。 */
+export function parseRuntimeProbeResult(probe) {
+  const [processPart, mutexPart] = String(probe.stdout ?? "").split("---MUTEX---");
+  const complete = !probe.error && probe.status === 0 && mutexPart !== undefined;
+  return { processes: parseRuntimeProcesses(processPart), mutex: complete ? parseMutexProbe(mutexPart) : "unknown", complete };
+}
+
+/** PID 必须属于同一条创建时间顺序正确的父链；仅 cargo run 不等于 Tauri watcher。 */
+export function classifyDevWatcher(row) {
+  const validTime = (value) => Number.isFinite(value) && value > 0;
+  if (row?.role !== "main" || !validTime(row.startedAtMs) || !Array.isArray(row.ancestors)) return "unknown";
+  let expected = row.parentPid;
+  let childTime = row.startedAtMs;
+  let cargoRun = false;
+  for (const ancestor of row.ancestors) {
+    if (ancestor.pid !== expected || !validTime(ancestor.startedAtMs)) return "unknown";
+    if (ancestor.startedAtMs > childTime) return "detached"; // parent PID reused
+    if (ancestor.devWatcher === true) return "active";
+    cargoRun ||= ancestor.cargoRun === true;
+    expected = ancestor.parentPid;
+    childTime = ancestor.startedAtMs;
+  }
+  if (row.ancestryEnd === "missing" && expected > 0 && (row.ancestors.length === 0 || cargoRun)) return "detached";
+  return "unknown";
+}
+
+/** 同一程序可能同时存在主实例和看护/CLI 子进程；不能唤醒看护当作主实例。 */
+export function selectDevRuntime(processes, exe, canonicalize = (p) => p) {
+  const target = canonicalize(exe);
+  const own = processes.filter((row) => isOwnDebugExe(canonicalize(row.path), target));
+  const mains = own.filter((row) => row.role !== "helper");
+  const helpers = own.filter((row) => row.role === "helper");
+  const running = mains.length === 1
+    ? { ...mains[0], watcher: classifyDevWatcher(mains[0]) }
+    : mains.length > 1 ? { ...mains[0], watcher: "unknown" } : null;
+  return { running, helpers };
+}
+
 /** 该进程是否就是本仓库的调试程序（大小写与分隔符不敏感）。 */
 export function isOwnDebugExe(candidate, debugExe = debugExeFor(debugTargetDir())) {
   if (!candidate) return false;
@@ -208,6 +261,7 @@ export function parseMutexProbe(text) {
 export function planDevReuse({ running, mutex, identity }) {
   if (!running) return "launch";
   if (identity && mutex === "absent") return "launch";
+  if (running.watcher === "detached") return "blocked-detached";
   return "wake";
 }
 
@@ -263,9 +317,39 @@ function readTauriConfig() {
 function probeRuntime(mutexName) {
   if (process.platform !== "win32") return { processes: [], mutex: "unknown" };
   const escaped = String(mutexName ?? "").replace(/'/g, "''");
+  const literal = (value) => value.replace(/\\/g, "/").toLowerCase().replace(/'/g, "''");
   const script = [
-    "Get-Process -Name task-dock -ErrorAction SilentlyContinue |",
-    '  ForEach-Object { "$($_.Id)|$($_.Path)" }',
+    "function Read-DevProcess($processId) { Get-CimInstance Win32_Process -Filter (\"ProcessId=$processId\") -ErrorAction Stop }",
+    "function DevStarted($proc) { if ($proc.CreationDate) { ([DateTimeOffset]$proc.CreationDate).ToUnixTimeMilliseconds() } else { $null } }",
+    `$cli = '${literal(TAURI_CLI)}'; $child = '${literal(DEV_CHILD)}'`,
+    "Get-Process -Name task-dock -ErrorAction SilentlyContinue | ForEach-Object {",
+    "  $row = [ordered]@{pid=$_.Id; path=$_.Path; role='unknown'; startedAtMs=$null; parentPid=0; ancestors=@(); ancestryEnd='unknown'}",
+    "  if ($row.path) {",
+    "    try {",
+    "      $originalStart = ([DateTimeOffset]$_.StartTime).ToUnixTimeMilliseconds()",
+    "      $current = Read-DevProcess $row.pid",
+    "      if ($current -and $current.ExecutablePath -eq $row.path -and [Math]::Abs((DevStarted $current) - $originalStart) -le 1) {",
+    "        $row.startedAtMs = DevStarted $current; $row.parentPid = [int]$current.ParentProcessId",
+    "        $command = [string]$current.CommandLine",
+    "        if ($command) { $row.role = if ($command -match '(?i)(^|\\s)\"?--(taskbar-watchdog|desktop-layer-icons-watchdog|recycle-empty-worker|agentctl|agent-hook)\"?($|\\s)') { 'helper' } else { 'main' } }",
+    "        if ($row.role -eq 'main') {",
+    "          $ancestorId = $row.parentPid; $row.ancestryEnd = 'limit'",
+    "          for ($n=0; $n -lt 8; $n++) {",
+    "            if ($ancestorId -le 0) { $row.ancestryEnd='root'; break }",
+    "            $parent = Read-DevProcess $ancestorId",
+    "            if (!$parent) { $row.ancestryEnd='missing'; break }",
+    "            $cmd = ([string]$parent.CommandLine).Replace('\\','/').ToLowerInvariant()",
+    "            $isWatcher = $parent.Name -eq 'node.exe' -and ($cmd.Contains($cli) -or $cmd.Contains($child)) -and ($cmd -match '(^|\\s)dev($|\\s)')",
+    "            $isCargoRun = $parent.Name -eq 'cargo.exe' -and ($cmd -match '(^|\\s)run($|\\s)')",
+    "            $row.ancestors += @{pid=[int]$parent.ProcessId; parentPid=[int]$parent.ParentProcessId; startedAtMs=(DevStarted $parent); devWatcher=[bool]$isWatcher; cargoRun=[bool]$isCargoRun}",
+    "            $ancestorId = [int]$parent.ParentProcessId",
+    "          }",
+    "        }",
+    "      }",
+    "    } catch { $row.ancestryEnd='unknown' }",
+    "    $row | ConvertTo-Json -Compress -Depth 6",
+    "  }",
+    "}",
     "'---MUTEX---'",
     mutexName
       ? [
@@ -282,14 +366,11 @@ function probeRuntime(mutexName) {
     ["-NoProfile", "-NonInteractive", "-Command", script],
     { encoding: "utf8", windowsHide: true, timeout: 15_000 },
   );
-  if (probe.error) {
-    if (process.env.TASKDOCK_DEV_LAUNCH_DEBUG === "1") {
-      console.error(`[dev-launch] 进程/互斥量探测失败，按未知处理：${probe.error.message}`);
-    }
-    return { processes: [], mutex: "unknown" };
+  const result = parseRuntimeProbeResult(probe);
+  if (!result.complete) {
+    console.warn(`[dev-launch] 进程/互斥量探测未完成（${probe.error?.message ?? `退出码 ${probe.status ?? "未知"}`}），运行状态按未知处理，不代表后端已更新。`);
   }
-  const [processPart, mutexPart] = String(probe.stdout ?? "").split("---MUTEX---");
-  return { processes: parseProcessList(processPart), mutex: parseMutexProbe(mutexPart) };
+  return result;
 }
 
 /**
@@ -438,8 +519,12 @@ function wakeRunningInstance(exe, identity) {
     console.error("请手动点任务栏的「Task Dock · 工作台」，或关闭该实例后重新执行 npm run tauri dev。");
     return 1;
   }
+  if (wake.status !== 0 || wake.signal) {
+    console.error(`[dev-launch] 开发实例唤醒未确认成功（退出码 ${wake.status ?? "未知"}）。请正常关闭旧实例后重试。`);
+    return 1;
+  }
   const dataDir = identity?.dataDir ?? "默认数据目录";
-  console.log("已唤醒运行中的开发实例：大型工作台已聚焦。");
+  console.log("已唤醒运行中的开发实例。本次仅移交窗口，不代表 Rust 后端已重新编译或已更新。");
   console.log(`本次没有启动第二个实例，也没有重新初始化业务服务（同一数据目录：${dataDir}）。`);
   return 0;
 }
@@ -537,8 +622,26 @@ export async function launchTauri(argv, { alreadyGuarded = false } = {}) {
     });
     if (process.platform === "win32" && existsSync(exe)) {
       const probe = probeRuntime(instanceMutexName(identity?.identifier));
-      const running = probe.processes.find((row) => isOwnDebugExe(row.path, exe)) ?? null;
-      if (planDevReuse({ running, mutex: probe.mutex, identity }) === "wake") {
+      const canonicalize = (value) => {
+        try { return realpathSync.native(value); } catch { return value; }
+      };
+      const { running, helpers } = selectDevRuntime(probe.processes, exe, canonicalize);
+      if (!running && helpers.length > 0) {
+        console.error(`[dev-launch] 旧看护/后台进程仍占用当前调试程序（PID ${helpers.map((row) => row.pid).join(", ")}）：不启动第二次构建，也不强制结束进程。`);
+        console.error("请确认 Windows 原生桌面图标和任务栏已恢复，等待看护正常退出后再执行 npm run tauri dev。");
+        process.exit(2);
+      }
+      const reuse = planDevReuse({ running, mutex: probe.mutex, identity });
+      if (reuse === "blocked-detached") {
+        const buildTime = (() => { try { return statSync(exe).mtime.toLocaleString(); } catch { return "未知"; } })();
+        console.error(`[dev-launch] 调试实例 PID ${running.pid} 的开发父进程已退出或 PID 已被复用，后台编译/自动重启链路已断开（磁盘调试程序修改时间：${buildTime}，不能证明当前进程已加载最新源码）。`);
+        console.error("本次不复用为新版、不覆盖旧调试程序、不强制结束进程。请保存工作，关闭 Task Dock 的桌面图标接管及替代任务栏、确认 Windows 恢复后，通过应用正常退出，再执行 npm run tauri dev。");
+        process.exit(2);
+      }
+      if (reuse === "wake") {
+        if (running.watcher !== "active") {
+          console.log("[dev-launch] 无法确认原开发 watcher 是否仍在运行；仅尝试正常单实例唤醒，不声称后端已更新。");
+        }
         if (process.env.TASK_DOCK_ACCEPTANCE_DESKTOP) {
           console.error("ENVIRONMENT BLOCKED: 验收数据目录已有实例，请为本轮独立桌面指定新的数据目录。");
           process.exit(2);

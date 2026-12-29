@@ -2,7 +2,7 @@
 //! Windows 自己的动词（固定/取消固定任务栏、卸载），不伪造菜单项。
 //!
 //! Windows 11 不再为普通 exe 暴露「固定到任务栏」Shell 动词时，经 Explorer
-//! `TaskbandPin`（`IPinnedList3::Modify`）提交系统固定列表并回读确认；卸载在无
+//! `TaskbandPin`（`IPinnedList3::Modify`）提交系统请求，调用方统一可信回读确认；卸载在无
 //! Shell 动词时回退到卸载注册表记录的 `UninstallString`。
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,10 +95,28 @@ pub fn list_shell_verbs(_name: &str) -> Result<Vec<(String, String)>, String> {
     Ok(Vec::new())
 }
 
-/// 在系统 Shell 中查找并执行目标动词。`Ok(true)` 表示已执行，`Ok(false)` 表示
-/// Windows 未为该目标提供对应动词（由调用方决定降级或报错）。
-#[cfg(windows)]
+/// 只有明确尚未调用原生变更入口，才可标记未提交。线程退出或调用错误皆可能已执行。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum RequestError {
+    NotSubmitted(String),
+    OutcomeUnknown(String),
+}
+impl RequestError {
+    fn reason(self) -> String {
+        match self {
+            Self::NotSubmitted(reason) | Self::OutcomeUnknown(reason) => reason,
+        }
+    }
+}
+
+/// 普通 Shell 动作仍维持原来的错误语义（卸载不走固定项核验）。
 pub fn invoke_verb(name: &str, verb: ShellVerb) -> Result<bool, String> {
+    invoke_request(name, verb).map_err(RequestError::reason)
+}
+
+/// Ok(false) 仅表示没有对应动词，允许单次回退。调用失败不能自动重复变更。
+#[cfg(windows)]
+pub(super) fn invoke_request(name: &str, verb: ShellVerb) -> Result<bool, RequestError> {
     let name = name.trim().to_string();
     if name.is_empty() {
         return Ok(false);
@@ -106,71 +124,142 @@ pub fn invoke_verb(name: &str, verb: ShellVerb) -> Result<bool, String> {
     let handle = std::thread::Builder::new()
         .name("ds-shell-verb".into())
         .spawn(move || imp::invoke_on_sta(&name, verb))
-        .map_err(|error| format!("启动 Shell 动作线程失败：{error}"))?;
+        .map_err(|error| RequestError::NotSubmitted(format!("启动 Shell 动作线程失败：{error}")))?;
     handle
         .join()
-        .map_err(|_| "执行 Shell 动作失败".to_string())?
+        .map_err(|_| RequestError::OutcomeUnknown("执行 Shell 动作失败".into()))?
 }
 
 #[cfg(not(windows))]
-pub fn invoke_verb(_name: &str, _verb: ShellVerb) -> Result<bool, String> {
+pub(super) fn invoke_request(_name: &str, _verb: ShellVerb) -> Result<bool, RequestError> {
     Ok(false)
 }
 
-/// 固定到任务栏（Windows 未暴露 `taskbarpin` 动词时的回退）：
-/// 生成临时快捷方式，经 Explorer 的 `TaskbandPin`（`IPinnedList3::Modify`，槽位 16）
-/// 提交系统固定列表，并回读系统固定列表确认结果。
-/// 注意：Windows 11 24H2 及较新补丁版本上该未公开接口会返回 S_OK 但不再实际固定，
-/// 由调用方在确认失败后返回真实限制提示；WinRT `TaskbarManager` 在未去除 LAF 限制的
-/// 版本上需要微软签发的 Limited Access Feature 授权，不作为无授权回退。
+/// 仅提交系统固定请求；不在此处使用弱匹配或不可确认的列表清理暂存件。
+/// 部分 Windows 11 版本可能接受请求而不生效；仍由调用方确认，不借此绕过系统授权。
 #[cfg(windows)]
-pub fn pin_via_pinned_list(
+pub(super) fn pin_via_pinned_list(
     display_name: &str,
     exe_path: &str,
     app_user_model_id: &str,
-) -> Result<(), String> {
+) -> Result<(), RequestError> {
     let display_name = display_name.trim().to_string();
     let exe_path = exe_path.trim().to_string();
     let aumid = app_user_model_id.trim().to_string();
     let handle = std::thread::Builder::new()
         .name("ds-pin-list".into())
         .spawn(move || imp::pin_on_sta(&display_name, &exe_path, &aumid))
-        .map_err(|error| format!("启动任务栏固定线程失败：{error}"))?;
+        .map_err(|error| RequestError::NotSubmitted(format!("启动任务栏固定线程失败：{error}")))?;
     handle
         .join()
-        .map_err(|_| "固定到任务栏失败".to_string())?
+        .map_err(|_| RequestError::OutcomeUnknown("固定到任务栏结果未知".into()))?
 }
 
 #[cfg(not(windows))]
-pub fn pin_via_pinned_list(
+pub(super) fn pin_via_pinned_list(
     _display_name: &str,
     _exe_path: &str,
     _app_user_model_id: &str,
-) -> Result<(), String> {
-    Err("固定到任务栏仅支持 Windows".into())
+) -> Result<(), RequestError> {
+    Err(RequestError::NotSubmitted(
+        "固定到任务栏仅支持 Windows".into(),
+    ))
 }
 
-/// 取消固定（Windows 未暴露 `taskbarunpin` 动词时的回退）：经 `IPinnedList3::Modify`
-/// 从系统固定列表移除目标快捷方式 / 打包应用。
+/// 取消固定回退只提交指定快捷方式或指定打包应用，不替换为其他同名/同 exe 目标。
 #[cfg(windows)]
-pub fn unpin_via_pinned_list(shortcut_path: &str, app_user_model_id: &str) -> Result<(), String> {
+pub(super) fn unpin_via_pinned_list(
+    shortcut_path: &str,
+    app_user_model_id: &str,
+) -> Result<(), RequestError> {
     let shortcut_path = shortcut_path.trim().to_string();
     let aumid = app_user_model_id.trim().to_string();
     let handle = std::thread::Builder::new()
         .name("ds-unpin-list".into())
         .spawn(move || imp::unpin_on_sta(&shortcut_path, &aumid))
-        .map_err(|error| format!("启动取消固定线程失败：{error}"))?;
+        .map_err(|error| RequestError::NotSubmitted(format!("启动取消固定线程失败：{error}")))?;
     handle
         .join()
-        .map_err(|_| "取消固定失败".to_string())?
+        .map_err(|_| RequestError::OutcomeUnknown("取消固定结果未知".into()))?
 }
 
 #[cfg(not(windows))]
-pub fn unpin_via_pinned_list(_shortcut_path: &str, _app_user_model_id: &str) -> Result<(), String> {
-    Err("取消固定仅支持 Windows".into())
+pub(super) fn unpin_via_pinned_list(
+    _shortcut_path: &str,
+    _app_user_model_id: &str,
+) -> Result<(), RequestError> {
+    Err(RequestError::NotSubmitted("取消固定仅支持 Windows".into()))
 }
 
-/// 纯函数：registry 卸载命令行是否匹配该应用（按安装目录 / 图标路径 / 显示名）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct StrictShortcutLaunch {
+    pub exe: String,
+    pub args: String,
+    pub cwd: String,
+}
+
+fn complete_utf16(succeeded: bool, data: &[u16]) -> Option<String> {
+    if !succeeded {
+        return None;
+    }
+    let nul = data.iter().position(|unit| *unit == 0)?;
+    if nul >= data.len().saturating_sub(1) {
+        return None;
+    }
+    let value = String::from_utf16(&data[..nul]).ok()?;
+    (!value.chars().any(|ch| ch.is_control())).then_some(value)
+}
+
+fn strict_launch_fields(
+    path: (bool, &[u16]),
+    args: (bool, &[u16]),
+    cwd: (bool, &[u16]),
+) -> Option<StrictShortcutLaunch> {
+    let exe = complete_utf16(path.0, path.1)?;
+    let args = complete_utf16(args.0, args.1)?;
+    let cwd = complete_utf16(cwd.0, cwd.1)?;
+    let path = std::path::Path::new(&exe);
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+        || exe.starts_with(r"\\.\")
+        || exe.contains('%')
+        || (!cwd.is_empty()
+            && (!std::path::Path::new(&cwd).is_absolute() || cwd.starts_with(r"\\.\")))
+    {
+        return None;
+    }
+    Some(StrictShortcutLaunch { exe, args, cwd })
+}
+
+/// 仅用于固定项动作，输入必须为调用方已校验的用户固定目录内快捷方式。
+/// 一个批次只启动一个只读 STA；不使用展示层合成 exe、丢失参数或不存在 cwd 的容错规则。
+#[cfg(windows)]
+pub(super) fn read_pin_launches(paths: Vec<Option<String>>) -> Vec<Option<StrictShortcutLaunch>> {
+    let count = paths.len();
+    std::thread::Builder::new()
+        .name("ds-pin-identity".into())
+        .spawn(move || imp::read_pin_launches_on_sta(paths))
+        .ok()
+        .and_then(|thread| thread.join().ok())
+        .unwrap_or_else(|| vec![None; count])
+}
+#[cfg(not(windows))]
+pub(super) fn read_pin_launches(paths: Vec<Option<String>>) -> Vec<Option<StrictShortcutLaunch>> {
+    vec![None; paths.len()]
+}
+
+/// 只在明确没有调用过变更入口时允许清理本次独占暂存件。
+fn stage_can_cleanup(result: &Result<(), RequestError>) -> bool {
+    matches!(result, Err(RequestError::NotSubmitted(_)))
+}
+
+#[cfg(any(windows, test))]
+mod uninstall_policy;
+
+/// 测试入口与真实选择器使用同一个严格的身份规则，不保留旧名称匹配捷径。
+#[cfg(test)]
 pub fn uninstall_entry_matches(
     app_name: &str,
     exe_path: &str,
@@ -178,32 +267,13 @@ pub fn uninstall_entry_matches(
     display_icon: &str,
     display_name: &str,
 ) -> bool {
-    let exe = exe_path.trim().replace('/', "\\").to_lowercase();
-    let install = install_location.trim().trim_matches('"').replace('/', "\\").to_lowercase();
-    if !exe.is_empty() && !install.is_empty() {
-        let prefix = format!("{install}\\");
-        if exe.starts_with(&prefix) || exe == install {
-            return true;
-        }
-    }
-    let icon = display_icon
-        .trim()
-        .split(',')
-        .next()
-        .unwrap_or_default()
-        .trim_matches('"')
-        .replace('/', "\\")
-        .to_lowercase();
-    if !exe.is_empty() && !icon.is_empty() && icon == exe {
-        return true;
-    }
-    let app = app_name.trim().to_lowercase();
-    !app.is_empty() && !display_name.trim().is_empty() && display_name.trim().to_lowercase() == app
+    uninstall_policy::matches_identity(app_name, exe_path, install_location, display_icon, display_name)
 }
 
 /// 从系统卸载注册表查找匹配应用的 `UninstallString`（只读，不执行）。
 #[cfg(windows)]
 pub fn find_uninstall_command(app_name: &str, exe_path: &str) -> Option<String> {
+    use std::io::ErrorKind;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
     use winreg::{RegKey, HKEY};
 
@@ -212,44 +282,41 @@ pub fn find_uninstall_command(app_name: &str, exe_path: &str) -> Option<String> 
         (HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
         (HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
     ];
+    let mut candidates = uninstall_policy::Candidates::default();
     for (root, path) in roots {
-        let Ok(key) = RegKey::predef(root).open_subkey_with_flags(path, KEY_READ) else {
-            continue;
+        let key = match RegKey::predef(root).open_subkey_with_flags(path, KEY_READ) {
+            Ok(key) => key,
+            // 没有这个 hive 是正常情况；拒绝访问则无法证明候选唯一。
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(_) => return None,
         };
-        for sub_name in key.enum_keys().flatten() {
-            let Ok(sub) = key.open_subkey_with_flags(&sub_name, KEY_READ) else {
-                continue;
+        for sub_name in key.enum_keys() {
+            let sub_name = sub_name.ok()?;
+            let sub = key.open_subkey_with_flags(&sub_name, KEY_READ).ok()?;
+            match sub.get_value::<u32, _>("SystemComponent") {
+                Ok(1) => continue,
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(_) => return None,
+            }
+            let text = |name: &str| match sub.get_value::<String, _>(name) {
+                Ok(value) => Some(value),
+                Err(error) if error.kind() == ErrorKind::NotFound => Some(String::new()),
+                Err(_) => None,
             };
-            if sub.get_value::<u32, _>("SystemComponent").unwrap_or(0) == 1 {
-                continue;
-            }
-            let display_name = sub.get_value::<String, _>("DisplayName").unwrap_or_default();
-            let install_location = sub.get_value::<String, _>("InstallLocation").unwrap_or_default();
-            let display_icon = sub.get_value::<String, _>("DisplayIcon").unwrap_or_default();
-            if !uninstall_entry_matches(
-                app_name,
-                exe_path,
-                &install_location,
-                &display_icon,
-                &display_name,
-            ) {
-                continue;
-            }
-            let command = sub
-                .get_value::<String, _>("QuietUninstallString")
-                .ok()
-                .filter(|value| !value.trim().is_empty())
-                .or_else(|| {
-                    sub.get_value::<String, _>("UninstallString")
-                        .ok()
-                        .filter(|value| !value.trim().is_empty())
-                });
-            if let Some(command) = command {
-                return Some(command);
-            }
+            let display_name = text("DisplayName")?;
+            let install_location = text("InstallLocation")?;
+            let display_icon = text("DisplayIcon")?;
+            // 缺少普通卸载命令的最强候选也必须参与排序，不能晋升次级产品。
+            // 只读标准入口，不读取 QuietUninstallString。
+            let interactive = text("UninstallString")?;
+            candidates.consider(
+                app_name, exe_path, &install_location, &display_icon, &display_name,
+                Some(interactive),
+            );
         }
     }
-    None
+    candidates.finish()
 }
 
 #[cfg(not(windows))]
@@ -257,16 +324,39 @@ pub fn find_uninstall_command(_app_name: &str, _exe_path: &str) -> Option<String
     None
 }
 
-/// 启动注册表记录的卸载命令（cmd /C，等待其自行拉起系统卸载程序）。
+/// 启动唯一匹配且通过保守交互检查的登记入口；只提交直接启动请求，不证明卸载已完成。
 #[cfg(windows)]
 pub fn launch_uninstall_command(command: &str) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    if command.trim().is_empty() {
-        return Err("卸载命令为空".into());
-    }
-    std::process::Command::new("cmd.exe")
-        .raw_arg("/C")
-        .raw_arg(command)
+    // 仅消费唯一可信登记项的普通卸载入口；没有前端任意命令入口。
+    let plan = uninstall_policy::interactive_launch(command)
+        .ok_or_else(|| "登记的卸载入口可能为静默或脚本操作，无法安全确认；请通过 Windows 设置手动卸载".to_string())?;
+    let system_root = || {
+        std::env::var_os("SystemRoot")
+            .map(std::path::PathBuf::from)
+            .filter(|root| root.is_absolute())
+            .ok_or_else(|| "无法确认 Windows 系统目录；请通过系统设置手动卸载".to_string())
+    };
+    let program = match plan.program {
+        uninstall_policy::Program::SystemMsi => system_root()?.join("System32").join("msiexec.exe"),
+        uninstall_policy::Program::Absolute(path) => {
+            let program = std::path::PathBuf::from(path);
+            if program.file_name().is_some_and(|name| name.eq_ignore_ascii_case("msiexec.exe")) {
+                let root = system_root()?;
+                let system32 = root.join("System32").join("msiexec.exe");
+                let syswow64 = root.join("SysWOW64").join("msiexec.exe");
+                let lower = program.to_string_lossy().to_lowercase();
+                if lower.replace('/', "\\") != system32.to_string_lossy().to_lowercase().replace('/', "\\")
+                    && lower.replace('/', "\\") != syswow64.to_string_lossy().to_lowercase().replace('/', "\\") {
+                    return Err("无法确认 Windows Installer 来源；请通过系统设置手动卸载".into());
+                }
+            }
+            program
+        }
+    };
+    // Windows 参数解析复用现有启动解析器；直接创建进程，不经 cmd 或脚本解释器。
+    // 标准 UninstallString 也不保证供应商一定展示确认；已知静默/免交互参数已拒绝。
+    std::process::Command::new(program)
+        .args(plan.args)
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("启动卸载程序失败：{error}"))
@@ -291,7 +381,7 @@ mod imp {
     };
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx, IPersistFile,
-        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ,
     };
     use windows::Win32::System::Variant::VT_LPWSTR;
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
@@ -305,7 +395,7 @@ mod imp {
         MENUITEMINFOW, MIIM_ID, MF_BYPOSITION, SW_SHOWNORMAL,
     };
 
-    use super::ShellVerb;
+    use super::{RequestError, ShellVerb, StrictShortcutLaunch};
 
     const FIRST_COMMAND: u32 = 1;
     const LAST_COMMAND: u32 = 0x7FFF;
@@ -438,10 +528,15 @@ mod imp {
             .collect())
     }
 
-    pub(super) fn invoke_on_sta(name: &str, verb: ShellVerb) -> Result<bool, String> {
+    pub(super) fn invoke_on_sta(name: &str, verb: ShellVerb) -> Result<bool, RequestError> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let _apartment = Apartment(initialized);
-        let menu = open_context_menu(name)?;
+        if !initialized {
+            return Err(RequestError::NotSubmitted(
+                "初始化 Shell 动作线程失败".into(),
+            ));
+        }
+        let menu = open_context_menu(name).map_err(RequestError::NotSubmitted)?;
         let Some((id, _, _)) = menu
             .entries
             .iter()
@@ -456,8 +551,9 @@ mod imp {
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };
-        unsafe { menu.handler.InvokeCommand(&command) }
-            .map_err(|error| format!("执行 Windows 应用命令失败：{error}"))?;
+        unsafe { menu.handler.InvokeCommand(&command) }.map_err(|error| {
+            RequestError::OutcomeUnknown(format!("执行 Windows 应用命令失败：{error}"))
+        })?;
         Ok(true)
     }
 
@@ -515,7 +611,7 @@ mod imp {
     fn taskband_pin_modify(
         unpin: Option<*const ITEMIDLIST>,
         pin: Option<*const ITEMIDLIST>,
-    ) -> Result<(), String> {
+    ) -> Result<(), RequestError> {
         let clsid = windows::core::GUID::from_u128(0x90aa_3a4e_1cba_4233_b8bb_5357_73d4_8449);
         let iid = windows::core::GUID::from_u128(0x0dd7_9ae2_d156_45d4_9eeb_3b54_9769_e940);
         let mut raw: *mut c_void = std::ptr::null_mut();
@@ -529,7 +625,9 @@ mod imp {
             )
         };
         if hr < 0 || raw.is_null() {
-            return Err(format!("创建任务栏固定对象失败：0x{hr:08X}"));
+            return Err(RequestError::NotSubmitted(format!(
+                "创建任务栏固定对象失败：0x{hr:08X}"
+            )));
         }
         let table = unsafe { *(raw as *const *const *const c_void) };
         let modify: ModifyFn = unsafe { std::mem::transmute(*table.add(MODIFY_SLOT)) };
@@ -544,26 +642,49 @@ mod imp {
         let release: ReleaseFn = unsafe { std::mem::transmute(*table.add(RELEASE_SLOT)) };
         unsafe { release(raw) };
         if result != 0 {
-            return Err(format!("Windows 任务栏固定列表拒绝了操作：0x{result:08X}"));
+            return Err(RequestError::OutcomeUnknown(format!(
+                "Windows 任务栏固定列表操作结果未知：0x{result:08X}"
+            )));
         }
         Ok(())
     }
 
-    fn is_pinned_matching(display_name: &str, exe_path: &str, aumid: &str, staging: &str) -> bool {
-        let staging = staging.to_lowercase();
-        let exe = exe_path.to_lowercase();
-        let aumid = aumid.to_lowercase();
-        let Some(pins) = super::super::taskbar_pins::list_taskbar_pins() else {
-            return false;
-        };
-        pins.iter().any(|pin| {
-            let path_hit = pin.shortcut_path.to_lowercase() == staging;
-            let aumid_hit = !aumid.is_empty() && pin.app_user_model_id.to_lowercase() == aumid;
-            let exe_hit = !exe.is_empty()
-                && pin.exe_path.to_lowercase() == exe
-                && pin.display_name.trim() == display_name.trim();
-            path_hit || aumid_hit || exe_hit
-        })
+    pub(super) fn read_pin_launches_on_sta(
+        paths: Vec<Option<String>>,
+    ) -> Vec<Option<StrictShortcutLaunch>> {
+        let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+        let _apartment = Apartment(initialized);
+        if !initialized {
+            return vec![None; paths.len()];
+        }
+        paths
+            .into_iter()
+            .map(|path| read_pin_launch(path.as_deref()?))
+            .collect()
+    }
+
+    fn read_pin_launch(path: &str) -> Option<StrictShortcutLaunch> {
+        let clsid = windows::core::GUID::from_u128(0x0002_1401_0000_0000_c000_0000_0000_0046);
+        let link: IShellLinkW = unsafe {
+            CoCreateInstance(
+                &clsid,
+                None::<&windows::core::IUnknown>,
+                CLSCTX_INPROC_SERVER,
+            )
+        }
+        .ok()?;
+        let file: IPersistFile = link.cast().ok()?;
+        let name = wide(path);
+        unsafe { file.Load(PCWSTR(name.as_ptr()), STGM_READ) }.ok()?;
+        // Sentinel guards detect missing terminator/truncation; no lossy decode or getter failure-as-empty.
+        const CAPACITY: usize = 32768;
+        let mut target = vec![0xffffu16; CAPACITY];
+        let mut args = vec![0xffffu16; CAPACITY];
+        let mut cwd = vec![0xffffu16; CAPACITY];
+        let target_ok = unsafe { link.GetPath(&mut target, std::ptr::null_mut(), 0) }.is_ok();
+        let args_ok = unsafe { link.GetArguments(&mut args) }.is_ok();
+        let cwd_ok = unsafe { link.GetWorkingDirectory(&mut cwd) }.is_ok();
+        super::strict_launch_fields((target_ok, &target), (args_ok, &args), (cwd_ok, &cwd))
     }
 
     fn write_shortcut_file(
@@ -640,85 +761,138 @@ mod imp {
 
     fn staging_dir() -> Result<PathBuf, String> {
         // 暂存快捷方式放在 Task Dock 自有目录，不写入开始菜单；旧版 Windows 的
-        // IPinnedList3 接受任意文件系统快捷方式路径，失败时直接删除不留残留。
+        // IPinnedList3 可能保留外部快捷方式引用，尝试提交后的暂存目录不自动清理。
         let local = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         Ok(local.join("TaskDock").join("pin-staging"))
     }
 
-    pub(super) fn pin_on_sta(display_name: &str, exe_path: &str, aumid: &str) -> Result<(), String> {
+    pub(super) fn pin_on_sta(
+        display_name: &str,
+        exe_path: &str,
+        aumid: &str,
+    ) -> Result<(), RequestError> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let _apartment = Apartment(initialized);
-        let dir = staging_dir()?;
-        std::fs::create_dir_all(&dir).map_err(|error| format!("创建固定暂存目录失败：{error}"))?;
-        let existing: Vec<String> = std::fs::read_dir(&dir)
-            .map(|entries| {
-                entries
-                    .flatten()
-                    .filter_map(|entry| entry.file_name().into_string().ok())
-                    .collect()
-            })
-            .unwrap_or_default();
-        let file_name = super::shortcut_file_name(display_name, &existing);
-        let lnk_path = dir.join(&file_name);
-        write_shortcut_file(&lnk_path, display_name, exe_path, aumid)?;
-        let staging_str = lnk_path.to_string_lossy().to_string();
-        let pidl = match parse_pidl(&staging_str) {
+        if !initialized {
+            return Err(RequestError::NotSubmitted("初始化固定线程失败".into()));
+        }
+        let root = staging_dir().map_err(RequestError::NotSubmitted)?;
+        std::fs::create_dir_all(&root)
+            .map_err(|e| RequestError::NotSubmitted(format!("创建固定暂存目录失败：{e}")))?;
+        // 原子创建独占目录，不覆盖以前可能仍被 Explorer 引用的 .lnk。
+        let dir = root.join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir)
+            .map_err(|e| RequestError::NotSubmitted(format!("创建独占暂存目录失败：{e}")))?;
+        let lnk_path = dir.join(super::shortcut_file_name(display_name, &[]));
+        let cleanup = || {
+            let _ = std::fs::remove_file(&lnk_path);
+            let _ = std::fs::remove_dir(&dir);
+        };
+        if let Err(error) = write_shortcut_file(&lnk_path, display_name, exe_path, aumid) {
+            cleanup();
+            return Err(RequestError::NotSubmitted(error));
+        }
+        let pidl = match parse_pidl(&lnk_path.to_string_lossy()) {
             Ok(pidl) => pidl,
             Err(error) => {
-                let _ = std::fs::remove_file(&lnk_path);
-                return Err(error);
+                cleanup();
+                return Err(RequestError::NotSubmitted(error));
             }
         };
         let result = taskband_pin_modify(None, Some(pidl.0));
         drop(pidl);
-        if let Err(error) = result {
-            let _ = std::fs::remove_file(&lnk_path);
-            return Err(error);
+        // 即使完整列表看起来已复制，也不能排除系统仍引用外部暂存件。
+        // 已尝试、已接受、结果未知均保留；仅可证明没有提交时释放本次独占件。
+        if super::stage_can_cleanup(&result) {
+            cleanup();
         }
-        let mut pinned = false;
-        for _ in 0..10 {
-            std::thread::sleep(std::time::Duration::from_millis(250));
-            if is_pinned_matching(display_name, exe_path, aumid, &staging_str) {
-                pinned = true;
-                break;
-            }
-        }
-        if !pinned {
-            let _ = std::fs::remove_file(&lnk_path);
-            return Err(
-                "当前 Windows 版本限制了程序发起的任务栏固定；请在开始菜单中右键该应用选择「固定到任务栏」"
-                    .into(),
-            );
-        }
-        // Explorer 把快捷方式复制进任务栏目录后，暂存文件即可清理；若仍引用暂存路径则保留。
-        let still_referenced = super::super::taskbar_pins::list_taskbar_pins()
-            .map(|pins| {
-                pins.iter().any(|pin| {
-                    pin.shortcut_path.to_lowercase() == staging_str.to_lowercase()
-                })
-            })
-            .unwrap_or(false);
-        if !still_referenced {
-            let _ = std::fs::remove_file(&lnk_path);
-        }
-        Ok(())
+        result
     }
 
-    pub(super) fn unpin_on_sta(shortcut_path: &str, aumid: &str) -> Result<(), String> {
+    pub(super) fn unpin_on_sta(shortcut_path: &str, aumid: &str) -> Result<(), RequestError> {
         let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
         let _apartment = Apartment(initialized);
+        if !initialized {
+            return Err(RequestError::NotSubmitted("初始化取消固定线程失败".into()));
+        }
         let shortcut = shortcut_path.trim();
         let aumid = aumid.trim();
-        let target = if !shortcut.is_empty() && std::path::Path::new(shortcut).exists() {
+        let target = if !shortcut.is_empty() {
+            if !std::path::Path::new(shortcut).is_file() {
+                return Err(RequestError::NotSubmitted(
+                    "找不到该任务栏固定项的目标快捷方式".into(),
+                ));
+            }
             shortcut.to_string()
         } else if !aumid.is_empty() {
             format!("shell:AppsFolder\\{aumid}")
         } else {
-            return Err("找不到该任务栏固定项的目标快捷方式".into());
+            return Err(RequestError::NotSubmitted(
+                "找不到该任务栏固定项的目标快捷方式".into(),
+            ));
         };
-        let pidl = parse_pidl(&target)?;
+        let pidl = parse_pidl(&target).map_err(RequestError::NotSubmitted)?;
         taskband_pin_modify(Some(pidl.0), None)
+    }
+}
+
+#[cfg(test)]
+mod pin_mutation_tests {
+    use super::*;
+    fn buf(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain([0, 0xffff, 0xffff]).collect()
+    }
+    #[test]
+    fn strict_failed_getter_does_not_become_empty() {
+        let path = buf(r"C:\Fixture\Browser.exe");
+        let empty = buf("");
+        assert_eq!(
+            strict_launch_fields((true, &path), (false, &empty), (true, &empty)),
+            None
+        );
+        assert_eq!(
+            strict_launch_fields((true, &path), (true, &empty), (false, &empty)),
+            None
+        );
+    }
+    #[test]
+    fn strict_explicit_cwd_and_long_args_preserved() {
+        let path = buf(r"C:\Fixture\Browser.exe");
+        let cwd = buf(r"C:\Fixture\not-existing");
+        let args = format!("--profile={}", "甲".repeat(1024));
+        let identity =
+            strict_launch_fields((true, &path), (true, &buf(&args)), (true, &cwd)).unwrap();
+        assert_eq!(identity.args, args);
+        assert_eq!(identity.cwd, r"C:\Fixture\not-existing");
+    }
+    #[test]
+    fn strict_missing_terminator_invalid_utf16_and_relative_rejected() {
+        assert_eq!(complete_utf16(true, &[65, 66]), None);
+        assert_eq!(complete_utf16(true, &[65, 66, 0]), None);
+        assert_eq!(complete_utf16(true, &[0xd800, 0, 0xffff]), None);
+        assert_eq!(complete_utf16(true, &[10, 0, 0xffff]), None);
+        let empty = buf("");
+        for path in [
+            buf(""),
+            buf("Example.exe"),
+            buf("shell:AppsFolder\\foo!App"),
+        ] {
+            assert_eq!(
+                strict_launch_fields((true, &path), (true, &empty), (true, &empty)),
+                None
+            );
+        }
+    }
+    #[test]
+    fn stage_cleanup_only_proven_not_submitted() {
+        assert!(stage_can_cleanup(&Err(RequestError::NotSubmitted(
+            "prep".into()
+        ))));
+        assert!(!stage_can_cleanup(&Ok(())));
+        assert!(!stage_can_cleanup(&Err(RequestError::OutcomeUnknown(
+            "attempt".into()
+        ))));
     }
 }

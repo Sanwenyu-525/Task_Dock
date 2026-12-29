@@ -46,6 +46,8 @@ export interface UseIslandTooltipOptions {
    */
   suppressed?: (anchor: HTMLElement) => boolean;
   delayMs?: number;
+  /** Native lifecycle generation: pending or rendered tips from an earlier generation are invalid. */
+  resetKey?: unknown;
 }
 
 /** 舞台内气泡定位：已测量按锚点中心夹在舞台内，未测量先居中隐藏等首帧尺寸。 */
@@ -72,8 +74,15 @@ export function useIslandTooltip({
   paused = false,
   suppressed,
   delayMs = TIP_DELAY_MS,
+  resetKey,
 }: UseIslandTooltipOptions): IslandTooltipState {
-  const [tip, setTip] = useState<IslandTipAnchor | null>(null);
+  const [rendered, setRendered] = useState<{ generation: unknown; anchor: IslandTipAnchor } | null>(null);
+  const tip = !paused && rendered && Object.is(rendered.generation, resetKey) ? rendered.anchor : null;
+  const resetRef = useRef(resetKey);
+  resetRef.current = resetKey;
+  const setTip = useCallback((anchor: IslandTipAnchor | null) => {
+    setRendered(anchor ? { generation: resetRef.current, anchor } : null);
+  }, []);
   const tipRef = useRef<HTMLDivElement | null>(null);
   const timerRef = useRef<number | null>(null);
   const anchorRef = useRef<HTMLElement | null>(null);
@@ -94,7 +103,13 @@ export function useIslandTooltip({
     clearTimer();
     anchorRef.current = null;
     setTip(null);
-  }, [paused, clearTimer]);
+  }, [paused, clearTimer, setTip]);
+
+  useEffect(() => {
+    clearTimer();
+    anchorRef.current = null;
+    setTip(null);
+  }, [resetKey, clearTimer, setTip]);
 
   useEffect(() => {
     const scope = scopeRef.current;
@@ -121,9 +136,10 @@ export function useIslandTooltip({
         anchorRef.current = null;
         return;
       }
+      const generation = resetRef.current;
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
-        if (pausedRef.current || anchorRef.current !== anchor || !anchor.isConnected) return;
+        if (!Object.is(generation, resetRef.current) || pausedRef.current || anchorRef.current !== anchor || !anchor.isConnected) return;
         if (suppressedRef.current?.(anchor)) {
           anchorRef.current = null;
           return;
@@ -158,7 +174,7 @@ export function useIslandTooltip({
       clearTimer();
       anchorRef.current = null;
     };
-  }, [scopeRef, stageRef, clearTimer, delayMs]);
+  }, [scopeRef, stageRef, clearTimer, delayMs, setTip]);
 
   const size = useElementSize(tipRef, [tip?.text, tip?.anchorDx, tip?.above], { resetWhenEmpty: true });
   const measured = tip !== null && size.w > 0 && size.h > 0;

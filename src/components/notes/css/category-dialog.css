@@ -54,7 +54,7 @@
   align-items: center;
   min-width: 0;
   padding: 6px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
   color: var(--text-primary);
@@ -89,5 +89,5 @@
 
 .note-category-edit {
   padding-top: var(--space-2);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }

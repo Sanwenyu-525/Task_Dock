@@ -107,6 +107,27 @@ pub(crate) fn candidates(
         selected.map(|s| &s.build_link_id),
         selected.map(|s| &s.run_id)
     ])?;
+    decode_candidates(&mut rows, root, feature, false)
+}
+
+/// Only exact task-owned build links, never inferred from feature membership or
+/// the project's current default repository. The digest domain is separate.
+pub(crate) fn candidates_for_task(conn: &Connection, root: &str, task: &str) -> AppResult<Vec<Candidate>> {
+    let mut stmt = conn.prepare(
+        "SELECT d.id,repo.name,o.operation_id,o.result_json,repo.root_path
+         FROM development_lifecycle_operations o
+         JOIN dws_task_links d ON d.project_id=o.workspace_project_id AND d.task_id=?4
+           AND d.dev_project_id=json_extract(o.result_json,'$.snapshot.target.devProjectId')
+           AND d.build_id=json_extract(o.result_json,'$.snapshot.target.buildId')
+         JOIN dev_projects repo ON repo.id=d.dev_project_id
+         WHERE o.workspace_project_id=?1 AND o.actor_id=?2 AND o.action=?3 AND d.build_id<>''
+         ORDER BY o.rowid DESC,d.id LIMIT 21",
+    )?;
+    let mut rows = stmt.query(params![root, Actor::ui().id, super::ACTION, task])?;
+    decode_candidates(&mut rows, root, task, true)
+}
+
+fn decode_candidates(rows: &mut rusqlite::Rows<'_>, root: &str, subject: &str, is_task: bool) -> AppResult<Vec<Candidate>> {
     let mut candidates = Vec::new();
     while let Some(row) = rows.next()? {
         let build_link_id: String = row.get(0)?;
@@ -114,13 +135,16 @@ pub(crate) fn candidates(
         let run: Run = serde_json::from_str(&row.get::<_, String>(3)?)?;
         if run_id != run.operation_id
             || run.snapshot.target.workspace_project_id != root
-            || run.target_binding != "operator_declared"
-            || run.provenance != "operator_imported_report"
+            || !run.valid_source()
         {
             return Err(AppError::Conflict("测试记录与当前验收范围不符".into()));
         }
         let repo: String = row.get(4)?;
-        let digest = request_digest(&(feature, &build_link_id, repo, &run))?;
+        let digest = if is_task {
+            request_digest(&("task-evidence", root, subject, &build_link_id, repo, &run))?
+        } else {
+            request_digest(&(subject, &build_link_id, repo, &run))?
+        };
         let snapshot_digest = request_digest(&run.snapshot)?;
         let super::Snapshot {
             target,
@@ -167,13 +191,42 @@ pub(crate) fn selected(
     feature: &str,
     choice: &Choice,
 ) -> AppResult<Candidate> {
-    candidates(conn, root, feature, Some(choice))?
+    let run = candidates(conn, root, feature, Some(choice))?
         .into_iter()
         .find(|r| r.artifact.choice == *choice)
-        .ok_or_else(|| AppError::Conflict("功能关联、构建来源或测试执行已变化，请重新核对".into()))
+        .ok_or_else(|| {
+            AppError::Conflict("功能关联、构建来源或测试执行已变化，请重新核对".into())
+        })?;
+    if run.artifact.verdict == "pass" {
+        if let Some(last) = super::runner::latest(conn, &run.selection.target)? {
+            if last.snapshot.report.verdict != "pass" || last.operation_id != choice.run_id
+            {
+                return Err(AppError::Conflict(
+                    "请先核对最新自动化测试并选择通过的复测记录".into(),
+                ));
+            }
+        }
+    }
+    Ok(run)
 }
 
 impl Candidate {
+    pub(crate) fn delivery_file(&self, db: &Db) -> AppResult<std::fs::File> {
+        let target = &self.selection.target;
+        let source = super::scope(db, target)?;
+        let (ledger, _) = super::selected_build(
+            &source.repo,
+            &target.dev_project_id,
+            &target.build_id,
+            &target.ledger_digest,
+        )?;
+        Ok(super::safe_file::Directory::open(&ledger)?
+            .child("builds")?
+            .child(&target.build_id)?
+            .child("artifacts")?
+            .file(&target.artifact_name)?)
+    }
+
     // Compare the complete saved snapshot, including the manifest, report bytes,
     // selected assertion results and ledger. Never hash files inside a SQLite transaction.
     pub(crate) fn verify(&self, db: &Db, files: &mut super::VerifiedFiles) -> AppResult<()> {

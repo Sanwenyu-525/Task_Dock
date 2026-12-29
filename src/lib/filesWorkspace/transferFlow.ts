@@ -16,7 +16,9 @@ import {
 import { errorMessage } from "../errors";
 import { isLogged, startTracedOperation } from "../diagnostics";
 import type { MessageKey } from "../../i18n";
-import { showFileJobOutcome, showFsOpOutcome } from "../../components/files/fsOpFeedback";
+import {
+  showFileJobOutcome, showFileJobReceiptIssue, showFsOpOutcome, type FileJobReceiptPhase,
+} from "../../components/files/fsOpFeedback";
 import { invalidateDirs } from "./dirCache";
 import { finishFileJob, registerFileJob } from "./fileJobs";
 import {
@@ -161,6 +163,12 @@ export async function confirmPreviewFlow(
   }
 }
 
+/** 实际提交与终态证据：不把空 report、IPC 异常或本地回调失败混为可安全重试。 */
+export type TransferJobReceipt =
+  | { kind: "not-started" }
+  | { kind: "unknown" }
+  | { kind: "terminal"; job: FileJobSnapshot; report: FsOpReport | null };
+
 export interface RunTransferJobArgs {
   effect: TransferEffect;
   paths: string[];
@@ -181,6 +189,8 @@ export interface RunTransferJobArgs {
   afterJobSettled?: (job: FileJobSnapshot | null, report: FsOpReport | null) => void;
   /** 有 ok 项落地（胶囊 afterSaved 用；报告缺失/取消不触发）。 */
   onTransferred?: (report: FsOpReport) => void;
+  /** 同一剪切批次只按真实提交/终态证据收尾，普通复制不需要该回调。 */
+  onReceipt?: (receipt: TransferJobReceipt) => void;
   /** 整段收尾（完整页：活动通知移除、最近通知集合裁剪）。 */
   onFinalized?: (job: FileJobSnapshot | null, report: FsOpReport | null) => void;
   /** 落地后失效相关目录缓存；缺省 true。胶囊 afterSaved 已刷新目标目录，可传 false 避免重复刷新。 */
@@ -203,15 +213,22 @@ export async function runTransferJob(
   );
   let job: FileJobSnapshot | null = null;
   let report: FsOpReport | null = null;
+  let phase: FileJobReceiptPhase = "before";
+  let receipt: TransferJobReceipt = { kind: "not-started" };
+  const affectedDirs = transferRefreshDirs(paths, targetDir);
+  const refreshAffected = () => invalidateDirs(affectedDirs);
   try {
     op.stage("job");
     // 后端是标准 fsops 任务：状态、进度与取消全部来自 JobRegistry / 事件；外层不再套前端并发槽。
     const start = effect === "copy" ? fsCopyJobStart : fsMoveJobStart;
     args.beforeJobStart?.();
     try {
+      phase = "start";
+      receipt = { kind: "unknown" };
       job = decisions
         ? await start(paths, targetDir, strategy, op.id, traceId, decisions)
         : await start(paths, targetDir, strategy, op.id, traceId);
+      phase = "finish";
     } finally {
       args.afterJobStartSettled?.();
     }
@@ -230,16 +247,21 @@ export async function runTransferJob(
     }
     registerFileJob(job);
     const finished = await finishFileJob(job.id);
-    report = finished.report;
     const final = finished.job;
-    if (args.invalidate !== false) {
-      invalidateDirs(transferRefreshDirs(paths, targetDir));
-    }
-    args.afterJobSettled?.(final, report);
+    phase = "settled";
     if (!final) {
-      showFileJobOutcome({ effect, job: null, t, showToast });
+      // 即使成功时由调用方自行刷新（invalidate=false），未知结果也必须对账；
+      // 不将未确认报告交给清理源选择/剪贴板的回调。
+      showFileJobReceiptIssue({ phase: "finish", refresh: refreshAffected, t, showToast });
+      args.afterJobSettled?.(null, null);
       return { job: null, report: null };
     }
+    report = finished.report;
+    receipt = { kind: "terminal", job: final, report };
+    if (args.invalidate !== false) {
+      refreshAffected();
+    }
+    args.afterJobSettled?.(final, report);
     if (final.status === "cancelled" || final.status === "cancelling") {
       showFileJobOutcome({ effect, job: final, t, showToast });
       return { job: final, report };
@@ -264,10 +286,12 @@ export async function runTransferJob(
   } catch (e) {
     // IPC 抛错已由 invokeCommand 归属并 markLogged；只有未被归属的错误才补一条终态，不重复上报。
     if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
-    showToast(errorMessage(e), { kind: "error" });
+    const unknown = showFileJobReceiptIssue({ phase, cause: e, refresh: refreshAffected, t, showToast });
+    if (phase === "start" && !unknown) receipt = { kind: "not-started" };
     return { job: null, report: null };
   } finally {
-    args.onFinalized?.(job, report);
+    try { args.onReceipt?.(receipt); }
+    finally { args.onFinalized?.(job, report); }
   }
 }
 

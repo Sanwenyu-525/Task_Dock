@@ -121,6 +121,9 @@ export function NovelSourcesToolbar({
               {scan.budgetExceeded && (
                 <span className="novel-sources-warn">已触发扫描预算，结果可能不完整</span>
               )}
+              {scan.errorCode === "source_walk_incomplete" && (
+                <span className="novel-sources-warn">部分目录读取失败，未核实索引已保留</span>
+              )}
             </span>
           )}
         </div>

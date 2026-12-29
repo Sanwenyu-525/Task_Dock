@@ -2,6 +2,43 @@
 //! 由 `server/mod.rs` 汇总；跨领域共享项见父模块。
 
 use super::*;
+use crate::mobile_sync::sync::{pull_with_remote_permit,apply_push_with_remote_permit,permit_rejection,PermitRejection};
+
+pub(super) fn guard_response(error:&AppError)->Option<Response<Full<Bytes>>> {
+    match permit_rejection(error)? {
+        PermitRejection::Unauthorized=>Some(api_error(StatusCode::UNAUTHORIZED,"unauthorized","设备令牌无效或已被撤销")),
+        PermitRejection::Disabled=>Some(api_error(StatusCode::FORBIDDEN,"sync_disabled","手机同步已关闭")),
+        PermitRejection::Retry=>{
+            let mut response=api_error(StatusCode::SERVICE_UNAVAILABLE,"sync_epoch_changed","同步数据正在恢复或版本已变化，请重试");
+            response.headers_mut().insert("Retry-After",hyper::header::HeaderValue::from_static("1"));
+            Some(response)
+        }
+    }
+}
+
+// Deterministic one-shot pause for a uniquely identified fixture peer only.
+#[cfg(test)]
+type AuthPause = (tokio::sync::oneshot::Sender<()>, tokio::sync::oneshot::Receiver<()>);
+#[cfg(test)]
+fn auth_pauses() -> &'static Mutex<HashMap<String, AuthPause>> {
+    static PAUSES: std::sync::OnceLock<Mutex<HashMap<String, AuthPause>>> = std::sync::OnceLock::new();
+    PAUSES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+#[cfg(test)]
+pub(crate) fn register_sync_auth_pause(device_id: &str) -> (tokio::sync::oneshot::Receiver<()>, tokio::sync::oneshot::Sender<()>) {
+    let (reached_tx, reached_rx) = tokio::sync::oneshot::channel();
+    let (resume_tx, resume_rx) = tokio::sync::oneshot::channel();
+    assert!(auth_pauses().lock().unwrap().insert(device_id.to_owned(), (reached_tx,resume_rx)).is_none());
+    (reached_rx,resume_tx)
+}
+#[cfg(test)]
+async fn pause_after_sync_auth(device_id: &str) {
+    let pause = auth_pauses().lock().unwrap().remove(device_id);
+    if let Some((reached,resume)) = pause {
+        let _ = reached.send(());
+        let _ = tokio::time::timeout(Duration::from_secs(10),resume).await;
+    }
+}
 
 /// 解析 `since` / `limit` / `entities`；非法值按默认值处理，不把解析细节回给客户端。
 ///
@@ -28,7 +65,7 @@ pub(crate) fn parse_pull_query(query: Option<&str>) -> (i64, usize, Vec<String>)
                     let decoded = value.replace("%2C", ",").replace("%2c", ",");
                     for item in decoded.split(',') {
                         let name = item.trim();
-                        if crate::mobile_sync::novel_sync::is_entity(name)
+                        if (crate::mobile_sync::novel_sync::is_entity(name) || name == "novel_annotation")
                             && !entities.iter().any(|existing| existing == name)
                         {
                             entities.push(name.to_string());
@@ -52,20 +89,21 @@ pub(crate) async fn handle_changes(
         Ok(permit) => permit,
         Err(response) => return response,
     };
-    let (device, token_hash) = match authenticate_request(&req, &ctx, peer).await {
+    let permit = match authenticate_sync_request(&req, &ctx, peer).await {
         Ok(value) => value,
         Err(response) => return response,
     };
+    #[cfg(test)]
+    pause_after_sync_auth(permit.device_id()).await;
     // 链路 trace 在鉴权之后解析：trace 不参与设备信任判断，只做诊断关联。
-    let trace = resolve_session_trace(&ctx.trace_sessions, &device.id, None);
+    let trace = resolve_session_trace(&ctx.trace_sessions, permit.device_id(), None);
     let (since, limit, entities) = parse_pull_query(req.uri().query());
     let db = ctx.db.clone();
     let trace_for_task = trace.clone();
+    let key = derive_key(permit.token_hash());
     let result = tokio::task::spawn_blocking(move || {
-        pull_with_entities(&db, since, limit, Some(&trace_for_task), &entities)
-    })
-    .await;
-    let key = derive_key(&token_hash);
+        pull_with_remote_permit(&db,since,limit,Some(&trace_for_task),&entities,&permit)
+    }).await;
 
     match result {
         Ok(Ok(page)) => {
@@ -102,6 +140,7 @@ pub(crate) async fn handle_changes(
             }
         }
         Ok(Err(error)) => {
+            if let Some(response)=guard_response(&error) { return response; }
             crate::diagnostics::event(
                 crate::diagnostics::DiagLevel::Warn,
                 "mobile_sync",
@@ -148,15 +187,17 @@ pub(crate) async fn handle_ops(
         Ok(permit) => permit,
         Err(response) => return response,
     };
-    let (device, token_hash) = match authenticate_request(&req, &ctx, peer).await {
+    let permit = match authenticate_sync_request(&req, &ctx, peer).await {
         Ok(value) => value,
         Err(response) => return response,
     };
+    #[cfg(test)]
+    pause_after_sync_auth(permit.device_id()).await;
     let body = match read_body(req, SYNC_MAX_BODY).await {
         Ok(body) => body,
         Err(response) => return response,
     };
-    let key = derive_key(&token_hash);
+    let key = derive_key(permit.token_hash());
     let envelope: serde_json::Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(_) => {
@@ -185,7 +226,7 @@ pub(crate) async fn handle_ops(
             )
         }
     };
-    if request.device_id != device.id {
+    if request.device_id != permit.device_id() {
         return api_error(
             StatusCode::FORBIDDEN,
             "permission_denied",
@@ -199,13 +240,12 @@ pub(crate) async fn handle_ops(
     // 鉴权与设备身份确认后才解析链路 trace：外部传入值经 validate_external_id
     // 校验，非法丢弃并沿用/生成会话 trace；trace 不参与任何鉴权判断。
     let incoming_trace = request.trace_id.clone();
-    let trace = resolve_session_trace(&ctx.trace_sessions, &device.id, incoming_trace.as_deref());
+    let trace = resolve_session_trace(&ctx.trace_sessions, permit.device_id(), incoming_trace.as_deref());
     let db = ctx.db.clone();
-    let device_id = device.id.clone();
     let ops = request.ops;
     let trace_for_task = trace.clone();
     let result = tokio::task::spawn_blocking(move || {
-        apply_push_with_trace(&db, &device_id, &ops, Some(&trace_for_task))
+        apply_push_with_remote_permit(&db,&ops,Some(&trace_for_task),&permit)
     })
     .await;
     match result {
@@ -247,6 +287,7 @@ pub(crate) async fn handle_ops(
             }
         }
         Ok(Err(error)) => {
+            if let Some(response)=guard_response(&error) { return response; }
             crate::diagnostics::event(
                 crate::diagnostics::DiagLevel::Warn,
                 "mobile_sync",

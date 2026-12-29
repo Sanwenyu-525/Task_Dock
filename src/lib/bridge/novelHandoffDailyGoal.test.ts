@@ -5,6 +5,7 @@ const invokeCommand = vi.hoisted(() => vi.fn());
 vi.mock("../errors", () => ({ invokeCommand }));
 
 import {
+  novelChapterSaveContent,
   novelDailyGoalGet,
   novelDailyGoalRecordDesktop,
   novelDailyGoalSet,
@@ -16,6 +17,16 @@ describe("novel handoff / daily goal bridge", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     invokeCommand.mockResolvedValue({});
+  });
+
+  it("opts the desktop manuscript bridge into the atomic counter and preserves its typed response", async () => {
+    const result = { chapter: { id: "c1" }, dailyGoal: { projectId: "p1", snapshotPublication: "pending" } };
+    invokeCommand.mockResolvedValueOnce(result);
+    expect(await novelChapterSaveContent("c1", "正文", "sha-1")).toBe(result);
+    expect(invokeCommand).toHaveBeenCalledWith("novel_chapter_save_content", {
+      id: "c1", content: "正文", expectedSha256: "sha-1", recordDailyProgress: true,
+    });
+    expect(invokeCommand).toHaveBeenCalledTimes(1);
   });
 
   it("uses the contracted snake_case commands and camelCase args", async () => {

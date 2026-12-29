@@ -366,3 +366,226 @@ fn restore_respects_ownership_archive_gate_and_explicit_activation() {
         Err(AppError::Validation(_))
     ));
 }
+
+fn whole_plan_detach_fixture() -> Db {
+    let db = Db::open_in_memory().unwrap();
+    db.with_transaction(|conn| {
+        conn.execute_batch(
+            "INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at)
+                 VALUES ('detach-root','Dev','development','active','t0','t0'),('detach-other','Other','development','active','t0','t0');
+             INSERT INTO planning_projects(id,name,workspace_project_id,archived,is_active,created_at,updated_at)
+                 VALUES ('detach-old','History','detach-root',1,0,'t0','t0'),('detach-current','Current','detach-root',0,1,'t0','t0'),
+                        ('detach-external','Outside','detach-other',0,1,'t0','t0');
+             UPDATE workspace_projects SET active_plan_id='detach-current' WHERE id='detach-root';
+             UPDATE workspace_projects SET active_plan_id='detach-external' WHERE id='detach-other';
+             INSERT INTO planning_milestones(id,project_id,name,kind,created_at,updated_at)
+                 VALUES ('detach-phase','detach-old','Old phase','phase','t0','t0'),
+                        ('detach-keep','detach-current','Current phase','phase','t0','t0'),
+                        ('detach-x-phase','detach-external','Other phase','phase','t0','t0');
+             INSERT INTO project_capabilities(id,name,created_at,updated_at)
+                 VALUES ('detach-cap','Capability','t0','t0'),('detach-cap-bad','Legacy','t0','t0'),('detach-cap-keep','Keep','t0','t0');
+             INSERT INTO project_capability_requirements(id,project_id,capability_id,phase_id,status,impact,created_at,updated_at,revision)
+                 VALUES ('detach-req','detach-root','detach-cap','detach-phase','open','Original','t0','t0',3),
+                        ('detach-req-bad','detach-root','detach-cap-bad','missing-phase','open','Legacy','t0','t0',11),
+                        ('detach-req-keep','detach-root','detach-cap-keep','detach-keep','open','Keep','t0','t0',7),
+                        ('detach-req-external','detach-other','detach-cap','detach-x-phase','open','Outside','t0','t0',5);
+             INSERT INTO project_deliverables(id,project_id,phase_id,title,target_path,status,evidence,produced_at,accepted_at,created_at,updated_at,revision,submitted_at,review_note)
+                 VALUES ('detach-del','detach-root','detach-phase','Editable','artifact','planned','Original',NULL,NULL,'t0','t0',4,NULL,''),
+                        ('detach-accepted','detach-root','detach-phase','Accepted','proof','accepted','Proof','t0','t0','t0','t0',8,'t0','Reviewer note'),
+                        ('detach-del-bad','detach-root','missing-phase','Legacy','legacy','planned','Legacy',NULL,NULL,'t0','t0',12,NULL,''),
+                        ('detach-del-keep','detach-root','detach-keep','Keep','keep','planned','Keep',NULL,NULL,'t0','t0',6,NULL,''),
+                        ('detach-del-external','detach-other','detach-x-phase','Outside','outside','planned','Outside',NULL,NULL,'t0','t0',9,NULL,'');
+             INSERT INTO project_events(id,project_id,kind,summary,payload_json,created_at)
+                 VALUES ('detach-history','detach-root','deliverable_accepted','Accepted proof','{}','t0');"
+        )?;
+        Ok(())
+    }).unwrap();
+    db
+}
+
+fn whole_plan_detach_snapshot(db: &Db) -> Vec<Vec<Vec<rusqlite::types::Value>>> {
+    db.with_read(|conn| {
+        let mut snapshot = Vec::new();
+        for table in [
+            "workspace_projects",
+            "planning_projects",
+            "planning_milestones",
+            "project_capabilities",
+            "project_capability_requirements",
+            "project_deliverables",
+            "project_events",
+            "task_plan_links",
+            "workspace_task_links",
+            "plan_dependencies",
+        ] {
+            let mut stmt = conn.prepare(&format!("SELECT * FROM {table} ORDER BY 1,2"))?;
+            let n = stmt.column_count();
+            let rows = stmt.query_map([], |row| {
+                (0..n)
+                    .map(|i| row.get(i))
+                    .collect::<rusqlite::Result<Vec<rusqlite::types::Value>>>()
+            })?;
+            snapshot.push(rows.collect::<rusqlite::Result<Vec<_>>>()?);
+        }
+        Ok(snapshot)
+    })
+    .unwrap()
+}
+
+fn detach_phase_and_revision(db: &Db, table: &str, id: &str) -> (Option<String>, i64) {
+    db.with_read(|conn| {
+        Ok(conn.query_row(
+            &format!("SELECT phase_id,revision FROM {table} WHERE id=?1"),
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
+    })
+    .unwrap()
+}
+
+#[test]
+fn whole_plan_delete_invalidates_stale_detached_requirement_and_deliverable_edits() {
+    let db = whole_plan_detach_fixture();
+    delete_plan(&db, "detach-old").unwrap();
+
+    let stale_req = CapabilityRequirementPatch {
+        expected_revision: 3,
+        necessity: None,
+        target_level: None,
+        assessment_level: None,
+        status: None,
+        impact: Some("Stale impact".into()),
+        alternative: None,
+        phase_id: Some(Some("detach-keep".into())),
+        sort_order: None,
+    };
+    let stale_del = DeliverablePatch {
+        expected_revision: 4,
+        title: Some("Stale title".into()),
+        kind: None,
+        phase_id: Some(Some("detach-keep".into())),
+        target_path: None,
+        external_url: None,
+        evidence: None,
+        sort_order: None,
+    };
+    let before = whole_plan_detach_snapshot(&db);
+    assert!(matches!(
+        db.with_transaction(|conn| update_capability_requirement_tx(
+            conn,
+            "detach-root",
+            "detach-req",
+            &stale_req
+        )),
+        Err(AppError::Conflict(_))
+    ));
+    assert!(matches!(
+        db.with_transaction(|conn| update_deliverable_tx(
+            conn,
+            "detach-root",
+            "detach-del",
+            &stale_del
+        )),
+        Err(AppError::Conflict(_))
+    ));
+    assert_eq!(before, whole_plan_detach_snapshot(&db));
+    for (table, id, phase, rev) in [
+        ("project_capability_requirements", "detach-req", None, 4),
+        (
+            "project_capability_requirements",
+            "detach-req-bad",
+            None,
+            12,
+        ),
+        (
+            "project_capability_requirements",
+            "detach-req-keep",
+            Some("detach-keep"),
+            7,
+        ),
+        (
+            "project_capability_requirements",
+            "detach-req-external",
+            Some("detach-x-phase"),
+            5,
+        ),
+        ("project_deliverables", "detach-del", None, 5),
+        ("project_deliverables", "detach-accepted", None, 9),
+        ("project_deliverables", "detach-del-bad", None, 13),
+        (
+            "project_deliverables",
+            "detach-del-keep",
+            Some("detach-keep"),
+            6,
+        ),
+        (
+            "project_deliverables",
+            "detach-del-external",
+            Some("detach-x-phase"),
+            9,
+        ),
+    ] {
+        assert_eq!(
+            detach_phase_and_revision(&db, table, id),
+            (phase.map(str::to_string), rev)
+        );
+    }
+    let accepted=db.with_read(|conn| {
+        conn.query_row(
+            "SELECT status,evidence,review_note FROM project_deliverables WHERE id='detach-accepted'",
+            [],
+            |row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?))
+        ).map_err(AppError::from)
+    }).unwrap();
+    assert_eq!(
+        accepted,
+        ("accepted".into(), "Proof".into(), "Reviewer note".into())
+    );
+    let current = db
+        .with_read(|conn| {
+            Ok(conn.query_row(
+                "SELECT active_plan_id FROM workspace_projects WHERE id='detach-root'",
+                [],
+                |row| row.get::<_, String>(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(current, "detach-current");
+
+    let fresh_req = CapabilityRequirementPatch {
+        expected_revision: 4,
+        ..stale_req
+    };
+    let fresh_del = DeliverablePatch {
+        expected_revision: 5,
+        ..stale_del
+    };
+    let req = db
+        .with_transaction(|conn| {
+            update_capability_requirement_tx(conn, "detach-root", "detach-req", &fresh_req)
+        })
+        .unwrap();
+    let del = db
+        .with_transaction(|conn| {
+            update_deliverable_tx(conn, "detach-root", "detach-del", &fresh_del)
+        })
+        .unwrap();
+    assert_eq!(req.phase_id.as_deref(), Some("detach-keep"));
+    assert_eq!(del.phase_id.as_deref(), Some("detach-keep"));
+}
+
+#[test]
+fn whole_plan_delete_rolls_back_detach_revisions_on_final_failure() {
+    let db = whole_plan_detach_fixture();
+    db.with_transaction(|conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER reject_detach_delete BEFORE DELETE ON planning_projects
+            WHEN OLD.id='detach-old' BEGIN SELECT RAISE(ABORT,'Injected deletion failure'); END;",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let before = whole_plan_detach_snapshot(&db);
+    assert!(delete_plan(&db, "detach-old").is_err());
+    assert_eq!(before, whole_plan_detach_snapshot(&db));
+}

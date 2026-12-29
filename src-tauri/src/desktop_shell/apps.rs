@@ -11,11 +11,12 @@ use serde::Serialize;
 
 use crate::db::Db;
 use crate::error::AppResult;
-use crate::navigation::target_resolver::{list_targets, NavTargetRow};
+use crate::navigation::target_resolver::{list_targets_conn, NavTargetRow};
 
+use super::pin_order::{self, PinOrderSnapshot};
 use super::pinyin_keys::{pinyin_full, pinyin_initials};
 use super::running::{self, RunningSnapshot};
-use super::taskbar_pins::{self, pin_target_id, TaskbarPin};
+use super::taskbar_pins::{self, pin_target_id, PinSource, TaskbarPin, TaskbarPinsRead};
 
 /// 回退到应用库收藏时，「已固定」网格上限（多余的在菜单内滚动）。
 /// 读取 Windows 任务栏固定项时不截断，保持与 Windows 固定列表数量一致。
@@ -27,13 +28,23 @@ pub const RECENT_LIMIT: usize = 4;
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ShellWindowInfo {
     pub hwnd: isize,
+    pub pid: u32,
+    pub class_name: String,
     pub title: String,
     pub is_foreground: bool,
     pub is_minimized: bool,
 }
 
+/// Server-only runtime association. A launch identity (native link, AUMID,
+/// argument-specific shortcut, bound-window library target) is not proof that
+/// any process sharing its executable/name belongs to that entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WindowAssociation { Exe, ExactHwnd, Delegated }
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ShellApp {
+    #[serde(skip)]
+    pub(super) window_association: WindowAssociation,
     pub target_id: String,
     pub display_name: String,
     /// 真实可执行文件路径（空字符串表示只有快捷方式或 UWP 打包应用，没有可直启的 exe）。
@@ -70,6 +81,10 @@ pub struct DesktopShellApps {
     /// 全部应用目标（搜索范围；含未匹配应用库的 Windows 固定项）。
     pub all: Vec<ShellApp>,
     pub total_apps: usize,
+    /// 真实固定项来源；仅 ShellComplete 可认定原生列表完整（包括可信空）。
+    pub pin_source: PinSource,
+    pub dock_order_snapshot: PinOrderSnapshot,
+    pub start_order_snapshot: PinOrderSnapshot,
 }
 
 /// 为一个应用目标生成检索键（全部小写、去重、保持稳定顺序）。
@@ -94,7 +109,11 @@ pub fn build_search_keys(display_name: &str, exe_path: &str, category: &str) -> 
 }
 
 fn to_shell_app(row: &NavTargetRow, snapshot: &RunningSnapshot) -> ShellApp {
+    let window_association = if is_ordinary_library_target(row) {
+        classic_window_association(&row.exe_path, &row.launch_args, &row.working_dir, &row.app_user_model_id)
+    } else { WindowAssociation::Delegated };
     ShellApp {
+        window_association,
         target_id: row.id.clone(),
         display_name: row.display_name.clone(),
         exe_path: row.exe_path.clone(),
@@ -104,8 +123,8 @@ fn to_shell_app(row: &NavTargetRow, snapshot: &RunningSnapshot) -> ShellApp {
         search_keys: build_search_keys(&row.display_name, &row.exe_path, &row.category),
         last_used_at: row.last_used_at.clone(),
         use_count: row.use_count,
-        running: running::is_app_running(snapshot, &row.exe_path),
-        is_foreground: running::is_app_foreground(snapshot, &row.exe_path),
+        running: window_association == WindowAssociation::Exe && running::is_app_running(snapshot, &row.exe_path),
+        is_foreground: window_association == WindowAssociation::Exe && running::is_app_foreground(snapshot, &row.exe_path),
         is_pinned: false,
         windows: Vec::new(),
     }
@@ -118,32 +137,54 @@ fn normalize_exe_path(raw: &str) -> String {
         .to_ascii_lowercase()
 }
 
+fn is_ordinary_library_target(row: &NavTargetRow) -> bool {
+    matches!(row.shortcut_kind.as_str(), "" | "app") && row.bound_window_identity.is_none()
+}
+
+/// Classic executable windows can be grouped only when the launch is not
+/// argument/profile-specific, not an AUMID/shared host, and the starting
+/// directory is either unspecified or the executable's ordinary directory.
+fn classic_window_association(exe: &str, args: &str, working_dir: &str, aumid: &str) -> WindowAssociation {
+    if !super::running_apps::pin_allows_exe_focus(args, exe) || !aumid.trim().is_empty()
+        || super::running_apps::is_frame_host(exe) { return WindowAssociation::Delegated; }
+    let path = normalize_exe_path(exe);
+    let full = path.as_bytes().get(0).is_some_and(u8::is_ascii_alphabetic)
+        && path.as_bytes().get(1) == Some(&b':') && path.as_bytes().get(2) == Some(&b'\\');
+    if !full && !path.starts_with("\\\\") { return WindowAssociation::Delegated; }
+    let start = normalize_exe_path(working_dir);
+    if !start.is_empty() && path.rsplit_once('\\').map(|(parent, _)| parent) != Some(start.as_str()) {
+        return WindowAssociation::Delegated;
+    }
+    WindowAssociation::Exe
+}
+
+pub(super) fn pin_window_association(pin: &TaskbarPin) -> WindowAssociation {
+    classic_window_association(&pin.exe_path, &pin.launch_args, &pin.working_dir, &pin.app_user_model_id)
+}
+
 fn find_target_for_pin<'a>(pin: &TaskbarPin, apps: &'a [NavTargetRow]) -> Option<&'a NavTargetRow> {
-    // UWP / MSIX 打包应用固定项：按 AppUserModelID 匹配应用库登记的同款应用。
+    // Always retain an argument-bearing .lnk's original launch identity. A
+    // generic library target with the same exe would lose its launch arguments.
+    if !pin.launch_args.trim().is_empty() { return None; }
     let pin_aumid = pin.app_user_model_id.trim().to_lowercase();
-    if !pin_aumid.is_empty() {
-        if let Some(row) = apps
-            .iter()
-            .find(|row| row.app_user_model_id.trim().to_lowercase() == pin_aumid)
-        {
-            return Some(row);
-        }
-    }
     let pin_exe = normalize_exe_path(&pin.exe_path);
-    if !pin_exe.is_empty() {
-        if let Some(row) = apps
-            .iter()
-            .find(|row| normalize_exe_path(&row.exe_path) == pin_exe)
-        {
-            return Some(row);
+    let pin_dir = normalize_exe_path(&pin.working_dir);
+    let mut exact = apps.iter().filter(|row| {
+        if !is_ordinary_library_target(row) || !row.launch_args.trim().is_empty() { return false; }
+        if !pin_aumid.is_empty() {
+            // The packaged collector has no .lnk arguments; retain the established exact AUMID match.
+            return pin_dir.is_empty() && row.working_dir.trim().is_empty()
+                && row.app_user_model_id.trim().to_lowercase() == pin_aumid;
         }
-    }
-    let pin_name = pin.display_name.trim().to_lowercase();
-    if pin_name.is_empty() {
-        return None;
-    }
-    apps.iter()
-        .find(|row| row.display_name.trim().to_lowercase() == pin_name)
+        // No display-name fallback, no path-only alias that drops working_dir.
+        pin_window_association(pin) == WindowAssociation::Exe && row.app_user_model_id.trim().is_empty()
+            && normalize_exe_path(&row.exe_path) == pin_exe
+            && normalize_exe_path(&row.working_dir) == pin_dir
+    });
+    let matched = exact.next()?;
+    // Multiple library rows with equivalent launch identity are not a unique
+    // alias. Preserve the native pin rather than guess which row to invoke.
+    exact.next().is_none().then_some(matched)
 }
 
 fn append_search_keys(keys: &mut Vec<String>, term: &str) {
@@ -216,7 +257,9 @@ fn pin_to_shell_app(pin: &TaskbarPin, snapshot: &RunningSnapshot) -> ShellApp {
     let display_name = pin_friendly_name(pin);
     let mut search_keys = build_search_keys(&display_name, &pin.exe_path, &category);
     append_pin_search_aliases(&mut search_keys, pin, &display_name);
+    let window_association = pin_window_association(pin);
     ShellApp {
+        window_association,
         target_id: pin_target_id(&pin.key),
         display_name,
         exe_path: pin.exe_path.clone(),
@@ -226,9 +269,8 @@ fn pin_to_shell_app(pin: &TaskbarPin, snapshot: &RunningSnapshot) -> ShellApp {
         favorite: true,
         last_used_at: None,
         use_count: 0,
-        running: !pin.exe_path.is_empty() && running::is_app_running(snapshot, &pin.exe_path),
-        is_foreground: !pin.exe_path.is_empty()
-            && running::is_app_foreground(snapshot, &pin.exe_path),
+        running: window_association == WindowAssociation::Exe && running::is_app_running(snapshot, &pin.exe_path),
+        is_foreground: window_association == WindowAssociation::Exe && running::is_app_foreground(snapshot, &pin.exe_path),
         is_pinned: true,
         windows: Vec::new(),
     }
@@ -272,13 +314,36 @@ pub fn shell_apps_from_targets_with_running(
     shell_apps_from_targets_with_running_and_pins(targets, snapshot, None)
 }
 
-/// 纯函数：由应用目标列表 + 运行态快照 + Windows 任务栏固定项派生壳层清单。
-/// `pins = None` 表示任务栏固定目录不可用，回退到应用库收藏；`Some(list)` 则严格按
-/// Windows 固定项顺序输出（不截断数量）。
+/// 纯函数兼容入口：调用方只提供快捷方式列表时不能声称来自完整原生枚举。
 pub fn shell_apps_from_targets_with_running_and_pins(
     targets: Vec<NavTargetRow>,
     snapshot: &RunningSnapshot,
     pins: Option<&[TaskbarPin]>,
+) -> DesktopShellApps {
+    let source = if pins.is_some() {
+        PinSource::Unknown
+    } else {
+        PinSource::LibraryFallback
+    };
+    derive_shell_apps(targets, snapshot, pins, source)
+}
+
+/// 生产入口：来源由真实 collector 提供，映射漏项自动降级为部分读取。
+pub(super) fn shell_apps_from_pin_read(
+    targets: Vec<NavTargetRow>,
+    snapshot: &RunningSnapshot,
+    read: Option<&TaskbarPinsRead>,
+) -> DesktopShellApps {
+    let source = read.map_or(PinSource::LibraryFallback, |result| result.source);
+    let pins = read.map(|result| result.pins.as_slice());
+    derive_shell_apps(targets, snapshot, pins, source)
+}
+
+fn derive_shell_apps(
+    targets: Vec<NavTargetRow>,
+    snapshot: &RunningSnapshot,
+    pins: Option<&[TaskbarPin]>,
+    source: PinSource,
 ) -> DesktopShellApps {
     let mut apps: Vec<NavTargetRow> = targets
         .into_iter()
@@ -319,13 +384,12 @@ pub fn shell_apps_from_targets_with_running_and_pins(
                     if !pin.app_user_model_id.is_empty() {
                         app.app_user_model_id = pin.app_user_model_id.clone();
                     }
-                    // 快捷方式解析出的真实 exe 可能比应用库登记的启动器/旧路径更准确
-                    // （例如钉钉：库内是 launcher，固定快捷方式指向 main\current_new\DingTalk.exe）。
-                    if !pin.exe_path.is_empty() {
-                        app.exe_path = pin.exe_path.clone();
-                        app.running = running::is_app_running(snapshot, &pin.exe_path);
-                        app.is_foreground = running::is_app_foreground(snapshot, &pin.exe_path);
-                    }
+                    // A verified native alias shares only proven runtime association.
+                    // Do not substitute a name-matched executable or promote an AUMID to an exe group.
+                    app.window_association = pin_window_association(pin);
+                    if !pin.exe_path.is_empty() { app.exe_path = pin.exe_path.clone(); }
+                    app.running = app.window_association == WindowAssociation::Exe && running::is_app_running(snapshot, &app.exe_path);
+                    app.is_foreground = app.window_association == WindowAssociation::Exe && running::is_app_foreground(snapshot, &app.exe_path);
                     let friendly = app.display_name.clone();
                     append_pin_search_aliases(&mut app.search_keys, pin, &friendly);
                     out.push(app);
@@ -357,25 +421,36 @@ pub fn shell_apps_from_targets_with_running_and_pins(
     all.extend(sample_pins);
     let total_apps = all.len();
 
+    let unique = pinned.iter().map(|app| &app.target_id).collect::<HashSet<_>>().len() == pinned.len();
+    let pin_source = source.after_projection(
+        pins.map_or(0, <[TaskbarPin]>::len),
+        pinned.len(),
+        unique,
+    );
+    let active_ids = pinned.iter().map(|app| app.target_id.clone()).collect::<Vec<_>>();
+    let order_snapshot = PinOrderSnapshot::read_only(pin_source, active_ids);
     DesktopShellApps {
         dock,
         pinned,
         recent,
         all,
         total_apps,
+        pin_source,
+        dock_order_snapshot: order_snapshot.clone(),
+        start_order_snapshot: order_snapshot,
     }
 }
 
-/// 查询本机应用库与 Windows 任务栏固定项并派生壳层清单。
+/// 原生只读扫描在数据库锁外；查询应用库、映射与读取两个表面的排序修订使用同一数据库连接。
 pub fn shell_apps(db: &Db) -> AppResult<DesktopShellApps> {
-    let targets = list_targets(db, false)?;
     let snapshot = running::snapshot();
-    let pins = taskbar_pins::list_taskbar_pins();
-    Ok(shell_apps_from_targets_with_running_and_pins(
-        targets,
-        &snapshot,
-        pins.as_deref(),
-    ))
+    let pins = taskbar_pins::read_taskbar_pins(false);
+    db.with_conn(|conn| {
+        let targets = list_targets_conn(conn, false)?;
+        let mut apps = shell_apps_from_pin_read(targets, &snapshot, pins.as_ref());
+        pin_order::apply_saved_orders(conn, &mut apps)?;
+        Ok(apps)
+    })
 }
 
 #[cfg(test)]
@@ -500,20 +575,67 @@ mod tests {
         assert_eq!(apps.pinned.len(), 13);
         // Dock 展示全部固定项（不再按旧上限 8 截断）。
         assert_eq!(apps.dock.len(), 13);
-        assert_eq!(apps.dock[0].target_id, "wechat");
+        assert_eq!(apps.dock[0].target_id, "winpin:微信.lnk");
         assert_eq!(apps.dock[12].target_id, "winpin:Extra9.lnk");
         assert!(apps.dock.iter().all(|app| app.is_pinned));
-        // exe 路径大小写不同也能匹配应用库目标；目标名回退到应用库显示名与 target_id。
-        assert_eq!(apps.pinned[0].target_id, "wechat");
+        // Old expectation collapsed args-WeChat and same-name different-path DingTalk.
+        // Preserve real native launch identities instead; ordinary exact exe is tested separately.
+        assert_eq!(apps.pinned[0].target_id, "winpin:微信.lnk");
         assert_eq!(apps.pinned[0].display_name, "微信");
-        assert_eq!(apps.pinned[1].target_id, "ding");
+        assert_eq!(apps.pinned[0].window_association, WindowAssociation::Delegated);
+        assert_eq!(apps.pinned[1].target_id, "winpin:钉钉.lnk");
         // 未匹配应用库的快捷方式使用 winpin: 合成 id，并进入搜索范围。
         assert_eq!(apps.pinned[2].target_id, "winpin:Visual Studio Code.lnk");
         assert!(apps.pinned[2].search_keys.iter().any(|key| key == "vscode"));
         assert!(apps.pinned[2].search_keys.iter().any(|key| key == "visualstudiocode"));
         assert!(apps.pinned[2].search_keys.iter().any(|key| key == "vsc"));
         assert!(apps.all.iter().any(|a| a.target_id == "winpin:Visual Studio Code.lnk"));
-        assert_eq!(apps.total_apps, 13);
+        assert_eq!(apps.total_apps, 15);
+    }
+
+    fn fixture_pin(key: &str, exe: &str, args: &str, working_dir: &str) -> TaskbarPin {
+        TaskbarPin { key: key.into(), shortcut_path: format!(r"C:\Pins\{key}"), display_name: "Editor".into(),
+            exe_path: exe.into(), launch_args: args.into(), working_dir: working_dir.into(), app_user_model_id: String::new() }
+    }
+
+    #[test]
+    fn plain_pin_reuses_unique_exact_exe_but_not_name_or_bound_window_shortcut() {
+        let row = target("editor", "Editor", true, None, 1);
+        let pin = fixture_pin("Editor.lnk", r"c:/apps/EDITOR.exe", "", "");
+        let apps = shell_apps_from_targets_with_running_and_pins(vec![row.clone()], &RunningSnapshot::default(), Some(&[pin.clone()]));
+        assert_eq!(apps.pinned[0].target_id, "editor");
+        assert_eq!(apps.pinned[0].window_association, WindowAssociation::Exe);
+        let json = serde_json::to_value(&apps.pinned[0]).unwrap();
+        assert!(json.get("window_association").is_none()); // public DTO remains unchanged
+        assert_eq!(json["target_id"], "editor");
+        let mut bound = row.clone(); bound.shortcut_kind = "window".into();
+        let apps = shell_apps_from_targets_with_running_and_pins(vec![bound], &RunningSnapshot::default(), Some(&[pin.clone()]));
+        assert_eq!(apps.pinned[0].target_id, "winpin:Editor.lnk");
+        assert_eq!(apps.all.iter().find(|app| app.target_id == "editor").unwrap().window_association, WindowAssociation::Delegated);
+        let unrelated = fixture_pin("Other.lnk", r"D:\Other\editor.exe", "", "");
+        assert!(find_target_for_pin(&unrelated, &[row.clone()]).is_none());
+        let mut duplicate = row.clone(); duplicate.id = "editor-second".into();
+        assert!(find_target_for_pin(&pin, &[row, duplicate]).is_none());
+    }
+
+    #[test]
+    fn distinct_argument_and_workdir_pin_launch_identity_is_preserved_without_running_claim() {
+        let generic = target("editor", "Editor", true, None, 1);
+        let pins = [fixture_pin("ProfileA.lnk", r"C:\Apps\editor.exe", "--profile=A", ""),
+            fixture_pin("ProfileB.lnk", r"C:\Apps\editor.exe", "--profile=B", ""),
+            fixture_pin("Workspace.lnk", r"C:\Apps\editor.exe", "", r"D:\Project")];
+        let snapshot = RunningSnapshot { stems: HashSet::from(["editor".to_string()]), foreground: Some("editor".into()) };
+        let apps = shell_apps_from_targets_with_running_and_pins(vec![generic], &snapshot, Some(&pins));
+        assert_eq!(apps.pinned.iter().map(|a|a.target_id.as_str()).collect::<Vec<_>>(),
+            vec!["winpin:ProfileA.lnk", "winpin:ProfileB.lnk", "winpin:Workspace.lnk"]);
+        assert!(apps.pinned.iter().all(|a| a.window_association == WindowAssociation::Delegated && !a.running && !a.is_foreground));
+        assert_eq!(apps.pinned.iter().map(|a|a.exe_path.as_str()).collect::<Vec<_>>(),vec![r"C:\Apps\editor.exe";3]);
+        let parent = fixture_pin("Normal.lnk", r"C:\Apps\editor.exe", "", r"C:\Apps");
+        assert_eq!(pin_window_association(&parent), WindowAssociation::Exe);
+        let mut row = target("editor", "Editor", true, None, 1);
+        assert!(find_target_for_pin(&parent, &[row.clone()]).is_none()); // don't drop explicit start directory
+        row.working_dir = r"c:/apps".into();
+        assert_eq!(find_target_for_pin(&parent, &[row]).unwrap().id, "editor");
     }
 
     #[test]
@@ -599,6 +721,7 @@ mod tests {
         );
         assert_eq!(apps.pinned.len(), 2);
         assert_eq!(apps.pinned[0].target_id, "store");
+        assert_eq!(apps.pinned[0].window_association, WindowAssociation::Delegated);
         assert_eq!(
             apps.pinned[0].app_user_model_id,
             "Microsoft.WindowsStore_8wekyb3d8bbwe!App"
@@ -630,6 +753,7 @@ mod tests {
     #[test]
     fn apply_pinned_order_keeps_missing_items_and_ignores_unknown_ids() {
         let app = |id: &str| ShellApp {
+            window_association: WindowAssociation::Exe,
             target_id: id.into(),
             display_name: id.into(),
             exe_path: format!("C:\\Apps\\{id}.exe"),

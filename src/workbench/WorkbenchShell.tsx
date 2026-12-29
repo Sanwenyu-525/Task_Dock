@@ -49,6 +49,7 @@ import {
   type WorkbenchCloseWindow,
 } from "./workbenchCloseGuard";
 import { traceWorkbenchClose } from "../lib/closeTrace";
+import { installWorkbenchCloseProbe } from "./workbenchCloseProbe";
 import {
   FolderOpen,
   GripVertical,
@@ -2020,64 +2021,82 @@ export default function WorkbenchShell() {
   useEffect(() => {
     let disposed = false;
     let guard: WorkbenchCloseGuardHandle | null = null;
-    try {
-      const current = getCurrentWindow();
-      void installWorkbenchCloseGuard({
-        window: current as unknown as WorkbenchCloseWindow,
-        getFlush: () => workspaceLeaveGuardRef.current,
-        // quit_app 策略：CloseRequested 由 Rust 统一转 request_exit，协调器让路。
-        isQuitExit: () => quitOnCloseRef.current,
-        // 关闭诊断：路由/模块只用于终端日志，不含正文或项目隐私。
-        getContext: () => ({
-          route: routeRef.current,
-          module: closeModuleRef.current?.() ?? undefined,
-        }),
-        trace: traceWorkbenchClose,
-        onStateChange: (snapshot) => {
-          if (disposed) return;
-          setCloseState(snapshot.state);
-          if (snapshot.state === "saving" || snapshot.state === "retrying-close") {
-            setCloseMessage(null);
-          }
-        },
-        onError: (error) => {
-          if (disposed) return;
-          const message = errorMessage(error);
-          setCloseMessage(message);
-          if (error instanceof WorkbenchCloseTimeoutError) {
-            // 保存仍在进行：不是保存失败，用提示而不是错误口吻。
-            showToastRef.current(message, { kind: "warning" });
-          } else {
-            showToastRef.current(`工作台未关闭：${message}`, { kind: "error" });
-          }
-        },
-      })
-        .then((handle) => {
-          if (disposed) {
-            handle.stop();
-            return;
-          }
-          guard = handle;
-          closeGuardRef.current = handle;
-          // P0：只有监听真正注册完成才放行关闭请求。
-          setCloseGuardReady(true);
-        })
-        .catch((error) => {
-          if (disposed) return;
-          // 安装失败：保持未就绪（X 不可用）并把原因挂到 tooltip，绝不静默。
-          setCloseMessage(`工作台关闭保护未启用：${errorMessage(error)}`);
-          showToastRef.current(`工作台关闭保护未启用：${errorMessage(error)}`, {
-            kind: "error",
-          });
+    let stopProbe: (() => void) | null = null;
+    void (async () => {
+      // 先装关闭探测应答，再注册 onCloseRequested：Rust 侧看到 JS close-requested
+      // 监听后接管关闭放行，探测回执是它判断前端还活着的依据（见 workbenchCloseProbe.ts）。
+      try {
+        const stop = await installWorkbenchCloseProbe();
+        if (disposed) {
+          stop();
+          return;
+        }
+        stopProbe = stop;
+      } catch {
+        // 探测安装失败不阻塞关闭协调器；最坏情况是前端无响应时 Rust 兜底销毁窗口。
+      }
+      if (disposed) return;
+      let current: ReturnType<typeof getCurrentWindow>;
+      try {
+        current = getCurrentWindow();
+      } catch {
+        // 浏览器预览/单测不是 Tauri 环境：没有原生窗口关闭事件。
+        return;
+      }
+      try {
+        const handle = await installWorkbenchCloseGuard({
+          window: current as unknown as WorkbenchCloseWindow,
+          getFlush: () => workspaceLeaveGuardRef.current,
+          // quit_app 策略：CloseRequested 由 Rust 统一转 request_exit，协调器让路。
+          isQuitExit: () => quitOnCloseRef.current,
+          // 关闭诊断：路由/模块只用于终端日志，不含正文或项目隐私。
+          getContext: () => ({
+            route: routeRef.current,
+            module: closeModuleRef.current?.() ?? undefined,
+          }),
+          trace: traceWorkbenchClose,
+          onStateChange: (snapshot) => {
+            if (disposed) return;
+            setCloseState(snapshot.state);
+            if (snapshot.state === "saving" || snapshot.state === "retrying-close") {
+              setCloseMessage(null);
+            }
+          },
+          onError: (error) => {
+            if (disposed) return;
+            const message = errorMessage(error);
+            setCloseMessage(message);
+            if (error instanceof WorkbenchCloseTimeoutError) {
+              // 保存仍在进行：不是保存失败，用提示而不是错误口吻。
+              showToastRef.current(message, { kind: "warning" });
+            } else {
+              showToastRef.current(`工作台未关闭：${message}`, { kind: "error" });
+            }
+          },
         });
-    } catch {
-      // 浏览器预览/单测不是 Tauri 环境：没有原生窗口关闭事件。
-    }
+        if (disposed) {
+          handle.stop();
+          return;
+        }
+        guard = handle;
+        closeGuardRef.current = handle;
+        // P0：只有监听真正注册完成才放行关闭请求。
+        setCloseGuardReady(true);
+      } catch (error) {
+        if (disposed) return;
+        // 安装失败：保持未就绪（X 不可用）并把原因挂到 tooltip，绝不静默。
+        setCloseMessage(`工作台关闭保护未启用：${errorMessage(error)}`);
+        showToastRef.current(`工作台关闭保护未启用：${errorMessage(error)}`, {
+          kind: "error",
+        });
+      }
+    })();
 
     return () => {
       disposed = true;
       closeGuardRef.current = null;
       guard?.stop();
+      stopProbe?.();
       setCloseGuardReady(false);
       setQuitBusy(false);
     };
@@ -2127,8 +2146,10 @@ export default function WorkbenchShell() {
     );
     track(
       onWorkspaceProjectsChanged((payload) => {
-        // 本窗口的创建由 onCreate 刷新。其他窗口仍使用事件通知。
-        if (payload.origin === "workspace") return;
+        // Same-window IPC may bypass the creation form entirely. Only skip the
+        // creation hint if this exact project is already represented locally.
+        if (payload.origin === "workspace" && (!payload.createdProjectId ||
+          projectsRef.current.some((item) => item.id === payload.createdProjectId))) return;
         void refreshProjects();
       }),
     );
@@ -3827,12 +3848,7 @@ export default function WorkbenchShell() {
             </span>
           )}
           {/* 包信息：同版本号的不同构建靠这里的提交与构建时间区分（截图即取证）。 */}
-          <WorkbenchBuildStatus onNotice={showNotice} />
-          {appVersion && (
-            <span className="wb-status-item wb-status-end">
-              {t("workbench.statusVersion", { version: appVersion })}
-            </span>
-          )}
+          <WorkbenchBuildStatus onNotice={showNotice} fallbackVersion={appVersion} />
         </footer>
       </div>
 

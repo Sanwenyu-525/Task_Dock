@@ -302,3 +302,26 @@ fn connection_entry_records_the_calling_actor_source() {
         Ok(())
     }).unwrap();
 }
+
+#[test]
+fn one_character_save_deduplicates_exact_normalized_evidence_without_merging_distinct_excerpts_or_versions() {
+    let (db, project, note, link) = fixture();
+    let original = adoption(&note, &link);
+    let mut duplicate = original.clone();
+    duplicate.source_excerpts = vec!["第一段\r\n原文".into(), "第三段".into()];
+    let mut distinct = original.clone();
+    distinct.source_excerpts = vec!["第三段".into()];
+    let saved = save_character_with_adoptions_impl(&db, &project, None, 0, draft(),
+        vec![original.clone(), duplicate.clone(), distinct.clone()]).unwrap();
+    assert_eq!(saved.intro, "第一段\n作者判断");
+    let rows = history(&db, &project, Some(&saved.id));
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row.character_revision == 1));
+    assert!(rows.iter().any(|row| row.source_excerpts == original.source_excerpts));
+    assert!(rows.iter().any(|row| row.source_excerpts == distinct.source_excerpts));
+    let next = save_character_with_adoptions_impl(&db, &project, Some(saved.id), 1, draft(), vec![original, duplicate]).unwrap();
+    let rows = history(&db, &project, Some(&next.id));
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.iter().filter(|row| row.character_revision == 2).count(), 1);
+    assert_eq!(notes::get(&db, &note.id).unwrap(), note);
+}

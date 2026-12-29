@@ -226,3 +226,76 @@ fn archived_project_is_read_only_and_project_is_the_only_cascade() {
     .unwrap();
     assert_eq!(notes::get(&db, &note.id).unwrap(), note);
 }
+
+#[test]
+fn merged_source_research_remains_history_but_cannot_be_registered_or_located_as_current(){
+    use chapters::chapter_merge::{NovelChapterMergeInput,novel_chapter_merge_preview_impl,novel_chapter_merge_apply_impl};
+    let (db,project,chapter,note,link)=fixture();
+    let hash=chapters::content_sha256(BODY);
+    let save=|request:&str|save_chapter_research_with_request_impl(
+        &db,&project,&chapter,&hash,source(&note,&link),Some(selected_anchor()),Some(request),
+    );
+    let before=save("original-research").unwrap();
+    let target=chapters::novel_chapter_save_impl(&db,None,project.clone(),None,"保留章".into(),None).unwrap().id;
+    chapters::novel_chapter_save_content_impl(&db,&target,"目标章正文".into()).unwrap();
+    let input=NovelChapterMergeInput{target_chapter_id:target.clone(),source_chapter_id:chapter.clone()};
+    let preview=novel_chapter_merge_preview_impl(&db,&project,input.clone()).unwrap();
+    novel_chapter_merge_apply_impl(&db,&project,input,&preview.preview_hash).unwrap();
+    db.with_read(|conn|{
+        assert_eq!(chapters::read_chapter_in_project(conn,&project,&chapter)?.content,BODY);
+        assert_eq!(read_chapter_research_note_in_conn(conn,&project,&before.id)?,note);
+        Ok(())
+    }).unwrap();
+    let rows=history(&db,&project,Some(&chapter));
+    assert_eq!(rows.len(),1);
+    assert_eq!(rows[0].id,before.id);
+    assert_eq!(rows[0].chapter_id,chapter);
+    assert_eq!(rows[0].chapter_title,before.chapter_title);
+    assert_eq!(rows[0].anchor,before.anchor);
+    assert!(!rows[0].chapter_available&&!rows[0].location_current&&rows[0].source_available);
+    assert!(history(&db,&project,Some(&target)).is_empty(),"history must not be silently rebound");
+    let replay=save("original-research").unwrap();
+    assert_eq!(replay.id,before.id);
+    assert!(!replay.chapter_available&&!replay.location_current);
+    assert!(matches!(save("new-after-merge"),Err(AppError::Conflict(_))));
+    assert!(save_chapter_research_impl(&db,&project,&chapter,&hash,source(&note,&link),None).is_err());
+    assert_eq!(history(&db,&project,None).len(),1);
+    let target_body=db.with_read(|conn|chapters::read_chapter_in_project(conn,&project,&target)).unwrap().content;
+    let current=save_chapter_research_with_request_impl(&db,&project,&target,&chapters::content_sha256(&target_body),
+        source(&note,&link),None,Some("new-target-research")).unwrap();
+    assert!(current.chapter_available&&current.location_current);
+    assert_ne!(current.id,before.id);
+}
+
+#[test]
+fn chapter_research_validates_actual_volume_ownership_for_readback_and_new_writes(){
+    let (db,project,chapter,note,link)=fixture();
+    let own_volume=chapters::novel_volume_save_impl(&db,None,project.clone(),"本卷".into(),None).unwrap().id;
+    let other=create_project(&db);
+    let foreign_volume=chapters::novel_volume_save_impl(&db,None,other.clone(),"他书卷".into(),None).unwrap().id;
+    db.with_transaction(|conn|{
+        conn.execute("UPDATE novel_chapters SET volume_id=?1 WHERE id=?2",params![own_volume,chapter])?;Ok(())
+    }).unwrap();
+    let hash=chapters::content_sha256(BODY);
+    let save=|request:&str|save_chapter_research_with_request_impl(&db,&project,&chapter,&hash,
+        source(&note,&link),None,Some(request));
+    let original=save("volume-provenance").unwrap();
+    assert!(original.chapter_available&&history(&db,&project,None)[0].location_current);
+    // Simulate a legacy misplaced raw row; the FK references a real volume but
+    // does not encode its project. Never expose it as a current research target.
+    db.with_transaction(|conn|{
+        conn.execute("UPDATE novel_chapters SET volume_id=?1 WHERE id=?2",params![foreign_volume,chapter])?;Ok(())
+    }).unwrap();
+    let rows=history(&db,&project,None);
+    assert_eq!(rows[0].id,original.id);
+    assert!(!rows[0].chapter_available&&!rows[0].location_current);
+    assert!(!save("volume-provenance").unwrap().chapter_available);
+    assert!(save("invalid-volume-new").is_err());
+    assert!(history(&db,&other,None).is_empty());
+    assert_eq!(rows[0].chapter_id,chapter);
+    db.with_transaction(|conn|{
+        conn.execute("UPDATE novel_chapters SET volume_id=?1 WHERE id=?2",params![own_volume,chapter])?;Ok(())
+    }).unwrap();
+    assert!(save("volume-provenance").unwrap().location_current);
+    assert!(save("valid-again-new").is_ok());
+}

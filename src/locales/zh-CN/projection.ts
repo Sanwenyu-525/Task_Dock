@@ -187,6 +187,7 @@ export const messages = {
   "virtualDisplay.app.unfavorite": "取消收藏",
   "virtualDisplay.app.browseAll": "浏览全部应用（{count}）",
   "virtualDisplay.app.collapseAll": "收起全部应用",
+  "virtualDisplay.app.loadMore": "加载更多（还有 {count} 个）",
   "virtualDisplay.app.unknownName": "未知应用",
   "virtualDisplay.app.loading": "正在读取应用列表…",
   "virtualDisplay.app.empty": "没有匹配的应用",

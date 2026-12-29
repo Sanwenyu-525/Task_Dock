@@ -63,9 +63,25 @@ export interface ConfirmGitReview {
   confirmed: true;
 }
 
-export const readGitReviews = (request: { target: GitReviewTarget; devProjectId?: string }) =>
-  invokeCommand<GitReviewPage>("development_lifecycle_git_reviews", { request });
+export const readGitReviews = (request: { target: GitReviewTarget; devProjectId?: string }, beforeId?: string) =>
+  invokeCommand<GitReviewPage>("development_lifecycle_git_reviews", beforeId ? { request, beforeId } : { request });
 export const previewGitReview = (selection: GitReviewSelection) =>
   invokeCommand<GitReviewPreview>("development_lifecycle_preview_git_review", { selection });
 export const confirmGitReview = (request: ConfirmGitReview) =>
   invokeCommand<GitReviewReceipt>("development_lifecycle_confirm_git_review", { request });
+
+export interface CodeReviewKey { target: GitReviewTarget; receiptId: string }
+export interface CodeDecision {
+  receiptId: string; taskId: string; devProjectId: string; integrationTaskId: string;
+  fromCommit: string; toCommit: string; verdict: "approve" | "changes_requested";
+  note: string; actor: string; at: string;
+}
+export interface CodeReviewDetail {
+  decision: CodeDecision | null; correction: CodeDecision | null; current: boolean;
+  patch: string | null; digest: string | null; reason: string | null;
+}
+export const readCodeReview = (key: CodeReviewKey) =>
+  invokeCommand<CodeReviewDetail>("development_code_review", { key });
+export const decideCodeReview = (input: {
+  key: CodeReviewKey; operationId: string; expectedDigest: string; verdict: CodeDecision["verdict"]; note: string;
+}) => invokeCommand<CodeDecision>("development_code_decide", { input });

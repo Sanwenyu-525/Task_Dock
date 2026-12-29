@@ -38,6 +38,7 @@ export default function LifecycleQualityView({ request, selected, active, revisi
 }) {
   const [qualityFilter, setQualityFilter] = useState("all");
   const [nativeFilter, setNativeFilter] = useState("all");
+  const [detailNavigationLocked, setDetailNavigationLocked] = useState(false);
   const feature = selected?.kind === "feature" ? selected : null;
   const item = selected?.kind === "item" ? selected : null;
   const [refresh, setRefresh] = useState(0);
@@ -62,11 +63,46 @@ export default function LifecycleQualityView({ request, selected, active, revisi
   const showingPrevious = data !== null && (queue.busy || Boolean(queue.error));
   const detailOpen = active && Boolean(feature || item);
   useEffect(() => { onDetailChange?.(detailOpen); }, [detailOpen, onDetailChange]);
-  if (active && item) return <LifecycleItemQualityPanel key={item.id} workspaceProjectId={request.workspaceProjectId} itemId={item.id}
-    readOnly={readOnly} onClose={onClear} onChanged={() => { setRefresh((value) => value + 1); onChanged(); }} />;
-  if (active && feature) return <LifecycleQualityPanel key={feature.id} workspaceProjectId={request.workspaceProjectId} featureId={feature.id}
-    readOnly={readOnly} onClose={onClear} onFeature={() => onFeature(feature)} onEvidence={onEvidence}
-    onChanged={() => { setRefresh((value) => value + 1); onChanged(); }} />;
+  if (active && (item || feature)) {
+    return <div className="lq-detail-layout">
+      <aside className="lq-detail-queue" aria-label="当前验收队列">
+        <header className="lq-section-head"><h4>验收队列</h4>
+          {data && <span className="lq-section-note">{rows.length} 项功能 · {items.length} 项事项</span>}
+        </header>
+        {showingPrevious && <p className="lq-section-note">仍显示上次读取的队列。</p>}
+        {data && (data.truncated || data.itemsTruncated) && <p className="lq-section-note">
+          当前只读取到部分功能或事项；此队列不是全项目范围。
+        </p>}
+        {detailNavigationLocked && <p className="lq-section-note" role="status">完成或取消当前验收操作后可切换。</p>}
+        {!data && <p className="lq-section-note">{queue.error ? "队列读取失败，可返回待办后重试。" : "正在读取验收队列…"}</p>}
+        <ul className="lq-detail-queue-list" aria-label="功能与事项验收">
+          {[...rows, ...items].map((row) => {
+            const isSelected = selected !== null && selected.kind === row.ref.kind && selected.id === row.ref.id;
+            const state = QUALITY_STATES[row.qualityState];
+            return <li key={`${row.ref.kind}:${row.ref.id}`}>
+              <button type="button" className="lq-queue-card" aria-pressed={isSelected}
+                disabled={detailNavigationLocked && !isSelected}
+                onClick={() => { if (!isSelected && !detailNavigationLocked) onSelect(row.ref); }}>
+                <span className="lq-queue-title">{row.title}</span>
+                <span className="lq-queue-meta">
+                  <span>{row.ref.kind === "item" ? "事项" : "功能"}</span>
+                  <StatusBadge tone={state?.tone ?? "neutral"} size="sm">{state?.label ?? row.qualityState}</StatusBadge>
+                </span>
+              </button>
+            </li>;
+          })}
+        </ul>
+        {data && !rows.length && !items.length && <p className="lq-section-note">当前范围暂无其他可查看的记录。</p>}
+      </aside>
+      {item ? <LifecycleItemQualityPanel key={item.id} workspaceProjectId={request.workspaceProjectId} itemId={item.id}
+        readOnly={readOnly} onClose={onClear} onNavigationLockChange={setDetailNavigationLocked}
+        onChanged={() => { setRefresh((value) => value + 1); onChanged(); }} />
+        : feature && <LifecycleQualityPanel key={feature.id} workspaceProjectId={request.workspaceProjectId} featureId={feature.id}
+          readOnly={readOnly} onClose={onClear} onFeature={() => onFeature(feature)} onEvidence={onEvidence}
+          onNavigationLockChange={setDetailNavigationLocked}
+          onChanged={() => { setRefresh((value) => value + 1); onChanged(); }} />}
+    </div>;
+  }
 
   const scope = data && data.total > 0
     ? data.truncated

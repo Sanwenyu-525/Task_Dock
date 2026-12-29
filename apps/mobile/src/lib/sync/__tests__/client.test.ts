@@ -154,6 +154,62 @@ describe("createSyncClient（注入 fetchImpl）", () => {
     }
   });
 
+  it.each(["network",500,429,408,"timeout","invalid-receipt"] as const)(
+    "独立候选 singleAttempt 在 %s 未确认结果后不自动重试，不改发送内容",async failure=>{
+      vi.useFakeTimers();
+      try {
+        const key=await deriveSyncKey(TOKEN);
+        const op={op_id:"candidate-frozen",entity:"novel_draft" as const,id:"p:c",base_rev:0,
+          patch:{projectId:"p",chapterId:"c",title:"章",content:"fixture body",draftSavedAt:1,sentAt:2}};
+        const bodies:string[]=[];
+        const fetchImpl:FetchLike=async(_url,init)=>{
+          bodies.push(init.body!);
+          if(failure==="network")throw new Error("receipt lost after sending");
+          if(failure==="timeout")return new Promise((_resolve,reject)=>{
+            init.signal?.addEventListener("abort",()=>reject(new Error("aborted")),{once:true});
+          });
+          if(failure==="invalid-receipt")return jsonResponse(200,encryptEnvelope(key,AAD_PUSH,{unknown:true}));
+          return jsonResponse(failure,{});
+        };
+        const client=createSyncClient({baseUrl:"https://host",token:TOKEN,deviceId:"fixture-device",syncKey:key,fetchImpl});
+        const pending=client.push([op],{traceId:"0123456789abcdef",singleAttempt:true});
+        // Candidate's caller can start the existing request synchronously
+        // while exiting its local FIFO. No new await before first fetch.
+        expect(bodies).toHaveLength(1);
+        const asserted=expect(pending).rejects.toBeInstanceOf(AppError);
+        await vi.advanceTimersByTimeAsync(120_000);
+        await asserted;
+        expect(bodies).toHaveLength(1);
+        expect(decryptEnvelope(key,AAD_PUSH,JSON.parse(bodies[0]))).toEqual({
+          device_id:"fixture-device",traceId:"0123456789abcdef",ops:[op],
+        });
+      }finally{vi.useRealTimers();}
+    },
+  );
+
+  it("singleAttempt仅本次请求；同client后续默认v1 push仍按原退避重试同一冻结请求",async()=>{
+    vi.useFakeTimers();
+    try{
+      const key=await deriveSyncKey(TOKEN),bodies:string[]=[];
+      const op={op_id:"legacy-op",entity:"task" as const,id:"task",base_rev:0,patch:{title:"fixture"}};
+      const fetchImpl:FetchLike=async(_url,init)=>{
+        bodies.push(init.body!);
+        return bodies.length<3?jsonResponse(500,{}):jsonResponse(200,encryptEnvelope(key,AAD_PUSH,{ack:[op.op_id],conflicts:[]}));
+      };
+      const client=createSyncClient({baseUrl:"https://host",token:TOKEN,deviceId:"fixture-device",syncKey:key,fetchImpl});
+      await expect(client.push([op],{singleAttempt:true})).rejects.toBeInstanceOf(AppError);
+      expect(bodies).toHaveLength(1);
+      const original=client.push([op]);
+      expect(bodies).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(999);
+      expect(bodies).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await original).toMatchObject({ack:[op.op_id],conflicts:[]});
+      expect(bodies).toHaveLength(3);
+      expect(bodies[1]).toBe(bodies[2]); // exact same already encrypted id/patch
+    }finally{vi.useRealTimers();}
+  });
+
   it("参数校验：空地址 / 空令牌抛 validation", () => {
     expect(() => createSyncClient({ baseUrl: "", token: TOKEN })).toThrow(AppError);
     expect(() => createSyncClient({ baseUrl: "https://host", token: "" })).toThrow(AppError);

@@ -12,7 +12,7 @@ import { useUiStore } from "../../store/useUiStore";
 import { AgentOperationTimeline } from "../agents/operations/AgentOperationTimeline";
 import { useResourceOperations } from "../agents/operations/useResourceOperations";
 
-export default function FeatureAgentLinks({ featureId }: { featureId: string }) {
+export default function FeatureAgentLinks({ featureId, readOnly = false }: { featureId: string; readOnly?: boolean }) {
   const [items, setItems] = useState<PlanningAgentFeatureLink[]>([]);
   // 同一功能上的 Agent 操作（运行中 + 最近结束），点击「定位」回到功能卡片。
   const featureOperations = useResourceOperations("feature", featureId).operations;
@@ -52,6 +52,7 @@ export default function FeatureAgentLinks({ featureId }: { featureId: string }) 
   }, [featureId, reloadKey]);
 
   const unlink = async (link: PlanningAgentFeatureLink) => {
+    if (readOnly) return;
     setBusyId(link.id);
     try {
       await planningUnlinkAgentSession(featureId, link.agent_source, link.session_id);
@@ -125,7 +126,7 @@ export default function FeatureAgentLinks({ featureId }: { featureId: string }) 
                   >
                     <ExternalLink size={12} aria-hidden="true" /> 跳转会话
                   </button>
-                  {link.status === "linked" && (
+                  {!readOnly && link.status === "linked" && (
                     <button
                       type="button"
                       className="btn sm subtle"

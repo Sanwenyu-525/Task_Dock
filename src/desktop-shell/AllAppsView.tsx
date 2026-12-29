@@ -4,6 +4,7 @@
 import { useLocale } from "../hooks/useLocale";
 import ShellAppIcon from "./ShellAppIcon";
 import ShellIcon from "./shellIcons";
+import InstalledAppsNotice from "./InstalledAppsNotice";
 import type { DesktopShellApp } from "../lib/bridge";
 
 interface Props {
@@ -12,11 +13,12 @@ interface Props {
   error: string | null;
   busyId: string | null;
   onBack: () => void;
+  onRetryInstalled: () => void;
   onLaunch: (app: DesktopShellApp) => void;
   onAppContextMenu: (event: React.MouseEvent<HTMLButtonElement>, app: DesktopShellApp) => void;
 }
 
-export default function AllAppsView({ apps, loading, error, busyId, onBack, onLaunch, onAppContextMenu }: Props) {
+export default function AllAppsView({ apps, loading, error, busyId, onBack, onRetryInstalled, onLaunch, onAppContextMenu }: Props) {
   const { t } = useLocale();
   return (
     <div className="ds-allapps">
@@ -27,23 +29,19 @@ export default function AllAppsView({ apps, loading, error, busyId, onBack, onLa
         </button>
         <div className="ds-sec">
           <span>{t("desktopShell.allApps")}</span>
-          <span>{apps.length}</span>
+          <span>{apps.length === 0 && (loading || error) ? "—" : apps.length}</span>
         </div>
       </div>
       {loading ? (
         <div className="ds-allapps-note">{t("desktopShell.appsIndexing")}</div>
-      ) : error ? (
-        <div className="ds-allapps-note" role="status">
-          {t("desktopShell.appsIndexFailed", { error })}
-        </div>
-      ) : null}
+      ) : <InstalledAppsNotice loading={loading} error={error} onRetry={onRetryInstalled} />}
       {apps.length === 0 ? (
-        <div className="ds-empty">
-          <strong>{t("desktopShell.emptyTitle")}</strong>
-          <span>
-            {loading ? t("desktopShell.appsIndexing") : t("desktopShell.emptyDesc")}
-          </span>
-        </div>
+        !loading && !error ? (
+          <div className="ds-empty">
+            <strong>{t("desktopShell.emptyTitle")}</strong>
+            <span>{t("desktopShell.emptyDesc")}</span>
+          </div>
+        ) : null
       ) : (
         <div className="ds-allapps-list" aria-label={t("desktopShell.allApps")}>
           {apps.map((app) => (

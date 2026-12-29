@@ -346,3 +346,21 @@ pub struct NovelImportConflictResolveResult {
     pub chapter_id: Option<String>,
     pub action: String,
 }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelSourceAutoScanState {
+    pub active: bool,
+    pub project_id: Option<String>,
+    pub root_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelSourceScanChangedEvent {
+    pub project_id: String,
+    pub root_id: String,
+    pub scan_id: String,
+    pub trigger: String,
+    pub phase: String,
+}

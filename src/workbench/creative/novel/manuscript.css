@@ -537,7 +537,7 @@
   gap: var(--space-1);
   min-width: 0;
   flex: 0 0 auto;
-  padding: var(--space-3) var(--space-3) var(--space-2);
+  padding: var(--space-3) var(--space-2) 0 var(--space-3);
   border-bottom: 0;
 }
 
@@ -636,10 +636,11 @@
 .chapter-context-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-1);
+  gap: 0;
   flex: 0 0 auto;
-  padding: 0 var(--space-3) var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--msx-hair, var(--border-subtle));
 }
 
 .chapter-context-tab {
@@ -648,28 +649,30 @@
   justify-content: center;
   gap: 4px;
   min-width: 0;
-  min-height: 26px;
-  padding: 1px 4px;
+  min-height: 36px;
+  padding: 0 var(--space-1);
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: var(--font-size-10-5);
+  font-size: var(--font-size-12-5);
+  white-space: nowrap;
   cursor: pointer;
 }
 
-/* 激活条挂在文字（含数量）自身宽度的内层上，与文字同宽居中。 */
+/* 激活条与悬停短横线共用内层标签内容（文字 + 数量）的同一几何；
+   文字到指示线的净距沿用全局 .ui-horizontal-tab-label 规范，这里只补 1px 轨道底线偏移。 */
 .chapter-context-tab-it {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding-bottom: 2px;
+  gap: var(--space-1);
+  --ui-horizontal-tab-label-bottom: -1px;
 }
 
 .chapter-context-tab:hover {
-  background: var(--surface-hover);
+  background: transparent;
   color: var(--text-primary);
 }
 
@@ -684,13 +687,12 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* 悬停与非当前项都只在文字下方画短横线，不铺悬停底色；选中线只换颜色。 */
+.chapter-context-tab:not(:disabled):not([aria-disabled="true"]):hover:not([aria-selected="true"]) .chapter-context-tab-it::after {
+  background: var(--border-strong);
+}
+
 .chapter-context-tab[aria-selected="true"] .chapter-context-tab-it::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: 2px;
-  border-radius: var(--radius-pill);
   background: var(--accent);
 }
 
@@ -698,7 +700,9 @@
   min-width: 14px;
   padding: 0 3px;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text-tertiary) 12%, transparent);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-semibold);
   font-size: var(--font-size-10);
   line-height: 14px;
   text-align: center;
@@ -706,7 +710,7 @@
 }
 
 .chapter-context-tab[aria-selected="true"] .chapter-context-tab-count {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
 }
 
 .chapter-context-scroll {
@@ -717,7 +721,9 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 10px 12px 14px;
+  padding: var(--space-1-5) var(--space-2) var(--space-5);
+  scroll-padding-block: var(--space-0-5);
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
@@ -1841,11 +1847,13 @@
 /* 覆盖抽屉不参与高度分配，正文必须把状态条留在可视区内：
    textarea 放弃最小高度，按剩余空间收缩；编辑器自身也不得溢出裁掉 footer。 */
 .novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-editor {
+  /* 顶栏负 margin 与真实卡片水平留白共用同一变量，窄档也贴齐卡片内缘。 */
+  --msx-pad-x: var(--space-3);
   gap: 0;
-  padding: var(--space-2) var(--space-3) var(--space-2);
+  padding: 0 var(--msx-pad-x) var(--space-2);
 }
 
-/* 窄档编辑区内边距换成 space-2 / space-3，空态目录把手跟随同一内边距。 */
+/* 空态目录把手保留自身点击留白，正文顶栏紧贴卡片顶部。 */
 .novel-msx-root .manuscript-workbench-frame[data-inspector-layout="drawer"] .manuscript-directory-dock {
   top: var(--space-2);
   left: var(--space-3);

@@ -27,11 +27,56 @@ pub struct SecondaryMonitor {
     pub bar_height: i32,
 }
 
+/// Internal native identity, captured from the current shell and rechecked at
+/// every region mutation. Raw HWND equality alone is never an authority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SecondaryNativeWindow {
+    pub hwnd: isize,
+    pub pid: u32,
+    pub thread: u32,
+    pub process_created: u64,
+    pub rect: RectPx,
+}
+
+impl SecondaryNativeWindow {
+    pub(crate) fn same_identity(&self, other: &Self) -> bool {
+        self.hwnd != 0 && self.pid != 0 && self.thread != 0 && self.process_created != 0
+            && self.hwnd == other.hwnd && self.pid == other.pid && self.thread == other.thread
+            && self.process_created == other.process_created
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SecondarySetup {
     pub monitor: SecondaryMonitor,
-    /// 被空区域隐去的原生副屏任务栏 HWND（若未能匹配到窗口则为 None）。
-    pub native_hwnd: Option<isize>,
+    /// A positively confirmed hide, not a stale or merely enumerated HWND.
+    pub(crate) native_window: Option<SecondaryNativeWindow>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RegionMutationError { Unverified, WrongMonitor, Rejected, ChangedDuringMutation }
+
+/// Production mutation gate, injectable for deterministic stale-handle tests.
+/// Restore is bound to the exact previously changed window identity, even if
+/// that very window moved monitor during a display topology change.
+fn mutate_region_checked(
+    expected: SecondaryNativeWindow,
+    monitor: Option<RectPx>,
+    mut observe: impl FnMut(isize) -> Option<SecondaryNativeWindow>,
+    mutate: impl FnOnce(isize) -> bool,
+) -> Result<(), RegionMutationError> {
+    let current = observe(expected.hwnd).filter(|live| expected.same_identity(live))
+        .ok_or(RegionMutationError::Unverified)?;
+    if monitor.is_some_and(|target| !belongs_to_monitor(current.rect, target)) {
+        return Err(RegionMutationError::WrongMonitor);
+    }
+    if !mutate(current.hwnd) { return Err(RegionMutationError::Rejected); }
+    let after = observe(current.hwnd).filter(|live| expected.same_identity(live))
+        .ok_or(RegionMutationError::ChangedDuringMutation)?;
+    if monitor.is_some_and(|target| !belongs_to_monitor(after.rect, target)) {
+        return Err(RegionMutationError::ChangedDuringMutation);
+    }
+    Ok(())
 }
 
 pub fn label(index: usize) -> String {
@@ -166,61 +211,55 @@ fn monitor_rect(monitor: &SecondaryMonitor) -> RectPx {
     monitor.rect
 }
 
-/// 枚举副屏并隐去原生副屏任务栏（空窗口区域，保留工作区预留）。失败时仍返回可显示的副屏计划。
+/// Create a custom secondary only after the actual native region mutation
+/// succeeds. Unknown/no-match must preserve the Windows taskbar.
 pub fn prepare(app: &AppHandle) -> Vec<SecondarySetup> {
     let monitors = detect_secondary_monitors(app);
-    if monitors.is_empty() {
-        return Vec::new();
-    }
-    let taskbars = imp::enumerate_secondary_taskbars();
+    if monitors.is_empty() { return Vec::new(); }
+    let taskbars = match imp::enumerate_secondary_taskbars() {
+        Ok(value) => value,
+        Err(error) => { tracing::warn!("无法核验副屏原生任务栏: {error}"); return Vec::new(); }
+    };
     let mut setups = Vec::new();
     for monitor in monitors {
-        let native_hwnd = taskbars
-            .iter()
-            .find(|(_, rect)| belongs_to_monitor(*rect, monitor_rect(&monitor)))
-            .map(|(hwnd, _)| *hwnd);
-        if let Some(hwnd) = native_hwnd {
-            imp::hide_taskbar(hwnd);
+        let Some(window) = taskbars.iter().find(|window| belongs_to_monitor(window.rect, monitor_rect(&monitor))).copied() else { continue; };
+        if let Err(error) = imp::hide_taskbar(window, monitor.rect) {
+            tracing::warn!("副屏任务栏接管未确认，保留原生任务栏: {error:?}");
+            continue;
         }
-        setups.push(SecondarySetup {
-            monitor,
-            native_hwnd,
-        });
+        setups.push(SecondarySetup { monitor, native_window: Some(window) });
     }
     setups
 }
 
-/// 恢复原生副屏任务栏（清空隐去时设置的窗口区域）。
 pub fn restore_native(setups: &[SecondarySetup]) {
     for setup in setups {
-        if let Some(hwnd) = setup.native_hwnd {
-            imp::restore_taskbar(hwnd);
+        if let Some(window) = setup.native_window {
+            restore_taskbar_window(window);
         }
     }
 }
 
-/// 临时预览原生任务栏时重新隐去副屏任务栏（不重新枚举，沿用启用时的句柄）。
-pub fn hide_native(setups: &[SecondarySetup]) {
-    for setup in setups {
-        if let Some(hwnd) = setup.native_hwnd {
-            imp::hide_taskbar(hwnd);
-        }
-    }
-}
+/// Legacy crash/watchdog path: verify every currently observed shell taskbar
+/// before clearing a region. The old protocol still lacks original regions
+/// and ownership evidence, so this is not a durable recovery contract.
+pub fn restore_all_native() { imp::restore_all_native(); }
 
-/// 崩溃/看护恢复：清空当前所有 `Shell_SecondaryTrayWnd` 的窗口区域。
-pub fn restore_all_native() {
-    imp::restore_all_native();
-}
-
-/// 协调器用：枚举当前所有原生副屏任务栏窗口（句柄与屏幕矩形）。
-pub(crate) fn secondary_taskbar_windows() -> Vec<(isize, RectPx)> {
+pub(crate) fn secondary_taskbar_windows() -> Result<Vec<SecondaryNativeWindow>, String> {
     imp::enumerate_secondary_taskbars()
 }
 
-/// 协调器用：隐去单个原生副屏任务栏窗口（Explorer 重启后新句柄）。
-pub(crate) fn hide_taskbar_hwnd(hwnd: isize) {
-    imp::hide_taskbar(hwnd);
+pub(crate) fn hide_taskbar_window(window: SecondaryNativeWindow, monitor: RectPx) -> bool {
+    match imp::hide_taskbar(window, monitor) {
+        Ok(()) => true,
+        Err(error) => { tracing::warn!("副屏任务栏接管未确认: {error:?}"); false }
+    }
+}
+
+pub(crate) fn restore_taskbar_window(window: SecondaryNativeWindow) {
+    if let Err(error) = imp::restore_taskbar(window) {
+        tracing::warn!("副屏任务栏恢复未确认: {error:?}");
+    }
 }
 
 /// 按 label 解析目标显示器矩形与缩放（主屏 label 返回 None，由调用方回退主屏）。
@@ -244,21 +283,18 @@ pub fn bar_height_ok(monitor: &SecondaryMonitor) -> bool {
 #[cfg(windows)]
 mod imp {
     use super::*;
-    use windows::core::BOOL;
-    use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{
-        CreateRectRgn, GetMonitorInfoW, MonitorFromRect, SetWindowRgn, MONITORINFO,
-        MONITOR_DEFAULTTONEAREST,
+        GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetClassNameW, GetWindowRect,
-    };
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HWND as RawHwnd, LPARAM as RawLparam, RECT as RawRect};
+    use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetShellWindow, GetWindowRect, GetWindowThreadProcessId};
 
     const SECONDARY_TASKBAR_CLASS: &str = "Shell_SecondaryTrayWnd";
 
-    fn raw_hwnd(isize_value: isize) -> HWND {
-        HWND(isize_value as *mut core::ffi::c_void)
-    }
+    fn raw_hwnd(value: isize) -> RawHwnd { value as RawHwnd }
 
     pub(super) fn work_area_for_rect(rect: RectPx, scale: f64) -> RectPx {
         let raw = RECT {
@@ -294,57 +330,113 @@ mod imp {
         }
     }
 
-    pub(super) fn enumerate_secondary_taskbars() -> Vec<(isize, RectPx)> {
-        struct State {
-            out: Vec<(isize, RectPx)>,
-        }
-        unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
-            let state = &mut *(lparam.0 as *mut State);
-            let mut buffer = [0u16; 64];
-            let len = unsafe { GetClassNameW(hwnd, &mut buffer) };
-            if len <= 0 {
-                return BOOL(1);
-            }
-            let class = String::from_utf16_lossy(&buffer[..len as usize]);
-            if class != SECONDARY_TASKBAR_CLASS {
-                return BOOL(1);
-            }
-            let mut rect: RECT = unsafe { std::mem::zeroed() };
-            if unsafe { GetWindowRect(hwnd, &mut rect) }.is_ok() {
-                state.out.push((
-                    hwnd.0 as isize,
-                    RectPx {
-                        left: rect.left,
-                        top: rect.top,
-                        right: rect.right,
-                        bottom: rect.bottom,
-                    },
-                ));
-            }
-            BOOL(1)
-        }
-        let mut state = State { out: Vec::new() };
-        let _ = unsafe {
-            EnumWindows(
-                Some(callback),
-                LPARAM(&mut state as *mut State as isize),
-            )
-        };
-        state.out
+    fn window_owner(hwnd: RawHwnd) -> Option<(u32, u32)> {
+        let mut pid = 0;
+        if hwnd.is_null() { return None; }
+        let thread = unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        (pid != 0 && thread != 0).then_some((pid, thread))
     }
 
-    pub(super) fn hide_taskbar(hwnd: isize) {
-        let region = unsafe { CreateRectRgn(0, 0, 0, 0) };
-        let _ = unsafe { SetWindowRgn(raw_hwnd(hwnd), Some(region), true) };
+    fn explorer_owner() -> Option<(u32, u64)> {
+        let (pid, _) = window_owner(unsafe { GetShellWindow() })?;
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() { return None; }
+            let mut created: FILETIME = std::mem::zeroed();
+            let mut exited: FILETIME = std::mem::zeroed();
+            let mut kernel: FILETIME = std::mem::zeroed();
+            let mut user: FILETIME = std::mem::zeroed();
+            let ok = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+            CloseHandle(process);
+            let birth = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+            if !ok || birth == 0 || window_owner(GetShellWindow()).map(|v| v.0) != Some(pid) { return None; }
+            Some((pid, birth))
+        }
     }
 
-    pub(super) fn restore_taskbar(hwnd: isize) {
-        let _ = unsafe { SetWindowRgn(raw_hwnd(hwnd), None, true) };
+    fn is_secondary_class(hwnd: RawHwnd) -> bool {
+        let mut name = [0u16; 64];
+        let len = unsafe { GetClassNameW(hwnd, name.as_mut_ptr(), name.len() as i32) };
+        len > 0 && String::from_utf16_lossy(&name[..len as usize]) == SECONDARY_TASKBAR_CLASS
+    }
+
+    fn observe_secondary(value: isize) -> Option<SecondaryNativeWindow> {
+        let hwnd = raw_hwnd(value);
+        if !is_secondary_class(hwnd) { return None; }
+        let (pid, thread) = window_owner(hwnd)?;
+        let (shell_pid, process_created) = explorer_owner()?;
+        if pid != shell_pid || !is_secondary_class(hwnd) { return None; }
+        let mut rect: RawRect = unsafe { std::mem::zeroed() };
+        if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 { return None; }
+        if rect.right <= rect.left || rect.bottom <= rect.top ||
+            window_owner(hwnd) != Some((pid, thread)) || !is_secondary_class(hwnd)
+            || explorer_owner() != Some((pid, process_created)) { return None; }
+        Some(SecondaryNativeWindow { hwnd: value, pid, thread, process_created,
+            rect: RectPx { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } })
+    }
+
+    pub(super) fn enumerate_secondary_taskbars() -> Result<Vec<SecondaryNativeWindow>, String> {
+        let owner = explorer_owner().ok_or_else(|| "当前 Explorer 身份无法核验".to_string())?;
+        struct Enumeration { owner: (u32, u64), out: Vec<SecondaryNativeWindow>, incomplete: bool }
+        unsafe extern "system" fn callback(hwnd: RawHwnd, data: RawLparam) -> i32 {
+            if !is_secondary_class(hwnd) { return 1; }
+            let state = &mut *(data as *mut Enumeration);
+            match window_owner(hwnd) {
+                Some((pid, _)) if pid != state.owner.0 => return 1, // never trust a lookalike in a different process
+                Some(_) => {}
+                None => { state.incomplete = true; return 1; }
+            }
+            match observe_secondary(hwnd as isize) {
+                Some(window) if (window.pid, window.process_created) == state.owner => state.out.push(window),
+                _ => state.incomplete = true,
+            }
+            1
+        }
+        let mut state = Enumeration { owner, out: Vec::new(), incomplete: false };
+        if unsafe { EnumWindows(Some(callback), (&mut state as *mut Enumeration) as isize) } == 0
+            || state.incomplete || explorer_owner() != Some(owner) {
+            return Err("副屏任务栏枚举不完整或 Explorer 已变化".into());
+        }
+        Ok(state.out)
+    }
+
+    pub(super) fn hide_taskbar(window: SecondaryNativeWindow, monitor: RectPx) -> Result<(), RegionMutationError> {
+        let result = mutate_region_checked(window, Some(monitor), observe_secondary, |hwnd| unsafe {
+            let region = CreateRectRgn(0, 0, 0, 0);
+            if region.is_null() { return false; }
+            // Recheck after allocation, immediately before issuing the mutation.
+            let still_target = observe_secondary(hwnd).is_some_and(|live|
+                window.same_identity(&live) && belongs_to_monitor(live.rect, monitor));
+            // Successful SetWindowRgn transfers region ownership to Windows;
+            // on failure the caller still owns it and must DeleteObject.
+            if !still_target || SetWindowRgn(raw_hwnd(hwnd), region, 1) == 0 {
+                DeleteObject(region);
+                false
+            } else { true }
+        });
+        if result == Err(RegionMutationError::ChangedDuringMutation) {
+            // If the exact shell window moved monitor while we applied the
+            // region, release our just-applied mutation. A replaced identity
+            // must never be touched by this rollback.
+            if observe_secondary(window.hwnd).is_some_and(|live| window.same_identity(&live)) {
+                if let Err(error) = restore_taskbar(window) {
+                    tracing::warn!("副屏任务栏接管后回滚未确认: {error:?}");
+                }
+            }
+        }
+        result
+    }
+
+    pub(super) fn restore_taskbar(window: SecondaryNativeWindow) -> Result<(), RegionMutationError> {
+        mutate_region_checked(window, None, observe_secondary, |hwnd| unsafe {
+            SetWindowRgn(raw_hwnd(hwnd), std::ptr::null_mut(), 1) != 0
+        })
     }
 
     pub(super) fn restore_all_native() {
-        for (hwnd, _) in enumerate_secondary_taskbars() {
-            restore_taskbar(hwnd);
+        match enumerate_secondary_taskbars() {
+            Ok(windows) => for window in windows { super::restore_taskbar_window(window); },
+            Err(error) => tracing::warn!("副屏任务栏恢复未确认: {error}"),
         }
     }
 }
@@ -357,13 +449,11 @@ mod imp {
         rect
     }
 
-    pub(super) fn enumerate_secondary_taskbars() -> Vec<(isize, RectPx)> {
-        Vec::new()
-    }
+    pub(super) fn enumerate_secondary_taskbars() -> Result<Vec<SecondaryNativeWindow>, String> { Ok(Vec::new()) }
 
-    pub(super) fn hide_taskbar(_hwnd: isize) {}
+    pub(super) fn hide_taskbar(_window: SecondaryNativeWindow, _monitor: RectPx) -> Result<(), RegionMutationError> { Err(RegionMutationError::Unverified) }
 
-    pub(super) fn restore_taskbar(_hwnd: isize) {}
+    pub(super) fn restore_taskbar(_window: SecondaryNativeWindow) -> Result<(), RegionMutationError> { Err(RegionMutationError::Unverified) }
 
     pub(super) fn restore_all_native() {}
 }
@@ -446,10 +536,16 @@ mod tests {
         // 80 CSS px × 1.5 = 120 物理像素向上扩展，底边与左右不变。
         let expanded = stage_rect(&monitor, 80.0);
         assert_eq!(expanded, rect(2560, 1008 - 120, 4480, 1080));
-        // 超过屏幕顶边时夹紧到该屏顶边。
-        let clamped = stage_rect(&monitor, 5000.0);
-        assert_eq!(clamped.top, monitor.rect.top);
-        assert_eq!(clamped.bottom, 1080);
+        // 巨大请求仍受原生舞台安全上限 160 DIP 约束：在正常屏幕上不扩成整屏遮罩。
+        let capped = stage_rect(&monitor, 5000.0);
+        assert_eq!(capped, rect(2560, 1008 - 240, 4480, 1080));
+        // 短屏幕即使在 160 DIP 内也可能超过屏顶：仍夹紧到屏顶，左右和底边保持不变。
+        let short_monitor = SecondaryMonitor {
+            rect: rect(2560, 900, 4480, 1080),
+            work: rect(2560, 900, 4480, 1008),
+            ..monitor
+        };
+        assert_eq!(stage_rect(&short_monitor, 5000.0), rect(2560, 900, 4480, 1080));
     }
 
     #[test]
@@ -463,4 +559,61 @@ mod tests {
         assert!(belongs_to_monitor(right_bar, right));
         assert!(!belongs_to_monitor(right_bar, left));
     }
+
+    fn native(hwnd: isize, pid: u32, birth: u64, thread: u32, shape: RectPx) -> SecondaryNativeWindow {
+        SecondaryNativeWindow { hwnd, pid, thread, process_created: birth, rect: shape }
+    }
+
+    #[test]
+    fn reused_or_unknown_hwnd_never_reaches_region_mutation() {
+        let bounds = rect(1920, 1000, 3840, 1080);
+        let monitor = rect(1920, 0, 3840, 1080);
+        let original = native(42, 10, 900, 11, bounds);
+        for live in [None, Some(native(42, 99, 900, 11, bounds)),
+            Some(native(42, 10, 901, 11, bounds)), Some(native(42, 10, 900, 12, bounds))] {
+            let mut mutations = 0;
+            let result = mutate_region_checked(original, Some(monitor), |_| live, |_| { mutations += 1; true });
+            assert_eq!(result, Err(RegionMutationError::Unverified));
+            assert_eq!(mutations, 0);
+        }
+    }
+
+    #[test]
+    fn same_identity_on_wrong_monitor_not_hidden_but_owned_restore_allowed() {
+        let original = native(42, 10, 900, 11, rect(1920, 1000, 3840, 1080));
+        let moved = native(42, 10, 900, 11, rect(-1920, 1000, 0, 1080));
+        let mut writes = 0;
+        assert_eq!(mutate_region_checked(original, Some(rect(1920, 0, 3840, 1080)), |_| Some(moved), |_| { writes += 1; true }),
+            Err(RegionMutationError::WrongMonitor));
+        assert_eq!(writes, 0);
+        // The same actual shell window may move display while owned; restoring
+        // our region to that exact identity is legitimate even at its new rect.
+        assert_eq!(mutate_region_checked(original, None, |_| Some(moved), |_| { writes += 1; true }), Ok(()));
+        assert_eq!(writes, 1);
+    }
+
+    #[test]
+    fn rejected_region_mutation_never_reports_hidden() {
+        let window = native(42, 10, 900, 11, rect(1920, 1000, 3840, 1080));
+        let mut reads = 0;
+        let result = mutate_region_checked(window, Some(rect(1920, 0, 3840, 1080)), |_| { reads += 1; Some(window) }, |_| false);
+        assert_eq!(result, Err(RegionMutationError::Rejected));
+        assert_eq!(reads, 1);
+    }
+
+    #[test]
+    fn accepted_mutation_only_confirmed_if_exact_identity_survives_readback() {
+        let window = native(42, 10, 900, 11, rect(1920, 1000, 3840, 1080));
+        let other = native(42, 99, 1000, 88, window.rect);
+        let mut reads = 0;
+        let mut writes = 0;
+        let result = mutate_region_checked(window, Some(rect(1920, 0, 3840, 1080)), |_| {
+            reads += 1;
+            Some(if reads == 1 { window } else { other })
+        }, |_| { writes += 1; true });
+        assert_eq!(result, Err(RegionMutationError::ChangedDuringMutation));
+        assert_eq!((reads, writes), (2, 1));
+        assert_eq!(mutate_region_checked(window, Some(rect(1920, 0, 3840, 1080)), |_| Some(window), |_| true), Ok(()));
+    }
+
 }

@@ -100,6 +100,24 @@ describe("故事线编辑基线",()=>{
     await act(async()=>{pending.resolve({...thread,revision:2});await Promise.all([first,second]);});
     expect(notice).not.toHaveBeenCalled();expect(current.reload).not.toHaveBeenCalled();
   });
+  it("同步提交票据阻止同一轮尚未渲染的条目导航与新建",async()=>{
+    const second={...thread,id:"t2",title:"第二条"};
+    const h=hook(data({threads:[thread,second]}));
+    const pending=deferred<NovelStoryThread>();api.novelStoryThreadSave.mockReturnValue(pending.promise);
+    let saving!:Promise<void>;
+    act(()=>{
+      const editor=h.result.current;
+      saving=editor.saveThread(); // 当前无脏稿，下面必须由同步写票据拦住，而不只是 dirty。
+      expect(editor.selectThread(second)).toBe(false);
+      editor.startCreate(); editor.clearSelection();
+    });
+    expect(h.result.current.selectedId).toBe(thread.id);
+    expect(h.result.current.creating).toBe(false);
+    expect(h.result.current.saving).toBe(true);
+    await act(async()=>{pending.resolve({...thread,revision:2});await saving;});
+    act(()=>{expect(h.result.current.selectThread(second)).toBe(true);});
+    expect(h.result.current.selectedId).toBe(second.id);
+  });
   it("项目 A 到 B 再回 A 后，旧处理器仍不能提交",async()=>{
     const h=hook(); const old=h.result.current.saveThread;
     h.rerender({project:"p2",archived:false,current:data({threads:[],snapshotVersion:1})});

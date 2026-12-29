@@ -4,12 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_TIME, lifecycleItem } from "./lifecycleFixtures.testHelpers";
 
-const api = vi.hoisted(() => ({ queryLifecycleGraph: vi.fn(), queryLifecycleRoadmap: vi.fn() }));
+const api = vi.hoisted(() => ({ queryLifecycleGraph: vi.fn(), queryLifecycleRoadmap: vi.fn(), saveLifecycleSchedule: vi.fn(), queryScheduleImpact: vi.fn() }));
 vi.mock("../../../../lib/developmentLifecycleTrace", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleTrace")>(), queryLifecycleGraph: api.queryLifecycleGraph,
 }));
 vi.mock("../../../../lib/developmentLifecycleDelivery", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleDelivery")>(), queryLifecycleRoadmap: api.queryLifecycleRoadmap,
+  saveLifecycleSchedule: api.saveLifecycleSchedule,
+  queryScheduleImpact: api.queryScheduleImpact,
 }));
 import LifecycleGraphView from "./LifecycleGraphView";
 import LifecycleRoadmapView from "./LifecycleRoadmapView";
@@ -18,6 +20,66 @@ beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
 describe("关系图筛选与路线图信息层次", () => {
+  it("影响分析读取筛选之外的后继，调整延迟不写入并可打开对应详情", async () => {
+    const row = {id:"a", title:"设计", kind:"feature", planningProjectId:"p", startAt:"2099-01-01", dueAt:"2099-01-03", dependsOn:[]};
+    api.queryLifecycleRoadmap.mockResolvedValue({rows:[row], total:1});
+    api.queryScheduleImpact.mockResolvedValue([
+      {...row, planId:"p", predecessors:[], missing:0, status:"planned"},
+      {...row, id:"b", title:"实现", planId:"p", predecessors:["a"], missing:0, status:"planned", startAt:"2099-01-04", dueAt:"2099-01-05"},
+    ]);
+    const onOpen = vi.fn();
+    render(<LifecycleRoadmapView request={{workspaceProjectId:"root-a",query:"设计"}} active revision={0}
+      onSelect={vi.fn()} onOpen={onOpen} onPlans={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button",{name:"影响分析：设计"}));
+    const slider = await screen.findByRole("slider",{name:"额外延后天数"});
+    fireEvent.change(slider,{target:{value:"4"}});
+    expect(screen.getByText("新增延期 3 天")).toBeTruthy();
+    expect(api.queryScheduleImpact).toHaveBeenCalledWith("root-a","feature","a");
+    fireEvent.click(screen.getByRole("button",{name:"实现 · b"}));
+    expect(onOpen).toHaveBeenCalledWith({workspaceProjectId:"root-a",planningProjectId:"p",kind:"feature",id:"b"},expect.any(HTMLElement));
+    expect(api.saveLifecycleSchedule).not.toHaveBeenCalled();
+  });
+  it("从待排程设置功能开始日期和前置项，保存后回读冲突", async () => {
+    const row = { id: "f1", title: "交付", kind: "feature", planningProjectId: "p", scheduleRevision: 0,
+      startAt: null, dueAt: null, dependsOn: [] };
+    const pred = { ...row, id: "f2", title: "验证" };
+    api.queryLifecycleRoadmap.mockResolvedValueOnce({ rows: [row], total: 1 })
+      .mockResolvedValueOnce({ rows: [row, pred, { ...pred, id: "f3", planningProjectId: "other", title: "其他计划" }], total: 3 })
+      .mockResolvedValue({ rows: [{ ...row, startAt: "2026-12-10", scheduleRevision: 1,
+        dependsOn: [{ id: "f2", title: "验证", warning: "前置截止晚于本项开始" }] }], total: 1 });
+    api.saveLifecycleSchedule.mockResolvedValue(undefined);
+    render(<LifecycleRoadmapView request={{ workspaceProjectId: "a" }} active revision={0}
+      onSelect={vi.fn()} onOpen={vi.fn()} onPlans={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "排期：交付" }));
+    fireEvent.change(screen.getByLabelText("开始日期"), { target: { value: "2026-12-10" } });
+    fireEvent.click(await screen.findByRole("button", { name: "添加前置项：验证" }));
+    expect(screen.queryByText(/其他计划/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存排期" }));
+    expect(await screen.findByText("前置截止晚于本项开始")).toBeTruthy();
+    expect(api.saveLifecycleSchedule).toHaveBeenCalledWith({ workspaceProjectId: "a", id: "f1", kind: "feature",
+      expectedRevision: 0, expectedDueAt: null, startAt: "2026-12-10", predecessorIds: ["f2"] });
+  });
+
+  it("截止前校验、循环冲突保留输入，归档行不可写", async () => {
+    const row = { id: "t1", title: "发布", kind: "task", scheduleRevision: 3, startAt: null,
+      dueAt: "2026-12-14T12:00:00Z", dependsOn: [{ id: "t2", title: "准备" }] };
+    api.queryLifecycleRoadmap.mockResolvedValue({ rows: [row, { ...row, id: "t3", title: "历史", scheduleRevision: null }], total: 2 });
+    api.saveLifecycleSchedule.mockRejectedValue(new Error("循环依赖"));
+    render(<LifecycleRoadmapView request={{ workspaceProjectId: "a" }} active revision={0}
+      onSelect={vi.fn()} onOpen={vi.fn()} onPlans={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "排期：发布" }));
+    expect(screen.queryByRole("button", { name: "排期：历史" })).toBeNull();
+    const input = screen.getByLabelText("开始时间（本地）") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "2026-12-17T12:00" } });
+    expect((screen.getByRole("button", { name: "保存排期" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "2026-12-10T12:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "移除前置项：准备" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存排期" }));
+    expect(await screen.findByText(/循环依赖/)).toBeTruthy();
+    expect(input.value).toBe("2026-12-10T12:00");
+    expect(api.saveLifecycleSchedule).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: 3,
+      startAt: new Date(input.value).toISOString(), predecessorIds: [] }));
+  });
   it("图类型筛选只影响已加载对象，保留中心并提供无结果恢复", async () => {
     const user = userEvent.setup();
     const center = lifecycleItem("issue", "center", "来源需求");

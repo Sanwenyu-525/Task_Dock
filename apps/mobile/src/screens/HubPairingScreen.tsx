@@ -23,6 +23,7 @@ import { AppBar } from "../components/AppBar";
 import { Badge } from "../components/Badge";
 import { GlassCard } from "../components/GlassCard";
 import { AppIcon } from "../components/icons/AppIcon";
+import { PermissionSheet } from "../components/PermissionSheet";
 import { PressableScale } from "../components/PressableScale";
 import { useToast } from "../feedback/ToastProvider";
 import { savePairedHub } from "../db/hubPairingStore";
@@ -88,6 +89,10 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
   const { showToast } = useToast();
   const [permission, requestPermission] = useCameraPermissions();
   const [state, setState] = useState<HubPairingState | null>(null);
+  /** 相机权限被系统永久关闭时，用户仍点「允许使用相机」才弹的应用内兜底弹层 */
+  const [cameraHelpOpen, setCameraHelpOpen] = useState(false);
+  /** requestPermission 明确返回 canAskAgain=false 时本地兜底，不依赖 hook 状态刷新时序 */
+  const [permanentlyDenied, setPermanentlyDenied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(() => Date.now());
   const controllerRef = useRef<AbortController | null>(null);
@@ -217,14 +222,24 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
     [start, state],
   );
 
+  /** 相机权限已被系统关闭（不再询问）：应用内兜底弹层把「返回」放主操作，「去系统设置」只做兜底 */
+  const openCameraHelp = useCallback(() => setCameraHelpOpen(true), []);
+
   const askCamera = useCallback(async () => {
     try {
       const result = await requestPermission();
-      if (!result.granted) showToast("未授予相机权限，无法扫描配对二维码", "danger");
+      if (!result.granted) {
+        if (result.canAskAgain === false) {
+          setPermanentlyDenied(true);
+          openCameraHelp();
+        } else {
+          showToast("未授予相机权限，再点一次可重新授权", "warn");
+        }
+      }
     } catch (reason) {
       showToast(`相机权限申请失败：${describeError(reason)}`, "danger");
     }
-  }, [requestPermission, showToast]);
+  }, [openCameraHelp, requestPermission, showToast]);
 
   const goBack = useCallback(() => {
     cancel();
@@ -233,6 +248,39 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
 
   const scanning = state === null;
   const showCamera = scanning && permission?.granted === true;
+  /** 相机被系统永久关闭（不再询问）：取景卡只留去设置的兜底文字链，不弹任何弹窗 */
+  const cameraDeniedForever =
+    !permission?.granted && (permanentlyDenied || permission?.canAskAgain === false);
+
+  // 进入扫码态且还没有相机权限：自动弹出系统权限询问弹窗（每次进入扫码只自动问一次）。
+  // 系统已标记「不再询问」时不自动弹任何弹窗，由取景卡给出「去系统设置」兜底文字链。
+  const autoAskedCamera = useRef(false);
+  useEffect(() => {
+    if (!scanning) {
+      autoAskedCamera.current = false;
+      return;
+    }
+    if (!permission || permission.granted) return;
+    if (autoAskedCamera.current) return;
+    autoAskedCamera.current = true;
+    if (permission.canAskAgain) {
+      void requestPermission()
+        .then((result) => {
+          if (!result.granted && result.canAskAgain === false) {
+            setPermanentlyDenied(true);
+            showToast("相机权限已关闭", "warn");
+          }
+        })
+        .catch((reason: unknown) => {
+          showToast(`相机权限申请失败：${describeError(reason)}`, "danger");
+        });
+    }
+  }, [permission, requestPermission, scanning, showToast]);
+
+  // 授权恢复后清掉本地永久拒绝标记（例如用户去系统设置打开相机后返回）
+  useEffect(() => {
+    if (permission?.granted) setPermanentlyDenied(false);
+  }, [permission?.granted]);
 
   return (
     <View style={styles.container}>
@@ -243,8 +291,7 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[styles.intro, { color: tokens.textSoft }]}>
-          扫描电脑端 Personal Hub 显示的二维码，把这台手机加入你的电脑。提交后必须在电脑上确认，
-          手机端不能跳过这一步。
+          扫描电脑端二维码加入电脑，需在电脑确认。
         </Text>
 
         {scanning ? (
@@ -276,30 +323,36 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
               {!permission?.granted ? (
                 <View style={styles.cameraPrompt} pointerEvents="box-none">
                   <Text style={[styles.cameraPromptText, { color: tokens.inkText }]}>
-                    {permission?.canAskAgain === false
-                      ? "相机权限已被拒绝，请在系统设置中允许后返回。"
-                      : "授予相机权限后，将电脑上的配对二维码放入框内。"}
+                    {cameraDeniedForever
+                      ? "相机权限已被系统关闭。"
+                      : "允许相机权限后扫码。"}
                   </Text>
-                  <PressableScale
-                    onPress={() =>
-                      permission?.canAskAgain === false
-                        ? void Linking.openSettings()
-                        : void askCamera()
-                    }
-                    accessibilityLabel={
-                      permission?.canAskAgain === false ? "打开系统设置" : "允许使用相机"
-                    }
-                    contentStyle={[styles.cameraButton, { backgroundColor: tokens.accentFill }]}
-                  >
-                    <Text style={[styles.cameraButtonText, { color: tokens.onAccent }]}>
-                      {permission?.canAskAgain === false ? "打开系统设置" : "允许使用相机"}
-                    </Text>
-                  </PressableScale>
+                  {cameraDeniedForever ? (
+                    <PressableScale
+                      onPress={() => void Linking.openSettings()}
+                      accessibilityLabel="去系统设置开启相机"
+                      contentStyle={styles.cameraSettingsLink}
+                    >
+                      <Text style={[styles.cameraSettingsText, { color: tokens.inkText }]}>
+                        去系统设置开启相机
+                      </Text>
+                    </PressableScale>
+                  ) : (
+                    <PressableScale
+                      onPress={() => void askCamera()}
+                      accessibilityLabel="允许使用相机"
+                      contentStyle={[styles.cameraButton, { backgroundColor: tokens.accentFill }]}
+                    >
+                      <Text style={[styles.cameraButtonText, { color: tokens.onAccent }]}>
+                        允许使用相机
+                      </Text>
+                    </PressableScale>
+                  )}
                 </View>
               ) : null}
             </View>
             <Text style={[styles.finderHint, { color: tokens.textSoft }]}>
-              二维码默认 5 分钟内有效且只能使用一次；过期后请在电脑上重新生成。
+              二维码 5 分钟内有效，限用一次。
             </Text>
           </GlassCard>
         ) : null}
@@ -309,7 +362,7 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
             <View style={styles.busyRow}>
               <ActivityIndicator color={tokens.accent} />
               <Text style={[styles.busyText, { color: tokens.textSoft }]}>
-                {state.phase === "verifying" ? "正在校验二维码内容与签名…" : "正在准备配对…"}
+                {state.phase === "verifying" ? "正在校验二维码…" : "正在准备配对…"}
               </Text>
             </View>
             <PressableScale
@@ -350,8 +403,7 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
               <View style={[styles.approvalBox, { backgroundColor: tokens.warnSoft }]}>
                 <Text style={[styles.approvalTitle, { color: tokens.text }]}>请在电脑上确认</Text>
                 <Text style={[styles.approvalText, { color: tokens.textSoft }]}>
-                  电脑端 Personal Hub 会显示这台手机的指纹；请在电脑本机点击「批准」。
-                  手机端不会、也不能代替电脑批准。
+                  在电脑端 Personal Hub 点击「批准」。
                 </Text>
                 {state.warning ? (
                   <Text style={[styles.warningText, { color: tokens.warn }]}>{state.warning}</Text>
@@ -361,7 +413,7 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
               <View style={styles.busyRow}>
                 <ActivityIndicator color={tokens.accent} />
                 <Text style={[styles.busyText, { color: tokens.textSoft }]}>
-                  {state.phase === "verified" ? "正在联系云端…" : "正在提交配对申请…"}
+                  {state.phase === "verified" ? "正在联系云端…" : "正在提交申请…"}
                 </Text>
               </View>
             )}
@@ -383,19 +435,18 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
             </View>
             <Text style={[styles.successTitle, { color: tokens.text }]}>配对成功</Text>
             <Text style={[styles.successText, { color: tokens.textSoft }]}>
-              「{state.peer.displayName || "电脑"}」已批准这台手机。配对只代表可信设备关系，
-              不授予屏幕查看、输入控制或文件访问。
+              「{state.peer.displayName || "电脑"}」已批准这台手机。
             </Text>
 
             <View style={[styles.compareCard, { borderColor: tokens.cardBorderStrong }]}>
               <Text style={[styles.compareTitle, { color: tokens.text }]}>
-                请与电脑屏幕逐字比对电脑指纹
+                核对电脑指纹
               </Text>
               <Text selectable style={[styles.fingerprint, { color: tokens.text }]}>
                 {formatFingerprint(state.peer.identityFingerprint)}
               </Text>
               <Text style={[styles.compareHint, { color: tokens.textSoft }]}>
-                电脑端应显示相同指纹。若不一致，说明连接可能被中间人替换，请立即在电脑上撤销这台设备。
+                不一致请立即在电脑上撤销这台设备。
               </Text>
             </View>
 
@@ -421,7 +472,7 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
           <GlassCard style={styles.errorCard}>
             <Text style={[styles.errorTitle, { color: tokens.text }]}>电脑拒绝了这次申请</Text>
             <Text style={[styles.errorBody, { color: tokens.textSoft }]}>
-              邀请已失效。请确认电脑端操作人是你本人，然后在电脑上重新生成配对二维码。
+              请在电脑上重新生成二维码。
             </Text>
             <PressableScale
               onPress={cancel}
@@ -438,7 +489,7 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
           <GlassCard style={styles.errorCard}>
             <Text style={[styles.errorTitle, { color: tokens.text }]}>配对二维码已过期</Text>
             <Text style={[styles.errorBody, { color: tokens.textSoft }]}>
-              邀请默认 5 分钟有效。请在电脑上重新生成二维码，再重新扫码。
+              请在电脑上重新生成二维码。
             </Text>
             <PressableScale
               onPress={cancel}
@@ -475,11 +526,28 @@ export function HubPairingScreen({ nav }: { nav: Nav }) {
 
         <GlassCard style={styles.noteCard} level="tertiary">
           <Text style={[styles.noteText, { color: tokens.textSoft }]}>
-            二维码只建立配对申请，不授予远控权限。设备私钥只保存在本机 Keystore 包装的存储中，
-            不会上传到云端，也不会显示在本页面。
+            配对不授予远控；设备私钥仅存本机。
           </Text>
         </GlassCard>
       </ScrollView>
+
+      <PermissionSheet
+        visible={cameraHelpOpen}
+        title="相机权限已关闭"
+        message="系统不再弹出相机授权询问。"
+        primaryLabel="返回上一页"
+        onPrimary={() => {
+          setCameraHelpOpen(false);
+          goBack();
+        }}
+        fallbackLabel="去系统设置开启相机"
+        onFallback={() => {
+          setCameraHelpOpen(false);
+          void Linking.openSettings();
+        }}
+        onRequestClose={() => setCameraHelpOpen(false)}
+        accessibilityLabel="相机权限兜底选项"
+      />
     </View>
   );
 }
@@ -566,6 +634,17 @@ const styles = StyleSheet.create({
   cameraButtonText: {
     fontSize: font.body,
     fontWeight: "600",
+  },
+  cameraSettingsLink: {
+    minHeight: 44,
+    paddingHorizontal: space.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cameraSettingsText: {
+    fontSize: font.meta,
+    fontWeight: "600",
+    textDecorationLine: "underline",
   },
   finderHint: {
     fontSize: font.meta,

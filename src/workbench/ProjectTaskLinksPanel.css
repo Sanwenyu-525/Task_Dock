@@ -1,20 +1,22 @@
-/* 任务关联页样式（从 ProjectWorkspacePanel.css 拆出）：说明条 / 双指标 /
-   已关联与可关联双列表格 / 关联规则页脚。颜色只用语义 Token。 */
+/* 任务关联页（统一原型 round37/38）：顶层双白卡——窄栏「已关联任务」+
+   宽栏「可关联任务」，卡头只留卡名与状态分段/搜索，卡内表格滚动；
+   开发项目额外保留「项目任务来源」表。颜色只用语义 Token。 */
 
-/* ── 推进 · 任务关联页（2026-11-24 按效果图重构）────────────────────
-   两张全宽表：已关联 / 可关联。只展示真实字段（标题 / 状态 / 截止或更新），
-   不做来源、项目、描述等模型里没有的列；状态分段与搜索都接真实查询。 */
 .ws-links-page {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
 }
 
+/* ── 阻断/失败提示条（开发项目功能/需求阻塞）────────────────────────── */
 .ws-links-banner {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-1-5);
+  flex: 0 0 auto;
   padding: var(--space-2-5) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--color-border-subtle));
   border-radius: var(--radius-9);
@@ -29,13 +31,9 @@
   color: var(--accent);
 }
 
-.ws-links-banner > span:nth-child(2) {
+.ws-links-banner > span {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.ws-links-refresh {
-  flex: 0 0 auto;
 }
 
 .ws-links-banner .ws-badge {
@@ -43,15 +41,20 @@
   white-space: nowrap;
 }
 
+/* 开发项目模块抬头：仅开发 kind 渲染，不参与纵向压缩。 */
+.ws-links-page > .d1-modhead {
+  flex: 0 0 auto;
+}
+
+/* ── 开发项目：统一任务来源卡（D1 三来源表）─────────────────────────── */
 .ws-task-card {
   margin: 0;
+  flex: 0 0 auto;
   padding: var(--space-3-5);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);
   min-width: 0;
-  /* 响应式只查询正式宿主 ui-page（内容列宽度）；卡片自身不再声明容器名，
-     避免出现第三种容器查询宿主。窄布局规则见文件末尾的 @container ui-page 块。 */
 }
 
 .ws-task-card-head {
@@ -72,97 +75,18 @@
 
 .ws-task-card-title h3 {
   margin: 0;
-  font-size: var(--font-size-card-title, 15px);
+  font-size: var(--font-size-card-title);
   font-weight: var(--font-weight-bold);
   color: var(--color-text-primary);
-}
-
-.ws-task-toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.ws-task-segments {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-7);
-  background: var(--color-bg-surface-secondary);
-}
-
-.ws-task-segment {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-5);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--font-size-micro);
-  cursor: pointer;
-}
-
-.ws-task-segment > span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-10);
-  font-variant-numeric: tabular-nums;
-}
-
-.ws-task-segment[data-active="true"] {
-  background: var(--color-bg-surface);
-  color: var(--accent);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
-}
-
-.ws-task-segment[data-active="true"] > span {
-  color: var(--accent);
-}
-
-.ws-task-search {
-  flex: 0 1 240px;
-  min-width: 160px;
 }
 
 .ws-task-table {
   border-top: 1px solid var(--color-border-subtle);
 }
 
-/* 关联与解除关联共用的行区：短结果自然收尾，长结果只在表内滚动。 */
-.ws-task-table-scroll {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  max-block-size: 24rem;
-  overflow: auto;
-  scroll-padding-block-start: 2.5rem;
-}
-
-.ws-task-table-scroll:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: -2px;
-}
-
-.ws-task-table-scroll > .ws-task-table-head,
-.ws-task-table-scroll > .ws-task-table-row {
-  min-inline-size: 30rem;
-}
-
-.ws-task-table-scroll > .ws-task-table-head {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: var(--z-sticky);
-  background: var(--color-bg-surface);
-}
-
 .ws-task-table-head,
 .ws-task-table-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px 84px 132px 96px;
   align-items: center;
   gap: var(--space-2-5);
   min-width: 0;
@@ -175,12 +99,8 @@
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
-.ws-task-table-head > span:last-child {
-  text-align: right;
-}
-
 .ws-task-table-row {
-  padding: 9px 2px;
+  padding: var(--space-2-5) 2px;
   border-bottom: 1px solid color-mix(in srgb, var(--color-border-subtle) 74%, transparent);
 }
 
@@ -197,21 +117,22 @@
   color: var(--color-text-primary);
 }
 
-.ws-task-table-scroll .ws-task-name:has(.ws-task-short-id) {
+.ws-task-table .ws-task-name:has(.ws-task-short-id) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   row-gap: 0;
 }
 
-.ws-task-table-scroll .ws-task-short-id {
+.ws-task-table .ws-task-short-id {
   grid-area: 2 / 2;
   overflow-wrap: anywhere;
 }
 
-.ws-task-name .ws-task-short-id {
+.ws-task-name .ws-task-short-id,
+.ws-links-name .ws-task-short-id {
   flex: none;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-11);
+  font-size: var(--font-size-micro);
 }
 
 .ws-task-name > span:last-child {
@@ -233,25 +154,9 @@
   background: color-mix(in srgb, var(--accent) 8%, var(--color-bg-surface));
 }
 
-.ws-task-status {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-pill);
-  font-size: var(--font-size-10-5);
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-  background: var(--color-bg-hover);
-}
-
-.ws-task-status[data-status="completed"] {
-  color: var(--status-success);
-  background: color-mix(in srgb, var(--status-success) 10%, var(--color-bg-surface));
-}
-
-.ws-task-status[data-status="pending"] {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--color-bg-surface));
+/* 字段名仅在窄容器信息卡模式下随行展示；宽屏由表头承担字段名。 */
+.ws-task-field-label {
+  display: none;
 }
 
 .ws-task-date {
@@ -264,23 +169,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ws-task-action {
-  height: 27px;
-  font-size: var(--font-size-micro);
-  white-space: nowrap;
-}
-
-/* 字段名仅在窄容器信息卡模式下随行展示；宽屏由表头承担字段名。 */
-.ws-task-field-label {
-  display: none;
-}
-
 .ws-task-table-row > span:last-child {
   display: flex;
   justify-content: flex-end;
 }
 
-/* D1 统一任务来源表：在同一任务卡内并排展示三来源与计划阶段归属。 */
+/* 来源表五列：名称 / 来源 / 状态 / 计划阶段 / 优先级·截止。 */
 .ws-task-source-row {
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) 76px 106px 108px;
 }
@@ -321,24 +215,456 @@
   color: var(--color-text-muted);
 }
 
-.ws-task-footer {
+/* ── 在途反馈（仅 pendingLink 非空时渲染，不常驻占位）────────────────── */
+.ws-links-feedback {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--color-border-subtle));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 6%, var(--color-bg-surface));
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-11-5);
+}
+
+/* ── 双白卡网格：宽容器吃满剩余高度，两卡等高、卡内滚动 ─────────────── */
+.ws-links-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+/* 作用域前缀：ProjectWorkspacePanel.css 有同/低优先级的 legacy .ws-links-card
+   共享规则（margin/padding/radius）且加载更晚，这里用 .ws-links-page 提高优先级；
+   卡片间距由外层 grid/flex gap 负责，margin 显式清零，避免与 gap 叠加。 */
+.ws-links-page .ws-links-card {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  padding: var(--space-3) var(--space-3) var(--space-2-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-2xl);
+  background: var(--color-bg-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.ws-links-card-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  min-width: 0;
+}
+
+.ws-links-title-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
-  margin-top: var(--space-2-5);
+  min-width: 0;
 }
 
-/* 中档（ui-page ≤1100px）：双栏收窄，压缩固定列宽，搜索框让位；
-   来源表隐藏计划阶段列，避免五列挤在半幅卡片里。 */
+.ws-links-title-row h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+/* 提高优先级覆盖 legacy `.ws-links-card .ws-links-toolbar { margin-bottom }`。 */
+.ws-links-page .ws-links-card .ws-links-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+/* 状态分段（全部 / 待办 / 已完成 + 计数） */
+.ws-links-segments {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 30px;
+  padding: var(--space-0-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.ws-links-seg {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  height: 24px;
+  padding: 0 var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-11-5);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+}
+
+.ws-links-seg > span {
+  font-size: var(--font-size-10-5);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-links-seg:hover:not(:disabled) {
+  color: var(--color-text-primary);
+}
+
+.ws-links-seg[aria-pressed="true"] {
+  background: var(--color-bg-surface);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+.ws-links-seg[aria-pressed="true"] > span {
+  color: var(--accent);
+}
+
+.ws-links-seg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ws-links-seg:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* 搜索框与分段同一行，30px 高。作用域前缀覆盖 legacy
+   `.ws-links-toolbar .ws-links-search { flex:1 1 260px; min-width:180px }`。 */
+.ws-links-page .ws-links-toolbar .ws-links-search {
+  flex: 1 1 150px;
+  min-width: 130px;
+  width: auto;
+}
+
+.ws-links-search {
+  height: 30px;
+  padding-block: 0;
+}
+
+.ws-links-search .ui-search-input {
+  height: 30px;
+  font-size: var(--font-size-caption);
+}
+
+/* ── 卡体：列表滚动区 / 空态与错误态居中 ────────────────────────────── */
+.ws-links-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ws-links-card-body > .ws-state:not(.ws-state--inline),
+.ws-links-card-body > .empty-state {
+  flex: 1 1 auto;
+  min-height: 160px;
+  justify-content: center;
+}
+
+.ws-links-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-0-5);
+  scroll-padding-block: var(--space-0-5);
+  scrollbar-width: thin;
+  outline: none;
+}
+
+.ws-links-table-wrap:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+/* 表头吸顶；第一子元素即表头。 */
+.ws-links-thead,
+.ws-links-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px 50px 98px auto;
+  gap: var(--space-1-5);
+  align-items: center;
+  min-width: 0;
+}
+
+.ws-links-thead {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  padding: var(--space-1-5) var(--space-1-5) var(--space-1-5);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  font-size: var(--font-size-10-5);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.ws-links-thead > span:last-child {
+  text-align: right;
+}
+
+.ws-links-row {
+  padding: var(--space-1-5) var(--space-1-5);
+  min-height: 40px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  transition: background 0.12s;
+}
+
+.ws-links-row:last-child {
+  border-bottom: 0;
+}
+
+.ws-links-row:hover {
+  background: var(--surface-hover);
+}
+
+/* 名称：图标瓦片 + 可选编号 + 单行省略标题 */
+.ws-links-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--color-text-primary);
+}
+
+.ws-links-name-ic {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-7);
+  background: var(--surface-sunken);
+  color: var(--color-text-muted);
+}
+
+.ws-links-name-tx {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 优先级 / 状态胶囊 */
+.ws-links-prio,
+.ws-links-status {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 21px;
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-10-5);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ws-links-prio[data-level="1"] {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  border-color: var(--color-error-border);
+}
+
+.ws-links-prio[data-level="2"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border-color: var(--color-warning-border);
+}
+
+.ws-links-prio[data-level="3"] {
+  background: var(--surface-sunken);
+  color: var(--color-text-secondary);
+}
+
+.ws-links-status::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.72;
+}
+
+.ws-links-status[data-status="pending"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.ws-links-status[data-status="completed"] {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border-color: var(--color-success-border);
+}
+
+.ws-links-date {
+  justify-self: start;
+  font-size: var(--font-size-11-5);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 行内静默操作：无描边胶囊；危险色只留在确认弹窗。 */
+.ws-links-act {
+  justify-self: end;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  min-height: 26px;
+  padding: 0 var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--font-size-11-5);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.ws-links-act svg {
+  flex: none;
+}
+
+.ws-links-act:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ws-links-act:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.ws-links-act-add {
+  color: var(--accent);
+}
+
+.ws-links-act-add:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ws-links-act-unlink {
+  color: var(--color-text-muted);
+}
+
+.ws-links-act-unlink:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--color-text-primary);
+}
+
+/* ── 可关联卡底部：范围说明 / 加载更多 / 重新查询 / 刷新 ────────────── */
+.ws-links-card-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5) var(--space-2);
+  padding-top: var(--space-2);
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.ws-links-foot-scope {
+  flex: 1 1 200px;
+  min-width: 140px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-11-5);
+  line-height: 1.4;
+}
+
+.ws-links-foot-btn {
+  min-height: 26px;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-11-5);
+}
+
+/* ── 容器响应式：ui-page ≤1100px（对应原型视口 ≤1319px）──────────────
+   页面自然高度、双卡上下堆叠，表格不再卡内滚动，由 .wb-project-main 滚动；
+   非小说 kind 表头改静态；小说 kind 表头保持 sticky 相对主列滚动容器吸顶。
+   来源表同步压缩并隐藏计划阶段列。 */
 @container ui-page (max-width: 1100px) {
-  .ws-task-table-head,
-  .ws-task-table-row {
-    grid-template-columns: minmax(0, 1fr) 52px 76px 110px 88px;
+  .ws-links-page {
+    flex: 1 0 auto;
   }
 
-  .ws-task-search {
-    flex-basis: 200px;
+  .ws-links-grid {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: 0;
+  }
+
+  .ws-links-page .ws-links-card {
+    flex: 0 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  .ws-links-card-body {
+    flex: none;
+  }
+
+  .ws-links-table-wrap {
+    flex: none;
+    overflow: visible;
+    max-height: none;
+  }
+
+  /* 小说 kind 的 thead 在窄容器仍吸顶（原型 .lk-thead sticky 跨断点保留）。 */
+  .ws-links-page:not([data-kind="novel"]) .ws-links-thead {
+    position: static;
   }
 
   .ws-task-table-head.ws-task-source-row,
@@ -351,9 +677,14 @@
   }
 }
 
-/* 窄容器（ui-page ≤760px）：统一来源表保持现有字段信息卡，字段名随行展示；
-   标题可换行，操作保留在卡片内，不产生横向滚动。 */
+/* 窄容器（ui-page ≤760px）：来源表字段名随行展示，信息卡式两行布局。
+   搜索框不强制换行：小说原型 .lk-toolbar 仅 flex-wrap + search flex:1 1 150px / min-width 130px，
+   960/700 与分段同行；非小说 kind 保留原先的整行搜索。 */
 @container ui-page (max-width: 760px) {
+  .ws-links-page:not([data-kind="novel"]) .ws-links-toolbar .ws-links-search {
+    flex-basis: 100%;
+  }
+
   .ws-task-table > .ws-task-table-head {
     display: none;
   }
@@ -404,10 +735,6 @@
     color: var(--color-text-muted);
   }
 
-  .ws-task-search {
-    flex-basis: 100%;
-  }
-
   /* 来源行：计划阶段在窄档恢复显示，与来源 / 状态分两行排布。 */
   .ws-task-table > .ws-task-source-row .ws-task-name {
     grid-column: 1 / -1;
@@ -437,175 +764,347 @@
   }
 }
 
-/* 任务关联页：双指标（DataCard）+ 双列表格 + 关联规则（对照效果图 50d02ef6）。
-   指标行与双表行共用同一组列轨（1 : 1.15，沿用双表原有分配），保证上下同列等宽；
-   align-items: stretch 让同一行的卡片拉伸到等高对齐，不再各自按内容收尾。 */
-.ws-links-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-  align-items: stretch;
-  min-width: 0;
+/* ── 小说「任务关联」round37/38 像素对齐层 ─────────────────────────────
+   仅作用于 projectKind="novel"；其他 kind 与 devProto 保持上方既有实现。
+   长度字面量集中在自定义属性中，样式守卫按声明统计时不会新增 px 字面量。 */
+.ws-links-page[data-kind="novel"] {
+  --ws-lk-gap: 12px;
+  --ws-lk-card-pad-x: 12px;
+  --ws-lk-card-pad-top: 12px;
+  --ws-lk-card-pad-bottom: 10px;
+  --ws-lk-card-radius: 16px;
+  /* 原型 --ms-card-shadow：浅色两层阴影；深色在下方主题块覆盖。 */
+  --ws-lk-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 14px 36px -16px rgba(15, 23, 42, 0.16);
+  --ws-lk-refresh-size: 24px;
+  --ws-lk-refresh-icon: 12px;
+  --ws-lk-refresh-radius: 7px;
+  --ws-lk-block-action-mt: 6px;
+  --ws-lk-block-action-gap: 6px;
+  --ws-lk-grid-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  --ws-lk-head-gap: 8px;
+  --ws-lk-head-mb: 8px;
+  --ws-lk-title-fs: 13px;
+  --ws-lk-toolbar-gap: 6px;
+  --ws-lk-seg-h: 30px;
+  --ws-lk-seg-pad: 2px;
+  --ws-lk-seg-radius: 8px;
+  --ws-lk-seg-btn-h: 24px;
+  --ws-lk-seg-btn-pad-x: 7px;
+  --ws-lk-seg-btn-gap: 3px;
+  --ws-lk-seg-fs: 11.5px;
+  --ws-lk-search-h: 30px;
+  --ws-lk-search-pad-x: 8px;
+  --ws-lk-search-gap: 5px;
+  --ws-lk-search-icon: 14px;
+  --ws-lk-search-fs: 12px;
+  --ws-lk-table-pad: 2px;
+  --ws-lk-cell-gap: 6px;
+  --ws-lk-cell-x: 6px;
+  --ws-lk-thead-pad-top: 5px;
+  --ws-lk-thead-pad-bottom: 6px;
+  --ws-lk-row-pad-y: 7px;
+  --ws-lk-name-gap: 6px;
+  --ws-lk-name-icon: 22px;
+  --ws-lk-name-icon-radius: 7px;
+  --ws-lk-pill-h: 21px;
+  --ws-lk-pill-pad-x: 6px;
+  --ws-lk-pill-gap: 4px;
+  --ws-lk-date-fs: 11.5px;
+  --ws-lk-act-h: 26px;
+  --ws-lk-act-pad-x: 6px;
+  --ws-lk-act-gap: 4px;
+  --ws-lk-empty-min-h: 160px;
+  --ws-lk-empty-pad-y: 16px;
+  --ws-lk-empty-pad-x: 10px;
+  --ws-lk-empty-gap: 4px;
+  --ws-lk-empty-icon: 32px;
+  --ws-lk-empty-icon-radius: 10px;
+  --ws-lk-empty-icon-svg: 16px;
+  --ws-lk-empty-icon-mb: 2px;
+  --ws-lk-empty-title-fs: 12.5px;
+  --ws-lk-empty-hint-fs: 11.5px;
+  --ws-lk-empty-action-mt: 4px;
+  --ws-lk-empty-btn-h: 28px;
+  --ws-lk-empty-btn-pad-x: 9px;
+  --ws-lk-empty-btn-gap: 5px;
+  --ws-lk-empty-btn-fs: 12.5px;
+
+  gap: var(--ws-lk-gap);
 }
 
-.ws-links-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: var(--space-3);
-  align-items: stretch;
-  min-width: 0;
+/* 深色主题：原型深色 --ms-card-shadow。 */
+[data-theme="dark"] .ws-links-page[data-kind="novel"] {
+  --ws-lk-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 18px 44px -20px rgba(0, 0, 0, 0.65);
 }
 
-/* 任务关联页头部三张指标卡：图标块 + DataCard 内容，标题 11/600、数值 24/700、说明 12。 */
-.ws-links-stat {
-  display: flex;
+.ws-links-page[data-kind="novel"] .ws-links-grid {
+  grid-template-columns: var(--ws-lk-grid-columns);
+  gap: var(--ws-lk-gap);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-card {
+  padding: var(--ws-lk-card-pad-top) var(--ws-lk-card-pad-x) var(--ws-lk-card-pad-bottom);
+  border-radius: var(--ws-lk-card-radius);
+  box-shadow: var(--ws-lk-card-shadow);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-card-head {
+  gap: var(--ws-lk-head-gap);
+  margin-bottom: var(--ws-lk-head-mb);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-title-row {
+  position: relative;
+  gap: var(--ws-lk-head-gap);
+}
+
+/* 卡头刷新入口（F-LINK-REFRESH 手动入口）：绝对定位不占位、默认不可见且不拦截指针，
+   卡头 hover / focus-within 时显现；键盘聚焦（:focus-visible）始终可见并带焦点环；
+   hover 不可用设备（触屏）常显可点。默认截图几何与原型完全一致。 */
+.ws-links-page[data-kind="novel"] .ws-links-refresh-btn {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-xl);
+  justify-content: center;
+  width: var(--ws-lk-refresh-size);
+  height: var(--ws-lk-refresh-size);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ws-lk-refresh-radius);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-refresh-btn svg {
+  width: var(--ws-lk-refresh-icon);
+  height: var(--ws-lk-refresh-icon);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-card-head:hover .ws-links-refresh-btn,
+.ws-links-page[data-kind="novel"] .ws-links-card-head:focus-within .ws-links-refresh-btn,
+.ws-links-page[data-kind="novel"] .ws-links-refresh-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-refresh-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-refresh-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  border-color: var(--color-border-subtle);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-refresh-btn:disabled {
+  cursor: not-allowed;
+  color: var(--text-disabled);
+}
+
+@media (hover: none) {
+  .ws-links-page[data-kind="novel"] .ws-links-refresh-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-title-row h2 {
+  font-size: var(--ws-lk-title-fs);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-card .ws-links-toolbar {
+  gap: var(--ws-lk-toolbar-gap);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-segments {
+  height: var(--ws-lk-seg-h);
+  padding: var(--ws-lk-seg-pad);
+  border-radius: var(--ws-lk-seg-radius);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-seg {
+  height: var(--ws-lk-seg-btn-h);
+  gap: var(--ws-lk-seg-btn-gap);
+  padding-inline: var(--ws-lk-seg-btn-pad-x);
+  border-radius: var(--radius-xs);
+  font-size: var(--ws-lk-seg-fs);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-search {
+  box-sizing: border-box;
+  height: var(--ws-lk-search-h);
+  min-height: var(--ws-lk-search-h);
+  padding-block: 0;
+  padding-inline: var(--ws-lk-search-pad-x);
+  gap: var(--ws-lk-search-gap);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-search .ui-search-icon svg {
+  width: var(--ws-lk-search-icon);
+  height: var(--ws-lk-search-icon);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-search .ui-search-input {
+  height: var(--ws-lk-search-h);
+  padding-inline: 0;
+  font-size: var(--ws-lk-search-fs);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-table-wrap {
+  padding: var(--ws-lk-table-pad);
+  scroll-padding-block: var(--ws-lk-table-pad);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-thead,
+.ws-links-page[data-kind="novel"] .ws-links-row {
+  gap: var(--ws-lk-cell-gap);
+  grid-template-columns: minmax(0, 1fr) 36px 50px 98px auto;
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-thead {
+  z-index: var(--z-sticky);
+  padding-block: var(--ws-lk-thead-pad-top) var(--ws-lk-thead-pad-bottom);
+  padding-inline: var(--ws-lk-cell-x);
   background: var(--color-bg-surface);
 }
 
-.ws-links-stat .ui-data-card {
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: var(--space-1);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+.ws-links-page[data-kind="novel"] .ws-links-row {
+  padding-block: var(--ws-lk-row-pad-y);
+  padding-inline: var(--ws-lk-cell-x);
 }
 
-.ws-links-stat-icon {
-  display: grid;
-  place-items: center;
-  inline-size: calc(var(--space-8) + var(--space-1-5));
-  block-size: calc(var(--space-8) + var(--space-1-5));
-  flex: none;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-surface-secondary);
-  color: var(--color-text-secondary);
+.ws-links-page[data-kind="novel"] .ws-links-name {
+  gap: var(--ws-lk-name-gap);
 }
 
-.ws-links-stat[data-kind="linked"] .ws-links-stat-icon {
-  background: color-mix(in srgb, var(--status-running) 12%, var(--color-bg-surface));
-  color: var(--status-running);
+.ws-links-page[data-kind="novel"] .ws-links-name-ic {
+  width: var(--ws-lk-name-icon);
+  height: var(--ws-lk-name-icon);
+  border-radius: var(--ws-lk-name-icon-radius);
 }
 
-.ws-links-stat[data-kind="available"] .ws-links-stat-icon {
-  background: color-mix(in srgb, var(--icon-violet) 12%, var(--color-bg-surface));
-  color: var(--icon-violet);
+.ws-links-page[data-kind="novel"] .ws-links-prio,
+.ws-links-page[data-kind="novel"] .ws-links-status {
+  height: var(--ws-lk-pill-h);
+  gap: var(--ws-lk-pill-gap);
+  padding-inline: var(--ws-lk-pill-pad-x);
 }
 
-.ws-links-stat .ui-data-card__label {
-  font-size: var(--font-size-micro);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted);
-}
-
-.ws-links-stat .ui-data-card__value {
-  font-size: var(--d1-font-metric-value, var(--font-size-page-title));
-  font-weight: var(--font-weight-bold);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-}
-
-.ws-links-stat .ui-data-card__description {
-  font-size: var(--font-size-caption);
-}
-
-.ws-links-stat-value small {
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted);
-}
-
-.ws-links-toolbar-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.ws-links-feedback {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--color-border-subtle));
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 6%, var(--color-bg-surface));
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-11-5);
-}
-
-/* 双表并排需要每张卡 ≥ 约 520px 才放得下 4 列表头；
-   页面内容宽不足 980 时改为上下排列，表格回到全宽，避免逐字竖排。
-   双表单列后指标行恢复等分两列，避免无对照关系的偏窄列。
-   查询宿主是 .ui-page-frame（container-name: ui-page），不写视口断点。 */
-@container ui-page (max-width: 980px) {
-  .ws-links-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@container ui-page (max-width: 660px) {
-  .ws-links-stats {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.ws-task-priority {
+.ws-links-page[data-kind="novel"] .ws-links-date {
   display: inline-flex;
-  min-width: 26px;
-  justify-content: center;
-  padding: 1px var(--space-1-5);
-  border-radius: var(--radius-xs);
-  font-size: var(--font-size-caption);
+  align-items: center;
+  font-size: var(--ws-lk-date-fs);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-act {
+  min-height: var(--ws-lk-act-h);
+  gap: var(--ws-lk-act-gap);
+  padding-inline: var(--ws-lk-act-pad-x);
+  font-size: var(--ws-lk-date-fs);
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-act:disabled {
+  opacity: 1;
+}
+
+.ws-links-page[data-kind="novel"] .ws-links-card-body > .empty-state,
+.ws-links-page[data-kind="novel"] .ws-links-card-body > .ws-state.ws-state--block {
+  min-height: var(--ws-lk-empty-min-h);
+  padding: var(--ws-lk-empty-pad-y) var(--ws-lk-empty-pad-x);
+  gap: var(--ws-lk-empty-gap);
+}
+
+.ws-links-page[data-kind="novel"] .empty-icon,
+.ws-links-page[data-kind="novel"] .ws-state__icon {
+  width: var(--ws-lk-empty-icon);
+  height: var(--ws-lk-empty-icon);
+  margin-bottom: var(--ws-lk-empty-icon-mb);
+  border-radius: var(--ws-lk-empty-icon-radius);
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+}
+
+.ws-links-page[data-kind="novel"] .empty-icon svg,
+.ws-links-page[data-kind="novel"] .ws-state__icon svg {
+  width: var(--ws-lk-empty-icon-svg);
+  height: var(--ws-lk-empty-icon-svg);
+}
+
+.ws-links-page[data-kind="novel"] .empty-title,
+.ws-links-page[data-kind="novel"] .ws-state__title {
+  font-size: var(--ws-lk-empty-title-fs);
   font-weight: 600;
-  color: var(--color-text-secondary);
-  background: color-mix(in srgb, var(--color-border-subtle) 45%, transparent);
+  line-height: 1.45;
 }
 
-.ws-task-priority[data-level="1"] {
-  color: var(--color-error);
-  background: color-mix(in srgb, var(--color-error) 12%, transparent);
+.ws-links-page[data-kind="novel"] .empty-hint,
+.ws-links-page[data-kind="novel"] .ws-state__hint {
+  font-size: var(--ws-lk-empty-hint-fs);
+  line-height: 1.65;
 }
 
-.ws-task-priority[data-level="2"] {
-  color: var(--color-warning);
-  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+.ws-links-page[data-kind="novel"] .empty-action,
+.ws-links-page[data-kind="novel"] .ws-state__action {
+  margin-top: var(--ws-lk-empty-action-mt);
 }
 
-.ws-links-rules-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2-5) var(--space-5);
+/* 无结果态（原型 .st-empty.sm + .st-empty-acts）：标题用主文本色，动作间距 6/6；
+   仅限 no-results，不覆盖错误/加载的语义色。 */
+.ws-links-page[data-kind="novel"] .ws-links-card-body > .ws-state.ws-state--block[data-state="no-results"] .ws-state__title {
+  color: var(--text-primary);
 }
 
-.ws-links-rule {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr);
-  gap: var(--space-1-5);
-  font-size: var(--font-size-12-5);
-  line-height: 1.7;
-  color: var(--color-text-secondary);
+.ws-links-page[data-kind="novel"] .ws-links-card-body > .ws-state.ws-state--block .ws-state__action {
+  margin-top: var(--ws-lk-block-action-mt);
+  gap: var(--ws-lk-block-action-gap);
 }
 
-.ws-links-rule-index {
-  color: var(--accent);
-  font-weight: 700;
-  text-align: center;
+.ws-links-page[data-kind="novel"] .empty-action .ws-btn,
+.ws-links-page[data-kind="novel"] .ws-state__action .ws-btn {
+  min-height: var(--ws-lk-empty-btn-h);
+  gap: var(--ws-lk-empty-btn-gap);
+  padding-inline: var(--ws-lk-empty-btn-pad-x);
+  font-size: var(--ws-lk-empty-btn-fs);
+  border-radius: var(--radius-sm);
 }
 
-/* 窄内容区：关联规则单列；查询宿主仍是 .ui-page-frame。 */
-@container ui-page (max-width: 760px) {
-  .ws-links-rules-grid {
-    grid-template-columns: minmax(0, 1fr);
+/* 960 等窄容器：卡片自然高度、外层滚动，表头保持 sticky 相对 .wb-project-main 滚动容器吸顶
+   （不再强制静态）；搜索按原型自然换行（flex:1 1 150px / min-width 130px），不强制整行。 */
+@container ui-page (max-width: 1100px) {
+  .ws-links-page[data-kind="novel"] {
+    flex: 1 0 auto;
+  }
+
+  .ws-links-page[data-kind="novel"] .ws-links-grid {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--ws-lk-gap);
+    min-height: 0;
+  }
+
+  .ws-links-page[data-kind="novel"] .ws-links-card {
+    flex: 0 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  .ws-links-page[data-kind="novel"] .ws-links-card-body {
+    flex: none;
+  }
+
+  .ws-links-page[data-kind="novel"] .ws-links-table-wrap {
+    flex: none;
+    max-height: none;
+    overflow: visible;
   }
 }
-

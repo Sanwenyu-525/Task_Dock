@@ -13,6 +13,7 @@ html[data-theme="dark"] {
   --ds-accent: #8b96ff;
   --ds-accent-soft: rgba(124, 140, 255, .18);
   --ds-accent-ring: rgba(124, 140, 255, .45);
+  --ds-dock-active-mark-edge: rgba(15, 23, 42, .85);
   --ds-solid-accent: linear-gradient(135deg, #5d6bff 0%, #7a4cff 100%);
   --ds-on-solid: #ffffff;
   --ds-island-bg:
@@ -64,6 +65,7 @@ html[data-theme="light"] {
   --ds-accent: #4f55e8;
   --ds-accent-soft: rgba(79, 85, 232, .12);
   --ds-accent-ring: rgba(79, 85, 232, .42);
+  --ds-dock-active-mark-edge: rgba(255, 255, 255, .92);
   --ds-solid-accent: linear-gradient(135deg, #5d6bff 0%, #7a4cff 100%);
   --ds-on-solid: #ffffff;
   --ds-island-bg:
@@ -113,10 +115,13 @@ body.ds-window-body {
   font-family: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; user-select: none;
 }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; user-select: none; }
-button:disabled { cursor: default; opacity: .55; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
-svg { display: block; flex: none; }
+/* 作用域限定到桌面壳窗口：生产构建 cssCodeSplit=false 会把本文件并入主窗共享 CSS，
+   未分层的裸 button/svg 规则优先级高于所有 @layer，会压掉主窗组件样式（Select 触发器
+   丢 padding/border/字号）。:where() 不增加特异性，桌面壳内与原裸元素选择器等价。 */
+:where(body.ds-window-body) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; user-select: none; }
+:where(body.ds-window-body) button:disabled { cursor: default; opacity: .55; }
+:where(body.ds-window-body) button:focus-visible, :where(body.ds-window-body) input:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+:where(body.ds-window-body) svg { display: block; flex: none; }
 
 .ds-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
@@ -168,7 +173,8 @@ svg { display: block; flex: none; }
 /* 透明高亮液态玻璃（原型 v31）：无模糊、无乳白底、无噪点；桌面快照副本在胶囊内做边缘折射。 */
 .ds-island-refract {
   position: absolute; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; pointer-events: none;
-  clip-path: inset(0 round 999px); filter: saturate(1.35) brightness(1.07) contrast(1.04);
+  /* 折射裁切与岛根、镜缘使用同一个圆角；不得另按半高收成胶囊。 */
+  clip-path: inset(0 round var(--ds-glass-radius, 20px)); filter: saturate(1.35) brightness(1.07) contrast(1.04);
 }
 .ds-island-refract-bg {
   position: absolute; top: 0; height: 100%; background-repeat: no-repeat; background-position: center; background-size: 100% 100%;
@@ -183,8 +189,8 @@ svg { display: block; flex: none; }
   position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; overflow: hidden;
   opacity: 1; mix-blend-mode: normal;
   background:
-    radial-gradient(190px 56px at 17% -16%, rgba(255, 255, 255, .80) 0%, rgba(255, 255, 255, .28) 34%, rgba(255, 255, 255, 0) 62%),
-    linear-gradient(180deg, rgba(255, 255, 255, .90) 0%, rgba(255, 255, 255, .20) 4%, rgba(255, 255, 255, 0) 12%),
+    radial-gradient(150px 42px at 17% -16%, rgba(255, 255, 255, .52) 0%, rgba(255, 255, 255, .16) 27%, rgba(255, 255, 255, 0) 52%),
+    linear-gradient(180deg, rgba(255, 255, 255, .60) 0%, rgba(255, 255, 255, .10) 2.5%, rgba(255, 255, 255, 0) 7%),
     linear-gradient(112deg, rgba(255, 255, 255, 0) 65%, rgba(255, 255, 255, .30) 67.5%, rgba(255, 255, 255, .06) 71%, rgba(255, 255, 255, 0) 74%),
     radial-gradient(92px 30px at var(--gx, 22%) var(--gy, 0%), rgba(255, 255, 255, .60) 0%, rgba(255, 255, 255, .08) 46%, rgba(255, 255, 255, 0) 72%),
     linear-gradient(0deg, rgba(255, 255, 255, .46) 0%, rgba(255, 255, 255, .08) 2.5%, rgba(255, 255, 255, 0) 7%),
@@ -193,7 +199,7 @@ svg { display: block; flex: none; }
   background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 132% 0;
   animation: liquid-sheen-v31 10s ease-in-out infinite;
 }
-.ds-weather .ds-liquid-sheen { animation-delay: -1.5s; border-radius: 999px; }
+.ds-weather .ds-liquid-sheen { animation-delay: -1.5s; }
 .ds-tray > .ds-liquid-sheen { animation-delay: -6.5s; }
 @keyframes liquid-sheen-v31 {
   0%, 100% { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 132% 0; }
@@ -314,22 +320,22 @@ html[data-dock-position="right"] .ds-dock-pill .ds-island-refract { display: non
 .ds-dock-btn:hover .ds-icon { transform: none; }
 .ds-dock-btn:active { transform: scale(.97); }
 .ds-dock-btn.is-active { background: var(--ds-hover-strong); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), inset 0 -1px 0 rgba(0, 0, 0, .16); }
-.ds-dock-btn.is-active:hover { background: var(--ds-hover); box-shadow: none; }
+.ds-dock-btn.is-active:hover { background: var(--ds-hover-strong); }
 .ds-dock-btn.is-active:active { box-shadow: none; }
-.ds-dock-btn.is-active::after { content: ""; position: absolute; inset: 0; border-radius: 15px; box-shadow: inset 0 0 0 1.5px var(--ds-accent-ring); pointer-events: none; }
+.ds-dock-btn.is-active::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--ds-accent-ring); pointer-events: none; }
 .ds-run-dot {
   position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%;
   background: var(--ds-ink-2); opacity: .78; pointer-events: none;
   transition: width .16s ease, margin .16s ease, background-color .16s ease, opacity .16s ease;
 }
-.ds-dock-btn.is-active .ds-run-dot { width: 16px; margin-left: -8px; border-radius: 999px; background: var(--ds-accent); opacity: 1; }
+.ds-dock-btn.is-active .ds-run-dot { width: 16px; margin-left: -8px; border-radius: 999px; background: var(--ds-ink); box-shadow: 0 0 0 1px var(--ds-dock-active-mark-edge); opacity: 1; }
 /* 运行窗格数（1/2/3+）对应的底部指示条宽度，与原型 v5 data-wins 规则一致。 */
 .ds-dock-btn[data-wins="1"] .ds-run-dot { width: 5px; margin-left: -2.5px; border-radius: 999px; }
 .ds-dock-btn[data-wins="2"] .ds-run-dot { width: 11px; margin-left: -5.5px; border-radius: 999px; opacity: .9; }
 .ds-dock-btn[data-wins="3"] .ds-run-dot { width: 16px; margin-left: -8px; border-radius: 999px; opacity: .9; }
 .ds-dock-btn.is-active[data-wins="1"] .ds-run-dot { width: 16px; margin-left: -8px; }
-.ds-dock-btn.is-active[data-wins="2"] .ds-run-dot { width: 22px; margin-left: -11px; }
-.ds-dock-btn.is-active[data-wins="3"] .ds-run-dot { width: 28px; margin-left: -14px; }
+.ds-dock-btn.is-active[data-wins="2"] .ds-run-dot { width: 22px; margin-left: -11px; opacity: 1; }
+.ds-dock-btn.is-active[data-wins="3"] .ds-run-dot { width: 28px; margin-left: -14px; opacity: 1; }
 
 /* ═══════════════════════════════════════════════════════════
    左：天气岛（固定 158×56，按钮 100% 铺满，悬停零间隙）
@@ -376,11 +382,13 @@ html[data-theme="light"] .ds-w-aqi[data-tone="mid"] { color: #b91c1c; }
 .ds-tray .ds-battery-btn:hover { color: var(--ds-ink); }
 .ds-tray-sep { width: 1px; height: 22px; flex: none; margin: 0 3px; background: var(--ds-line); }
 .ds-tray-chip {
-  background: var(--ds-field-bg) !important; box-shadow: var(--ds-field-inset), inset 0 0 0 1px var(--ds-field-ring) !important;
+  /* 资源/蓝牙只是外岛内的操作区，不再有常驻内层玻璃。 */
+  background: transparent !important; box-shadow: none !important;
   flex-direction: column; gap: 2px; align-items: center; justify-content: center;
   min-width: 44px !important; padding: 0 7px !important; border-radius: 14px !important;
 }
-.ds-tray-chip:hover { background: var(--ds-btn-hover-bg) !important; box-shadow: var(--ds-btn-hover-shadow) !important; color: var(--ds-ink); }
+.ds-tray-chip:hover { background: var(--ds-hover) !important; box-shadow: none !important; color: var(--ds-ink); }
+.ds-tray-chip:is(.is-active, [aria-expanded="true"]) { background: var(--ds-hover-strong) !important; box-shadow: none !important; color: var(--ds-ink); }
 .ds-chip-top { display: inline-flex; align-items: center; gap: 3px; color: var(--ds-ink-2); }
 .ds-chip-top svg { width: 12px !important; height: 12px !important; color: #60a5fa; }
 .ds-chip-pct { font-size: 9.5px; font-weight: 700; line-height: 1; color: var(--ds-ink); font-variant-numeric: tabular-nums; letter-spacing: .1px; }
@@ -413,6 +421,44 @@ html[data-theme="light"] .ds-w-aqi[data-tone="mid"] { color: #b91c1c; }
 .ds-bell-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #ff6b6b; box-shadow: none; }
 .ds-tray .ds-show-desktop { align-self: center; width: 10px; height: 44px; flex: none; margin: 0 0 0 4px; border-radius: 6px; position: relative; z-index: 3; background: transparent; box-shadow: inset 1px 0 0 var(--ds-line); transition: background-color .14s ease; }
 .ds-tray .ds-show-desktop:hover { background: var(--ds-hover); }
+/* 当前背景URL尚未绑定壁纸代际：先提供无独立衬底的局部读色/柔边。
+   只有可信新壁纸样本可做实时明暗适配，不把旧快照的平均色当真实底色。 */
+html:not([data-theme="light"]) :where(.ds-weather, .ds-tray) { --ds-island-ink-edge: rgba(15, 23, 42, .85); }
+html[data-theme="light"] :where(.ds-weather, .ds-tray) { --ds-island-ink-edge: rgba(255, 255, 255, .92); }
+.ds-weather .ds-w-copy,
+.ds-tray .ds-tray-btn {
+  --ds-ink-2: var(--ds-ink);
+  --ds-ink-3: var(--ds-ink);
+  color: var(--ds-ink);
+  text-shadow: 0 1px 1px var(--ds-island-ink-edge), 0 0 1px var(--ds-island-ink-edge);
+}
+.ds-weather .ds-w-aqi { text-shadow: none; }
+/* 仅单色功能符号；进度条、真实电池状态色和原应用图像不染色。 */
+.ds-tray .ds-tray-btn > svg,
+.ds-tray .ds-tray-btn .ds-chip-top > svg,
+.ds-tray .ds-tray-btn .ds-mini-ic > svg {
+  color: var(--ds-ink);
+  filter: drop-shadow(0 0 1px var(--ds-island-ink-edge));
+}
+.ds-tray .ds-restore-btn:hover { color: var(--ds-ink); }
+/* 统一内层读色带：只在天气/托盘整岛文字区提供柔和对比保护。
+   折射、镜缘和高光仍保留；不逐个按钮加底，亦不改变点击区或窗口几何。
+   当前壁纸快照不可证明实时性，此保底不依赖历史样本颜色。 */
+html:not([data-theme="light"]) :where(.ds-weather, .ds-tray) {
+  --ds-readable-island-edge: rgba(10, 18, 34, .12);
+  --ds-readable-island-core: rgba(10, 18, 34, .65);
+}
+html[data-theme="light"] :where(.ds-weather, .ds-tray) {
+  --ds-readable-island-edge: rgba(250, 252, 255, .12);
+  --ds-readable-island-core: rgba(250, 252, 255, .58);
+}
+.ds-island:is(.ds-weather, .ds-tray)::after {
+  opacity: 1;
+  background-image: linear-gradient(180deg,
+    var(--ds-readable-island-edge) 0%, var(--ds-readable-island-core) 22%,
+    var(--ds-readable-island-core) 78%, var(--ds-readable-island-edge) 100%);
+}
+
 
 /* ═══════════════════════════════════════════════════════════
    共享浮层：容器 + 开始菜单（ds-menu）
@@ -434,11 +480,11 @@ html[data-theme="light"] .ds-w-aqi[data-tone="mid"] { color: #b91c1c; }
 @keyframes ds-menu-in { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 .ds-search {
-  display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px; border-radius: 999px;
-  background: var(--ds-field-bg); box-shadow: inset 0 0 0 1px var(--ds-field-ring), inset 2px 3px 7px rgba(0, 0, 0, .22);
+  display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 14px; border-radius: 999px;
+  background: var(--ds-field-bg); box-shadow: var(--ds-field-inset), inset 0 0 0 1px var(--ds-field-ring);
   color: var(--ds-ink-3); transition: box-shadow .14s ease, color .14s ease; user-select: text;
 }
-.ds-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--ds-accent), 0 0 0 3px var(--ds-accent-soft); color: var(--ds-accent); }
+.ds-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--ds-accent), 0 0 0 3px var(--ds-accent-soft), 0 4px 12px -6px var(--ds-accent-ring); color: var(--ds-accent); }
 .ds-search svg { width: 16px; height: 16px; flex: none; }
 .ds-search input.ds-search-input,
 .ds-search input.ds-search-input:hover,

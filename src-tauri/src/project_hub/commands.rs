@@ -32,6 +32,15 @@ fn notify_projects_changed(app: &tauri::AppHandle, window: &tauri::Window) {
     );
 }
 
+/// A WebView label is not a UI action identity. Raw IPC and the creation form
+/// can commit in the same window; include the actual created root in the hint.
+fn notify_project_created(app: &tauri::AppHandle, window: &tauri::Window, project_id: &str) {
+    let _ = app.emit(
+        "workspace-projects-changed",
+        serde_json::json!({ "origin": window.label(), "createdProjectId": project_id }),
+    );
+}
+
 #[tauri::command]
 pub async fn project_hub_list_projects(db: State<'_, Arc<Db>>) -> AppResult<Vec<ProjectSummary>> {
     let db = db.inner().clone();
@@ -243,7 +252,7 @@ pub async fn project_create(
             .map_err(|error| background_error("项目创建失败", error))?;
     // 外层 ? 已解 JoinError；这里解 spawn_blocking 返回的内层 AppError。
     let created = created?;
-    notify_projects_changed(&app, &window);
+    notify_project_created(&app, &window, &created.project.id);
     Ok(created)
 }
 
@@ -260,7 +269,7 @@ pub async fn project_hub_create_project(
             .await
             .map_err(|error| background_error("项目创建失败", error))?;
     let created = created?;
-    notify_projects_changed(&app, &window);
+    notify_project_created(&app, &window, &created.project.id);
     Ok(created)
 }
 

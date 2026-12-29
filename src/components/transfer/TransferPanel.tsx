@@ -627,7 +627,9 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           className={`tp-tab${tab === "tray" ? " is-active" : ""}`}
           onClick={() => setTab("tray")}
         >
-          {t("transfer.trayTab")} <span className="tp-tab-count">{total}</span>
+          <span className="ui-horizontal-tab-label">
+            {t("transfer.trayTab")} <span className="tp-tab-count">{total}</span>
+          </span>
         </button>
         <button
           type="button"
@@ -636,7 +638,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           className={`tp-tab${tab === "clipboard" ? " is-active" : ""}`}
           onClick={() => setTab("clipboard")}
         >
-          {t("transfer.clipboardTab")}
+          <span className="ui-horizontal-tab-label">{t("transfer.clipboardTab")}</span>
         </button>
       </div>
 

@@ -162,3 +162,76 @@ fn caller_actor_is_recorded_only_on_new_research_resource() {
         Ok(())
     }).unwrap();
 }
+
+#[test]
+fn local_ui_research_request_replays_exact_historical_record_without_new_writes(){
+    let (db,project,chapter,note,link)=fixture();
+    let original_hash=chapters::content_sha256(BODY);
+    let save=|request:&str|save_chapter_research_with_request_impl(
+        &db,&project,&chapter,&original_hash,source(&note,&link),Some(selected_anchor()),Some(request),
+    );
+    assert!(chapter_research_list_impl(&db,&project,None,20,0).unwrap().supports_request_id);
+    let first=save("chapter-request-1").unwrap();
+    let initial=serde_json::to_value(&first).unwrap();
+    assert_eq!(serde_json::to_value(save("chapter-request-1").unwrap()).unwrap(),initial);
+    let deliberate=save("chapter-request-2").unwrap();
+    assert_ne!(deliberate.id,first.id,"identical content with a new explicit request is a new entry");
+    let legacy=record(&db,&project,&chapter,&note,&link);
+    assert_ne!(legacy.id,first.id);
+    let mut changed=source(&note,&link);changed.applied_text.push_str("不同");
+    assert!(matches!(save_chapter_research_with_request_impl(
+        &db,&project,&chapter,&original_hash,changed,Some(selected_anchor()),Some("chapter-request-1"),
+    ),Err(AppError::Conflict(reason)) if reason.contains("IDEMPOTENCY_KEY_REUSED")));
+    assert!(matches!(save_chapter_research_with_request_impl(
+        &db,&project,&chapter,&original_hash,source(&note,&link),None,Some("chapter-request-1"),
+    ),Err(AppError::Conflict(reason)) if reason.contains("IDEMPOTENCY_KEY_REUSED")));
+    let foreign=create_project(&db);
+    assert!(save_chapter_research_with_request_impl(&db,&foreign,&chapter,&original_hash,
+        source(&note,&link),Some(selected_anchor()),Some("chapter-request-1")).is_err());
+    assert!(history(&db,&foreign,None).is_empty());
+
+    chapters::novel_chapter_save_content_impl(&db,&chapter,"新版正文".into()).unwrap();
+    db.with_transaction(|conn|{
+        conn.execute("DELETE FROM workspace_resource_links WHERE id=?1",[&link])?;
+        conn.execute("UPDATE workspace_projects SET status='archived' WHERE id=?1",[&project])?;
+        Ok(())
+    }).unwrap();
+    let replay=save("chapter-request-1").unwrap();
+    assert_eq!(replay.id,first.id);
+    assert!(replay.chapter_available && !replay.location_current && !replay.source_available);
+    let mut historical=serde_json::to_value(replay).unwrap();
+    historical["locationCurrent"]=true.into();historical["sourceAvailable"]=true.into();
+    assert_eq!(historical,initial);
+    assert!(save("chapter-request-fresh").is_err(),"archive prohibits any new entry");
+    assert_eq!(history(&db,&project,None).len(),3);
+    db.with_read(|conn|{
+        let records:i64=conn.query_row("SELECT COUNT(*) FROM novel_chapter_research WHERE project_id=?1 AND request_id IS NOT NULL",[&project],|r|r.get(0))?;
+        let revisions:i64=conn.query_row("SELECT COUNT(*) FROM agent_resource_revisions WHERE resource_kind='novel.chapter_research'",[],|r|r.get(0))?;
+        assert_eq!((records,revisions),(2,3));
+        Ok(())
+    }).unwrap();
+}
+
+#[test]
+fn local_ui_research_failed_transaction_and_pending_restore_have_no_new_receipt(){
+    let (db,project,chapter,note,link)=fixture();
+    let hash=chapters::content_sha256(BODY);
+    let save=||save_chapter_research_with_request_impl(
+        &db,&project,&chapter,&hash,source(&note,&link),Some(selected_anchor()),Some("chapter-failed-request"),
+    );
+    db.set_setting(crate::commands::backup::RESTORE_COMMIT_KEY,serde_json::json!({"fixture":"pending"})).unwrap();
+    assert!(save().is_err());
+    assert!(history(&db,&project,None).is_empty());
+    db.with_transaction(|conn|{
+        conn.execute("DELETE FROM application_settings WHERE key=?1",[crate::commands::backup::RESTORE_COMMIT_KEY])?;
+        conn.execute_batch("CREATE TRIGGER fail_chapter_request BEFORE INSERT ON agent_resource_revisions
+            WHEN NEW.resource_kind='novel.chapter_research'
+            BEGIN SELECT RAISE(ABORT,'fixture failure'); END;")?;Ok(())
+    }).unwrap();
+    assert!(save().is_err());
+    assert!(history(&db,&project,None).is_empty(),"record and receipt must roll back together");
+    db.with_transaction(|conn|{conn.execute_batch("DROP TRIGGER fail_chapter_request;")?;Ok(())}).unwrap();
+    let recovered=save().unwrap();
+    assert_eq!(save().unwrap().id,recovered.id);
+    assert_eq!(history(&db,&project,None).len(),1);
+}

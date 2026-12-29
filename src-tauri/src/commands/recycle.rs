@@ -244,43 +244,22 @@ pub fn fs_job_retry(
     job_id: String,
     operation_id: Option<String>,
 ) -> AppResult<JobSnapshot> {
-    let handle = registry
-        .get(&job_id)
-        .ok_or_else(|| AppError::NotFound("任务不存在或已过期".into()))?;
-    let snapshot = handle.snapshot();
-    if snapshot.status != "failed" && snapshot.status != "partial" {
-        return Err(AppError::Validation(
-            "只有失败或部分完成的任务可以重试失败项".into(),
-        ));
-    }
-    let plan = handle
-        .retry_plan()
-        .ok_or_else(|| AppError::Validation("该任务类型不支持重试失败项".into()))?;
-    let report = handle
-        .report()
-        .ok_or_else(|| AppError::Validation("任务逐项结果不可读取，无法确定失败项".into()))?;
-    let paths = fsops::retry_paths_from_report(&report, &plan);
-    if paths.is_empty() {
-        if matches!(&plan, fsops::RetryPlan::Move { .. }) && report.partial > 0 {
-            return Err(AppError::Validation(
-                "部分完成的移动不能直接重试，请先检查源路径和目标副本".into(),
-            ));
+    fsops::dispatch_retry_once(registry.inner().as_ref(), &job_id, |plan, paths| {
+        // 三个本地 start_* 同步入口均在返回 Err 前拒绝 enqueue；只有成功注册并入队才返回快照。
+        // IPC 回包丢失不发生在这个闭包内，已派发子任务的回执仍然由原任务保留。
+        let submitted = match plan {
+            fsops::RetryPlan::Copy { target_dir, conflict } =>
+                fsops::start_copy(&app, paths, target_dir, conflict, operation_id),
+            fsops::RetryPlan::Move { target_dir, conflict } =>
+                fsops::start_move(&app, paths, target_dir, conflict, operation_id),
+            fsops::RetryPlan::Delete { permanent } =>
+                fsops::start_delete(&app, paths, permanent, protected_dirs(&app), operation_id),
+        };
+        match submitted {
+            Ok(snapshot) => fsops::RetrySubmission::Registered(snapshot),
+            Err(error) => fsops::RetrySubmission::RejectedBeforeEnqueue(error),
         }
-        return Err(AppError::Validation("没有失败项可重试".into()));
-    }
-    match plan {
-        fsops::RetryPlan::Copy {
-            target_dir,
-            conflict,
-        } => fsops::start_copy(&app, paths, target_dir, conflict, operation_id),
-        fsops::RetryPlan::Move {
-            target_dir,
-            conflict,
-        } => fsops::start_move(&app, paths, target_dir, conflict, operation_id),
-        fsops::RetryPlan::Delete { permanent } => {
-            fsops::start_delete(&app, paths, permanent, protected_dirs(&app), operation_id)
-        }
-    }
+    })
 }
 
 /// 暂停运行中的任务。pending/终态/不可取消时返回 false；暂停在条目边界生效。

@@ -370,7 +370,7 @@ describe("runTransferJob", () => {
     expect(toasts.some((x) => x.message.startsWith("fw.queue.reportUnavailable"))).toBe(true);
   });
 
-  it("start 抛错且未归属：错误提示，返回空结果", async () => {
+  it("start 抛错且未归属：未确认提示保留原因，不重发并刷新实际目录/队列", async () => {
     mocks.fsCopyJobStart.mockRejectedValue(new Error("boom"));
     const { job, report } = await runTransferJob({
       effect: "copy",
@@ -381,7 +381,12 @@ describe("runTransferJob", () => {
     });
     expect(job).toBeNull();
     expect(report).toBeNull();
-    expect(toasts.some((x) => x.message === "boom")).toBe(true);
+    expect(toasts).toContainEqual({
+      message: 'fw.queue.outcomeUnconfirmedReason:{"reason":"boom"}', kind: "warning",
+    });
+    expect(mocks.fsCopyJobStart).toHaveBeenCalledTimes(1);
+    expect(mocks.invalidateDirs).toHaveBeenCalledWith([DIR, "C:\\src"]);
+    expect(mocks.fsJobs).toHaveBeenCalledTimes(1);
   });
 });
 

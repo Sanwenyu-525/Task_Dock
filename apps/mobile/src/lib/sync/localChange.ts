@@ -5,9 +5,15 @@
 type Listener = () => void;
 
 const listeners = new Set<Listener>();
+const syncPendingListeners = new Set<Listener>();
+let revision = 0;
+
+/** Snapshot of successfully committed local writes. No business data is retained. */
+export function getLocalDataRevision(): number { return revision; }
 
 /** 记录一次本地写入（收集箱 / 任务 / 笔记）。调用方不需要 await。 */
 export function notifyLocalChange(): void {
+  revision += 1;
   for (const listener of listeners) {
     try {
       listener();
@@ -15,6 +21,22 @@ export function notifyLocalChange(): void {
       // 监听者异常不能影响刚刚成功的写库
     }
   }
+}
+
+/**
+ * A durable transport queue was updated without changing a displayed source
+ * (e.g. the read-position receipt). Schedule delivery, but do not invalidate
+ * the reading mirror or cause the same page to report its position again.
+ */
+export function notifyLocalSyncPending(): void {
+  for (const listener of syncPendingListeners) {
+    try { listener(); } catch { /* The queued write has already committed. */ }
+  }
+}
+
+export function subscribeLocalSyncPending(listener: Listener): () => void {
+  syncPendingListeners.add(listener);
+  return () => { syncPendingListeners.delete(listener); };
 }
 
 export function subscribeLocalChange(listener: Listener): () => void {

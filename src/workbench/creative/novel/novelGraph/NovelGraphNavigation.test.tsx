@@ -27,7 +27,7 @@ const chapterRef = {
   id: "ref1", projectId: "p1", entityType: "character", entityId: "real:c2",
   entityName: "同名人物", entityKind: "", chapterId: "real:ch1", chapterTitle: "同名章节",
   volumeTitle: "第一卷", appearanceType: "on_stage", sortOrder: 0, note: "", createdAt: "",
-  chapterExists: true,
+  chapterExists: true, chapterAvailable: true,
 };
 
 beforeEach(() => {
@@ -156,7 +156,7 @@ describe("小说图谱精确导航", () => {
   it.each(["人物", "设定"])("%s 的全部有效章节引用可打开，第四章不被截断，删除章不误跳", async (entity) => {
     api.novelEntityRefList.mockResolvedValue({ refs: [1, 2, 3, 4, 5].map(index => ({
       ...chapterRef, id: "ref" + index, chapterId: "real:ch" + index,
-      volumeTitle: index === 2 ? "第二卷" : index === 3 ? "" : "第一卷", chapterExists: index !== 5,
+      volumeTitle: index === 2 ? "第二卷" : index === 3 ? "" : "第一卷", chapterExists: index !== 5, chapterAvailable: index !== 5,
     })) });
     const jump = vi.fn();
     render(<SettingsGraphPanel {...props()} openManuscriptChapter={jump} />);
@@ -178,4 +178,20 @@ describe("小说图谱精确导航", () => {
     expect(await detail.findByText("正文导航未接入，当前仅显示章节关联。")).toBeTruthy();
     expect(detail.queryByRole("button", { name: /^打开正文：/ })).toBeNull();
   });
+});
+
+it("图谱反查保留退役章与旧宿主未知状态，不将raw存在误认作当前可跳转目录", async () => {
+  api.novelEntityRefList.mockResolvedValue({ refs: [
+    chapterRef,
+    { ...chapterRef, id: "retired-ref", chapterId: "retired", chapterTitle: "退役章", chapterExists: true, chapterAvailable: false },
+    { ...chapterRef, id: "legacy-ref", chapterId: "legacy", chapterTitle: "旧宿主章", chapterExists: true, chapterAvailable: undefined },
+  ] });
+  const jump = vi.fn();
+  render(<SettingsGraphPanel {...props()} openManuscriptChapter={jump} />);
+  const detail = await selectNode(/^人物 同名人物.*队医/);
+  expect(await detail.findByText("退役章（原章节不可用）")).toBeTruthy();
+  expect(detail.getByText("旧宿主章（章节状态未核实）")).toBeTruthy();
+  expect(detail.getAllByRole("button", { name: /^打开正文：/ })).toHaveLength(1);
+  fireEvent.click(detail.getByRole("button", { name: /^打开正文：/ }));
+  expect(jump).toHaveBeenCalledExactlyOnceWith(chapterRef.chapterId);
 });

@@ -76,18 +76,11 @@ function statusClass(status: ContinuityStatus): string {
 
 export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, navigationRequest, onNavigationConsumed }: CreativeModuleProps) {
   const data = useContinuityData(projectId);
-  const { snapshot, chapters, scenes, loading, loadError, auxError, loadAll } = data;
-  const [refreshing, setRefreshing] = useState(false);
+  const { snapshot, chapters, scenes, loading, refreshing, loadError, auxError, loadAll } = data;
+  const dataUnavailable = loading || refreshing || Boolean(loadError) || !snapshot;
   const [reviewBusy, setReviewBusy] = useState(false);
   /** 后台刷新包裹层：保留旧数据可见，仅追加刷新中指示；不卸载列表。 */
-  async function refreshAll(showSpinner = false) {
-    setRefreshing(true);
-    try {
-      await loadAll(showSpinner);
-    } finally {
-      setRefreshing(false);
-    }
-  }
+  function refreshAll(showSpinner = false) { return loadAll(showSpinner); }
   const [reasonDraft, setReasonDraft] = useState<{ target: NovelContinuityFinding; value: string; epoch: number } | null>(null);
   const reasonView = reasonDraft?.epoch === data.epoch ? reasonDraft : null;
   const reasonDirty = Boolean(reasonView?.value.length);
@@ -150,6 +143,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
         : [], [scopeKind, chapters, scenes]);
   const validScopeId = scopeOptions.some(option => option.value === scopeId) ? scopeId : "";
   const scopeNeedsSelection = scopeKind !== "book" && !validScopeId;
+  const scopeUnavailable = scopeKind !== "book" && !data.scopeReady[scopeKind];
   useEffect(() => {
     // 刷新使原对象消失时宁可清空，也不能代替作者选择另一章或场景。
     if (scopeId && scopeNeedsSelection) setScopeId(current => current === scopeId ? "" : current);
@@ -173,7 +167,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
     if (Date.now() - request.createdAt >= 20_000) {
       onNotice("info", "连续性问题定位请求已过期，请重新打开该问题。"); consume(); return;
     }
-    if (loading || !snapshot || loadError || !data.current()) return;
+    if (dataUnavailable || !snapshot || !data.current()) return;
     if (reasonDirty || busy) {
       onNotice("info", "当前连续性处理原因已保留，请先处理或放弃草稿，再重新打开目标问题。"); consume(); return;
     }
@@ -194,10 +188,10 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
       setSelectedRules(previousRules ?? snapshot.rules.filter(rule => rule.id === finding.ruleId).map(rule => rule.id));
     }
     consume();
-  }, [navigationRequest, onNavigationConsumed, onNotice, loading, snapshot, loadError, data.current, projectId,
+  }, [navigationRequest, onNavigationConsumed, onNotice, dataUnavailable, snapshot, data.current, projectId,
     reasonDirty, busy, filtered, scenes, chapters, lastCompletedRun, setActionError]);
   function openChapter(chapterId: string, observationId?: string) {
-    if (busy || !data.current() || !selected || missing || auxError || loadError) return;
+    if (busy || !data.canWriteData() || !selected || missing || auxError) return;
     navigateTo?.({ moduleId: "manuscript", chapterId, returnTo: { moduleId: "continuity", findingId: selected.id, observationId } });
   }
   function changeReason(value: string) {
@@ -327,7 +321,8 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
               <p className="novel-meta">
                 当前范围：{scopeText}。全书会检查所有章节；章节 / 场景只检查所选对象。
               </p>
-              {scopeNeedsSelection && !archived && (
+              {scopeUnavailable && !dataUnavailable && !archived && <p className="novel-meta" role="status">所选范围未核实，重新读取后才能检查。</p>}
+              {scopeNeedsSelection && !scopeUnavailable && !archived && (
                 <p className="novel-meta" role="status">
                   当前没有有效检查对象，请选择{CONTINUITY_SCOPE_LABELS[scopeKind]}后再运行。
                 </p>
@@ -408,7 +403,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                   <button
                     type="button"
                     className="novel-btn novel-btn-primary"
-                    disabled={archived || busy || reasonDirty || selectedRules.length === 0 || scopeNeedsSelection}
+                    disabled={archived || busy || dataUnavailable || reasonDirty || selectedRules.length === 0 || scopeNeedsSelection || scopeUnavailable}
                     onClick={() => void runCheck()}
                   >
                     <Play size={13} /> {running ? "检查中…" : "运行检查"}
@@ -467,7 +462,7 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                     <button
                       type="button"
                       className="novel-btn novel-btn-primary"
-                      disabled={archived || busy || reasonDirty || selectedRules.length === 0 || scopeNeedsSelection}
+                      disabled={archived || busy || dataUnavailable || reasonDirty || selectedRules.length === 0 || scopeNeedsSelection || scopeUnavailable}
                       onClick={() => void runCheck()}
                     >
                       <Play size={13} /> 运行检查
@@ -596,16 +591,16 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
                   reason={reasonView?.value ?? ""}
                   onReasonChange={changeReason}
                   onDiscardReason={() => setReasonDraft(null)}
-                  writeBlocked={missing}
+                  writeBlocked={missing || dataUnavailable}
                   onAction={updateFinding} onNotice={onNotice}
                   onDelete={(finding) => void previewDelete(finding)}
                   chapters={chapters}
                   scenes={scenes}
-                  onOpenChapter={navigateTo && !auxError && !loadError ? openChapter : undefined}
-                  navigationUnavailable={auxError || loadError ? "关联资料读取失败，刷新核实当前章节与场景后再打开正文。" : undefined}
+                  onOpenChapter={navigateTo && !auxError && !dataUnavailable ? openChapter : undefined}
+                  navigationUnavailable={auxError || loadError ? "关联资料读取失败，刷新核实当前章节与场景后再打开正文。" : dataUnavailable ? "关联资料正在核实。" : undefined}
                   reveal={pendingReveal?.findingId === selected.id ? pendingReveal : null}
                   onRevealed={() => setPendingReveal(null)}
-                  navigateTo={loadError ? undefined : navigateTo}
+                  navigateTo={dataUnavailable ? undefined : navigateTo}
                   refreshKey={snapshot}
                   onReviewBusyChange={setReviewBusy}
                 />
@@ -630,9 +625,10 @@ export function ContinuityPanel({ projectId, archived, onNotice, navigateTo, nav
         danger
         title="删除这条连续性问题？"
         confirmLabel="删除问题"
+        confirmDisabled={archived || busy || dataUnavailable}
         detail={
           deleteTarget
-            ? `“${deleteTarget.target.title}”及其 ${deleteTarget.impact.evidenceDeleted} 条证据、${deleteTarget.impact.historyEntriesDeleted} 条状态历史会删除。正文、时间线、人物与设定保留。`
+            ? `“${deleteTarget.target.title}”及其 ${deleteTarget.impact.evidenceDeleted} 条证据、${deleteTarget.impact.historyEntriesDeleted} 条状态历史会删除。正文、时间线、人物与设定保留。${dataUnavailable ? " 当前数据尚未核对，请取消后重新读取。" : ""}`
             : undefined
         }
         onCancel={() => setDeleteTarget(null)}

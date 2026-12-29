@@ -18,6 +18,7 @@ import { OutlineProgressPanel } from "./OutlineProgressPanel";
 import type { OutlineProgressView } from "./outlineProgress";
 import { PlotlineBoard } from "./PlotlineBoard";
 import { BriefForm } from "./StoryBriefForm";
+import { NovelCreativeRulesPanel } from "./NovelCreativeRulesPanel";
 import type { NovelChapterSummary } from "./types";
 import { useStoryPlanningData } from "./useStoryPlanningData";
 import { useContinuityObjectNavigation } from "./useContinuityObjectNavigation";
@@ -53,6 +54,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
   navigationRequest, onNavigationConsumed, navigateTo }: StoryPlanningPanelProps) {
   const [plotlineDirty, setPlotlineDirty] = useState(false);
   const [briefDirty, setBriefDirty] = useState(false);
+  const [rulesEditing, setRulesEditing] = useState(false);
   const [outlineDirty, setOutlineDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>(initialTab);
   const [outlineNodeId, setOutlineNodeId] = useState<string | null>(null);
@@ -68,6 +70,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
     setProgressReturn(null);
     setProgressOrigin(null);
     setBriefDirty(false);
+    setRulesEditing(false);
     setPlotlineDirty(false); setOutlineDirty(false);
     setOutlineNodeId(null);
     setInitialChapter(null);
@@ -81,7 +84,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
 
   const firstLoadFailed = Boolean(loadError) && snapshot === null;
   const staleRefreshFailed = Boolean(loadError) && snapshot !== null;
-  const tabsLocked = briefDirty || plotlineDirty || outlineDirty;
+  const tabsLocked = briefDirty || plotlineDirty || outlineDirty || rulesEditing;
   useContinuityObjectNavigation({ moduleId: "storyPlanning", projectId, navigationRequest, onNavigationConsumed, onNotice,
     ready: Boolean(snapshot) && !loading && !loadError, blocked: tabsLocked, selectedId: null,
     locate: target => {
@@ -201,6 +204,9 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
                       ? `按出版顺序打开首章：${firstChapter.title}。${archived ? "归档项目仅可查看。" : ""}`
                       : "进入正文后，在章节目录中选择要继续写的章节。"}
             </p>
+            <NovelCreativeRulesPanel key={projectId} projectId={projectId} archived={archived}
+              blocked={briefDirty || plotlineDirty || outlineDirty || loading} onNotice={onNotice} onEditingChange={setRulesEditing} />
+            <div inert={rulesEditing}>
             <BriefForm
               key={projectId}
               projectId={projectId}
@@ -212,6 +218,7 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice,
               onSaved={refresh}
               onNotice={onNotice}
             />
+            </div>
             {tab === "brief" && <OutlineBriefImpact projectId={projectId} snapshot={snapshot} blocked={tabsLocked || loading} onOpenNode={(nodeId) => {
               if (tabsLocked || loading) return;
               setOutlineNodeId(nodeId); setTab("outline");

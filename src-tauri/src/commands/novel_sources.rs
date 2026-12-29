@@ -19,6 +19,7 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+mod auto_scan;
 mod chapter_files;
 mod classify;
 pub(crate) mod conflict;
@@ -37,6 +38,12 @@ mod schema;
 mod splitter;
 mod types;
 
+pub use auto_scan::{
+    __cmd__novel_source_auto_scan_activate, __cmd__novel_source_auto_scan_deactivate,
+    __tauri_command_name_novel_source_auto_scan_activate,
+    __tauri_command_name_novel_source_auto_scan_deactivate, novel_source_auto_scan_activate,
+    novel_source_auto_scan_deactivate,
+};
 pub use schema::{MIGRATION_127, MIGRATION_169};
 pub use types::*;
 
@@ -67,7 +74,9 @@ pub fn novel_source_root_save(
     project_id: String,
     draft: NovelSourceRootDraft,
 ) -> AppResult<NovelSourceRoot> {
-    root::save_root_impl(&db, &project_id, draft)
+    let saved = root::save_root_impl(&db, &project_id, draft)?;
+    auto_scan::roots_changed(db.inner(), &project_id);
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -76,11 +85,14 @@ pub fn novel_source_root_delete(
     project_id: String,
     root_id: String,
 ) -> AppResult<bool> {
-    root::delete_root_impl(&db, &project_id, &root_id)
+    let deleted = root::delete_root_impl(&db, &project_id, &root_id)?;
+    auto_scan::roots_changed(db.inner(), &project_id);
+    Ok(deleted)
 }
 
 #[tauri::command]
 pub fn novel_source_scan_start(
+    app: tauri::AppHandle,
     db: State<'_, Arc<Db>>,
     project_id: String,
     root_id: String,
@@ -97,6 +109,11 @@ pub fn novel_source_scan_start(
     let project_for_worker = project_id.clone();
     let root_for_worker = root_id.clone();
     let scan_for_worker = scan_id.clone();
+    let app_for_worker = app.clone();
+    let project_for_event = project_id.clone();
+    let root_for_event = root_id.clone();
+    let scan_for_event = scan_id.clone();
+    auto_scan::emit_manual_scan_started(&app, &project_id, &root_id, &scan_id);
     if let Err(error) = std::thread::Builder::new()
         .name("novel-source-scan".into())
         .spawn(move || {
@@ -106,6 +123,12 @@ pub fn novel_source_scan_start(
                 root_for_worker,
                 scan_for_worker,
                 cancel,
+            );
+            auto_scan::emit_manual_scan_settled(
+                &app_for_worker,
+                &project_for_event,
+                &root_for_event,
+                &scan_for_event,
             );
         })
     {
@@ -120,6 +143,7 @@ pub fn novel_source_scan_start(
             )?;
             Ok(())
         })?;
+        auto_scan::emit_manual_scan_settled(&app, &project_id, &root_id, &scan_id);
         return Err(AppError::Validation(format!("扫描任务启动失败：{error}")));
     }
     let scan =

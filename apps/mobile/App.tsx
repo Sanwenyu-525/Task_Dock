@@ -1,7 +1,7 @@
 // 应用入口：先打开数据库并读取主题偏好，再挂载界面。
 // 启动失败必须显式报错，不能进一个「看起来空数据」的界面。
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, AppState, BackHandler, Linking, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { Animated, BackHandler, Linking, StyleSheet, Text, View, useColorScheme } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 
@@ -37,17 +37,14 @@ import { TextCodecScreen } from "./src/features/tools/text/TextCodecScreen";
 import { TextToolsScreen } from "./src/features/tools/text/TextToolsScreen";
 import { TimestampScreen } from "./src/features/tools/timestamp/TimestampScreen";
 import { useDataVersion } from "./src/app/useDataVersion";
+import { useSyncForegroundLifecycle } from "./src/app/useSyncForegroundLifecycle";
+import { useNovelFreshnessLease } from "./src/app/useNovelFreshnessLease";
 import { refreshWindowInsets, useWindowInsets } from "./src/lib/insets";
 import { ensureEntryLayoutLoaded } from "./src/lib/entryLayoutStore";
 import { parseWidgetRouteUri, type CaptureIntent, type NovelRouteParams, type Route, type RouteKey } from "./src/lib/nav";
 import { offerShare, pullInitialShare, subscribeNativeShareEvents } from "./src/lib/pendingShare";
-import {
-  requestAutoSync,
-  setAutoSyncForeground,
-  subscribeSyncCompleted,
-} from "./src/lib/sync/autoSync";
+import { subscribeSyncCompleted } from "./src/lib/sync/autoSync";
 import { transferAfterSync } from "./src/lib/sync/attachmentTransfer";
-import { fileTransferTasks } from "./src/lib/sync/fileTransferTasks";
 import { offerPairingUri } from "./src/lib/sync/pendingPairing";
 import { safeLog } from "./src/lib/safeLog";
 import { notifyWidgetDataChanged } from "./src/lib/widgetSnapshot";
@@ -195,9 +192,6 @@ function Shell() {
   const [createSignal, setCreateSignal] = useState(0);
   /** 信号被任务页消费后立即归零；避免切走再切回时旧信号重复弹层 */
   const [createPending, setCreatePending] = useState(false);
-  /** 首页放大镜 → 任务页搜索框聚焦的一次性信号（与新建信号同构） */
-  const [searchSignal, setSearchSignal] = useState(0);
-  const [searchPending, setSearchPending] = useState(false);
   /** 推送栈：非空时全屏盖在 Tab 之上（隐藏 TabBar），硬件返回 = pop */
   const [stack, setStack] = useState<Route[]>([]);
   /** 路由实例序号：给每条入栈路由一个进程内唯一 id */
@@ -317,35 +311,8 @@ function Shell() {
     }
   }, [push]);
 
-  // 回到前台：刷新数据 + 消费快捷动作 + 触发一次前台自动同步
-  // （同步内部有最小间隔/退避/单飞，不会因为频繁切换而来回拉取）。
-  useEffect(() => {
-    consumeLaunchAction();
-    setAutoSyncForeground(true);
-    fileTransferTasks.setForeground(AppState.currentState === "active");
-    // 冷启动：数据库已初始化（Shell 只在 boot ready 后挂载）。这里显式做一次
-    // 前台同步检查——上次退出前的 outbox 可能仍有待发送内容，不能等用户手动点同步。
-    requestAutoSync("startup");
-    const sub = AppState.addEventListener("change", (state) => {
-      const active = state === "active";
-      // 前台上限内才排重试定时器；退后台/被系统收走时立刻取消，不假装能准点后台执行
-      setAutoSyncForeground(active);
-      fileTransferTasks.setForeground(active);
-      if (!active) {
-        // 退后台：把日志缓冲刷进文件（原生有界等待），之后原生侧无任何常驻工作。
-        void safeLog.flush();
-        return;
-      }
-      bumpVersion();
-      consumeLaunchAction();
-      requestAutoSync("foreground");
-    });
-    return () => {
-      sub.remove();
-      setAutoSyncForeground(false);
-      fileTransferTasks.setForeground(false);
-    };
-  }, [bumpVersion, consumeLaunchAction]);
+  // Native visibility gates startup and subsequent foreground opportunities.
+  useSyncForegroundLifecycle(bumpVersion, consumeLaunchAction);
 
   // 深链配对：系统相机扫描 taskdock://pair?... 后唤起 App（冷启动与运行中都覆盖）。
   // 小组件点击：taskdock://route/<tab> 直达对应 Tab。载荷只进内存队列，不写日志；
@@ -404,20 +371,9 @@ function Shell() {
 
   const consumeCreateSignal = useCallback(() => setCreatePending(false), []);
 
-  // 首页放大镜：切到任务栏 + 发一个"聚焦搜索"信号。
-  // 不把参数塞进 nav 栈：任务页是一级常驻页，没有导航参数这个概念，
-  // 一次性信号 + 消费归零才是可靠通道（旧实现只 openTab，输入框不会聚焦）。
-  const openTaskSearch = useCallback(() => {
-    setTab("tasks");
-    setSearchSignal((value) => value + 1);
-    setSearchPending(true);
-  }, []);
-
-  const consumeSearchSignal = useCallback(() => setSearchPending(false), []);
-
   const nav = useMemo(
-    () => ({ push, back, openTab: setTab, openCreateTask, openTaskSearch }),
-    [push, back, openCreateTask, openTaskSearch],
+    () => ({ push, back, openTab: setTab, openCreateTask }),
+    [push, back, openCreateTask],
   );
 
   // 硬件返回：栈非空时 pop 栈顶。NoteEditor 会注册自己的返回监听（晚于这里注册，
@@ -435,6 +391,9 @@ function Shell() {
   }, [bumpVersion, stackDepth]);
 
   const top = stack[stack.length - 1] ?? null;
+  // Shelf ↔ read-only Reader shares the same foreground/LAN lease; the
+  // editor and unrelated routes intentionally do not own one.
+  useNovelFreshnessLease(top);
   // 路由出栈后清掉它的状态缓存（保留栈内仍存在的路由）。
   useEffect(() => {
     const alive = new Set(stack.map((route) => route.uid));
@@ -684,8 +643,6 @@ function Shell() {
               nav={nav}
               openCreateSignal={createPending ? createSignal : 0}
               onConsumeCreateSignal={consumeCreateSignal}
-              focusSearchSignal={searchPending ? searchSignal : 0}
-              onConsumeSearchSignal={consumeSearchSignal}
             />
           </TabPage>
           <TabPage active={tab === "workspace"} scope="tab:workspace">

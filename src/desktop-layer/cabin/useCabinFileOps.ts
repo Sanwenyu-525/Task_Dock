@@ -6,10 +6,6 @@ import type { useLocale } from "../../hooks/useLocale";
 import type { DesktopFileItem, DesktopFiles } from "../../lib/bridge/desktopLayer";
 import type { CabinToast } from "./useCabinActions";
 import {
-  desktopLayerItemOrderReplace,
-  desktopLayerZoneOverridesReplace,
-} from "../../lib/bridge/desktopLayer";
-import {
   fsDeleteJobStart,
   fsDragOut,
   fsMoveJobStart,
@@ -17,15 +13,15 @@ import {
   fsUndoDeleteJobStart,
 } from "../../lib/bridge/files";
 import { shelfAddPaths } from "../../lib/bridge/shelf";
-import { finishFileJob, registerFileJob } from "../../lib/filesWorkspace/fileJobs";
+import { settleDesktopFileJob, desktopFileJobAttention } from "../desktopFileJobOutcome";
 import { errorMessage } from "../../lib/errors";
 import {
   applyZoneMoves,
   canMoveIntoFolder,
   reorderItemOrder,
   resolveViewPrefs,
-  zoneLabelKey,
 } from "../iconSurfaceModel";
+import { partitionLabelFor } from "../partitionCatalog";
 import type { CabinZone } from "./cabinModel";
 import {
   applyClickSelection,
@@ -39,6 +35,8 @@ import {
 } from "./cabinOpsModel";
 import { useCabinDrag } from "./useCabinDrag";
 import { useCabinNewMenu, type NewMenuState } from "./useCabinNewMenu";
+import { replaceLayoutZones, replaceLayoutOrder, requireLayoutZone, layoutTicket, layoutReorderTicket, layoutWriteError, requireLayoutPaths, layoutSnapshotUnavailable } from "../desktopLayoutContract";
+import type { ApplyDesktopFiles } from "../useDesktopFilesSnapshot";
 
 export interface RenameState {
   item: DesktopFileItem;
@@ -66,7 +64,7 @@ interface Options {
   files: DesktopFiles | null;
   /** 当前分区有序项。 */
   items: DesktopFileItem[];
-  onFiles: (next: DesktopFiles) => void;
+  onFiles: ApplyDesktopFiles;
   onRefresh: () => void;
   openPath: (path: string) => void;
   /** 暂存成功后刷新暂存托盘数量与列表。 */
@@ -93,17 +91,18 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export function useCabinFileOps(options: Options) {
   const { open, searchActive, files, items, onFiles, onRefresh, openPath, onShelfChanged, t, notify } = options;
+  const unavailable = layoutSnapshotUnavailable(files);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const anchorRef = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rename, setRename] = useState<RenameState | null>(null);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
 
-  const newMenu = useCabinNewMenu({ files, t, notify, onRefresh });
+  const newMenu = useCabinNewMenu({ files: unavailable ? null : files, t, notify, onRefresh });
   const { closeNewMenu } = newMenu;
 
   const selectedItemPaths = selectedPaths(items, selected);
-  const enabled = open && !searchActive;
+  const enabled = open && !searchActive && !unavailable;
 
   const pushToast = useCallback(
     (text: string, action?: { label: string; onAction: () => void }) => {
@@ -127,6 +126,7 @@ export function useCabinFileOps(options: Options) {
 
   const onItemClick = useCallback(
     (item: DesktopFileItem, modifiers: SelectionModifiers) => {
+      if (unavailable) return;
       const orderedIds = items.map((entry) => entry.id);
       setSelected((previous) => {
         const result = applyClickSelection(previous, item.id, orderedIds, modifiers, anchorRef.current);
@@ -134,7 +134,7 @@ export function useCabinFileOps(options: Options) {
         return result.next;
       });
     },
-    [items],
+    [items, unavailable],
   );
 
   const clearSelection = useCallback(() => {
@@ -148,6 +148,14 @@ export function useCabinFileOps(options: Options) {
     setSelected(next);
   }, [items]);
 
+  useEffect(() => {
+    if (!unavailable) return;
+    clearSelection();
+    setCtxMenu(null);
+    setRename(null);
+    closeNewMenu();
+  }, [unavailable, clearSelection, closeNewMenu]);
+
   const hasSelection = selected.size > 0;
 
   // ── 右键菜单 ─────────────────────────────────────────
@@ -158,6 +166,7 @@ export function useCabinFileOps(options: Options) {
     (event: React.MouseEvent, item: DesktopFileItem) => {
       event.preventDefault();
       event.stopPropagation();
+      if (unavailable) return;
       // 右键未选中项时先选中它；多选时菜单作用于当前选区。
       const isSelected = selected.has(item.id);
       const paths = isSelected && selected.size > 0 ? selectedPaths(items, selected) : [item.path];
@@ -171,21 +180,21 @@ export function useCabinFileOps(options: Options) {
         single: paths.length === 1 ? item : null,
       });
     },
-    [items, selected, closeNewMenu],
+    [items, selected, closeNewMenu, unavailable],
   );
 
   // ── 打开 / 暂存 / 分区归类 ────────────────────────────
 
   const openItem = useCallback(
     (item: DesktopFileItem) => {
-      openPath(item.path);
+      if (!unavailable) openPath(item.path);
     },
-    [openPath],
+    [openPath, unavailable],
   );
 
   const addToShelf = useCallback(
     async (paths: string[], sourceKind: "manual" | "drag" = "manual") => {
-      if (busy || paths.length === 0) return;
+      if (unavailable || busy || paths.length === 0) return;
       setBusy(true);
       try {
         const report = await shelfAddPaths(paths, "reference", sourceKind);
@@ -200,7 +209,7 @@ export function useCabinFileOps(options: Options) {
         setBusy(false);
       }
     },
-    [busy, pushToast, t, onShelfChanged],
+    [busy, pushToast, t, onShelfChanged, unavailable],
   );
 
   const moveToZone = useCallback(
@@ -208,41 +217,36 @@ export function useCabinFileOps(options: Options) {
       if (busy || paths.length === 0) return;
       setBusy(true);
       try {
+        const ticket = layoutTicket(files, "zone_overrides");
+        requireLayoutPaths(files, paths);
+        requireLayoutZone(files, zone);
         const previous = files?.zone_overrides ?? {};
         const next = applyZoneMoves(files, previous, paths, zone);
-        const updated = await desktopLayerZoneOverridesReplace(next);
-        onFiles(updated);
-        pushToast(t("desktopLayer.cabin.opMovedZone", { zone: t(zoneLabelKey(zone)) }));
+        const updated = await replaceLayoutZones(next, ticket);
+        if (ticket.mode === "cas" || updated.layout_revisions !== undefined) onFiles(updated, files!);
+        else onFiles(updated);
+        pushToast(t("desktopLayer.cabin.opMovedZone", { zone: partitionLabelFor(files, zone, t) }));
         clearSelection();
       } catch (cause) {
-        pushToast(errorMessage(cause));
+        onRefresh();
+        pushToast(layoutWriteError(cause, t));
       } finally {
         setBusy(false);
       }
     },
-    [busy, files, pushToast, onFiles, t, clearSelection],
+    [busy, files, pushToast, onFiles, onRefresh, t, clearSelection],
   );
 
   const moveToFolder = useCallback(
     async (paths: string[], folder: DesktopFileItem) => {
-      if (busy || paths.length === 0 || !folder.is_dir) return;
+      if (unavailable || busy || paths.length === 0 || !folder.is_dir) return;
       if (!canMoveIntoFolder(paths, folder)) return;
       setBusy(true);
       try {
-        const started = await fsMoveJobStart(paths, folder.path, "rename");
-        registerFileJob(started);
-        const { job } = await finishFileJob(started.id);
-        if (!job) throw new Error(t("desktopLayer.cabin.opJobLost"));
-        onRefresh();
-        if (job.failed > 0) {
-          pushToast(
-            t("desktopLayer.cabin.opMovedFolderPartial", {
-              name: folder.name,
-              ok: job.ok,
-              failed: job.failed,
-            }),
-          );
-        } else if (job.ok > 0) {
+        const job = await settleDesktopFileJob(() => fsMoveJobStart(paths, folder.path, "rename"), onRefresh, t);
+        const attention = desktopFileJobAttention(job, t);
+        if (attention) pushToast(attention.text);
+        else {
           pushToast(t("desktopLayer.cabin.opMovedFolder", { name: folder.name, count: job.ok }));
           clearSelection();
         }
@@ -252,24 +256,25 @@ export function useCabinFileOps(options: Options) {
         setBusy(false);
       }
     },
-    [busy, t, pushToast, onRefresh, clearSelection],
+    [busy, t, pushToast, onRefresh, clearSelection, unavailable],
   );
 
   const dragOut = useCallback(
     async (paths: string[]) => {
-      if (paths.length === 0) return;
+      if (unavailable || paths.length === 0) return;
       try {
         await fsDragOut(paths);
       } catch (cause) {
         pushToast(errorMessage(cause));
       }
     },
-    [pushToast],
+    [pushToast, unavailable],
   );
 
   // ── 重命名 ───────────────────────────────────────────
 
   const startRename = useCallback((item: DesktopFileItem) => {
+    if (unavailable) return;
     setCtxMenu(null);
     const draft = renameDraft(item.name);
     setRename({
@@ -279,7 +284,7 @@ export function useCabinFileOps(options: Options) {
       selectEnd: draft.selectEnd,
       issue: null,
     });
-  }, []);
+  }, [unavailable]);
 
   const setRenameDraft = useCallback((draft: string) => {
     setRename((previous) => (previous ? { ...previous, draft, issue: null } : previous));
@@ -288,7 +293,7 @@ export function useCabinFileOps(options: Options) {
   const cancelRename = useCallback(() => setRename(null), []);
 
   const commitRename = useCallback(async () => {
-    if (!rename || busy) return;
+    if (unavailable || !rename || busy) return;
     const item = rename.item;
     const validated = validateRename(rename.draft);
     if (!validated.ok) {
@@ -317,20 +322,17 @@ export function useCabinFileOps(options: Options) {
     } finally {
       setBusy(false);
     }
-  }, [rename, busy, pushToast, onRefresh, t]);
+  }, [rename, busy, pushToast, onRefresh, t, unavailable]);
 
   // ── 删除（回收站）与撤销 ──────────────────────────────
 
   const undoDelete = useCallback(
     async (jobId: string) => {
       try {
-        const started = await fsUndoDeleteJobStart(jobId);
-        registerFileJob(started);
-        const { job } = await finishFileJob(started.id);
-        if (!job) throw new Error(t("desktopLayer.cabin.opJobLost"));
-        onRefresh();
-        if (job.ok > 0) pushToast(t("desktopLayer.cabin.opUndone", { count: job.ok }));
-        else pushToast(t("desktopLayer.cabin.opUndoFailed"));
+        const job = await settleDesktopFileJob(() => fsUndoDeleteJobStart(jobId), onRefresh, t);
+        const attention = desktopFileJobAttention(job, t);
+        if (attention) pushToast(attention.text);
+        else pushToast(t("desktopLayer.cabin.opUndone", { count: job.ok }));
       } catch (cause) {
         pushToast(errorMessage(cause));
       }
@@ -340,22 +342,18 @@ export function useCabinFileOps(options: Options) {
 
   const requestDelete = useCallback(
     async (paths: string[]) => {
-      if (busy || paths.length === 0) return;
+      if (unavailable || busy || paths.length === 0) return;
       setBusy(true);
       try {
-        const started = await fsDeleteJobStart(paths, false);
-        registerFileJob(started);
-        const { job } = await finishFileJob(started.id);
-        if (!job) throw new Error(t("desktopLayer.cabin.opJobLost"));
-        onRefresh();
+        const job = await settleDesktopFileJob(() => fsDeleteJobStart(paths, false), onRefresh, t);
+        const attention = desktopFileJobAttention(job, t);
+        const text = attention?.text ?? t("desktopLayer.cabin.opDeleted", { count: job.ok });
         if (job.ok > 0 && job.canUndoDelete) {
-          pushToast(t("desktopLayer.cabin.opDeleted", { count: job.ok }), {
+          pushToast(text, {
             label: t("desktopLayer.cabin.opUndo"),
             onAction: () => void undoDelete(job.id),
           });
-        } else if (job.failed > 0) {
-          pushToast(t("desktopLayer.cabin.opOpPartial", { ok: job.ok, failed: job.failed }));
-        }
+        } else pushToast(text);
         clearSelection();
       } catch (cause) {
         pushToast(errorMessage(cause));
@@ -363,7 +361,7 @@ export function useCabinFileOps(options: Options) {
         setBusy(false);
       }
     },
-    [busy, pushToast, onRefresh, t, undoDelete, clearSelection],
+    [busy, pushToast, onRefresh, t, undoDelete, clearSelection, unavailable],
   );
 
   // ── 分区内排序 ───────────────────────────────────────
@@ -377,16 +375,20 @@ export function useCabinFileOps(options: Options) {
       }
       setBusy(true);
       try {
+        const ticket = layoutReorderTicket(files);
+        requireLayoutPaths(files, [...paths, target.path]);
         const next = reorderItemOrder(files, paths, target, placement);
-        const updated = await desktopLayerItemOrderReplace(next);
-        onFiles(updated);
+        const updated = await replaceLayoutOrder(next, ticket, "reorder");
+        if (ticket.mode === "cas" || updated.layout_revisions !== undefined) onFiles(updated, files!);
+        else onFiles(updated);
       } catch (cause) {
-        pushToast(errorMessage(cause));
+        onRefresh();
+        pushToast(layoutWriteError(cause, t));
       } finally {
         setBusy(false);
       }
     },
-    [busy, files, pushToast, onFiles, t],
+    [busy, files, pushToast, onFiles, onRefresh, t],
   );
 
   // ── 拖拽 ─────────────────────────────────────────────
@@ -397,6 +399,7 @@ export function useCabinFileOps(options: Options) {
     resolvePaths: (item) =>
       selected.has(item.id) && selected.size > 0 ? selectedItemPaths : [item.path],
     onReorder: reorder,
+    onStaleLayout: () => { pushToast(t("desktopLayer.layout.selectionChanged")); onRefresh(); },
     onMoveFolder: (paths, folder) => void moveToFolder(paths, folder),
     onMoveZone: moveToZone,
     onShelf: (paths) => void addToShelf(paths, "drag"),
@@ -468,19 +471,20 @@ export function useCabinFileOps(options: Options) {
     selectAll,
     clearSelection,
     // 菜单
-    ctxMenu,
+    ctxMenu: unavailable ? null : ctxMenu,
     openContextMenu,
     closeContextMenu,
     // 新建
-    newMenu: newMenu.newMenu,
+    newMenu: unavailable ? null : newMenu.newMenu,
     openNewMenu: () => {
+      if (unavailable) return;
       setCtxMenu(null);
       void newMenu.openNewMenu();
     },
     closeNewMenu: newMenu.closeNewMenu,
-    pickNewItem: newMenu.pickNewItem,
+    pickNewItem: (entry: Parameters<typeof newMenu.pickNewItem>[0]) => { if (!unavailable) return newMenu.pickNewItem(entry); },
     // 重命名
-    rename,
+    rename: unavailable ? null : rename,
     startRename,
     setRenameDraft,
     commitRename,

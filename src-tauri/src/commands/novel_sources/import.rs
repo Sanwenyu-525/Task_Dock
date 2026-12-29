@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use rusqlite::{params, OptionalExtension};
 
 use crate::agents::now_iso;
+use crate::agent_access::{Principal, Source};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
@@ -55,6 +56,7 @@ struct CachedFile {
 #[derive(Debug, Clone)]
 struct CachedPlan {
     project_id: String,
+    restore_epoch: Option<String>,
     expires_at: Instant,
     request: NovelImportPreviewRequest,
     plan: NovelImportPlan,
@@ -63,6 +65,7 @@ struct CachedPlan {
 
 struct ImportReceipt {
     project_id: String,
+    restore_epoch: Option<String>,
     result: NovelImportResult,
     expires_at: Instant,
 }
@@ -94,7 +97,7 @@ impl ImportPlanCache {
         self.pending.insert(cached.plan.plan_id.clone(), cached);
     }
 
-    fn insert_receipt(&mut self, project_id: &str, result: NovelImportResult, now: Instant) {
+    fn insert_receipt(&mut self, project_id: &str, restore_epoch: Option<String>, result: NovelImportResult, now: Instant) {
         self.clear_expired(now);
         if self.receipts.len() >= MAX_CACHED_RECEIPTS {
             if let Some(oldest) = self
@@ -111,6 +114,7 @@ impl ImportPlanCache {
             result.plan_id.clone(),
             ImportReceipt {
                 project_id: project_id.into(),
+                restore_epoch,
                 result,
                 expires_at: now + RECEIPT_TTL,
             },
@@ -121,6 +125,7 @@ impl ImportPlanCache {
         &self,
         project_id: &str,
         plan_id: &str,
+        restore_epoch: Option<&str>,
         now: Instant,
     ) -> AppResult<Option<NovelImportResult>> {
         let Some(receipt) = self
@@ -132,6 +137,9 @@ impl ImportPlanCache {
         };
         if receipt.project_id != project_id {
             return Err(AppError::NotFound("导入计划不属于当前项目".into()));
+        }
+        if receipt.restore_epoch.as_deref() != restore_epoch {
+            return Err(stale_restore_epoch());
         }
         Ok(Some(receipt.result.clone()))
     }
@@ -173,12 +181,36 @@ struct ProvenanceRow {
     base_chapter_hash: String,
 }
 
+// 便携恢复会旋转现有 local-only epoch；已确认计划及进程内回执都不能跨恢复复用。
+fn source_restore_epoch(conn: &rusqlite::Connection) -> AppResult<Option<String>> {
+    let pending: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM application_settings WHERE key=?1)",
+        [crate::commands::backup::RESTORE_COMMIT_KEY], |row| row.get(0),
+    )?;
+    if pending {
+        return Err(AppError::Conflict("备份恢复尚未完成，请在恢复结束后重新预览来源导入".into()));
+    }
+    let raw: Option<String> = conn.query_row(
+        "SELECT value FROM application_settings WHERE key=?1",
+        [crate::commands::backup::NOVEL_PREVIEW_EPOCH_KEY], |row| row.get(0),
+    ).optional()?;
+    raw.map(|value| {
+        let epoch: String = serde_json::from_str(&value).map_err(|_| stale_restore_epoch())?;
+        if epoch.trim().is_empty() { return Err(stale_restore_epoch()); }
+        Ok(epoch)
+    }).transpose()
+}
+
+fn stale_restore_epoch() -> AppError {
+    AppError::Conflict("import_plan_stale: 备份恢复代次已变化或无法核对，请重新预览".into())
+}
+
 pub fn preview_import_impl(
     db: &Db,
     project_id: &str,
     request: NovelImportPreviewRequest,
 ) -> AppResult<NovelImportPlan> {
-    let cached = db.with_read(|conn| plan::build_import_plan_in_conn(conn, project_id, request))?;
+    let cached = super::gate::read_source_snapshot(db, |conn| plan::build_import_plan_in_conn(conn, project_id, request))?;
     let plan = cached.plan.clone();
     let mut cache = PLAN_CACHE
         .lock()
@@ -194,7 +226,7 @@ pub(crate) fn preview_cli_import_impl(
     request: NovelImportPreviewRequest,
 ) -> AppResult<NovelImportPlan> {
     let mut cached =
-        db.with_read(|conn| plan::build_import_plan_in_conn(conn, project_id, request))?;
+        super::gate::read_source_snapshot(db, |conn| plan::build_import_plan_in_conn(conn, project_id, request))?;
     cached.plan.plan_id = format!(
         "cli-{}-{}",
         chrono::Utc::now().timestamp_millis(),
@@ -260,13 +292,44 @@ pub(crate) fn prepare_checked_cli_import_in_conn(
 }
 
 impl PreparedImport {
+    #[cfg(test)]
     pub(crate) fn apply_in_conn(
         &self,
         conn: &rusqlite::Connection,
         project_id: &str,
     ) -> AppResult<NovelImportResult> {
-        apply::apply_prepared_in_conn(conn, project_id, &self.cached)
+        self.apply_authorized_in_conn(conn, project_id, &Principal::local(Source::Cli))
     }
+
+    pub(crate) fn apply_authorized_in_conn(
+        &self,
+        conn: &rusqlite::Connection,
+        project_id: &str,
+        actor: &Principal,
+    ) -> AppResult<NovelImportResult> {
+        apply::apply_prepared_as_in_conn(conn, project_id, &self.cached, actor)
+    }
+}
+
+/// The caller already owns the write transaction and scope/authorization checks.
+/// A source overwrite must not destroy the only old body, even when the source
+/// file changed legitimately or the author explicitly chose the incoming source.
+pub(super) fn protect_chapter_before_source_overwrite(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    chapter_id: &str,
+    replacement: &str,
+    actor: &Principal,
+) -> AppResult<String> {
+    let (_, _, current, _, previous_at) =
+        crate::commands::novel_revisions::read_chapter_state(conn, project_id, chapter_id)?;
+    if current != replacement {
+        crate::commands::novel_revisions::insert_revision_record(
+            conn, project_id, chapter_id, &current, "milestone",
+            "外部来源覆盖前原稿（自动保护）", true, actor,
+        )?;
+    }
+    Ok(previous_at)
 }
 
 mod apply;
@@ -285,6 +348,6 @@ pub fn apply_import_impl(db: &Db, project_id: &str, plan_id: &str) -> AppResult<
 }
 mod project_workspace {
     pub use crate::commands::project_workspace::{
-        novel_chapter_save_content_in_conn, novel_chapter_save_in_conn, novel_chapter_updated_at,
+        novel_chapter_save_content_in_conn, novel_chapter_save_in_conn,
     };
 }

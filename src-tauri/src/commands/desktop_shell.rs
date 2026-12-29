@@ -10,6 +10,7 @@ use crate::desktop_shell::{
     notification_monitor, notifications, preview, radios, search_history, tray_items, weather,
     wifi, windows as shell_windows, DesktopShellApps, DesktopShellStatus,
 };
+use crate::desktop_shell::pin_order::{self, OrderSurface, PinOrderReceipt, PinOrderSnapshot};
 use crate::error::{AppError, AppResult};
 use crate::navigation::NavigationResult;
 
@@ -24,12 +25,6 @@ pub use taskview::{desktop_shell_open_taskview, __cmd__desktop_shell_open_taskvi
     desktop_shell_taskview_move_window_to_next_desktop, __cmd__desktop_shell_taskview_move_window_to_next_desktop, __tauri_command_name_desktop_shell_taskview_move_window_to_next_desktop};
 
 const SETTINGS_WINDOWS: &[&str] = &["workspace", "main"];
-/// 内部设置键：Dock 固定项拖拽后的自定义顺序（target_id 列表，仅影响 Dock 展示顺序）。
-const DOCK_ORDER_SETTING: &str = "desktop_shell_dock_order";
-const DOCK_ORDER_MAX_ITEMS: usize = 64;
-/// 开始菜单固定项拖拽后的自定义顺序（与 Dock 顺序相互独立）。
-const START_PINNED_ORDER_SETTING: &str = "desktop_shell_start_pinned_order";
-const START_PINNED_ORDER_MAX_ITEMS: usize = 64;
 const ISLAND_WINDOWS: &[&str] = &[
     shell_windows::DOCK_LABEL,
     shell_windows::WEATHER_LABEL,
@@ -59,7 +54,7 @@ const RESTORE_WINDOWS: &[&str] = &[
 ];
 /// 通知横幅窗口专属命令白名单：不加入 `SHELL_WINDOWS`，避免横幅获得全部壳层权限。
 const BANNER_WINDOWS: &[&str] = &[shell_windows::BANNER_LABEL];
-/// 副屏任务栏窗口（动态 label）可调用全部壳层/岛屿通用命令，但不可调用设置页专属命令。
+/// 副屏任务栏窗口（动态 label）继承三个岛屿的角色，不继承共享菜单或其他专属窗口的权限。
 fn label_allowed(label: &str, allowed: &[&str]) -> bool {
     if allowed.contains(&label) {
         return true;
@@ -67,9 +62,7 @@ fn label_allowed(label: &str, allowed: &[&str]) -> bool {
     if !shell_windows::is_secondary_label(label) {
         return false;
     }
-    allowed
-        .iter()
-        .any(|item| ISLAND_WINDOWS.contains(item) || SHELL_WINDOWS.contains(item))
+    allowed.iter().any(|item| ISLAND_WINDOWS.contains(item))
 }
 
 fn assert_allowed(window: &tauri::Window, allowed: &[&str]) -> AppResult<()> {
@@ -117,7 +110,7 @@ pub async fn desktop_shell_restore_native(
     window: tauri::Window,
 ) -> AppResult<DesktopShellStatus> {
     assert_allowed(&window, RESTORE_WINDOWS)?;
-    Ok(desktop_shell::restore_native(&app))
+    desktop_shell::restore_native(&app).await
 }
 
 #[tauri::command]
@@ -132,17 +125,7 @@ pub async fn desktop_shell_apps(
     tauri::async_runtime::spawn_blocking(move || {
         let mut apps = desktop_shell::apps::shell_apps(&db)?;
         desktop_shell::running_apps::append_running_to_dock(&mut apps.dock, &apps.pinned);
-        // 读取并应用用户拖拽保存的 Dock 顺序；再为每个 Dock 条目补充运行窗口摘要（悬停预览 / 右键跳转列表）。
-        let order: Vec<String> = db
-            .get_setting(DOCK_ORDER_SETTING)?
-            .and_then(|value| serde_json::from_value(value).ok())
-            .unwrap_or_default();
-        desktop_shell::running_apps::apply_dock_order(&mut apps.dock, &order);
-        let pinned_order: Vec<String> = db
-            .get_setting(START_PINNED_ORDER_SETTING)?
-            .and_then(|value| serde_json::from_value(value).ok())
-            .unwrap_or_default();
-        desktop_shell::apps::apply_pinned_order(&mut apps.pinned, &pinned_order);
+        // 应用清单已在同一 DB 连接读取两个表面的排序；这里只补充现存窗口摘要。
         desktop_shell::running_apps::attach_window_summaries_live(&mut apps.dock);
         Ok::<_, AppError>(apps)
     })
@@ -178,6 +161,17 @@ pub async fn desktop_shell_bluetooth_list(
     tauri::async_runtime::spawn_blocking(move || bluetooth::listed(nearby))
         .await
         .map_err(|error| AppError::Agent(format!("枚举蓝牙设备失败：{error}")))
+}
+
+/// 只读实际连接快照（经典蓝牙 + BLE），不扫描附近或请求配对。
+#[tauri::command]
+pub async fn desktop_shell_bluetooth_active(
+    window: tauri::Window,
+) -> AppResult<bluetooth::BluetoothActiveSnapshot> {
+    assert_allowed(&window, SHELL_WINDOWS)?;
+    tauri::async_runtime::spawn_blocking(bluetooth::active_snapshot)
+        .await
+        .map_err(|error| AppError::Agent(format!("读取蓝牙连接状态失败：{error}")))
 }
 
 /// 配对指定蓝牙设备（id 来自 `desktop_shell_bluetooth_list`）。
@@ -282,51 +276,38 @@ pub fn desktop_shell_set_power_plan(
     desktop_shell::power::set_plan(&id).map_err(AppError::Unavailable)
 }
 
-/// 排序 target_id 单项长度上限：需容纳 `winpin:<AUMID>`（AUMID 上限 256 + 前缀）。
-const ORDER_ID_MAX_CHARS: usize = 300;
-
-/// 清理排序 target_id：去空白、去空项、限长并去重。
-fn clean_order(order: Vec<String>, max: usize, label: &str) -> AppResult<Vec<String>> {
-    if order.len() > max {
-        return Err(AppError::Unavailable(format!("{label}排序项过多")));
-    }
-    let mut cleaned: Vec<String> = Vec::with_capacity(order.len());
-    for id in order {
-        let id = id.trim();
-        if id.is_empty() || id.chars().count() > ORDER_ID_MAX_CHARS {
-            continue;
-        }
-        if !cleaned.iter().any(|existing| existing == id) {
-            cleaned.push(id.to_string());
-        }
-    }
-    Ok(cleaned)
-}
-
-/// 保存 Dock 固定项拖拽后的顺序；下一次 `desktop_shell_apps` 返回时按该顺序排列固定项。
+/// Dock 排序只能提交此前可信完整可见集合及修订令牌；实际读取和事务放阻塞线程。
 #[tauri::command]
-pub fn desktop_shell_set_dock_order(
+pub async fn desktop_shell_set_dock_order(
     window: tauri::Window,
     db: State<'_, Arc<Db>>,
     order: Vec<String>,
-) -> AppResult<bool> {
+    snapshot: PinOrderSnapshot,
+) -> AppResult<PinOrderReceipt> {
     assert_allowed(&window, &[shell_windows::DOCK_LABEL])?;
-    let cleaned = clean_order(order, DOCK_ORDER_MAX_ITEMS, "Dock ")?;
-    db.set_setting(DOCK_ORDER_SETTING, serde_json::json!(cleaned))?;
-    Ok(true)
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        pin_order::save_order(&db, OrderSurface::Dock, &snapshot, &order)
+    })
+    .await
+    .map_err(|_| AppError::Agent("保存 Dock 排序失败，请刷新后重试".into()))?
 }
 
-/// 保存开始菜单固定项拖拽后的顺序（与 Dock 顺序相互独立）。
+/// 开始菜单固定项排序拥有独立偏好，原生/库收藏各自隔离。
 #[tauri::command]
-pub fn desktop_shell_set_start_pinned_order(
+pub async fn desktop_shell_set_start_pinned_order(
     window: tauri::Window,
     db: State<'_, Arc<Db>>,
     order: Vec<String>,
-) -> AppResult<bool> {
+    snapshot: PinOrderSnapshot,
+) -> AppResult<PinOrderReceipt> {
     assert_allowed(&window, &[shell_windows::MENU_LABEL])?;
-    let cleaned = clean_order(order, START_PINNED_ORDER_MAX_ITEMS, "开始菜单固定项 ")?;
-    db.set_setting(START_PINNED_ORDER_SETTING, serde_json::json!(cleaned))?;
-    Ok(true)
+    let db = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        pin_order::save_order(&db, OrderSurface::Start, &snapshot, &order)
+    })
+    .await
+    .map_err(|_| AppError::Agent("保存开始菜单排序失败，请刷新后重试".into()))?
 }
 
 /// 执行开始菜单固定项右键动作（`open_location` / `run_as_admin`）。
@@ -386,9 +367,22 @@ pub async fn desktop_shell_launch(
     window: tauri::Window,
     db: State<'_, Arc<Db>>,
     target_id: String,
+    expected_panel_session: Option<String>,
+    dock_click: Option<desktop_shell::running_apps::DockClickIntent>,
 ) -> AppResult<NavigationResult> {
     assert_allowed(&window, SHELL_WINDOWS)?;
-    desktop_shell::launch_target(app, db.inner().clone(), target_id).await
+    if dock_click.is_some() && ![shell_windows::DOCK_LABEL, shell_windows::DOCKPOP_LABEL].contains(&window.label()) {
+        return Err(AppError::Forbidden("仅任务栏应用图标可以切换窗口最小化状态".into()));
+    }
+    desktop_shell::launch_target(
+        app,
+        db.inner().clone(),
+        target_id,
+        window.label(),
+        expected_panel_session,
+        dock_click,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -407,9 +401,11 @@ pub async fn desktop_shell_open_menu(
 pub async fn desktop_shell_close_menu(
     app: AppHandle,
     window: tauri::Window,
+    expected_panel_session: Option<String>,
 ) -> AppResult<DesktopShellStatus> {
     assert_allowed(&window, SHELL_WINDOWS)?;
-    desktop_shell::close_menu(&app, "ui").map_err(AppError::Unavailable)?;
+    desktop_shell::close_menu_expected(&app, "ui", expected_panel_session.as_deref())
+        .map_err(AppError::Unavailable)?;
     Ok(desktop_shell::status(&app))
 }
 
@@ -447,6 +443,15 @@ pub fn desktop_shell_set_dock_pop_interactive(
     assert_allowed(&window, &[shell_windows::DOCKPOP_LABEL])?;
     desktop_shell::set_dock_pop_open(interactive);
     Ok(shell_windows::set_dock_pop_interactive(&app, interactive))
+}
+
+/// The tray is the only publisher; the dedicated passive window may only read
+/// and acknowledge its own layout. The role checks live in the service.
+#[tauri::command]
+pub fn desktop_shell_tray_tooltip(
+    app: AppHandle, window: tauri::Window, request: desktop_shell::tray_tip::Request,
+) -> AppResult<desktop_shell::tray_tip::Snapshot> {
+    desktop_shell::tray_tip::request(&app, window.label(), request)
 }
 
 /// 三岛窗口上报自身内容尺寸（CSS px）：weather / dock / tray 各自更新窗口矩形。
@@ -914,7 +919,7 @@ pub async fn desktop_shell_local_calendar(
 #[tauri::command]
 pub async fn desktop_shell_tray_items(
     window: tauri::Window,
-) -> AppResult<Vec<tray_items::TrayItem>> {
+) -> AppResult<tray_items::TrayItemsSnapshot> {
     assert_allowed(&window, SHELL_WINDOWS)?;
     tauri::async_runtime::spawn_blocking(tray_items::list_with_explorer)
         .await
@@ -952,13 +957,16 @@ pub async fn desktop_shell_tray_action(
 
 /// 临时查看原生任务栏/托盘预览（不写设置、不销毁壳层）。
 #[tauri::command]
-pub fn desktop_shell_set_native_preview(
+pub async fn desktop_shell_set_native_preview(
     app: AppHandle,
     window: tauri::Window,
     preview: bool,
 ) -> AppResult<DesktopShellStatus> {
     assert_allowed(&window, NATIVE_PREVIEW_WINDOWS)?;
-    preview::set_native_preview(&app, preview).map_err(AppError::Unavailable)
+    desktop_shell::run_transition(move || preview::set_native_preview(&app, preview))
+        .await
+        .map_err(AppError::Unavailable)?
+        .map_err(AppError::Unavailable)
 }
 
 /// 指定月份的到期任务 + 未读通知。
@@ -996,7 +1004,7 @@ pub fn desktop_shell_search_history(
     db: State<'_, Arc<Db>>,
 ) -> AppResult<Vec<String>> {
     assert_allowed(&window, SEARCH_HISTORY_WINDOWS)?;
-    Ok(search_history::load(db.inner()))
+    search_history::load(db.inner())
 }
 
 /// 记录一次搜索（规范化、忽略大小写去重、最新在前），返回更新后的历史。
@@ -1041,6 +1049,80 @@ mod tests {
         assert!(NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::NATIVE_RETURN_LABEL));
         assert!(!NATIVE_PREVIEW_WINDOWS.contains(&shell_windows::TRAY_LABEL));
         assert_eq!(SEARCH_HISTORY_WINDOWS, &[shell_windows::MENU_LABEL]);
+    }
+
+    #[test]
+    fn shared_menu_history_is_restricted_to_its_actual_window_label() {
+        assert!(label_allowed(
+            shell_windows::MENU_LABEL,
+            SEARCH_HISTORY_WINDOWS
+        ));
+        for label in [
+            "desktop-shell-secondary-1",
+            "desktop-shell-secondary-2",
+            shell_windows::DOCK_LABEL,
+            shell_windows::WEATHER_LABEL,
+            shell_windows::TRAY_LABEL,
+            shell_windows::DOCKPOP_LABEL,
+            shell_windows::BANNER_LABEL,
+            shell_windows::TASKVIEW_LABEL,
+            "workspace",
+        ] {
+            assert!(
+                !label_allowed(label, SEARCH_HISTORY_WINDOWS),
+                "history label {label} implicitly allowed"
+            );
+        }
+    }
+
+    #[test]
+    fn dynamic_secondary_inherits_island_roles_not_menu_or_auxiliary_roles() {
+        let secondary = "desktop-shell-secondary-3";
+        for whitelist in [
+            ISLAND_WINDOWS,
+            SHELL_WINDOWS,
+            RESTORE_WINDOWS,
+            NATIVE_PREVIEW_WINDOWS,
+            &[shell_windows::DOCK_LABEL],
+            &[shell_windows::WEATHER_LABEL],
+            &[shell_windows::TRAY_LABEL],
+        ] {
+            assert!(
+                label_allowed(secondary, whitelist),
+                "secondary lost island role: {whitelist:?}"
+            );
+        }
+        for whitelist in [
+            SETTINGS_WINDOWS,
+            BANNER_WINDOWS,
+            &[shell_windows::MENU_LABEL],
+            &[shell_windows::DOCKPOP_LABEL],
+            &[shell_windows::TASKVIEW_LABEL],
+            &[shell_windows::NATIVE_RETURN_LABEL],
+        ] {
+            assert!(
+                !label_allowed(secondary, whitelist),
+                "secondary inherited another window role: {whitelist:?}"
+            );
+        }
+        assert!(label_allowed(
+            shell_windows::DOCKPOP_LABEL,
+            &[shell_windows::DOCKPOP_LABEL]
+        ));
+        assert!(label_allowed(
+            shell_windows::NATIVE_RETURN_LABEL,
+            NATIVE_PREVIEW_WINDOWS
+        ));
+        assert!(label_allowed("workspace", SETTINGS_WINDOWS));
+        assert!(label_allowed(
+            shell_windows::TASKVIEW_LABEL,
+            &[shell_windows::TASKVIEW_LABEL]
+        ));
+        assert!(!label_allowed("desktop-shell-secondary-0", SHELL_WINDOWS));
+        assert!(!label_allowed(
+            "desktop-shell-secondary-invalid",
+            SHELL_WINDOWS
+        ));
     }
 
     #[test]

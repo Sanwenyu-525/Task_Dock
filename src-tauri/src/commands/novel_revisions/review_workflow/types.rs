@@ -87,6 +87,8 @@ pub struct ReviewWorkflowSnapshot {
     pub current_cycle_no: i64,
     pub active_cycle_no: Option<i64>,
     pub verification_state: String,
+    /// Local v1 review-state publication only; never proof of phone delivery.
+    pub snapshot_publication: &'static str,
     pub assignee_label: Option<String>,
     pub current_evidence: Option<ReviewWorkflowCurrentEvidence>,
     pub entries: Vec<ReviewWorkflowEntry>,

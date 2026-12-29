@@ -8,18 +8,23 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use super::desktop_layout_store::{self, LayoutKey, StoredLayout, ZoneOrderGuard};
+use super::desktop_layout::{builtin_catalog, validate_zone_override_paths};
+pub use super::desktop_layout_store::LayoutRevisions;
 
 use crate::error::{AppError, AppResult};
 
 pub use crate::desktop_layer::desktop_layout::{
     decode_item_order, decode_view_prefs, decode_zone_overrides, encode_item_order,
     encode_view_prefs, encode_zone_overrides, normalize_path_key, validate_item_order,
-    validate_zone_overrides, DesktopViewPrefs, ITEM_ORDER_KEY, MAX_ITEM_ORDER, MAX_ZONE_OVERRIDES,
+    validate_zone_overrides, DesktopPartition, DesktopPartitionMutation,
+    DesktopViewPrefs, ITEM_ORDER_KEY, MAX_ITEM_ORDER, MAX_ZONE_OVERRIDES,
     VIEW_PREFS_KEY, ZONE_OVERRIDES_KEY,
 };
 
-const ZONES: &[&str] = &["dev", "docs", "apps", "inbox"];
+// Automatic classification remains built-in. Manual assignment resolves against
+// the authoritative catalog returned by the same persistent snapshot.
 
 /// 单个桌面文件/文件夹的只读元数据。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -45,10 +50,21 @@ pub struct DesktopFiles {
     pub public_desktop: Option<String>,
     /// 当前生效的手动归类 map：规范化小写路径 → 分区。
     pub zone_overrides: HashMap<String, String>,
+    /// Catalog and overrides share layout_revisions.zone_overrides.
+    pub partition_catalog: Vec<DesktopPartition>,
+    pub zone_schema_version: Option<u8>,
+    pub supports_partition_mutation: bool,
     /// 手动图标排序（规范化小写路径，按视图顺序）；未出现的项按默认排序排在后。
     pub item_order: Vec<String>,
     /// 视图偏好：自动排列与网格对齐（仅影响视图）。
     pub view_prefs: DesktopViewPrefs,
+    /// False if a root is unavailable, a read failed, or the bounded snapshot omitted data.
+    pub listing_complete: bool,
+    pub listing_truncated: bool,
+    pub listing_read_errors: usize,
+    /// Per-key CAS tokens. Pure fixture reads do not carry persisted revisions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_revisions: Option<LayoutRevisions>,
 }
 
 const MAX_ITEMS: usize = 200;
@@ -110,20 +126,27 @@ fn has_dev_markers(dir: &Path) -> bool {
         .any(|marker| dir.join(marker).exists())
 }
 
-fn read_dir_items(root: &Path, out: &mut Vec<DesktopFileItem>) {
+#[derive(Default)]
+struct RootScan { truncated: bool, errors: usize }
+
+fn read_dir_items(root: &Path, out: &mut Vec<DesktopFileItem>) -> RootScan {
+    let mut scan = RootScan::default();
     let Ok(entries) = std::fs::read_dir(root) else {
-        return;
+        return RootScan { truncated: false, errors: 1 };
     };
-    for entry in entries.flatten() {
-        if out.len() >= MAX_ITEMS {
-            return;
-        }
+    for next in entries {
+        let Ok(entry) = next else { scan.errors += 1; continue };
         let name = entry.file_name().to_string_lossy().to_string();
         if is_skipped_name(&name) {
             continue;
         }
+        if out.len() >= MAX_ITEMS {
+            scan.truncated = true;
+            break;
+        }
         let path = entry.path();
         let Ok(meta) = std::fs::metadata(&path) else {
+            scan.errors += 1;
             continue;
         };
         let is_dir = meta.is_dir();
@@ -148,15 +171,34 @@ fn read_dir_items(root: &Path, out: &mut Vec<DesktopFileItem>) {
             zone: auto_zone.to_string(),
         });
     }
+    scan
+}
+
+fn merge_root_items(items: &mut Vec<DesktopFileItem>, seen: &mut HashSet<String>, current: Vec<DesktopFileItem>) -> bool {
+    let mut omitted = false;
+    for item in current {
+        if !seen.insert(normalize_path_key(&item.path)) { continue; }
+        if items.len() < MAX_ITEMS { items.push(item); } else { omitted = true; }
+    }
+    omitted
 }
 
 /// 公共桌面目录：优先 `PUBLIC` 环境变量，退回 `C:\Users\Public\Desktop`。
-fn public_desktop_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("PUBLIC")
+fn public_desktop_candidate() -> PathBuf {
+    std::env::var_os("PUBLIC")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Users\Public"));
-    let dir = base.join("Desktop");
+        .unwrap_or_else(|| PathBuf::from(r"C:\Users\Public"))
+        .join("Desktop")
+}
+
+fn public_desktop_dir() -> Option<PathBuf> {
+    let dir = public_desktop_candidate();
     dir.is_dir().then_some(dir)
+}
+
+fn public_desktop_known_absent() -> bool {
+    std::fs::metadata(public_desktop_candidate()).err()
+        .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// 只读枚举桌面文件（阻塞文件 IO，调用方放阻塞线程上执行）。
@@ -194,26 +236,34 @@ pub fn collect_with_layout(
     order: &[String],
     view_prefs: DesktopViewPrefs,
 ) -> DesktopFiles {
+    collect_with_catalog_layout(user_desktop, public_desktop, overrides, order, view_prefs, &builtin_catalog())
+}
+
+fn collect_with_catalog_layout(
+    user_desktop: Option<PathBuf>, public_desktop: Option<PathBuf>,
+    overrides: &HashMap<String, String>, order: &[String], view_prefs: DesktopViewPrefs,
+    catalog: &[DesktopPartition],
+) -> DesktopFiles {
     let mut items = Vec::new();
     let mut seen = HashSet::new();
+    let mut visited_roots = HashSet::new();
+    let mut listing_truncated = false;
+    let mut listing_read_errors = 0usize;
     for dir in [user_desktop.as_deref(), public_desktop.as_deref()]
         .into_iter()
         .flatten()
     {
+        if !visited_roots.insert(normalize_path_key(&dir.to_string_lossy())) { continue; }
         let mut current = Vec::new();
-        read_dir_items(dir, &mut current);
-        // 公共桌面有时与用户桌面重定向到同一目录：按规范化路径去重。
-        for item in current {
-            let key = item.path.to_ascii_lowercase();
-            if seen.insert(key) && items.len() < MAX_ITEMS {
-                items.push(item);
-            }
-        }
+        let scan = read_dir_items(dir, &mut current);
+        listing_read_errors += scan.errors;
+        listing_truncated |= scan.truncated;
+        listing_truncated |= merge_root_items(&mut items, &mut seen, current);
     }
     for item in &mut items {
         let key = normalize_path_key(&item.path);
         if let Some(zone) = overrides.get(&key) {
-            if ZONES.contains(&zone.as_str()) {
+            if catalog.iter().any(|partition| partition.id == *zone) {
                 item.zone = zone.clone();
             }
         }
@@ -238,8 +288,15 @@ pub fn collect_with_layout(
         user_desktop: user_desktop.map(|path| path.to_string_lossy().to_string()),
         public_desktop: public_desktop.map(|path| path.to_string_lossy().to_string()),
         zone_overrides: overrides.clone(),
+        partition_catalog: catalog.to_vec(),
+        zone_schema_version: None,
+        supports_partition_mutation: false,
         item_order: order.to_vec(),
         view_prefs,
+        listing_complete: !listing_truncated && listing_read_errors == 0 && !visited_roots.is_empty(),
+        listing_truncated,
+        listing_read_errors,
+        layout_revisions: None,
     }
 }
 
@@ -255,101 +312,167 @@ pub async fn resolve_desktop_roots() -> (Option<PathBuf>, Option<PathBuf>) {
     (user_desktop, public_desktop_dir())
 }
 
-fn stored_overrides(db: &crate::db::Db) -> HashMap<String, String> {
-    let stored = db.get_setting(ZONE_OVERRIDES_KEY).ok().flatten();
-    decode_zone_overrides(stored.as_ref())
-}
-
-fn stored_order(db: &crate::db::Db) -> Vec<String> {
-    let stored = db.get_setting(ITEM_ORDER_KEY).ok().flatten();
-    decode_item_order(stored.as_ref())
-}
-
-fn stored_view_prefs(db: &crate::db::Db) -> DesktopViewPrefs {
-    let stored = db.get_setting(VIEW_PREFS_KEY).ok().flatten();
-    decode_view_prefs(stored.as_ref())
-}
-
 fn desktop_roots(user: Option<&PathBuf>, public: Option<&PathBuf>) -> Vec<PathBuf> {
-    [user, public]
-        .into_iter()
-        .flatten()
-        .cloned()
-        .collect()
+    [user, public].into_iter().flatten().cloned().collect()
 }
 
-/// 命令入口：读取持久化 override 与图标顺序并枚举桌面文件。
-pub async fn collect_desktop_files(db: &crate::db::Db) -> DesktopFiles {
-    let overrides = stored_overrides(db);
-    let order = stored_order(db);
-    let view_prefs = stored_view_prefs(db);
-    let (user_desktop, public_desktop) = resolve_desktop_roots().await;
-    tauri::async_runtime::spawn_blocking(move || {
-        collect_with_layout(user_desktop, public_desktop, &overrides, &order, view_prefs)
-    })
-    .await
-    .unwrap_or_default()
+fn attach_layout_receipt(mut files: DesktopFiles, layout: StoredLayout, unresolved_roots: usize) -> DesktopFiles {
+    files.zone_overrides = layout.overrides;
+    files.partition_catalog = layout.partition_catalog;
+    files.zone_schema_version = layout.zone_schema_version;
+    files.supports_partition_mutation = true;
+    files.item_order = layout.order;
+    files.view_prefs = layout.view_prefs;
+    files.layout_revisions = Some(layout.revisions);
+    // Root resolver reports only available directories. None is not evidence
+    // of a successful empty enumeration; don't claim full scope.
+    if unresolved_roots > 0 {
+        files.listing_complete = false;
+        files.listing_read_errors += unresolved_roots;
+    }
+    files
 }
 
-/// 替换手动归类 override：整体校验通过后写入设置表，再返回应用后的桌面文件。
+async fn list_layout(
+    user: Option<PathBuf>, public: Option<PathBuf>, layout: StoredLayout,
+    write_committed: bool,
+) -> AppResult<DesktopFiles> {
+    let unresolved_roots = user.is_none() as usize + (public.is_none() && !public_desktop_known_absent()) as usize;
+    let root_names = (user.as_ref().map(|p| p.to_string_lossy().to_string()),
+        public.as_ref().map(|p| p.to_string_lossy().to_string()));
+    let for_scan = layout.clone();
+    let scan = tauri::async_runtime::spawn_blocking(move || {
+        collect_with_catalog_layout(user, public, &for_scan.overrides, &for_scan.order,
+            for_scan.view_prefs, &for_scan.partition_catalog)
+    }).await;
+    match scan {
+        Ok(files) => Ok(attach_layout_receipt(files, layout, unresolved_roots)),
+        // Persistence already committed: don't fabricate a failed write or
+        // encourage blind replay. Return real preferences/revisions + unknown list.
+        Err(_) if write_committed => Ok(attach_layout_receipt(DesktopFiles {
+            user_desktop: root_names.0, public_desktop: root_names.1, listing_read_errors: 1,
+            ..DesktopFiles::default()
+        }, layout, unresolved_roots)),
+        Err(_) => Err(AppError::Agent("读取桌面文件失败".into())),
+    }
+}
+
+pub struct DesktopLayoutWrite { pub files: DesktopFiles, pub changed: bool }
+
+/// 命令入口：读取同一设置快照后枚举桌面文件。
+pub async fn collect_desktop_files(db: &crate::db::Db) -> AppResult<DesktopFiles> {
+    let layout = desktop_layout_store::read_layout(db)?;
+    let (user, public) = resolve_desktop_roots().await;
+    list_layout(user, public, layout, false).await
+}
+
+/// 替换手动归类；可选 expected_revision 为升级后的调用方提供 CAS。
 pub async fn replace_zone_overrides(
-    db: &crate::db::Db,
-    input: HashMap<String, String>,
-) -> AppResult<DesktopFiles> {
-    let order = stored_order(db);
-    let view_prefs = stored_view_prefs(db);
-    let (user_desktop, public_desktop) = resolve_desktop_roots().await;
-    let roots = desktop_roots(user_desktop.as_ref(), public_desktop.as_ref());
-    let validated = validate_zone_overrides(&input, &roots)?;
-    db.set_setting(ZONE_OVERRIDES_KEY, encode_zone_overrides(&validated))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        collect_with_layout(
-            user_desktop,
-            public_desktop,
-            &validated,
-            &order,
-            view_prefs,
-        )
-    })
-    .await
-    .map_err(|_| AppError::Agent("读取桌面文件失败".into()))
+    db: &crate::db::Db, input: HashMap<String, String>, expected_revision: Option<&str>,
+    contract_version: Option<u8>,
+) -> AppResult<DesktopLayoutWrite> {
+    let (user, public) = resolve_desktop_roots().await;
+    let roots = desktop_roots(user.as_ref(), public.as_ref());
+    let validated = validate_zone_override_paths(&input, &roots)?;
+    let receipt = desktop_layout_store::replace_zone_assignments(
+        db, expected_revision, contract_version, validated,
+    )?;
+    let files = list_layout(user, public, receipt.layout, true).await?;
+    Ok(DesktopLayoutWrite { files, changed: receipt.changed })
 }
 
-/// 替换图标排序顺序：整体校验通过后写入设置表，再返回应用后的桌面文件。
-pub async fn replace_item_order(db: &crate::db::Db, input: Vec<String>) -> AppResult<DesktopFiles> {
-    let overrides = stored_overrides(db);
-    let view_prefs = stored_view_prefs(db);
-    let (user_desktop, public_desktop) = resolve_desktop_roots().await;
-    let roots = desktop_roots(user_desktop.as_ref(), public_desktop.as_ref());
+#[derive(Debug, Serialize)]
+pub struct DesktopPartitionWrite {
+    pub files: DesktopFiles,
+    pub created_id: Option<String>,
+    pub affected_assignment_count: usize,
+    pub changed: bool,
+}
+
+pub async fn mutate_partition(
+    db: &crate::db::Db, expected_revision: &str, operation: DesktopPartitionMutation,
+) -> AppResult<DesktopPartitionWrite> {
+    // Entire catalog/assignment mutation is committed before any directory enumeration.
+    let result = desktop_layout_store::mutate_partition(db, expected_revision, operation)?;
+    let (user, public) = resolve_desktop_roots().await;
+    let files = list_layout(user, public, result.receipt.layout, true).await?;
+    Ok(DesktopPartitionWrite {
+        files, created_id: result.created_id, affected_assignment_count: result.affected_assignment_count,
+        changed: result.receipt.changed,
+    })
+}
+
+/// Navigation must use an actual, currently readable partition, not just an ID shape.
+pub fn validate_live_partition(db: &crate::db::Db, id: &str) -> AppResult<()> {
+    if builtin_catalog().iter().any(|p| p.id == id) { return Ok(()); }
+    let layout = desktop_layout_store::read_layout(db)?;
+    if layout.zone_schema_version == Some(2)
+        && layout.revisions.zone_overrides.is_some()
+        && layout.partition_catalog.iter().any(|p| p.id == id) {
+        return Ok(());
+    }
+    Err(AppError::Conflict("桌面分区已不存在或无法确认，请刷新".into()))
+}
+
+/// Explicit reorder, restore and reset are distinct; missing intent is the
+/// legacy whole-replace contract. New reorder callers must not overwrite unseen ranks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DesktopOrderIntent { Reorder, Restore, Reset }
+
+fn ensure_complete_order_basis(listing: &DesktopFiles, proposed: &[String]) -> AppResult<()> {
+    let current: HashSet<String> = listing.items.iter().map(|item| normalize_path_key(&item.path)).collect();
+    let proposed: HashSet<String> = proposed.iter().cloned().collect();
+    if !listing.listing_complete || proposed != current {
+        return Err(AppError::Conflict("桌面列表不完整或已经改变，不能安全重排".into()));
+    }
+    Ok(())
+}
+
+pub async fn replace_item_order(
+    db: &crate::db::Db, input: Vec<String>, expected_revision: Option<&str>,
+    intent: Option<DesktopOrderIntent>, expected_zone_revision: Option<&str>,
+    contract_version: Option<u8>,
+) -> AppResult<DesktopLayoutWrite> {
+    let (user, public) = resolve_desktop_roots().await;
+    let roots = desktop_roots(user.as_ref(), public.as_ref());
     let validated = validate_item_order(&input, &roots)?;
-    db.set_setting(ITEM_ORDER_KEY, encode_item_order(&validated))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        collect_with_layout(
-            user_desktop,
-            public_desktop,
-            &overrides,
-            &validated,
-            view_prefs,
-        )
-    })
-    .await
-    .map_err(|_| AppError::Agent("读取桌面文件失败".into()))
+    if intent.is_some() && expected_revision.is_none() {
+        return Err(AppError::Conflict("缺少桌面布局版本，请先刷新".into()));
+    }
+    if intent == Some(DesktopOrderIntent::Reset) && !validated.is_empty() {
+        return Err(AppError::Validation("重置桌面排序必须提交空顺序".into()));
+    }
+    if intent == Some(DesktopOrderIntent::Reorder) {
+        let (u,p) = (user.clone(),public.clone());
+        if u.is_none() || (p.is_none() && !public_desktop_known_absent()) {
+            return Err(AppError::Conflict("桌面列表不完整，不能安全重排".into()));
+        }
+        let listing = tauri::async_runtime::spawn_blocking(move || collect(u,p))
+            .await.map_err(|_| AppError::Agent("读取桌面列表范围失败".into()))?;
+        ensure_complete_order_basis(&listing, &validated)?;
+    }
+    let guard = match intent {
+        None => ZoneOrderGuard::Legacy,
+        Some(DesktopOrderIntent::Reset) => ZoneOrderGuard::Reset,
+        Some(DesktopOrderIntent::Reorder | DesktopOrderIntent::Restore) => ZoneOrderGuard::ReorderOrRestore,
+    };
+    let receipt = desktop_layout_store::replace_order_with_zone_guard(
+        db, expected_revision, expected_zone_revision, contract_version, guard, encode_item_order(&validated),
+    )?;
+    let files = list_layout(user, public, receipt.layout, true).await?;
+    Ok(DesktopLayoutWrite { files, changed: receipt.changed })
 }
 
-/// 替换视图偏好（自动排列 / 网格对齐）：写入设置表后返回应用后的桌面文件。
 pub async fn replace_view_prefs(
-    db: &crate::db::Db,
-    prefs: DesktopViewPrefs,
-) -> AppResult<DesktopFiles> {
-    let overrides = stored_overrides(db);
-    let order = stored_order(db);
-    db.set_setting(VIEW_PREFS_KEY, encode_view_prefs(&prefs))?;
-    let (user_desktop, public_desktop) = resolve_desktop_roots().await;
-    tauri::async_runtime::spawn_blocking(move || {
-        collect_with_layout(user_desktop, public_desktop, &overrides, &order, prefs)
-    })
-    .await
-    .map_err(|_| AppError::Agent("读取桌面文件失败".into()))
+    db: &crate::db::Db, prefs: DesktopViewPrefs, expected_revision: Option<&str>,
+) -> AppResult<DesktopLayoutWrite> {
+    let receipt = desktop_layout_store::replace_layout(
+        db, LayoutKey::View, expected_revision, encode_view_prefs(&prefs),
+    )?;
+    let (user, public) = resolve_desktop_roots().await;
+    let files = list_layout(user, public, receipt.layout, true).await?;
+    Ok(DesktopLayoutWrite { files, changed: receipt.changed })
 }
 
 #[cfg(test)]
@@ -373,6 +496,37 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn fake_item(path: &str) -> DesktopFileItem {
+        DesktopFileItem {
+            id:path.into(), name:path.into(), path:path.into(), is_dir:false,
+            ext:"txt".into(), size:0, modified_ms:0, auto_zone:"inbox".into(), zone:"inbox".into(),
+        }
+    }
+
+    #[test]
+    fn desktop_listing_reports_global_truncation_and_keeps_dedup_distinct() {
+        let mut items=vec![];let mut seen=HashSet::new();
+        let user=(0..MAX_ITEMS).map(|i|fake_item(&format!(r"C:\Fixture\User\{i}.txt"))).collect();
+        assert!(!merge_root_items(&mut items,&mut seen,user));
+        assert_eq!(items.len(),MAX_ITEMS);
+        assert!(!merge_root_items(&mut items,&mut seen,vec![fake_item(r"c:\fixture\user\1.txt")]));
+        assert!(merge_root_items(&mut items,&mut seen,vec![fake_item(r"C:\Fixture\Public\1.txt")]));
+        assert_eq!(items.len(),MAX_ITEMS);
+    }
+
+    #[test]
+    fn desktop_order_partial_snapshot_cannot_drop_unseen_persisted_keys() {
+        let a = r"c:\fixture\a.txt".to_string();
+        let b = r"c:\fixture\b.txt".to_string();
+        let listing = DesktopFiles {
+            items: vec![fake_item(&a),fake_item(&b)], listing_complete: true, ..Default::default()
+        };
+        assert!(ensure_complete_order_basis(&listing,&[a.clone(),b.clone()]).is_ok());
+        assert!(matches!(ensure_complete_order_basis(&listing,&[a.clone()]),Err(AppError::Conflict(_))));
+        let truncated = DesktopFiles {listing_complete:false,..listing};
+        assert!(matches!(ensure_complete_order_basis(&truncated,&[a,b]),Err(AppError::Conflict(_))));
     }
 
     #[test]
@@ -468,5 +622,48 @@ mod tests {
         let names: Vec<_> = result.items.iter().map(|item| item.name.as_str()).collect();
         assert_eq!(names, vec!["c.md", "a.md", "b.md"]);
         assert_eq!(result.item_order, order);
+    }
+}
+
+#[cfg(test)]
+mod partition_listing_tests {
+    use super::*;
+
+    #[test]
+    fn desktop_partition_catalog_drives_real_file_view_and_deleted_targets_reject() {
+        let root = std::env::temp_dir().join(format!("taskdock-partition-view-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let file = root.join("main.rs");
+        std::fs::write(&file,b"synthetic").unwrap();
+        let key = normalize_path_key(&file.to_string_lossy());
+        let db = crate::db::Db::open_in_memory().unwrap();
+        let before = desktop_layout_store::read_layout(&db).unwrap();
+        let created = desktop_layout_store::mutate_partition(&db,
+            before.revisions.zone_overrides.as_deref().unwrap(),
+            DesktopPartitionMutation::Create { name: "测试区".into() }).unwrap();
+        let id = created.created_id.unwrap();
+        assert!(validate_live_partition(&db,&id).is_ok());
+        let assigned = desktop_layout_store::replace_zone_assignments(&db,
+            created.receipt.layout.revisions.zone_overrides.as_deref(),Some(2),
+            [(key.clone(),id.clone())].into_iter().collect()).unwrap().layout;
+        let listing = collect_with_catalog_layout(Some(root.clone()),None,&assigned.overrides,&assigned.order,
+            assigned.view_prefs,&assigned.partition_catalog);
+        let listing = attach_layout_receipt(listing,assigned,0);
+        assert_eq!(listing.items.len(),1);
+        assert_eq!(listing.items[0].auto_zone,"dev");
+        assert_eq!(listing.items[0].zone,id);
+        assert!(listing.supports_partition_mutation);
+        assert_eq!(listing.zone_schema_version,Some(2));
+        let deleted = desktop_layout_store::mutate_partition(&db,
+            listing.layout_revisions.as_ref().unwrap().zone_overrides.as_deref().unwrap(),
+            DesktopPartitionMutation::Delete { id:id.clone() }).unwrap();
+        assert!(validate_live_partition(&db,&id).is_err());
+        assert!(validate_live_partition(&db,"inbox").is_ok());
+        assert!(validate_live_partition(&db,"shelf").is_err());
+        let live = deleted.receipt.layout;
+        let listing = collect_with_catalog_layout(Some(root),None,&live.overrides,&live.order,live.view_prefs,&live.partition_catalog);
+        assert_eq!(listing.items[0].auto_zone,"dev");
+        assert_eq!(listing.items[0].zone,"inbox");
+        assert_eq!(std::fs::read(file).unwrap(),b"synthetic");
     }
 }

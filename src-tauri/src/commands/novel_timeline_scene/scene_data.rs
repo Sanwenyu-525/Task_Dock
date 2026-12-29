@@ -255,9 +255,19 @@ pub fn scene_links_set_data_in_conn(
         }
         let role = validate_text(&draft.role, "关联角色", MAX_SHORT_CHARS, true)?;
         let note = validate_text(&draft.note, "关联备注", MAX_NOTE_CHARS, true)?;
-        normalized
-            .entry((entity_type, entity_id))
-            .or_insert((role, note));
+        let fields = (role, note);
+        match normalized.entry((entity_type, entity_id)) {
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(fields);
+            }
+            std::collections::hash_map::Entry::Occupied(entry) => {
+                if entry.get() != &fields {
+                    return Err(AppError::Validation(
+                        "同一关联对象存在不同角色或备注，请合并后再保存".into(),
+                    ));
+                }
+            }
+        }
     }
     let existing = conn.prepare(
         "SELECT entity_type, entity_id FROM novel_scene_links WHERE project_id=?1 AND scene_id=?2",

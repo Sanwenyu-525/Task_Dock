@@ -222,6 +222,21 @@ pub fn workspace_item_save_checked_impl(
     }
 
     db.with_transaction(|conn| {
+        // 项目归档仅推进项目自身版本，可能仍有旧页面持有合法的事项版本。
+        // 在写事务内独立检查项目状态，避免归档后迟到的创建/更新仍然成功。
+        let project_status: String = conn
+            .query_row(
+                "SELECT status FROM workspace_projects WHERE id = ?1",
+                params![project_id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| AppError::NotFound(format!("工作空间项目不存在: {project_id}")))?;
+        if project_status != "active" {
+            return Err(AppError::Validation(
+                "项目已归档，恢复为进行中后才能修改事项".into(),
+            ));
+        }
         let before = match requested_id.as_deref() {
             Some(item_id) => {
                 Some(workspace_item_get_in_conn(conn, &project_id, item_id)?.updated_at)
@@ -367,6 +382,36 @@ pub fn workspace_item_delete_impl(db: &Db, id: &str) -> AppResult<()> {
         return Err(AppError::NotFound(format!("事项不存在: {id}")));
     }
     Ok(())
+}
+
+/// Legacy IPC has no user-confirmed subtree snapshot. Preserve harmless leaf
+/// compatibility only; never route a potentially cascading delete around the
+/// checked service. Internal callers explicitly choosing delete_impl remain
+/// separate. The actual owner and writable state are checked in this transaction.
+pub fn workspace_item_delete_legacy_ipc_impl(db: &Db, id: &str) -> AppResult<()> {
+    let actor = crate::agent_access::Principal::local(crate::agent_access::Source::Ui);
+    db.with_transaction(|conn| {
+        let project_id: String = conn.query_row(
+            "SELECT project_id FROM workspace_items WHERE id=?1",
+            params![id], |row| row.get(0),
+        ).optional()?.ok_or_else(|| AppError::NotFound("事项不存在".into()))?;
+        let project = crate::agent_access::domains::policy::resolve_workspace_project(
+            conn, &actor, &project_id, None, true,
+        )?;
+        let preview = item_delete_preview_in_conn(conn, &project, id)?;
+        let impact = &preview.impact;
+        if impact.descendants_deleted != 0 || impact.game_links_deleted != 0
+            || impact.issue_links_deleted != Some(0) || impact.visual_links_deleted != Some(0)
+            || impact.item_reviews_deleted != Some(0) {
+            return Err(AppError::Conflict("事项包含关联或子项，请先预览完整影响并确认删除".into()));
+        }
+        let input = ItemDeleteInput {
+            id: id.into(), expected_revision: preview.target.revision,
+            preview_hash: preview.preview_hash, confirm: true, cascade_children: false,
+        };
+        item_delete_in_conn(conn, &project, &input, &actor)?;
+        Ok(())
+    })
 }
 
 // ── 任务关联 ────────────────────────────────────────────────────────

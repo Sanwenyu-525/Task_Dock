@@ -302,6 +302,49 @@ describe("VirtualDisplaySection", () => {
     expect(within(item).getByRole("button", { name: "取消收藏" })).toBeTruthy();
   });
 
+  it("全部应用分页挂载：每页 24 个，加载更多按页追加，搜索与收起重回第一页", async () => {
+    const many = Array.from({ length: 60 }, (_, index) => ({
+      package: `com.example.app${index}`,
+      label: `应用 ${index}`,
+      icon: null,
+      system: false,
+      launchable: true,
+      reason: null,
+    }));
+    appsMock.mockResolvedValue(appList(SERIAL_A, "UID-A", many));
+    const user = userEvent.setup();
+    const { container } = render(<VirtualDisplaySection />);
+    await screen.findAllByText("V2323A");
+    await user.click(screen.getByRole("button", { name: /独立虚拟屏幕/ }));
+    await user.click(await screen.findByRole("button", { name: "浏览全部应用（60）" }));
+
+    // 首屏只挂载第一页，避免 191 个应用一次性进 DOM。
+    expect(container.querySelectorAll(".vd-app-grid .vd-app-item")).toHaveLength(24);
+    expect(screen.queryByText("com.example.app24")).toBeNull();
+    expect(screen.getByText("com.example.app23")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "加载更多（还有 36 个）" }));
+    expect(container.querySelectorAll(".vd-app-grid .vd-app-item")).toHaveLength(48);
+    expect(screen.getByText("com.example.app24")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "加载更多（还有 12 个）" }));
+    expect(container.querySelectorAll(".vd-app-grid .vd-app-item")).toHaveLength(60);
+    expect(screen.queryByRole("button", { name: /加载更多/ })).toBeNull();
+
+    // 输入搜索词后回到第一页，即使匹配数超过一页也只先渲染 24 个。
+    const search = screen.getByRole("textbox", { name: "搜索应用名称或包名" });
+    await user.type(search, "应用");
+    expect(container.querySelectorAll(".vd-app-grid .vd-app-item")).toHaveLength(24);
+    expect(screen.queryByText("com.example.app30")).toBeNull();
+    await user.clear(search);
+
+    // 收起后再展开同样从第一页开始。
+    await user.click(screen.getByRole("button", { name: "收起全部应用" }));
+    await user.click(screen.getByRole("button", { name: "浏览全部应用（60）" }));
+    expect(container.querySelectorAll(".vd-app-grid .vd-app-item")).toHaveLength(24);
+    expect(screen.getByRole("button", { name: "加载更多（还有 36 个）" })).toBeTruthy();
+  });
+
   it("应用搜索同时匹配名称与包名，并提供无结果状态", async () => {
     appsMock.mockResolvedValue(appList(SERIAL_A, "UID-A", [SETTINGS_APP, CHROME_APP]));
     const user = userEvent.setup();

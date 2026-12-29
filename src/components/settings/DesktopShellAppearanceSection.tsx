@@ -63,101 +63,146 @@ export default function DesktopShellAppearanceSection() {
   const { t } = useLocale();
   const [draft, setDraft] = useState<ShellAppearance>(DEFAULT_APPEARANCE);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const draftRef = useRef<ShellAppearance>(DEFAULT_APPEARANCE);
   const savedRef = useRef<ShellAppearance>(DEFAULT_APPEARANCE);
+  const pendingRef = useRef<ShellAppearance | null>(null);
+  const inFlightRef = useRef(false);
   const timerRef = useRef<number | null>(null);
+  const lifecycleRef = useRef(0);
+  const aliveRef = useRef(false);
 
-  const persist = useCallback(async (next: ShellAppearance) => {
+  const publishDraft = useCallback((next: ShellAppearance) => {
+    draftRef.current = next;
+    setDraft(next);
+  }, []);
+
+  // IPC 保存的是整份配置：只保留最新待提交值，绝不并行提交旧快照。
+  const flushPending = useCallback(async () => {
+    if (!aliveRef.current || inFlightRef.current || timerRef.current !== null || pendingRef.current === null) return;
+    const lifecycle = lifecycleRef.current;
+    const isCurrent = () => aliveRef.current && lifecycleRef.current === lifecycle;
+    inFlightRef.current = true;
     setSaving(true);
     try {
-      const persisted = await desktopShellSetAppearance(next);
-      savedRef.current = persisted;
-      setDraft(persisted);
-      setSaveFailed(false);
-    } catch (error) {
-      reportError(error, { operation: "desktop_shell_set_appearance" });
-      // 保存失败：回滚到上次已保存值，不留假预览。
-      setDraft(savedRef.current);
-      setSaveFailed(true);
+      while (isCurrent() && timerRef.current === null && pendingRef.current !== null) {
+        const next = pendingRef.current;
+        pendingRef.current = null;
+        try {
+          const persisted = normalizeAppearance(await desktopShellSetAppearance(next));
+          if (!isCurrent()) return;
+          savedRef.current = persisted;
+          // 用户可以在保存期间继续拖动滑杆；旧回包只更新回滚基准。
+          if (pendingRef.current === null) {
+            publishDraft(persisted);
+            setSaveFailed(false);
+          }
+        } catch (error) {
+          reportError(error, { operation: "desktop_shell_set_appearance" });
+          if (!isCurrent()) return;
+          // 较新的意图仍待写入时，不让旧请求的失败抹掉它。
+          if (pendingRef.current === null) {
+            publishDraft(savedRef.current);
+            setSaveFailed(true);
+          }
+        }
+      }
     } finally {
-      setSaving(false);
+      if (isCurrent()) {
+        inFlightRef.current = false;
+        setSaving(false);
+      }
     }
-  }, []);
+  }, [publishDraft]);
 
-  const schedulePersist = useCallback(
-    (next: ShellAppearance) => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(() => void persist(next), 400);
-    },
-    [persist],
-  );
-
-  // 启动回读后端外观；失败沿用默认，不阻塞设置页。
+  // 先订阅再读快照；回读期间先收到广播时，迟到的初始值不能覆盖它。
   useEffect(() => {
-    let alive = true;
-    desktopShellAppearanceGet()
-      .then((appearance) => {
-        if (!alive) return;
+    const lifecycle = ++lifecycleRef.current;
+    aliveRef.current = true;
+    const isCurrent = () => aliveRef.current && lifecycleRef.current === lifecycle;
+    let received = false;
+    let unlisten: UnlistenFn | undefined;
+    const read = async () => {
+      try {
+        const appearance = await desktopShellAppearanceGet();
+        if (!isCurrent() || received) return;
         const normalized = normalizeAppearance(appearance);
         savedRef.current = normalized;
-        setDraft(normalized);
-      })
-      .catch((error) => reportError(error, { operation: "desktop_shell_appearance_get" }));
-    return () => {
-      alive = false;
+        publishDraft(normalized);
+      } catch (error) {
+        if (isCurrent()) reportError(error, { operation: "desktop_shell_appearance_get" });
+      } finally {
+        if (isCurrent()) setLoading(false);
+      }
     };
-  }, []);
-
-  // 订阅其他窗口 / 自身保存后的广播，实时同步外观。
-  useEffect(() => {
-    let unlisten: UnlistenFn | undefined;
     void onDesktopShellAppearance((next) => {
+      if (!isCurrent()) return;
+      received = true;
       const normalized = normalizeAppearance(next);
       savedRef.current = normalized;
-      setDraft(normalized);
-      setSaveFailed(false);
+      if (!inFlightRef.current && pendingRef.current === null) {
+        publishDraft(normalized);
+        setSaveFailed(false);
+      }
+      setLoading(false);
     }).then((fn) => {
+      if (!isCurrent()) {
+        fn();
+        return;
+      }
       unlisten = fn;
+      if (!received) void read();
+    }).catch((error) => {
+      if (!isCurrent()) return;
+      reportError(error, { operation: "desktop_shell_appearance_listen" });
+      if (!received) void read();
     });
     return () => {
+      aliveRef.current = false;
+      lifecycleRef.current++;
       unlisten?.();
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+      pendingRef.current = null;
+      inFlightRef.current = false;
     };
-  }, []);
+  }, [publishDraft]);
 
-  useEffect(
-    () => () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
-  const updateDraft = (patch: Partial<ShellAppearance>) => {
-    const next = normalizeAppearance({ ...draft, ...patch });
-    setDraft(next);
-    schedulePersist(next);
+  const updateDraft = (patch: Partial<ShellAppearance>, debounce = true) => {
+    if (loading) return;
+    const next = normalizeAppearance({ ...draftRef.current, ...patch });
+    publishDraft(next);
+    pendingRef.current = next;
+    setSaveFailed(false);
+    // 即时开关/位置/重置合并待保存滑杆值，取消已过时的防抖回调。
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    if (debounce) {
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        void flushPending();
+      }, 400);
+    } else {
+      void flushPending();
+    }
   };
 
   const toggleWave = (enabled: boolean) => {
-    const next = normalizeAppearance({ ...draft, wave_enabled: enabled });
-    setDraft(next);
-    // 开关即时保存，避免防抖期间状态不一致。
-    void persist(next);
+    updateDraft({ wave_enabled: enabled }, false);
   };
 
   const setDockPosition = (position: DockPosition) => {
-    if (draft.dock_position === position) return;
-    const next = normalizeAppearance({ ...draft, dock_position: position });
-    setDraft(next);
-    // 位置属于离散选项，点击即保存并让壳层按新位置重排。
-    void persist(next);
+    if (draftRef.current.dock_position === position) return;
+    updateDraft({ dock_position: position }, false);
   };
 
   const resetDefaults = () => {
-    void persist(normalizeAppearance(DEFAULT_APPEARANCE));
+    updateDraft(DEFAULT_APPEARANCE, false);
   };
 
   return (
-    <div className="ds-appearance-section" data-testid="appearance-section">
+    <div className="ds-appearance-section" data-testid="appearance-section" aria-busy={loading || saving}>
       <div className="ds-appearance-group">
         <div className="ds-appearance-group-title">{t("settings.desktopShell.appearanceGlassGroup")}</div>
         <SliderRow
@@ -167,6 +212,7 @@ export default function DesktopShellAppearanceSection() {
           min={APPEARANCE_RANGES.clarity.min}
           max={APPEARANCE_RANGES.clarity.max}
           unit="%"
+          disabled={loading}
           ariaLabel={t("settings.desktopShell.appearanceClarity")}
           onChange={(value) => updateDraft({ clarity: value })}
         />
@@ -177,6 +223,7 @@ export default function DesktopShellAppearanceSection() {
           min={APPEARANCE_RANGES.blur.min}
           max={APPEARANCE_RANGES.blur.max}
           unit="px"
+          disabled={loading}
           ariaLabel={t("settings.desktopShell.appearanceBlur")}
           onChange={(value) => updateDraft({ blur: value })}
         />
@@ -187,6 +234,7 @@ export default function DesktopShellAppearanceSection() {
           min={APPEARANCE_RANGES.radius.min}
           max={APPEARANCE_RANGES.radius.max}
           unit="px"
+          disabled={loading}
           ariaLabel={t("settings.desktopShell.appearanceRadius")}
           onChange={(value) => updateDraft({ radius: value })}
         />
@@ -211,7 +259,7 @@ export default function DesktopShellAppearanceSection() {
                 className={`ds-appearance-seg-btn${draft.dock_position === position ? " is-active" : ""}`}
                 data-dock-position={position}
                 aria-pressed={draft.dock_position === position}
-                disabled={saving}
+                disabled={loading || saving}
                 onClick={() => setDockPosition(position)}
               >
                 {t(`settings.desktopShell.appearanceDockPosition_${position}`)}
@@ -230,7 +278,7 @@ export default function DesktopShellAppearanceSection() {
           </span>
           <Switch
             checked={draft.wave_enabled}
-            disabled={saving}
+            disabled={loading || saving}
             ariaLabel={t("settings.desktopShell.appearanceWave")}
             onChange={toggleWave}
           />
@@ -242,7 +290,7 @@ export default function DesktopShellAppearanceSection() {
           min={APPEARANCE_RANGES.waveGain.min}
           max={APPEARANCE_RANGES.waveGain.max}
           unit="%"
-          disabled={!draft.wave_enabled}
+          disabled={loading || !draft.wave_enabled}
           ariaLabel={t("settings.desktopShell.appearanceWaveGain")}
           onChange={(value) => updateDraft({ wave_gain: value })}
         />
@@ -253,7 +301,7 @@ export default function DesktopShellAppearanceSection() {
           type="button"
           className="btn sm"
           data-testid="appearance-reset"
-          disabled={saving}
+          disabled={loading || saving}
           onClick={resetDefaults}
         >
           <RotateCcw size={12} aria-hidden="true" /> {t("settings.desktopShell.appearanceReset")}

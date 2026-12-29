@@ -12,7 +12,7 @@ import type {
   ShelfGroup,
 } from "../../lib/contracts/models";
 import type { MessageKey, MessageParams } from "../../i18n";
-import { formatLocalStamp } from "../../lib/format";
+import { formatLocalStamp, formatRelative } from "../../lib/format";
 
 export type MobileTranslate = (key: MessageKey, params?: MessageParams) => string;
 
@@ -69,6 +69,18 @@ export function fileTypeLabel(name: string): string {
 export function formatStamp(iso: string | null | undefined): string | null {
   const stamp = formatLocalStamp(iso);
   return stamp ? `${stamp.date} ${stamp.time}` : null;
+}
+
+/** 设备「最近连接」：24 小时内用相对时间（如「20 分钟前」，窄列一行放得下），
+ *  更早回落绝对时间；无法解析返回 null。 */
+export function formatLastSeen(iso: string | null | undefined, now: number): string | null {
+  if (!iso) return null;
+  const time = new Date(iso).getTime();
+  if (Number.isNaN(time)) return null;
+  if (time <= now && now - time < 24 * 60 * 60 * 1000) {
+    return formatRelative(iso, new Date(now));
+  }
+  return formatStamp(iso);
 }
 
 /** 文件列表时间：当年省略年份，把宽度留给文件名与状态胶囊。 */

@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
+import type { AgentOperation } from "../../../lib/bridge";
 import { ReviewIssueDetail } from "./ReviewIssueDetail";
 import { issue } from "./reviewCliFixtures";
 import { reviewSource } from "./continuityReviewFixtures";
@@ -9,10 +11,11 @@ import type { ContinuityReviewSource } from "./continuityReviewIpc";
 const api = vi.hoisted(() => ({ novelContinuityReviewSource: vi.fn(), novelBetaReadIssueSource: vi.fn() }));
 vi.mock("./continuityReviewIpc", () => api);
 vi.mock("./betaReadIpc", () => api);
+vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
 const props = () => ({ projectId: "p1", issue: issue({ sourceDetail: "连续性发现：f1" }), history: [],
   hasManuscriptChapter: true, reveal: false, onRevealed: vi.fn(), navigateTo: vi.fn() });
 beforeEach(() => {
-  vi.resetAllMocks();
+  vi.resetAllMocks(); useAgentOperationsStore.setState({ recent: [] });
   api.novelContinuityReviewSource.mockResolvedValue(reviewSource);
   api.novelBetaReadIssueSource.mockResolvedValue(null);
 });
@@ -66,7 +69,7 @@ it("没有真实关联时不依赖来源标记伪造凭证，普通问题查询�
 it("快切问题及项目后晚到的来源不污染当前详情", async () => {
   let resolve!: (value: ContinuityReviewSource | null) => void;
   api.novelContinuityReviewSource.mockReturnValueOnce(new Promise(done => { resolve = done; }))
-    .mockResolvedValueOnce({ ...reviewSource, projectId: "p2", issueId: "new-issue", findingId: "new-finding" });
+    .mockResolvedValueOnce({ ...reviewSource, projectId: "p2", issueId: "new-issue", findingId: "new-finding", snapshot: { ...reviewSource.snapshot, finding: { ...reviewSource.snapshot.finding, projectId: "p2", id: "new-finding" } } });
   const p = props();
   const { rerender } = render(<ReviewIssueDetail {...p} />);
   rerender(<ReviewIssueDetail {...p} projectId="p2" issue={issue({ id: "new-issue", projectId: "p2", sourceDetail: "连续性发现：new-finding" })} />);
@@ -74,4 +77,24 @@ it("快切问题及项目后晚到的来源不污染当前详情", async () => {
   await act(async () => resolve(reviewSource));
   fireEvent.click(back);
   expect(p.navigateTo).toHaveBeenCalledWith({ moduleId: "continuity", findingId: "new-finding" });
+});
+
+it("CLI 删除原发现后自动保留来源证据并收起回跳，不需要重新打开审校问题", async () => {
+  render(<ReviewIssueDetail {...props()} />);
+  await screen.findByRole("button", { name: "返回原连续性发现" });
+  api.novelContinuityReviewSource.mockResolvedValue({ ...reviewSource, findingAvailable: false });
+  act(() => useAgentOperationsStore.setState({ recent: [{ id: "deleted-finding", resourceKind: "novel.continuity_finding", projectId: "p1", status: "committed" } as AgentOperation] }));
+  await screen.findByText("原连续性发现已删除，转换时的证据与状态历史仍保留。");
+  expect(screen.queryByRole("button", { name: "返回原连续性发现" })).toBeNull();
+  expect(screen.getByText("灯一直是暖黄色，下一刻却变成冷白。")).toBeTruthy();
+});
+
+it("外部刷新错源或失败时保留上次历史凭证，但不能回跳到未核实的目标", async () => {
+  render(<ReviewIssueDetail {...props()} />);
+  await screen.findByRole("button", { name: "返回原连续性发现" });
+  api.novelContinuityReviewSource.mockResolvedValue({ ...reviewSource, snapshot: { ...reviewSource.snapshot, finding: { ...reviewSource.snapshot.finding, projectId: "other" } } });
+  act(() => useAgentOperationsStore.setState({ recent: [{ id: "wrong-finding", resourceKind: "novel.continuity_finding", projectId: "p1", status: "committed" } as AgentOperation] }));
+  await screen.findByText(/连续性来源读取失败：来源凭证与当前审校问题不一致/);
+  expect(screen.queryByRole("button", { name: "返回原连续性发现" })).toBeNull();
+  expect(screen.getByText("灯一直是暖黄色，下一刻却变成冷白。")).toBeTruthy();
 });

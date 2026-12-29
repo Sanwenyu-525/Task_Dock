@@ -8,13 +8,13 @@ mod types;
 use crate::collab::actor::{conceal_object_existence, write_audit, Actor};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-pub use create_feature::create_feature;
+pub use create_feature::{create_feature, read_create_feature_receipt};
 pub use item_links::{item_links, ItemIssueLink, ItemIssuesRequest};
 pub use operations::{operation_replay, record_operation, request_digest};
 pub use read::list_in_conn;
 use rusqlite::{params, Connection};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{Manager, State};
 pub use types::*;
 
 pub(super) fn insert_link(
@@ -39,6 +39,19 @@ pub(super) fn insert_link(
         Some(&request.expected_target_revision),
         true,
     )?;
+    // An existing historical link remains readable/replayable. Only a new
+    // task relationship needs an independently writable task source.
+    if request.target_kind == "task" {
+        let existing: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM collab_issue_task_links
+             WHERE workspace_project_id=?1 AND issue_id=?2 AND task_id=?3 AND relation=?4)",
+            params![root, issue.id, request.target_id, request.relation],
+            |row| row.get(0),
+        )?;
+        if !existing {
+            guard::require_new_task_relation_source(conn, root, &request.target_id)?;
+        }
+    }
     let (table, column) = match request.target_kind.as_str() {
         "feature" => ("collab_issue_feature_links", "feature_id"),
         "task" => ("collab_issue_task_links", "task_id"),
@@ -180,4 +193,66 @@ pub fn development_lifecycle_create_feature(
     request: CreateFeatureRequest,
 ) -> AppResult<CreateFeatureResult> {
     create_feature(&db, &Actor::ui(), &request)
+}
+
+// Tauri's ACL already handles remote document origins, but registered custom URI
+// schemes are also considered local. Restrict this particular sensitive receipt
+// query to the actual packaged application origin (or this app's configured
+// development origin only in Tauri dev mode).
+fn trusted_receipt_origin(actual: &tauri::Url, dev_url: Option<&tauri::Url>) -> bool {
+    if !actual.username().is_empty() || actual.password().is_some() {
+        return false;
+    }
+    let packaged = actual.port().is_none()
+        && matches!(
+            (actual.scheme(), actual.host_str()),
+            ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
+        );
+    if packaged {
+        return true;
+    }
+    dev_url.is_some_and(|dev| {
+        matches!(actual.scheme(), "http" | "https")
+            && matches!(dev.scheme(), "http" | "https")
+            && dev.username().is_empty()
+            && dev.password().is_none()
+            && actual.origin() == dev.origin()
+    })
+}
+
+// Only fixed server-selected receipt callers may use this boundary; the query
+// also needs actor/root authorization and exact operation+request digest.
+pub(crate) fn require_receipt_webview<R: tauri::Runtime>(
+    webview: &tauri::Webview<R>,
+    purpose: &'static str,
+) -> AppResult<()> {
+    if !matches!(webview.label(), "main" | "workspace") {
+        return Err(AppError::Forbidden(format!("{purpose}回执只允许本机工作台核对")));
+    }
+    let current_url = webview
+        .url()
+        .map_err(|_| AppError::Forbidden("无法核实工作台来源，请返回工作台".into()))?;
+    let config = webview.app_handle().config();
+    let dev_url = if tauri::is_dev() {
+        config.build.dev_url.as_ref()
+    } else {
+        None
+    };
+    if !trusted_receipt_origin(&current_url, dev_url) {
+        return Err(AppError::Forbidden(format!("{purpose}回执只允许可信工作台来源")));
+    }
+    Ok(())
+}
+
+// Local UI only. The server chooses the actor; never accept an actor identity or
+// an action name/digest selected by IPC callers. A child browser WebView sharing
+// the workspace OS window is not the trusted workspace WebView.
+#[tauri::command]
+pub fn development_lifecycle_create_feature_receipt<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    db: State<'_, Arc<Db>>,
+    original: CreateFeatureRequest,
+) -> AppResult<CreateFeatureReceipt> {
+    require_receipt_webview(&webview, "功能创建")?;
+    read_create_feature_receipt(&db, &Actor::ui(), &original)
 }

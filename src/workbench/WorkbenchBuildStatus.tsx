@@ -26,6 +26,8 @@ import {
 import { copyText } from "../lib/clipboard";
 
 export interface WorkbenchBuildStatusProps {
+  /** 独立版本徽标的降级值；null 表示需要徽标但 getVersion 尚未返回，未传表示不渲染。 */
+  fallbackVersion?: string | null;
   /** 读取包信息；测试注入替身，默认走 IPC。 */
   load?: () => Promise<AppBuildInfo>;
   /** 读取当前运行环境 Git 现场；测试注入替身，默认走 IPC。 */
@@ -62,6 +64,15 @@ export function formatBuildStamp(raw: string | number): BuildStamp | null {
     iso: date.toISOString(),
     unix,
   };
+}
+
+/** 开发构建版本后缀只使用包内构建时间；HMR、运行期 Git、当前时刻都不能充当构建证明。 */
+export function formatStatusBuildVersion(info: AppBuildInfo, stamp = formatBuildStamp(info.build.built_at_unix)): string {
+  if (info.build.profile !== "debug") return info.version;
+  if (!stamp) return `${info.version}-dev`;
+  const seconds = String(new Date(stamp.unix * 1000).getSeconds()).padStart(2, "0");
+  const local = stamp.compact.replace(/[-:]/g, "").replace(" ", ".");
+  return `${info.version}-dev.${local}${seconds}`;
 }
 
 /** ISO8601（运行期探测时间）→ 与构建时间同格式；非法值返回 null。 */
@@ -130,6 +141,7 @@ export function buildInfoSnapshot(
 }
 
 export default function WorkbenchBuildStatus({
+  fallbackVersion,
   load = appBuildInfo,
   loadRuntime = appRuntimeGitInfo,
   onCopy = copyText,
@@ -194,9 +206,25 @@ export default function WorkbenchBuildStatus({
       .finally(() => setBusy(false));
   }, [busy, machine, onCopy, onNotice, t]);
 
-  // 连构建溯源都取不到（既无 commit 也无构建时间）时不占用状态栏：没有可核对的信息。
-  if (!info) return null;
-  if (commit.short === null && stamp === null) return null;
+  // 版本与左侧包信息共用一次 IPC；降级时只展示原有 Tauri 版本，不编造构建后缀。
+  const displayVersion = info ? formatStatusBuildVersion(info, stamp) : fallbackVersion;
+  const versionBadge = fallbackVersion !== undefined && displayVersion ? (
+    <span
+      className="wb-status-item wb-status-end"
+      data-tip={info ? [
+        `${info.name} ${info.version}`,
+        `${t("workbench.buildField.channel")}: ${info.build.profile}`,
+        `${t("workbench.buildField.builtAt")}: ${stamp ? `${stamp.full}:${String(new Date(stamp.unix * 1000).getSeconds()).padStart(2, "0")}` : t("workbench.buildUnknown")}`,
+        `${t("workbench.buildField.commitFull")}: ${commit.full ?? commit.short ?? t("workbench.buildUnknown")}`,
+      ].join(" · ") : undefined}
+    >
+      {t("workbench.statusVersion", { version: displayVersion })}
+    </span>
+  ) : null;
+
+  // 连构建溯源都取不到时不渲染左侧项目；右侧版本仍可按原有方式降级。
+  if (!info) return versionBadge;
+  if (commit.short === null && stamp === null) return versionBadge;
 
   const dirtyTag = dirty === "true" ? t("workbench.buildDirtyTag") : "";
   const timeText = stamp ? stamp.compact : t("workbench.buildUnknown");
@@ -368,6 +396,7 @@ export default function WorkbenchBuildStatus({
           {machine}
         </pre>
       </Dialog>
+      {versionBadge}
     </>
   );
 }

@@ -87,6 +87,10 @@ export const messages = {
   "browser.muteTabNamed": "Mute “{title}”",
   "browser.unmuteTabNamed": "Unmute “{title}”",
   "browser.copyFailed": "Failed to copy URL",
+  "browser.googleSigninExternal":
+    "Google doesn't allow account sign-in inside embedded browsers. The sign-in page was opened in your default browser.",
+  "browser.googleSigninExternalFailed":
+    "Google doesn't allow account sign-in inside embedded browsers, and the default browser could not be opened.",
   "browser.zoom": "Zoom",
   "browser.zoomIn": "Zoom in",
   "browser.zoomOut": "Zoom out",

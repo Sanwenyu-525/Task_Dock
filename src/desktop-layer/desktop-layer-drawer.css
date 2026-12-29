@@ -136,12 +136,15 @@ html.dld-window #root {
   gap: 5px;
   padding: 4px 2px;
 }
-/* 快速抽屉里去掉共享 .dlc-file-icon 的圆角底板：图标直接落在抽屉底色上。
-   仅作用于抽屉文件格，桌面舱（desktop-layer-cabin-files.css）保持原样。 */
+/* v18 的预览图标占 36px；保留产品已确认的无底板契约，不给真实文件缩略图另加背景。 */
 .dld-root .dld-file .dlc-file-icon {
+  width: 36px;
+  height: 36px;
   border-radius: 0;
   background: transparent;
 }
+.dld-file .dlc-file-icon > svg { width: 20px; height: 20px; }
+.dld-file .dlc-file-icon > img { width: 36px; height: 36px; object-fit: contain; }
 .dld-file-name {
   width: 100%;
   font-size: 10.5px;
@@ -172,6 +175,7 @@ html.dld-window #root {
   align-items: center;
   gap: 8px;
   height: 44px;
+  flex: none;
   padding: 0 9px;
   border-radius: 10px;
   background: rgba(255, 255, 255, .035);

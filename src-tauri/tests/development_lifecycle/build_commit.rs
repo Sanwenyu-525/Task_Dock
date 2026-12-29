@@ -249,3 +249,43 @@ fn conflicting_missing_or_non_commit_evidence_never_falls_back_to_head() {
         assert!(verify(&db, "main", "unavailable")["gitCommit"].is_null());
     }
 }
+
+#[test]
+fn build_runner_binds_selected_snapshot_native_confirmation_and_receipt() {
+    use task_dock_lib::commands::development_workspace::build_run::{run, BuildRequest};
+    let db = setup();
+    let repo = Repo::new(&db, "main");
+    let snapshot = repo.ledger().join("snapshots/snap-01.json");
+    fs::write(
+        &snapshot,
+        json!({"id":"snap-01","commit":repo.sha}).to_string(),
+    )
+    .unwrap();
+    let script = repo.repo.join("scripts/taskdock-integration.mjs");
+    fs::create_dir(script.parent().unwrap()).unwrap();
+    fs::write(&script,r#"import fs from 'node:fs';
+const [, , cmd, flag, snapshot, platformFlag, platform, shaFlag, expectedCommit, receipt] = process.argv;
+if (cmd !== 'build' || flag !== '--snapshot' || platformFlag !== '--platform' || shaFlag !== '--expected-commit' || receipt !== '--desktop-receipt') process.exit(3);
+fs.writeFileSync('tmp/integration/builds/b1/build.json',JSON.stringify({id:'b1',snapshot,platform,commit:expectedCommit,exitCode:0,status:'succeeded',dirty:false,artifacts:[{name:'app.exe'}]}));
+console.log('TASKDOCK_BUILD_ID=b1');"#).unwrap();
+    let mut req = BuildRequest {
+        project_id: "a".into(),
+        dev_project_id: "main".into(),
+        snapshot: "snap-01".into(),
+        commit: repo.sha.clone(),
+        platform: "desktop".into(),
+    };
+    assert!(run(&db, &req, |_| false).is_err());
+    assert_eq!(run(&db, &req, |msg| msg.contains(&repo.sha)).unwrap(), "b1");
+    req.platform = "web --command".into();
+    assert!(run(&db, &req, |_| panic!()).is_err());
+    req.platform = "web".into();
+    req.project_id = "b".into();
+    assert!(run(&db, &req, |_| panic!()).is_err());
+    req.project_id = "a".into();
+    assert!(run(&db, &req, |_| {
+        fs::write(&snapshot, "{}").unwrap();
+        true
+    })
+    .is_err());
+}

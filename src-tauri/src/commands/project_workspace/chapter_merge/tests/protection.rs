@@ -139,6 +139,56 @@ fn reverse_dependency_backup_clear_and_restore_preserve_ledger_and_guards() {
 }
 
 #[test]
+fn merge_snapshot_preview_and_write_agree_without_blocking_unrelated_history() {
+    let (db, project, input) = fixture("earlier target", "earlier source");
+    let save = |chapter: &str| {
+        manuscript::revision_create_impl(
+            &db,
+            &project,
+            chapter,
+            manuscript::NovelManuscriptRevisionDraft {
+                source: "manual".into(),
+                note: String::new(),
+            },
+        )
+        .unwrap()
+        .id
+    };
+    let old_source = save(&input.source_chapter_id);
+    let unrelated = save(&input.target_chapter_id);
+    novel_chapter_save_content_impl(&db, &input.target_chapter_id, "target".into()).unwrap();
+    novel_chapter_save_content_impl(&db, &input.source_chapter_id, "source".into()).unwrap();
+    apply(&db, &project, &input);
+    let ledger = novel_chapter_merge_list_impl(&db, &project, &input.target_chapter_id).unwrap();
+    let record = &ledger[0];
+    // The merged result must still be protected when it is no longer the latest snapshot.
+    novel_chapter_save_content_impl(&db, &input.target_chapter_id, "after merge".into()).unwrap();
+    save(&input.target_chapter_id);
+    let preview =
+        |id: &str, action| manuscript::revision_read_impl(&db, &project, id, Some(action)).unwrap();
+    for (id, retired) in [
+        (&old_source, true),
+        (&record.source_before_revision_id, true),
+        (&record.target_before_revision_id, false),
+        (&record.target_after_revision_id, false),
+    ] {
+        let deletion = preview(id, manuscript::ManuscriptAction::Delete);
+        assert_eq!(deletion["impact"]["mergeHistoryProtected"], true);
+        assert_eq!(deletion["impact"]["canDelete"], false);
+        let err = manuscript::revision_delete_impl(&db, &project, id).unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+        let restore = preview(id, manuscript::ManuscriptAction::Restore);
+        assert_eq!(restore["impact"]["retiredChapter"], retired);
+        assert_eq!(restore["impact"]["canRestore"], !retired);
+    }
+    let allowed = preview(&unrelated, manuscript::ManuscriptAction::Delete);
+    assert_eq!(allowed["impact"]["mergeHistoryProtected"], false);
+    assert_eq!(allowed["impact"]["canDelete"], true);
+    manuscript::revision_delete_impl(&db, &project, &unrelated).unwrap();
+    assert_eq!(count(&db, "novel_chapter_merges"), 1);
+}
+
+#[test]
 fn sequential_merges_reuse_immutable_matching_revisions_and_existing_sync_block() {
     let (db, project, input) = fixture("目标", "来源");
     seed_provenance(&db, &project, &input);

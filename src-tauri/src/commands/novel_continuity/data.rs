@@ -115,6 +115,35 @@ pub(crate) fn scope_matches(
     }
 }
 
+/// 事件级规则的主定位只是展示位置，不是唯一的实际检查覆盖。
+/// 仅已登记的当期呈现及场景关联可将事件纳入定向检查；不猜测旧定位。
+pub(crate) fn event_scope_rule(rule_id: &str) -> bool {
+    matches!(rule_id, interval_time::RULE | interval_time::ORDER_RULE | "event.relative_anchor_missing")
+}
+
+pub(crate) fn rule_scope_matches<'a>(
+    data: &ContinuityData,
+    scope_kind: &str,
+    scope_id: Option<&str>,
+    rule_id: &str,
+    target_id: &'a str,
+    chapter_id: Option<&str>,
+    scene_id: Option<&str>,
+    event_evidence_ids: impl Iterator<Item=&'a str>,
+) -> bool {
+    if scope_kind == "book" {
+        return true;
+    }
+    if event_scope_rule(rule_id) {
+        return std::iter::once(target_id).chain(event_evidence_ids).any(|event_id| {
+            data.event_positions.get(event_id).is_some_and(|positions| positions.iter().any(|(chapter,scene)| {
+                scope_matches(scope_kind, scope_id, Some(chapter.as_str()), scene.as_deref())
+            }))
+        });
+    }
+    scope_matches(scope_kind, scope_id, chapter_id, scene_id)
+}
+
 pub(crate) fn load_data(conn: &Connection, project_id: &str) -> AppResult<ContinuityData> {
     let mut chapters = HashMap::new();
     let mut stmt =
@@ -135,8 +164,10 @@ pub(crate) fn load_data(conn: &Connection, project_id: &str) -> AppResult<Contin
 
     let mut scenes = HashMap::new();
     let mut stmt = conn.prepare(
-        "SELECT id, title, chapter_id, location_id, status
-         FROM novel_scene_plans WHERE project_id = ?1",
+        "SELECT s.id,s.title,s.chapter_id,s.location_id,s.status
+         FROM novel_scene_plans s JOIN novel_active_chapters c
+           ON c.id=s.chapter_id AND c.project_id=s.project_id
+         WHERE s.project_id=?1",
     )?;
     let rows = stmt.query_map(params![project_id], |row| {
         Ok((
@@ -235,8 +266,13 @@ pub(crate) fn load_data(conn: &Connection, project_id: &str) -> AppResult<Contin
 
     let mut presentations = Vec::new();
     let mut stmt = conn.prepare(
-        "SELECT id, event_id, chapter_id, scene_id
-         FROM novel_event_presentations WHERE project_id = ?1",
+        "SELECT p.id,p.event_id,p.chapter_id,p.scene_id
+         FROM novel_event_presentations p JOIN novel_active_chapters c
+           ON c.id=p.chapter_id AND c.project_id=p.project_id
+         WHERE p.project_id=?1 AND (p.scene_id IS NULL OR EXISTS(
+             SELECT 1 FROM novel_scene_plans s WHERE s.id=p.scene_id
+               AND s.project_id=p.project_id AND s.chapter_id=p.chapter_id
+         ))",
     )?;
     let rows = stmt.query_map(params![project_id], |row| {
         Ok(PresentationInfo {
@@ -287,6 +323,24 @@ pub(crate) fn load_data(conn: &Connection, project_id: &str) -> AppResult<Contin
         plotlines.insert(row?);
     }
 
+    // 建索引一次即可匹配多个章/场景，避免长篇逐条规则重新遍历所有呈现。
+    let mut event_positions: HashMap<String, Vec<(String,Option<String>)>> = HashMap::new();
+    for presentation in &presentations {
+        if events.contains_key(&presentation.event_id) {
+            event_positions.entry(presentation.event_id.clone()).or_default()
+                .push((presentation.chapter_id.clone(),presentation.scene_id.clone()));
+        }
+    }
+    for (scene_id,event_id) in &scene_event_links {
+        if let Some(scene) = scenes.get(scene_id).filter(|_| events.contains_key(event_id)) {
+            event_positions.entry(event_id.clone()).or_default()
+                .push((scene.chapter_id.clone(),Some(scene_id.clone())));
+        }
+    }
+    for positions in event_positions.values_mut() {
+        positions.sort();
+        positions.dedup();
+    }
     Ok(ContinuityData {
         chapters,
         scenes,
@@ -296,6 +350,7 @@ pub(crate) fn load_data(conn: &Connection, project_id: &str) -> AppResult<Contin
         relations,
         presentations,
         scene_event_links,
+        event_positions,
         locations,
         characters,
         plotlines,

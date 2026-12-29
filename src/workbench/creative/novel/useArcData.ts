@@ -41,6 +41,7 @@ type ArcData = {
 
 export type ArcDataState = ArcData & {
   scopeReady: boolean;
+  auxLoading: boolean;
   loading: boolean;
   loadError: string | null;
   refreshError: string | null;
@@ -71,13 +72,19 @@ export function useArcData(projectId: string) {
   const [data, setData] = useState<ArcData>(EMPTY_DATA);
   const [auxErrors, setAuxErrors] = useState<ArcAuxErrors>(NO_AUX_ERRORS);
   const [loading, setLoading] = useState(true);
+  const [auxLoading, setAuxLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [coreProject, setCoreProject] = useState<string | null>(null);
   const seqRef = useRef(0);
-  const currentProject = useRef(projectId); currentProject.current = projectId;
-  const [dataProject, setDataProject] = useState(projectId);
+  const scope = useRef({ projectId, epoch: 0 });
+  if (scope.current.projectId !== projectId) {
+    scope.current = { projectId, epoch: scope.current.epoch + 1 };
+    seqRef.current += 1;
+  }
+  const epoch = scope.current.epoch;
+  const [dataEpoch, setDataEpoch] = useState(epoch);
   const mountedRef = useRef(true);
-  const coreFlight = useRef<{ projectId: string; promise: Promise<NovelCharacterArcSnapshot | null> } | null>(null);
+  const coreFlight = useRef<{ epoch: number; promise: Promise<NovelCharacterArcSnapshot | null> } | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -90,10 +97,10 @@ export function useArcData(projectId: string) {
 
   // 初次返回节点时复用挂载中的快照。点击正文时重新读；旧请求不能回写更新的快照。
   const readCore = useCallback((reusePending = false): Promise<NovelCharacterArcSnapshot | null> => {
-    if (!mountedRef.current || currentProject.current !== projectId) return Promise.resolve(null);
-    if (reusePending && coreFlight.current?.projectId === projectId) return coreFlight.current.promise;
+    if (!mountedRef.current || scope.current.epoch !== epoch) return Promise.resolve(null);
+    if (reusePending && coreFlight.current?.epoch === epoch) return coreFlight.current.promise;
     setLoadError(null);
-    const current = () => mountedRef.current && currentProject.current === projectId && coreFlight.current?.promise === promise;
+    const current = () => mountedRef.current && scope.current.epoch === epoch && coreFlight.current?.promise === promise;
     const promise: Promise<NovelCharacterArcSnapshot | null> = novelCharacterArcSnapshot(projectId).then(snapshot => {
       if (!current()) return null;
       if (!snapshot) throw new Error("弧光快照返回为空");
@@ -113,19 +120,20 @@ export function useArcData(projectId: string) {
         setLoading(false);
       }
     });
-    coreFlight.current = { projectId, promise };
+    coreFlight.current = { epoch, promise };
     return promise;
-  }, [projectId]);
+  }, [projectId, epoch]);
 
   const load = useCallback(async (showSpinner = false) => {
-    if (!mountedRef.current || currentProject.current !== projectId) return;
+    if (!mountedRef.current || scope.current.epoch !== epoch) return;
     const seq = ++seqRef.current;
+    setAuxLoading(true);
     if (showSpinner) setLoading(true);
     const corePromise = readCore();
     const auxPromise = Promise.allSettled([
       novelCharacterRelationList(projectId),
       readNovelDirectory(projectId, novelChapterList, id => novelVolumeList(id),
-        () => mountedRef.current && seq === seqRef.current && currentProject.current === projectId),
+        () => mountedRef.current && seq === seqRef.current && scope.current.epoch === epoch),
       novelScenePlanningSnapshot(projectId),
       novelTimelineSnapshot(projectId),
       novelStoryPlanningSnapshot(projectId),
@@ -133,17 +141,17 @@ export function useArcData(projectId: string) {
 
     await corePromise;
     const [relations, chapters, scenes, timeline, planning] = await auxPromise;
-    if (!mountedRef.current || seq !== seqRef.current || currentProject.current !== projectId) return;
+    if (!mountedRef.current || seq !== seqRef.current || scope.current.epoch !== epoch) return;
     // 辅助组兑现 null/缺数组：归入该组局部错误并保留上次成功数据，不用空数组冒充成功空态。
     const relOk = relations.status === "fulfilled" && Array.isArray(relations.value?.relations);
     const chapOk = chapters.status === "fulfilled" && Array.isArray(chapters.value?.chapters);
-    const sceneOk = scenes.status === "fulfilled" && Array.isArray(scenes.value?.scenes);
+    const sceneOk = scenes.status === "fulfilled" && Array.isArray(scenes.value?.scenes) && scenes.value.scenes.every(row => row.projectId === projectId);
     const eventOk = timeline.status === "fulfilled" && Array.isArray(timeline.value?.events);
     const planningOk = planning.status === "fulfilled" && Array.isArray(planning.value?.plotlines) && Array.isArray(planning.value?.nodes);
     const nextErrors: ArcAuxErrors = {
       relations: relOk ? null : relations.status === "fulfilled" ? "关联关系数据返回为空" : errorText(relations.reason),
       chapters: chapOk ? null : chapters.status === "fulfilled" ? "章节数据返回为空" : errorText(chapters.reason),
-      scenes: sceneOk ? null : scenes.status === "fulfilled" ? "场景数据返回为空" : errorText(scenes.reason),
+      scenes: sceneOk ? null : scenes.status === "fulfilled" ? "场景数据返回为空或项目归属不一致" : errorText(scenes.reason),
       events: eventOk ? null : timeline.status === "fulfilled" ? "时间线数据返回为空" : errorText(timeline.reason),
       planning: planningOk ? null : planning.status === "fulfilled" ? "剧情线 / 大纲数据返回为空" : errorText(planning.reason),
     };
@@ -157,17 +165,17 @@ export function useArcData(projectId: string) {
       plotlines: planningOk ? planning.value.plotlines : prev.plotlines,
       outlineNodes: planningOk ? planning.value.nodes : prev.outlineNodes,
     }));
-    setAuxErrors(nextErrors);
-  }, [projectId, readCore]);
+    setAuxErrors(nextErrors); setAuxLoading(false);
+  }, [projectId, epoch, readCore]);
 
   useEffect(() => {
-    setData(EMPTY_DATA); setAuxErrors(NO_AUX_ERRORS); setDataProject(projectId); setCoreProject(null);
+    setData(EMPTY_DATA); setAuxErrors(NO_AUX_ERRORS); setDataEpoch(epoch); setCoreProject(null);
     void load(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+  }, [epoch, projectId]);
 
-  const scopeReady = dataProject === projectId;
+  const scopeReady = dataEpoch === epoch;
   return { ...(scopeReady ? data : EMPTY_DATA), auxErrors: scopeReady ? auxErrors : NO_AUX_ERRORS,
-    loading: !scopeReady || loading, loadError: scopeReady && coreProject !== projectId ? loadError : null,
+    loading: !scopeReady || loading, auxLoading: !scopeReady || auxLoading, loadError: scopeReady && coreProject !== projectId ? loadError : null,
     refreshError: scopeReady && coreProject === projectId ? loadError : null, scopeReady, readCore, reload: () => load(false) };
 }

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, t
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Popover from "./Popover";
 import CalendarGrid from "./CalendarGrid";
-import { DateTimeTrigger, useDateTimeVariantState } from "./dateTimeVariantShared";
+import { DateTimeTrigger, useDateTimeVariantState, usePanelInitialFocus } from "./dateTimeVariantShared";
 import { pad } from "../../lib/datetime";
 import { useLocale } from "../../hooks/useLocale";
 import "./dateTimeDualPicker.css";
@@ -67,11 +67,13 @@ export default function DateTimeDualPicker({
 }: DateTimeDualPickerProps) {
   const { t } = useLocale();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const hourColRef = useRef<HTMLDivElement>(null);
   const minuteColRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
   const state = useDateTimeVariantState({ value, onChange, onClear });
   const { open, setOpen, parts, viewYM, focusIso, setFocusIso } = state;
+  usePanelInitialFocus(open, panelRef, focusIso);
   const step = Math.max(1, Math.min(60, Math.round(Number.isFinite(minuteStep) ? minuteStep : 1) || 1));
   const hours = useMemo(() => Array.from({ length: 24 }, (_, index) => index), []);
   const minutes = useMemo(() => {
@@ -118,7 +120,7 @@ export default function DateTimeDualPicker({
         role="dialog"
         ariaLabel={ariaLabel ?? t("dateTime.pickerAria")}
       >
-        <div className="ui-dtdual">
+        <div className="ui-dtdual" ref={panelRef}>
           <div className="ui-dtdual-head">
             <span className="ui-dtdual-title" aria-live="polite">
               {t("dateTime.yearMonth", { year: viewYear, month: viewMonth })}

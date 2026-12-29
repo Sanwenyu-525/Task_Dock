@@ -105,6 +105,19 @@ pub fn friendly_name(exe_path: &str, title: &str) -> String {
     }
 }
 
+/// Bound the original bitmap allocation before any GDI calls. Use the same
+/// source edge/area admission limits as the file thumbnail decoder.
+pub fn thumbnail_source_size(left: i32, top: i32, right: i32, bottom: i32) -> Option<(i32, i32)> {
+    const MAX_EDGE: i64 = 16_384;
+    const MAX_PIXELS: i64 = 16_000_000;
+    let w = i64::from(right) - i64::from(left);
+    let h = i64::from(bottom) - i64::from(top);
+    if !(80..=MAX_EDGE).contains(&w) || !(60..=MAX_EDGE).contains(&h) || w*h > MAX_PIXELS {
+        return None;
+    }
+    Some((w as i32, h as i32))
+}
+
 /// 缩略图等比限幅：把原始 (w, h) 适配到 `THUMB_MAX_WIDTH × THUMB_MAX_HEIGHT` 内，保持比例。
 pub fn fit_thumbnail(width: u32, height: u32) -> (u32, u32) {
     let max_w = THUMB_MAX_WIDTH as u32;
@@ -140,7 +153,6 @@ pub fn grid_columns(available_width_css: f64, card_width_css: f64, gap_css: f64)
 
 /// 纯排序：保持枚举返回的 Z 序（最近使用在前），前台窗口置顶；稳定排序不改组内相对顺序。
 pub fn sort_by_z_order(mut windows: Vec<TaskViewWindow>) -> Vec<TaskViewWindow> {
-    windows.sort_by_key(|window| window.hwnd);
     windows.sort_by_key(|window| !window.is_foreground);
     windows
 }

@@ -151,6 +151,9 @@ pub(super) fn collect(db: &Db) -> AppResult<serde_json::Value> {
             let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
             for row in rows {
                 let (k, v) = row?;
+                if crate::commands::backup::EXCLUDED_SETTINGS.contains(&k.as_str()) {
+                    continue;
+                }
                 settings.insert(k, serde_json::from_str(&v).unwrap_or(serde_json::Value::Null));
             }
         }

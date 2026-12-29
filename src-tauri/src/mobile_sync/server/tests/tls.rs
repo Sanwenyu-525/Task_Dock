@@ -69,3 +69,48 @@ async fn changes_with_revoked_device_returns_401() {
     let (status, body) = tls_request(port, "GET", "/v1/changes?since=0", Some(&token), None).await;
     assert_eq!(status, 401, "{body}");
 }
+
+
+#[tokio::test]
+async fn authenticated_ping_discloses_exact_instance_only_to_current_device_on_loopback() {
+    let db = Arc::new(crate::db::Db::open_in_memory().unwrap());
+    let state = test_state();
+    let instance_id = state.lock().instance_id.clone();
+    // Isolate the actual HTTP/TLS route to synthetic local loopback. Do not
+    // expose the fixture on LAN or use any real user's database/credentials.
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    db.set_setting("mobile_sync_enabled", serde_json::json!(true)).unwrap();
+    db.set_setting("mobile_sync_port", serde_json::json!(port)).unwrap();
+    state.set_running(port);
+    let token = device_token_fixture();
+    insert_device(&db, "fixture-migration-device", &token);
+    let server = {
+        let db = db.clone();
+        let state = state.clone();
+        let tls = shared_tls();
+        tokio::spawn(async move { serve(listener, db, state, port, tls).await })
+    };
+    let (status, body) = tls_request(port, "GET", "/v1/health", None, None).await;
+    assert_eq!(status, 200);
+    assert!(serde_json::from_str::<serde_json::Value>(&body).unwrap().get("instance_id").is_none());
+    let wrong = "a".repeat(64);
+    for credential in [None, Some(wrong.as_str())] {
+        let (status, body) = tls_request(port, "GET", "/v1/ping", credential, None).await;
+        assert_eq!(status, 401);
+        assert!(serde_json::from_str::<serde_json::Value>(&body).unwrap().get("instance_id").is_none());
+    }
+    let (status, body) = tls_request(port, "GET", "/v1/ping", Some(&token), None).await;
+    assert_eq!(status, 200);
+    let result: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(result["api_version"], 2);
+    assert_eq!(result["device_id"], "fixture-migration-device");
+    assert_eq!(result["instance_id"], instance_id);
+    assert!(!body.contains(&token));
+    assert!(crate::mobile_sync::revoke_device(&db, "fixture-migration-device").unwrap());
+    let (status, body) = tls_request(port, "GET", "/v1/ping", Some(&token), None).await;
+    assert_eq!(status, 401);
+    assert!(serde_json::from_str::<serde_json::Value>(&body).unwrap().get("instance_id").is_none());
+    server.abort();
+    let _ = server.await;
+}

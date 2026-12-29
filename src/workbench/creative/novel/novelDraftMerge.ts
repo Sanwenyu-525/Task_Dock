@@ -8,7 +8,7 @@
 //! - 双方都改：两侧都相对基线变化；内容不同且非空的竞争段需要显式决定，
 //!   两侧改成相同内容时自动沿用（默认取电脑稿，内容一致）。
 //!
-//! 合并输出只保留段落正文，段间分隔沿用电脑原稿的换行习惯（默认空一行）。
+//! 合并行保留原始段落及其分隔空白；仅比较时归一化 CRLF，实际写入不修剪正文。
 //! 「保留双方」按电脑段在前、手机段在后拼接，不做语义融合。
 
 export type MergeChoice = "computer" | "phone" | "both";
@@ -18,7 +18,19 @@ export type MergeSegmentKind = "same" | "desktop" | "phone" | "both";
 
 export type MergeTitleChoice = "computer" | "phone" | "manual";
 
+interface ParagraphChunk {
+  text: string;
+  before: string;
+  after: string;
+  first: boolean;
+  last: boolean;
+  ordinal: number;
+}
+
 export interface MergeSegment {
+  /** 段落的原始字节片段（含分隔和首尾空白）；文本字段仍供原有三栏展示。 */
+  chunks?: { base: ParagraphChunk | null; computer: ParagraphChunk | null; phone: ParagraphChunk | null };
+  formattingChanged?: boolean;
   /** 稳定行 id（按对齐结果顺序生成，同输入同输出）。 */
   id: string;
   index: number;
@@ -124,17 +136,58 @@ export function splitParagraphs(text: string | null | undefined): string[] {
 
 /** 推断段间连接符：原稿以空行分段则保留空行，否则用单换行。 */
 export function detectParagraphSeparator(text: string | null | undefined): string {
-  if (text && /\n[ \t]*\n/.test(text.replace(/\r\n?/g, "\n"))) return "\n\n";
-  return "\n";
+  const newline = text?.match(/\r\n|\n|\r/)?.[0] ?? "\n";
+  if (text && /\n[ \t]*\n/.test(text.replace(/\r\n?/g, "\n"))) return newline + newline;
+  return newline;
+}
+
+// Display splitting above remains compatible. Merge splitting is deliberately
+// lossless: inter-paragraph whitespace belongs to the following paragraph;
+// only the last paragraph owns the trailing whitespace. A wholly whitespace
+// document is one selectable chunk, never confused with a deletion (null).
+function splitMergeChunks(text: string | null | undefined): ParagraphChunk[] {
+  if (!text) return [];
+  const lines = Array.from(text.matchAll(/[^\r\n]+/g)).filter((match) => match[0].trim().length > 0);
+  if (lines.length === 0) return [{ text, before: "", after: "", first: true, last: true, ordinal: 0 }];
+  let end = 0;
+  return lines.map((match, i) => {
+    const start = match.index!;
+    const before = text.slice(end, start);
+    end = start + match[0].length;
+    const last = i === lines.length - 1;
+    return { text: match[0], before, after: last ? text.slice(end) : "", first: i === 0, last, ordinal: i };
+  });
+}
+
+function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n/g, "\n");
+}
+
+function chunkRaw(chunk: ParagraphChunk): string {
+  return chunk.before + chunk.text + chunk.after;
+}
+
+function sameParagraph(a: ParagraphChunk, b: ParagraphChunk): boolean {
+  return normalizeLineEndings(a.text) === normalizeLineEndings(b.text);
+}
+
+// A change in first/last status caused by an inserted/deleted paragraph does
+// not by itself turn the adjacent paragraph into a conflict. If both occupy
+// the same boundary position, all separator/trailing whitespace is material.
+function sameChunk(a: ParagraphChunk | null, b: ParagraphChunk | null): boolean {
+  if (a === null || b === null) return a === b;
+  return sameParagraph(a, b)
+    && (a.first !== b.first || normalizeLineEndings(a.before) === normalizeLineEndings(b.before))
+    && (a.last !== b.last || normalizeLineEndings(a.after) === normalizeLineEndings(b.after));
 }
 
 interface SideAlignment {
   /** 每个基线段落对应的侧文本（改写后的新段；删除为 null；未改即原文）。 */
-  replacement: (string | null)[];
+  replacement: (ParagraphChunk | null)[];
   /** 位于基线第 i 段之前的纯新增段落。 */
-  insertsBefore: string[][];
+  insertsBefore: ParagraphChunk[][];
   /** 最后一个基线段之后的纯新增段落。 */
-  trailingInserts: string[];
+  trailingInserts: ParagraphChunk[];
 }
 
 interface LcsOp {
@@ -149,12 +202,12 @@ const MAX_PARAGRAPH_LCS_CELLS = 400_000;
  * 把一侧段落序列对齐到基线。
  * 返回按基线位置归并的改写/删除与新增桶；LCS 过长时退化为公共前后缀。
  */
-function alignSideToBase(base: string[], side: string[]): SideAlignment {
+function alignSideToBase(base: ParagraphChunk[], side: ParagraphChunk[]): SideAlignment {
   const n = base.length;
   const m = side.length;
-  const replacement: (string | null)[] = new Array(n).fill(null);
-  const insertsBefore: string[][] = Array.from({ length: n }, () => []);
-  const trailingInserts: string[] = [];
+  const replacement: (ParagraphChunk | null)[] = new Array(n).fill(null);
+  const insertsBefore: ParagraphChunk[][] = Array.from({ length: n }, () => []);
+  const trailingInserts: ParagraphChunk[] = [];
 
   const ops =
     n * m <= MAX_PARAGRAPH_LCS_CELLS
@@ -188,7 +241,7 @@ function alignSideToBase(base: string[], side: string[]): SideAlignment {
   for (const op of ops) {
     if (op.type === "equal") {
       flushGap(op.baseIndex);
-      replacement[op.baseIndex] = base[op.baseIndex];
+      replacement[op.baseIndex] = side[op.sideIndex];
       lastBase = op.baseIndex;
     } else if (op.type === "delete") {
       gapDeletes.push(op.baseIndex);
@@ -201,14 +254,14 @@ function alignSideToBase(base: string[], side: string[]): SideAlignment {
   return { replacement, insertsBefore, trailingInserts };
 }
 
-function lcsOps(base: string[], side: string[]): LcsOp[] {
+function lcsOps(base: ParagraphChunk[], side: ParagraphChunk[], equal = sameParagraph): LcsOp[] {
   const n = base.length;
   const m = side.length;
   const dp: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
   for (let i = n - 1; i >= 0; i -= 1) {
     for (let j = m - 1; j >= 0; j -= 1) {
       dp[i][j] =
-        base[i] === side[j]
+        equal(base[i], side[j])
           ? dp[i + 1][j + 1] + 1
           : Math.max(dp[i + 1][j], dp[i][j + 1]);
     }
@@ -218,7 +271,7 @@ function lcsOps(base: string[], side: string[]): LcsOp[] {
   let i = 0;
   let j = 0;
   while (i < n && j < m) {
-    if (base[i] === side[j]) {
+    if (equal(base[i], side[j])) {
       ops.push({ type: "equal", baseIndex: i, sideIndex: j });
       i += 1;
       j += 1;
@@ -242,16 +295,16 @@ function lcsOps(base: string[], side: string[]): LcsOp[] {
 }
 
 /** 过长时退化为公共前缀 + 公共后缀，中间整块作为删除/新增。 */
-function fallbackOps(base: string[], side: string[]): LcsOp[] {
+function fallbackOps(base: ParagraphChunk[], side: ParagraphChunk[], equal = sameParagraph): LcsOp[] {
   const n = base.length;
   const m = side.length;
   let prefix = 0;
-  while (prefix < n && prefix < m && base[prefix] === side[prefix]) prefix += 1;
+  while (prefix < n && prefix < m && equal(base[prefix], side[prefix])) prefix += 1;
   let suffix = 0;
   while (
     suffix < n - prefix &&
     suffix < m - prefix &&
-    base[n - 1 - suffix] === side[m - 1 - suffix]
+    equal(base[n - 1 - suffix], side[m - 1 - suffix])
   ) {
     suffix += 1;
   }
@@ -272,15 +325,15 @@ function fallbackOps(base: string[], side: string[]): LcsOp[] {
 }
 
 function classifyBaseRow(
-  base: string,
-  computer: string | null,
-  phone: string | null,
+  base: ParagraphChunk,
+  computer: ParagraphChunk | null,
+  phone: ParagraphChunk | null,
 ): Pick<
   MergeSegment,
   "kind" | "inserted" | "desktopDeleted" | "phoneDeleted" | "competing" | "defaultChoice"
 > {
-  const desktopChanged = computer !== base;
-  const phoneChanged = phone !== base;
+  const desktopChanged = !sameChunk(computer, base);
+  const phoneChanged = !sameChunk(phone, base);
   const desktopDeleted = computer === null;
   const phoneDeleted = phone === null;
 
@@ -297,7 +350,7 @@ function classifyBaseRow(
 
   // 双方都改但最终内容一致（含双方都删除）时无需逐段决定。
   const competing =
-    kind === "both" && computer !== phone;
+    kind === "both" && !sameChunk(computer, phone);
 
   let defaultChoice: MergeChoice | undefined;
   if (kind === "same" || kind === "desktop") {
@@ -325,46 +378,62 @@ export function alignMergeSegments(
   computerContent: string | null | undefined,
   phoneContent: string | null | undefined,
 ): MergeSegment[] {
-  const base = splitParagraphs(baseContent);
-  const computer = splitParagraphs(computerContent);
-  const phone = splitParagraphs(phoneContent);
+  const base = splitMergeChunks(baseContent);
+  const computer = splitMergeChunks(computerContent);
+  const phone = splitMergeChunks(phoneContent);
 
   const dAlign = alignSideToBase(base, computer);
   const pAlign = alignSideToBase(base, phone);
 
   const rows: Array<Omit<MergeSegment, "id" | "index">> = [];
 
-  const pushInsert = (text: string, side: "desktop" | "phone"): void => {
+  const pushInsert = (d: ParagraphChunk | null, p: ParagraphChunk | null): void => {
     rows.push({
       base: null,
-      computer: side === "desktop" ? text : null,
-      phone: side === "phone" ? text : null,
-      kind: side,
+      computer: d?.text ?? null,
+      phone: p?.text ?? null,
+      chunks: { base: null, computer: d, phone: p },
+      kind: d && p ? "both" : d ? "desktop" : "phone",
       inserted: true,
       desktopDeleted: false,
       phoneDeleted: false,
       competing: false,
-      defaultChoice: side === "desktop" ? "computer" : "phone",
+      defaultChoice: d ? "computer" : "phone",
     });
   };
 
+  // Common inserted chunks are a single insertion, not duplicated. A pair
+  // with different whitespace remains explicit as two independent inserts.
+  const pushInserts = (d: ParagraphChunk[], p: ParagraphChunk[]) => {
+    const equal = (a: ParagraphChunk, b: ParagraphChunk) =>
+      normalizeLineEndings(chunkRaw(a)) === normalizeLineEndings(chunkRaw(b));
+    const ops = d.length * p.length <= MAX_PARAGRAPH_LCS_CELLS
+      ? lcsOps(d, p, equal) : fallbackOps(d, p, equal);
+    for (const op of ops) {
+      if (op.type === "equal") pushInsert(d[op.baseIndex], p[op.sideIndex]);
+      else if (op.type === "delete") pushInsert(d[op.baseIndex], null);
+      else pushInsert(null, p[op.sideIndex]);
+    }
+  };
+
   for (let i = 0; i < base.length; i += 1) {
-    for (const text of dAlign.insertsBefore[i]) pushInsert(text, "desktop");
-    for (const text of pAlign.insertsBefore[i]) pushInsert(text, "phone");
+    pushInserts(dAlign.insertsBefore[i], pAlign.insertsBefore[i]);
 
     const b = base[i];
     const d = dAlign.replacement[i];
     const p = pAlign.replacement[i];
     rows.push({
-      base: b,
-      computer: d,
-      phone: p,
+      base: b.text,
+      computer: d?.text ?? null,
+      phone: p?.text ?? null,
+      chunks: { base: b, computer: d, phone: p },
+      formattingChanged: Boolean((d && sameParagraph(b, d) && !sameChunk(b, d))
+        || (p && sameParagraph(b, p) && !sameChunk(b, p))),
       ...classifyBaseRow(b, d, p),
     });
   }
 
-  for (const text of dAlign.trailingInserts) pushInsert(text, "desktop");
-  for (const text of pAlign.trailingInserts) pushInsert(text, "phone");
+  pushInserts(dAlign.trailingInserts, pAlign.trailingInserts);
 
   return rows.map((row, index) => ({
     id: `seg-${index}`,
@@ -374,7 +443,7 @@ export function alignMergeSegments(
 }
 
 /** 段落展示标签：未改 / 仅电脑改 / 仅手机改 / 双方都改，新增、删除加后缀。 */
-export function segmentKindLabel(segment: Pick<MergeSegment, "kind" | "inserted" | "desktopDeleted" | "phoneDeleted">): string {
+export function segmentKindLabel(segment: Pick<MergeSegment, "kind" | "inserted" | "desktopDeleted" | "phoneDeleted" | "formattingChanged">): string {
   const baseLabel =
     segment.kind === "same"
       ? "未改"
@@ -385,6 +454,7 @@ export function segmentKindLabel(segment: Pick<MergeSegment, "kind" | "inserted"
           : "双方都改";
   const suffix: string[] = [];
   if (segment.inserted) suffix.push("新增");
+  if (segment.formattingChanged) suffix.push("格式变化");
   if (segment.desktopDeleted) suffix.push("电脑删除");
   if (segment.phoneDeleted) suffix.push("手机删除");
   return suffix.length > 0 ? `${baseLabel} · ${suffix.join(" / ")}` : baseLabel;
@@ -468,20 +538,60 @@ export function buildMergedContent(
   decisions: Record<string, MergeChoice> | undefined,
   separator: string,
 ): string {
-  const paragraphs: string[] = [];
+  // Legacy callers can still provide text-only rows; rows produced by the
+  // current aligner always carry raw chunks. Keep exact source reconstruction.
+  const parts: string[] = [];
+  let previous: { chunk: ParagraphChunk; side: "computer" | "phone" } | null = null;
+  const append = (segment: MergeSegment, side: "computer" | "phone") => {
+    const text = segment[side];
+    if (text === null) return;
+    const chunk = segment.chunks?.[side];
+    if (!chunk) {
+      if (parts.length) parts.push(separator);
+      parts.push(text);
+      previous = null;
+      return;
+    }
+    let before = chunk.before;
+    const prior = previous?.chunk;
+    // A new leading paragraph may come from the other source. If the current
+    // source starts here, the actual adjacent chunk in the previous source
+    // supplies the missing boundary; do not replace a real long blank run
+    // with the guessed default.
+    if (previous && previous.side !== side && !/[\r\n]/.test(before)) {
+      const adjacent = segment.chunks?.[previous.side];
+      if (adjacent && adjacent.ordinal === previous.chunk.ordinal + 1) {
+        before = adjacent.before + before;
+      }
+    }
+    // At a mixed append seam, terminal whitespace of the preceding source
+    // and the incoming separator can represent the SAME original boundary.
+    // Retain the longer actual prefix rather than duplicating it. When the
+    // whitespace differs in substance, preserve both selected fragments.
+    if (prior?.after && before) {
+      const tail = normalizeLineEndings(prior.after);
+      const head = normalizeLineEndings(before);
+      if (head.startsWith(tail)) {
+        parts[parts.length - 1] = parts[parts.length - 1].slice(0, -prior.after.length);
+      } else if (tail.startsWith(head)) {
+        before = "";
+      }
+    }
+    // Joining independent first paragraphs ("keep both") may require a
+    // separator; only invent one if neither selected boundary contains one.
+    if (parts.length && !/[\r\n]/.test(before)
+        && !/[\r\n][^\S\r\n]*$/.test(parts[parts.length - 1])) {
+      parts.push(separator);
+    }
+    parts.push(before + chunk.text + chunk.after);
+    previous = { chunk, side };
+  };
   for (const segment of segments) {
     const choice = resolveChoice(segment, decisions);
-    if (choice === "computer") {
-      if (segment.computer) paragraphs.push(segment.computer);
-    } else if (choice === "phone") {
-      if (segment.phone) paragraphs.push(segment.phone);
-    } else {
-      // both：电脑在前，手机在后；空单元格跳过。
-      if (segment.computer) paragraphs.push(segment.computer);
-      if (segment.phone) paragraphs.push(segment.phone);
-    }
+    if (choice === "computer" || choice === "both") append(segment, "computer");
+    if (choice === "phone" || choice === "both") append(segment, "phone");
   }
-  return paragraphs.join(separator);
+  return parts.join("");
 }
 
 /** 相对电脑当前稿的字符增删统计（按非空白字符做 LCS，避免换行归一化噪声）。 */

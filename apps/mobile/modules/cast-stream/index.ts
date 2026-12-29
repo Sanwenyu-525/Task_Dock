@@ -7,12 +7,19 @@ import { NativeModule, requireOptionalNativeModule } from "expo-modules-core";
 /** 投屏会话状态：idle 未开始，starting 已授权待首帧，streaming 正在推流，error 已失败。 */
 export type CastState = "idle" | "starting" | "streaming" | "error";
 
+/** 会话模式：view 只读投屏（3A）、control 受控模式（3B，远程控制）。 */
+export type CastMode = "view" | "control";
+
 export interface CastStatus {
   state: CastState;
   /** 失败原因（可直接展示）；无错误时为 null */
   error: string | null;
   /** 目标电脑显示名，用于「正在投屏到 X」文案 */
   deviceName: string;
+  /** 当前/最近一次会话模式；idle 时为 view */
+  mode: CastMode;
+  /** 受控会话 ID（仅 mode=control 时有值） */
+  controlSessionId: string | null;
   frames: number;
   bytes: number;
   width: number;
@@ -35,6 +42,10 @@ export interface CastStartOptions {
   deviceName: string;
   /** 目标帧率，1–10，默认 5 */
   targetFps?: number;
+  /** 受控模式（3B）会话 ID；提供时走 v2 握手并启用双向控制通道 */
+  sessionId?: string;
+  /** 受控模式授予的 scopes（规范顺序 SCREEN_VIEW、INPUT_TOUCH） */
+  scopes?: string[];
 }
 
 declare class CastStreamNativeModule extends NativeModule<{
@@ -53,6 +64,8 @@ const EMPTY_STATUS: CastStatus = {
   state: "idle",
   error: null,
   deviceName: "",
+  mode: "view",
+  controlSessionId: null,
   frames: 0,
   bytes: 0,
   width: 0,
@@ -68,6 +81,11 @@ function normalize(input: Partial<CastStatus> | null | undefined): CastStatus {
       state === "starting" || state === "streaming" || state === "error" ? state : "idle",
     error: typeof input?.error === "string" && input.error ? input.error : null,
     deviceName: typeof input?.deviceName === "string" ? input.deviceName : "",
+    mode: input?.mode === "control" ? "control" : "view",
+    controlSessionId:
+      typeof input?.controlSessionId === "string" && input.controlSessionId
+        ? input.controlSessionId
+        : null,
     frames: typeof input?.frames === "number" ? input.frames : 0,
     bytes: typeof input?.bytes === "number" ? input.bytes : 0,
     width: typeof input?.width === "number" ? input.width : 0,

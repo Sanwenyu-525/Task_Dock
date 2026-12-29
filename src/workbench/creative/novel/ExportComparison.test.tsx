@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, it, vi } from "vitest";
 import { compareExports } from "./compareExports";
 import { ExportComparison } from "./ExportComparison";
+import { DeliveryTextDiff } from "./DeliveryTextDiff";
 import type { NovelExportDetail } from "./exportIpc";
 import { novelManuscriptRevisionDiff } from "./manuscriptIpc";
 import type { NovelRevisionDiff } from "./manuscriptTypes";
@@ -120,3 +121,25 @@ it.each([{ contentSha256: "wrong" }, { revisionNo: 3 }, { revisionId: null, revi
     expect(request).toHaveBeenLastCalledWith("book", "a", "a-1", "a-2");
     expect(screen.queryByRole("list", { name: "正文差异" })).toBeNull();
   });
+
+it("相同快照 ID 更换了预期摘要时，立即隐藏上次正文差异并核对新摘要",async()=>{
+  const base=edition("old",["a"]).chapters[0];
+  const after={...base,revisionId:"a-2",revisionNo:2,contentSha256:"a-new"};
+  let complete!:(value:NovelRevisionDiff)=>void;
+  vi.mocked(novelManuscriptRevisionDiff)
+    .mockResolvedValueOnce(difference("a"))
+    .mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
+  const view=render(<DeliveryTextDiff projectId="book" before={base} after={after}/>);
+  await screen.findByText("a改稿");
+  view.rerender(<DeliveryTextDiff projectId="book" before={base} after={{...after,contentSha256:"expected-new"}}/>);
+  expect(screen.queryByText("a改稿")).toBeNull();
+  await act(async()=>complete(difference("a")));
+  expect((await screen.findByRole("alert")).textContent).toContain("不匹配");
+  expect(screen.queryByRole("list",{name:"正文差异"})).toBeNull();
+});
+
+it("正文一致但保存版本号变化也应列入历史差异，不误作完全一致",()=>{
+  const base=edition("old",["a"]), current=edition("new",["a"]);
+  current.chapters[0].revisionNo=7;
+  expect(compareExports(base,current).changes[0].labels).toContain("版本变化，正文一致");
+});

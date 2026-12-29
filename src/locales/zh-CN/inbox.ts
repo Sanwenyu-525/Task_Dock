@@ -155,9 +155,9 @@ export const messages = {
   "notes.category.filterAria": "按笔记分类筛选",
   "notes.category.manageAria": "管理笔记分类",
 
-  "notes.tag.maxHint": "标签（最多 {max} 个）",
+  "notes.tag.label": "标签",
   "notes.tag.maxed": "已达到标签上限",
-  "notes.tag.inputPlaceholder": "输入标签后回车",
+  "notes.tag.inputPlaceholder": "添加标签",
   "notes.tag.addAria": "添加标签",
   "notes.tag.removeAria": "移除标签 {tag}",
   "notes.tag.suggestAria": "已有标签建议",
@@ -176,7 +176,6 @@ export const messages = {
   "notes.source.missingTip": "来源记录已删除，仅保留弱引用",
 
   "notes.shelf.label": "引用暂存",
-  "notes.shelf.add": "引用条目",
   "notes.shelf.missing": "已失效",
   "notes.shelf.missingTip": "该暂存条目已失效，可解除引用后重新选择",
   "notes.shelf.locateTip": "定位到暂存条目",

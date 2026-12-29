@@ -104,3 +104,14 @@ export const queryTaskExecution = (request: TaskExecutionQuery) =>
 
 export const writeTaskExecution = (request: TaskExecutionWrite) =>
   invokeCommand<TaskExecutionReceipt>("development_lifecycle_write_task_execution", { request });
+
+/** Historical local UI receipt only. NotObserved never proves non-commit. */
+export interface HistoricalTaskExecutionReceipt extends TaskScope {
+  operationId: string;
+  handoffId: string;
+  reportId: string | null;
+}
+export type TaskExecutionReceiptObservation = { state: "notObserved" }
+  | { state: "committed"; historicalReceipt: HistoricalTaskExecutionReceipt };
+export const readTaskExecutionReceipt = (original: TaskExecutionWrite) =>
+  invokeCommand<TaskExecutionReceiptObservation>("development_lifecycle_task_execution_receipt", { original });

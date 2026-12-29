@@ -22,7 +22,7 @@
 
 ## 2. 已观察到的 operation/tool
 
-在途 v159 的四个桌面 IPC `novel_manuscript_recovery_{list,get,write,clear}` 只服务本机正文编辑器。列表只返回元数据，预览和清除校验记录序号，写入校验项目、章节和窗口会话。外部 Agent 继续沿用正式稿的查询、受版本保护的写入和不可变交付清单。现有 CLI/MCP/REST 请求与响应兼容（Breaking Change: No）。
+本机恢复稿桌面 IPC `novel_manuscript_recovery_{list,get,write,clear,clear_saved}` 只服务本机正文编辑器。列表只返回元数据，预览和清除校验记录序号，写入及清理校验项目、章节和窗口会话。`clear` 只用于作者明确丢弃；保存后或相同恢复稿自动清理调用 `clear_saved`，要求 `expectedFormalSha256`、`expectedRecoverySha256` 与 `expectedSequence`，在数据库 IMMEDIATE 写事务内重新核对实际两份正文及 SHA-256，逐字一致才清理，否则保留恢复副本并提示重新审阅。外部 Agent 继续沿用正式稿的查询、受版本保护的写入和不可变交付清单。现有 CLI/MCP/REST 请求与响应兼容（Breaking Change: No）。
 
 建库时检索到：
 - `novel.chapter.list` → `taskdock_novel_list_chapters`
@@ -637,3 +637,52 @@ TXT 导出 `novel export create` 可在原确认载荷中可选传入 `chapterId
 连续性观察列表与单条读取增加可空的 `runScopeName`，返回原运行保存的范围名称，不受快照最近 20 次运行的限制。仅在项目、运行和基线范围一致时提供。原运行已裁剪、名称为空或范围失配时返回 `null`，旧端可能缺少该字段。`runAvailable` 仍只表示原运行是否存在。无迁移，Breaking Change: No。
 
 桌面写入要求明确确认和 `requestId`，并验证 `expectedIssueRevision`。开始与复核还需实际章节 ID、`expectedChapterRevision`、`expectedContentSha256`。人工复核明确提交当前周期、通过或未通过，以及核对依据。桌面人工复核可选传 `input.observationId`。选择历史记录时，在保存事务内核验其结构规则来源；再次使用同一请求 ID 改选凭证会被拒绝。工作流历史通过可选 `context.continuityObservation` 返回当时引用。CLI/MCP 延用只读权限。旧调用及历史记录兼容（Breaking Change: No）。复查分页按序号倒序，默认每页 20 条、起点为 0，返回 `total` 和 `hasMore`。原 Finding 结果可附带 `latestObservation` 摘要。旧状态和删除接口保留，兼容变更。
+
+### 正文批注 CLI 直读
+
+用户可直接让 AI 通过已使用的 TaskDock CLI 查阅指定章节的人工批注，无需额外调度器、AI 执行服务或批注取证授权弹窗。
+
+```powershell
+taskdock novel chapter annotations --project-id PROJECT_ID --chapter-id CHAPTER_ID --limit 50 --offset 0 --json
+taskdock novel chapter content --project-id PROJECT_ID --chapter-id CHAPTER_ID --json
+```
+
+- 操作 `novel.chapter.annotations.read` 仅通过 CLI 开放，复用本机 CLI 或已注册 Agent 的既有 `projects.read` 和项目授权。要求明确项目、有效目录中的章节；不跨章/项目扫描，不开放 MCP、REST 或文件导入，不读取本机未保存稿，也不修改批注、正文或运行 AI。同步尚未到达桌面库的移动端批注不会出现在本次查询。
+- `data` 是未删除批注数组，按 `revision,id` 稳定排列；每页默认 50，上限 50，按 `meta.pagination.next_offset` 继续，`has_more=false` 结束。多页读取期间若章节版本不同，重新读取；分页不是跨次调用的冻结快照。
+- 条目提供 `projectId/chapterId/annotationId/annotationRevision`、`currentChapterRevision/currentChapterSha256`、`paragraphIndex/quote/note/anchorHash/chapterHash`、`recordKind/quality/reason/evidence`。`recordKind=excerpt` 为无有效人工意见的摘录，仅作参考；`annotation` 为有意见的批注，异常为 `unknown`。摘录仍返回引用内容，`quality=unverified/reason=reference_only/evidence=null`，不会成为 AI 修改任务。`chapterHash` 是批注所记录的原始基线，并非当前正文哈希；损坏或范围不匹配的条目不返回正文片段与意见。
+- `verified_current`：唯一原文定位及批注/章节指纹均经同一实际取证逻辑核验；`evidence` 含 `packageId` 与 `byteStart/byteEnd`（原正文 UTF-8 半开字节区间，不是字符索引）。`stale`：源已变化；`unverified`：缺少基线/有效意见、无法确认定位或项目只读；`invalid`：记录异常。后三种 `evidence=null`，不得猜测锚点、临时替换哈希、假装仍在原段落，或把批注当成已处理。
+
+AI 处理规则：先读批注与同版正文，核对章节版本和哈希。默认输出建议供作者审阅；对于 `verified_current` 可返回既有严格四字段 JSON `{"packageId":"实际 evidence.packageId","before":"实际 evidence.quote","after":"建议替换文本","reason":"修改理由"}`，交给作者的批注建议预览和采纳流程。该 JSON 不声明 AI 已被应用内调用或已写入正文；已有注册 Agent 私有交付链仍按原权限运行，不是 CLI 阅读的前置条件。
+
+若作者明确授权 AI 直接修改指定章节，仍可使用原有 `novel chapter update-content --project-id PROJECT_ID --chapter-id CHAPTER_ID --expected-revision READ_REVISION --file REVIEWED_UTF8_FILE --request-id REQUEST_ID --json`，要求既有项目写权限、完整正文和刚核对的正文版本，冲突后重新读批注与正文再判断，不自动重放旧方案或标记批注已解决。该普通正文写入不等价于专用批注采纳凭证；需要明确采纳记录时走作者审阅入口。
+
+本增量为 CLI-only 只读源码接线及合成测试新增；本轮尚未运行编译、真实 CLI 或用户库，不宣称原生验收已通过。无数据库迁移、AI 服务接入或新授权模式。
+
+### 小说创作规范 CLI
+
+小说空间内作者维护的创作规范是项目级写作约定，作用类似本项目的 AGENTS.md，但不替代正文事实、世界观资料、原始证据或访问权限。AI 进入任何新小说项目、续写、修订、审校或处理批注前，先读取当前项目的最新创作规范。
+
+```powershell
+taskdock novel rules get --project-id PROJECT_ID --json
+```
+
+`list` 是同一完整聚合快照的等价读法，不分多页（避免遗漏）。操作 `novel.rules.get` 仅 CLI，复用既有 `projects.read` 和小说项目授权；归档小说可读，两个读取命令都不改动规则。两条命令调用与作者桌面视图完全相同的实际存储读取函数，不生成默认规则，不把未授权 AI 输出、故事事实、项目外文件或其他作品猜测成规范。
+
+统一 JSON 信封 `data` 包含 `projectId/schemaVersion/revision/versionToken/updatedAt/rules/effectiveMarkdown`；`rules` 按 `sortOrder` 稳定排列，包括已禁用项及服务端记录的来源 `source=author|cli|agent`（桌面作者、使用本机 CLI 的身份、已注册 Agent；不能由提交方伪造），每条含 ID、category、title、body、enabled、sortOrder。类别为 `authority`（权威与优先级）、`forbidden`（禁止事项）、`style`（文风与叙事）、`ai_execution`（AI 执行）。实际执行仅采纳 `enabled=true` 的条目，以 `effectiveMarkdown` 为完整有效规则文本；无任何已启用项时该字段为空字符串，不代表生成了默认规范。`revision=0`、`rules=[]`、`updatedAt=null` 表示作者尚未保存规则。版本令牌也绑定恢复代次；切换项目、继续新写作任务或发现正文/规则变化时重新读取，不把旧规则当成当前版本。
+
+### 创作规范授权编辑
+
+作者可在桌面编辑，也可让已有项目写权限的 AI 直接编辑，无须额外弹窗或另行配置执行器。读取和写入共享 v183 真实模型与有效 Markdown，不另存一套规则。
+
+```powershell
+taskdock novel rules get --project-id PROJECT_ID --json
+taskdock novel rules save --project-id PROJECT_ID --payload-file rules-edit.json --request-id REQUEST_ID --json
+```
+
+`rules-edit.json` 必须是 `{ "expectedRevision": <刚读取的 data.revision>, "expectedVersionToken": "<刚读取的 data.versionToken>", "rules": [ ... ] }`。每条 draft 仅 `{id,category,title,body,enabled,sortOrder}`；保留本次不修改的规则和原 UUID，新增规则使用新 UUID，不传 `source`、项目 ID 或其他只读字段。整个规则文档替换，省略旧规则即移除，清空文档须显式 `rules:[]`；顺序、唯一性和字段大小通过同一模型校验（最多 80 条、文档 64 KiB，CLI 载荷 70 KiB）。也支持 `--payload JSON`，不可同时传两者。
+
+`novel.rules.save` 仅 CLI，要求明确用户授权、现有 `projects.write`、对应 active 小说项目，以及当前版本及恢复感知令牌同时匹配。读取或作品内规则本身不授予写权限。旧版本不能覆盖新版本；冲突后先重新读取并核对差异，不能自动把旧整份文档重新提交。已注册 Agent 的相同 requestId/精确输入只恢复本次成功的原响应，不重写后续版本；权限撤销后仍拒绝重放。重放响应是历史结果，不证明当前规则仍未变化；继续编辑前重新 `get`。操作来源由真实 CLI 身份推导；未修改的规则保留原来源，改变或新增的规则记录 `cli` 或 `agent`，桌面作者编辑记录 `author`。作者后续审阅、禁用或移除仍使用同一规则文档。不得将 AI 编辑规则当成正式创作设定已确认。
+
+CLI 阅读不改变规则、正文、批注、规范版本或正式设定；授权保存只改创作规范，不自动执行 AI 或改写正文。既有正文写入权限、人工批注取证及作者采纳流程均保持原边界。不同小说规则不得混用，也不能把规范文字误当作已发生剧情。
+
+当前实现为 v183 存储与 CLI 增量源码接线，专项测试已写入但未运行；不宣称新增数据库迁移或 CLI 已通过真实进程验收。

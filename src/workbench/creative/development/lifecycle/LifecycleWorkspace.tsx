@@ -2,12 +2,13 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { Bug, CalendarRange, Columns3, FileText, GitFork, List, RefreshCw, Upload } from "lucide-react";
 import { Dialog, Select, WorkspaceState } from "../../../../components/ui";
 import { fetchTask } from "../../../../lib/bridge";
-import { lifecycleRefKey, queryLifecycleObject, type EntityRef } from "../../../../lib/developmentLifecycle";
+import { lifecycleRefKey, queryLifecycleObject, type EntityRef, type WorkItem } from "../../../../lib/developmentLifecycle";
 import { errorMessage } from "../../../../lib/errors";
 import { useWorkbenchPageActive } from "../../../../lib/windowHost";
 import { useUiStore } from "../../../../store/useUiStore";
 import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../../pageDetail";
 import { LifecycleIssueDialog } from "./LifecycleIssueDialog";
+import { IssuePool } from "./IssuePool";
 import { LifecycleObjectDetail, LifecycleObjectSummary, type LifecycleActionId } from "./LifecycleObjectDetail";
 import type { ItemMove } from "./LifecyclePlanningTask";
 import {
@@ -16,6 +17,8 @@ import {
 } from "./LifecycleViews";
 import { useLifecycleItems, useLifecycleObject } from "./useLifecycleQuery";
 import { LifecycleRelationDialog } from "./LifecycleRelationDialog";
+import { usePendingFeatureCreation } from "./featureCreationPending";
+import { matchesScopedLifecycleRef } from "../../../../lib/developmentLifecycleTrace";
 import { DEFAULT_FILTERS, readViewFilters, restoreViewScroll, saveViewPreference } from "./lifecyclePreferences";
 
 const LifecycleGraphView = lazy(() => import("./LifecycleGraphView"));
@@ -79,13 +82,14 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
   const [selection, setSelection] = useState<EntityRef | null>(null);
   const [expandedListKey, setExpandedListKey] = useState<string | null>(null);
   const [origins, setOrigins] = useState<EntityRef[]>([]);
+  const [fromPool, setFromPool] = useState(false);
   const [fullDetail, setFullDetail] = useState(false);
   const [initialAction, setInitialAction] = useState<LifecycleActionId | ItemMove>();
   const [createIntent, setCreateIntent] = useState<{ projectId: string; kind: "requirement" | "bug" } | null>(null);
   const create = createIntent?.projectId === workspaceProjectId ? createIntent.kind : null;
   useEffect(() => { setCreateIntent(null); }, [workspaceProjectId]);
   const [importing, setImporting] = useState(false);
-  const [relating, setRelating] = useState(false);
+  const [relating, setRelating] = useState<WorkItem | null>(null);
   const versionReturn = useRef<{ ref: EntityRef; mode: Mode; fullDetail: boolean; expanded: string | null;
     ancestors: EntityRef[]; temporary: LifecycleFilters | null; preferred: LifecycleFilters } | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
@@ -103,8 +107,12 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
   const list = useLifecycleItems(request, visible, refresh);
   const selected = visible && selection?.workspaceProjectId === workspaceProjectId ? selection : null;
   const detail = useLifecycleObject(selected, refresh);
+  const { pending: pendingCreation } = usePendingFeatureCreation(selected);
+  const relatingSource = relating && selected && matchesScopedLifecycleRef(relating.ref, selected) ? relating : null;
+  const liveRelationSource = relatingSource && detail.data && matchesScopedLifecycleRef(detail.data.item.ref, relatingSource.ref)
+    ? detail.data.item : null;
   const rowExpanded = Boolean(selected && mode === "list" && expandedListKey);
-  const listDetail = Boolean(selected && !host && mode === "list" && !rowExpanded);
+  const listDetail = Boolean(selected && !fromPool && !host && mode === "list" && !rowExpanded);
   const data = list.data;
   const items = data?.items ?? [];
   const plans = data?.plans ?? [];
@@ -138,6 +146,7 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
 
   useEffect(() => {
     if (!visible || !focusRequest || focusRequest.ref.workspaceProjectId !== workspaceProjectId) return;
+    setFromPool(false);
     setMode(focusRequest.fullDetail ? "list" : "graph");
     setFocusFilters({ ...DEFAULT_FILTERS, planScope: "history" });
     setExpandedListKey(null);
@@ -157,11 +166,12 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
 
   useEffect(() => {
     if (!visible) {
+      setFromPool(false);
       setCreateIntent(null);
       setFullDetail(false);
       setInitialAction(undefined);
       setImporting(false);
-      setRelating(false);
+      setRelating(null);
       return;
     }
     return () => { intent.current += 1; };
@@ -212,6 +222,7 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
 
   function clearSelection(restoreFocus: boolean) {
     intent.current += 1;
+    setFromPool(false);
     setSelection(null);
     setExpandedListKey(null);
     setOrigins([]);
@@ -286,6 +297,7 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
   const reload = () => setRefresh((value) => value + 1);
   const afterAction = () => { setInitialAction(undefined); reload(); };
   const closeDetail = () => {
+    if (fromPool) return clearSelection(false);
     intent.current += 1;
     setInitialAction(undefined);
     setFullDetail(false);
@@ -320,8 +332,9 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
     {origins.length > 0 && <button type="button" className="btn ghost small" onClick={returnToOrigin}>返回来源对象</button>}
     {detail.data && <LifecycleObjectSummary detail={detail.data} plans={plans} onOpen={host && !rowExpanded ? () => open(selected) : undefined} onSelect={selectRelated} onVersion={onOpenOriginRelease ? openOriginVersion : undefined} />}
     {detail.data?.item.ref.kind === "feature" && onInspectQuality && <button className="btn" type="button" onClick={() => onInspectQuality(detail.data!.item.ref)}>查看质量与验收</button>}
-    {detail.data && ["issue", "feature", "task"].includes(detail.data.item.ref.kind) && !readOnly && !detail.data.item.archived && <button className="btn" type="button"
-      onClick={() => setRelating(true)}>添加追溯关系</button>}
+    {detail.data && ["issue", "feature", "task"].includes(detail.data.item.ref.kind)
+      && (pendingCreation || !readOnly && !detail.data.item.archived) && <button className="btn" type="button"
+      onClick={() => setRelating(detail.data!.item)}>{pendingCreation ? "核对功能创建回执" : "添加追溯关系"}</button>}
   </> : null;
   function inspectRelation(source: EntityRef, target: EntityRef, element: HTMLElement) {
     if (source.workspaceProjectId !== workspaceProjectId || target.workspaceProjectId !== workspaceProjectId) return;
@@ -366,6 +379,10 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
           options={WORK_ITEM_MODES.map(({ id, label }) => ({ value: id, label }))}
           onChange={(next) => changeMode(next as Mode)} />
       </div>
+      {visible && !listDetail && <IssuePool key={JSON.stringify([workspaceProjectId, filters.planScope, filters.planningProjectId])}
+        root={workspaceProjectId} planScope={filters.planScope} planningProjectId={filters.planningProjectId}
+        readOnly={readOnly || !!selectedPlan?.archived} inspecting={fromPool && fullDetail}
+        open={(ref, source) => { setFromPool(true); open(ref, source); }} reload={reload} />}
       <button type="button" className="icon-btn dwl-refresh" aria-label="刷新工作项"
         data-tip="刷新工作项" onClick={reload} disabled={list.busy}><RefreshCw size={15} aria-hidden="true" /></button>
     </div>
@@ -434,7 +451,7 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
       {!data && list.busy && <WorkspaceState kind="loading" title="正在读取研发工作项" />}
       <Suspense fallback={<WorkspaceState kind="loading" title="正在加载工作项视图" />}>
         {mode === "graph" && <LifecycleGraphView request={request} center={selected} items={items} active={visible}
-          revision={refresh} readOnly={readOnly} onSelect={select} onOpen={open} onList={() => changeMode("list")} onChanged={reload}
+          revision={refresh} readOnly={readOnly} plans={plans} onSelect={select} onOpen={open} onList={() => changeMode("list")} onChanged={reload}
           onVersion={onOpenOriginRelease ? openOriginVersion : undefined} />}
         {mode === "roadmap" && <LifecycleRoadmapView request={request} active={visible} revision={refresh}
           onSelect={select} onOpen={open} onPlans={onPlans} />}
@@ -458,18 +475,23 @@ export function LifecycleWorkspace({ workspaceProjectId, workspaceProjectTitle, 
       {visible && importing && canCreate && <LifecycleImportDialog workspaceProjectId={workspaceProjectId}
         plans={selectedPlan ? [selectedPlan] : plans} allPlans={plans} open={!fullDetail} onOpenExisting={open} onClose={() => setImporting(false)} onChanged={reload} />}
     </Suspense>
-    {visible && relating && detail.data && !readOnly && <LifecycleRelationDialog source={detail.data.item}
-      onClose={() => setRelating(false)} onChanged={reload} />}
+    {visible && relatingSource && <LifecycleRelationDialog
+      source={liveRelationSource ?? relatingSource} plans={plans}
+      readOnly={readOnly || detail.busy || !liveRelationSource || liveRelationSource.archived
+        || plans.some(plan => plan.id === relatingSource.ref.planningProjectId && plan.archived)}
+      onClose={() => setRelating(null)} onChanged={reload} />}
     {selected && fullDetail && (detail.data ? <LifecycleObjectDetail key={`${lifecycleRefKey(selected)}:${initialAction ?? "detail"}`}
       detail={detail.data} workspaceProjectTitle={workspaceProjectTitle}
+      onInspectQuality={onInspectQuality}
       initialAction={selected.kind === "issue" || selected.kind === "collab_plan" ? initialAction as LifecycleActionId : undefined}
       initialMove={selected.kind === "feature" || selected.kind === "task" ? initialAction as ItemMove : undefined}
       readOnly={archived || Boolean(selectedPlan?.archived) || detail.data.item.archived}
+      featureCreationReadOnly={readOnly}
       onSource={selected.kind === "feature" ? () => { closeDetail(); onOpenFeature(detail.data!.item.ref); }
         : selected.kind === "task" ? () => { void queryTask(selected, ++intent.current); } : undefined}
       plans={plans} onOpenFeature={onOpenFeature}
-      onSelect={selectRelated} onReturn={origins.length ? returnToOrigin : create || importing ? closeDetail : undefined}
-      returnLabel={origins.length ? "返回来源对象" : create ? "返回查重预览" : importing ? "返回导入预览" : undefined}
+      onSelect={selectRelated} onReturn={origins.length ? returnToOrigin : fromPool || create || importing ? closeDetail : undefined}
+      returnLabel={origins.length ? "返回来源对象" : fromPool ? "返回需求池与 Bug" : create ? "返回查重预览" : importing ? "返回导入预览" : undefined}
       onClose={closeDetail} onChanged={afterAction} onVersion={onOpenOriginRelease ? openOriginVersion : undefined} /> :
       <Dialog open title="工作项详情" onClose={closeDetail}>{summary}</Dialog>)}
   </section>;

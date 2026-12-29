@@ -240,3 +240,44 @@ describe("SectionNavigation（vertical）", () => {
     );
   });
 });
+
+it("纵向入口重建不抢用户滚动；真正选中项、位置、轨道方向变化才重新定位", () => {
+  const reveal = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+    // 模拟原生定位对当前实际 DOM 滚动容器的影响；只在真实 effect 调用时改变滚动位置。
+    const host = this.closest<HTMLElement>("[data-test-scroll-host]");
+    if (host) host.scrollTop = (this as HTMLElement).dataset.navItem === "true" ? 40 : 0;
+  });
+  try {
+    const onSelect = vi.fn();
+    const content = (items: SectionNavItem[], activeId: string, orientation: "vertical" | "horizontal" = "vertical") =>
+      <div data-test-scroll-host=""><SectionNavigation items={items} activeId={activeId} onSelect={onSelect}
+        orientation={orientation} aria-label="侧栏导航" /></div>;
+    const { rerender } = render(content(ITEMS, "overview"));
+    const host = screen.getByRole("navigation").parentElement!;
+    expect(host.scrollTop).toBe(40);
+    const before = reveal.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    host.scrollTop = 160;
+
+    rerender(content(ITEMS.map(item => ({ ...item })), "overview"));
+    expect(reveal).toHaveBeenCalledTimes(before);
+    expect(host.scrollTop).toBe(160);
+
+    rerender(content(ITEMS.map(item => ({ ...item })), "items"));
+    expect(reveal).toHaveBeenCalledTimes(before + 1);
+    expect(reveal.mock.contexts.at(-1)).toBe(screen.getByRole("button", { name: "开发事项" }));
+    expect(host.scrollTop).toBe(40);
+
+    host.scrollTop = 160;
+    rerender(content([ITEMS[1], ITEMS[0], ...ITEMS.slice(2)], "items"));
+    expect(reveal).toHaveBeenCalledTimes(before + 2);
+    expect(host.scrollTop).toBe(40);
+
+    rerender(content(ITEMS, "overview", "horizontal"));
+    const horizontalCalls = reveal.mock.calls.length;
+    rerender(content(ITEMS, "overview", "vertical"));
+    expect(reveal).toHaveBeenCalledTimes(horizontalCalls + 1);
+    expect(screen.getByRole("button", { name: "概览" }).getAttribute("aria-current")).toBe("page");
+    expect(onSelect).not.toHaveBeenCalled();
+  } finally { reveal.mockRestore(); }
+});

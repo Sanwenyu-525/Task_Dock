@@ -1,4 +1,4 @@
 interface:
   display_name: "Task Dock 功能验收"
   short_description: "按业务链路与证据分层验收功能"
-  default_prompt: "使用 $taskdock-acceptance 验收当前 task_dock 功能，按需求到证据的链路区分实现状态，输出 P0–P3 与四态结论；纯视觉或常驻资源问题转用对应专项 Skill。"
+  default_prompt: "使用 $taskdock-acceptance 核查指定功能与回归，按实际范围简报结论、环境、证据和限制。"

@@ -59,6 +59,27 @@ describe("normalizeAnnotationExcerpt / normalizeAnnotationNote", () => {
     expect(normalizeAnnotationExcerpt(long)).toHaveLength(ANNOTATION_EXCERPT_MAX);
   });
 
+  it("never cuts a supplementary character in the excerpt used for UTF-8 anchoring", () => {
+    const prefix = "甲".repeat(119);
+    for (const scalar of ["𠮷", "🌊"]) {
+      const split = prefix + scalar + "尾";
+      const fits = prefix.slice(1) + scalar;
+      expect(normalizeAnnotationExcerpt(split)).toBe(prefix);
+      expect(joinSentenceTexts([split], undefined, 120)).toBe(prefix);
+      expect(normalizeAnnotationExcerpt(fits + "尾")).toBe(fits);
+      expect(joinSentenceTexts([fits + "尾"], undefined, 120)).toBe(fits);
+      expect(normalizeAnnotationExcerpt("a".repeat(120) + scalar)).toBe("a".repeat(120));
+    }
+  });
+
+  it("clips oversized legacy note previews without mutating the archived text or splitting a character", () => {
+    const note = "甲".repeat(499) + "𠮷";
+    const raw = {p: {c: {"0": {excerpt: "正文", note, savedAt: 1}}}};
+    expect(normalizeNovelAnnotations(raw).p.c["0"].note).toBe("甲".repeat(499));
+    expect(raw.p.c["0"].note).toBe(note);
+    expect(normalizeAnnotationNote(note)).toBe(note); // writes must still reject oversize
+  });
+
   it("想法：换行统一 \\n 并 trim；不截断（写入校验负责拦截超限）", () => {
     expect(normalizeAnnotationNote("  第一行\r\n第二行\r第三行  ")).toBe("第一行\n第二行\n第三行");
     expect(normalizeAnnotationNote(null)).toBe("");
@@ -229,6 +250,20 @@ describe("upsertNovelAnnotation / removeNovelAnnotation / count", () => {
     expect(map["p-2"]["c-9"]["1"].excerpt).toBe("丁");
     map = removeNovelAnnotation(map, "p-2", "c-9", 1);
     expect(map).toEqual({});
+  });
+});
+
+describe("scoped edit version and legacy record isolation",()=>{
+  it("keeps verified scoped versions through reader normalization/list, never grants legacy a scoped version",()=>{
+    const id="00000000-0000-4000-8000-000000000001", version="a".repeat(64);
+    const synced={id,sourceBinding:"source",scopedRecordVersion:version,savedAt:10,note:"批注",excerpt:"原文"};
+    const raw={p:{c:{"0":synced,[`0|${id}`]:synced}}};
+    const map=normalizeNovelAnnotations(raw,undefined,true,true);
+    expect(map.p.c["0"].scopedRecordVersion).toBeUndefined();
+    expect(map.p.c["0"].localRecordVersion).toMatch(/^[0-9a-f]{64}$/);
+    expect(map.p.c[`0|${id}`].scopedRecordVersion).toBe(version);
+    expect(listNovelBookAnnotations(map,"p",[{id:"c",title:"章"}],{})[1].scopedRecordVersion).toBe(version);
+    expect(normalizeNovelAnnotations(raw).p.c[`0|${id}`]).toBeUndefined();
   });
 });
 

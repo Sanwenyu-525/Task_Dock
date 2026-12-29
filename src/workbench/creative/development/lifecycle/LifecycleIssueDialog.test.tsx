@@ -64,6 +64,7 @@ async function check() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks();
   api.previewLifecycleIssue.mockImplementation(async (_root: string, planId: string, input: IssueInput) =>
     preview([], { planningProjectId: planId, scope: { ...preview().scope, kind: input.kind } }));
@@ -72,6 +73,145 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("开发空间工作项先查重再明确创建", () => {
+  it("切换项目或重开恢复最后一次编辑；取消只撤销本次修改，删除后不复活", async () => {
+    const first = renderDialog();
+    fill("隔离的草稿");
+    first.rerender(<LifecycleIssueDialog {...first.props} workspaceProjectId="root-b" />);
+    expect(screen.getByLabelText("标题")).toHaveProperty("value", "");
+    fill("另一个项目");
+    first.rerender(<LifecycleIssueDialog {...first.props} />);
+    expect(screen.getByLabelText("标题")).toHaveProperty("value", "隔离的草稿");
+    fill("不要保留");
+    fireEvent.click(screen.getByText("取消"));
+    first.unmount();
+    const next = renderDialog();
+    expect(screen.getByLabelText("标题")).toHaveProperty("value", "隔离的草稿");
+    fireEvent.click(screen.getByText("移除本机草稿并保留表单"));
+    next.unmount();
+    const empty = renderDialog();
+    expect(screen.getByLabelText("标题")).toHaveProperty("value", "");
+    empty.unmount();
+    renderDialog({ workspaceProjectId: "root-b" });
+    expect(screen.getByLabelText("标题")).toHaveProperty("value", "另一个项目");
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+  });
+
+  it("普通 Bug 在创建回执丢失后重启，只能重新查重并确认同一请求", async () => {
+    const first = renderDialog({ bug: true });
+    api.createLifecycleIssue.mockRejectedValueOnce(new Error("回执丢失"))
+      .mockResolvedValueOnce({ issue: { ...issue(), kind: "bug" }, duplicateCandidates: [], idempotentReplay: true });
+    fill("重启恢复 Bug");
+    fireEvent.change(screen.getByLabelText(/复现步骤/), { target: { value: "打开\n导出" } });
+    fireEvent.click(await check());
+    await screen.findByText("回执丢失");
+    const key = 'development.intake.v1.["root-a",true]';
+    expect(localStorage.getItem(key)).not.toContain("previewToken");
+    first.unmount();
+    const second = renderDialog({ bug: true });
+    expect(screen.getByText(/上次创建结果待核对/)).toBeTruthy();
+    expect(screen.getByLabelText(/复现步骤/)).toHaveProperty("value", "打开\n导出");
+    expect(api.createLifecycleIssue).toHaveBeenCalledTimes(1);
+    fireEvent.click(await check());
+    await waitFor(() => expect(second.props.onCreated).toHaveBeenCalledOnce());
+    expect(api.createLifecycleIssue.mock.calls[1][2]).toEqual(api.createLifecycleIssue.mock.calls[0][2]);
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("另一个窗口更新草稿后，旧表单不能覆盖草稿或发出创建请求", async () => {
+    renderDialog();
+    fill();
+    const submit = await check();
+    const key = 'development.intake.v1.["root-a",false]';
+    localStorage.setItem(key, "其他窗口副本");
+    fireEvent.click(submit);
+    await screen.findByText(/另一窗口已更新/);
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe("其他窗口副本");
+  });
+
+  it("存储异常时保留输入，恢复存储后可重试，不发送缺少恢复记录的创建请求", async () => {
+    renderDialog();
+    const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    try {
+      fill("保存失败");
+      expect(screen.getByText(/无法更新本机草稿/)).toBeTruthy();
+      fireEvent.click(await check());
+      expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+    } finally { fail.mockRestore(); }
+    fireEvent.click(screen.getByText("返回继续编辑"));
+    expect(screen.getByLabelText("标题")).toHaveProperty("value", "保存失败");
+    fireEvent.click(screen.getByText("保存草稿并关闭"));
+    expect(localStorage.getItem('development.intake.v1.["root-a",false]')).toContain("保存失败");
+  });
+  it("截图来源创建回包丢失，重新打开仍复用原 clientRequestId", async () => {
+    const sourceDraftKey = "screenshot-doc-7";
+    const stored = "development.intake.source.v1." + JSON.stringify(["root-a", true, sourceDraftKey]);
+    localStorage.removeItem(stored);
+    const opts = { bug: true, sourceDraftKey, sourceKey: sourceDraftKey };
+    api.createLifecycleIssue.mockRejectedValueOnce(new Error("返回超时"))
+      .mockResolvedValueOnce({ issue: { ...issue(), kind: "bug" }, duplicateCandidates: [], idempotentReplay: true });
+    const first = renderDialog(opts);
+    fill("截图反馈：定位错误");
+    fireEvent.click(await check());
+    await screen.findByRole("alert");
+    const original = api.createLifecycleIssue.mock.calls[0][2].clientRequestId;
+    expect(JSON.parse(localStorage.getItem(stored) || "{}").requestId).toBe(original);
+    first.unmount();
+    const second = renderDialog(opts);
+    expect(screen.getByDisplayValue("截图反馈：定位错误")).toBeTruthy();
+    const submit = await check();
+    expect(api.previewLifecycleIssue.mock.calls.at(-1)?.[2].clientRequestId).toBe(original);
+    fireEvent.click(submit);
+    await waitFor(() => expect(second.props.onCreated).toHaveBeenCalledOnce());
+    expect(api.createLifecycleIssue.mock.calls[1][2].clientRequestId).toBe(original);
+    expect(localStorage.getItem(stored)).toBeNull();
+  });
+
+  it("本机草稿按项目和类型隔离，恢复后仍需重新查重，成功后移除", async () => {
+    const first = renderDialog();
+    fill("批量导出用户记录");
+    await check();
+    const original = api.previewLifecycleIssue.mock.calls[0][2].clientRequestId;
+    fireEvent.click(screen.getByRole("button", { name: "返回继续编辑" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿并关闭" }));
+    expect(first.props.onClose).toHaveBeenCalledOnce();
+    first.unmount();
+    for (const other of [{ bug: true }, { workspaceProjectId: "other" }]) {
+      const dialog = renderDialog(other);
+      expect(screen.queryByDisplayValue("批量导出用户记录")).toBeNull();
+      dialog.unmount();
+    }
+    const restored = renderDialog({ preferredPlanId: "plan-b" });
+    expect(screen.getByDisplayValue("批量导出用户记录")).toBeTruthy();
+    expect(screen.getByDisplayValue("保留 UTF-8 文件名")).toBeTruthy();
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+    const confirm = await check();
+    expect(api.previewLifecycleIssue).toHaveBeenLastCalledWith("root-a", "plan-a", expect.objectContaining({ clientRequestId: original }));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(restored.props.onCreated).toHaveBeenCalledOnce());
+    restored.unmount();
+    renderDialog();
+    expect(screen.queryByDisplayValue("批量导出用户记录")).toBeNull();
+  });
+
+  it("Bug 超限时保留全部资料，缩减到上限后再查重，版本号和命令不丢失", async () => {
+    renderDialog({ bug: true });
+    fill();
+    const steps = ["1.2.3 版本启动失败", "--verbose", ...Array.from({ length: 29 }, (_, i) => "步骤" + i)];
+    const files = Array.from({ length: 51 }, (_, i) => "file-" + i);
+    const change = (name: RegExp, value: string) => fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+    change(/复现步骤/, steps.join("\n"));
+    change(/关联文件/, files.join(","));
+    expect(screen.getByRole("alert").textContent).toMatch(/31 条.*51 个/);
+    expect((screen.getByRole("textbox", { name: /复现步骤/ }) as HTMLTextAreaElement).value).toBe(steps.join("\n"));
+    fireEvent.click(screen.getByRole("button", { name: /^检查相似/ }));
+    expect(api.previewLifecycleIssue).not.toHaveBeenCalled();
+    change(/复现步骤/, steps.slice(0, 30).join("\n"));
+    change(/关联文件/, files.slice(0, 50).join(","));
+    await check();
+    expect(api.previewLifecycleIssue.mock.calls[0][2]).toMatchObject({ reproSteps: steps.slice(0, 30), relatedFiles: files.slice(0, 50) });
+  });
+
   it("标题为空或尚未预览时不能创建，填写表单也不会自动发送写请求", () => {
     renderDialog();
     const inspect = screen.getByRole("button", { name: /^检查相似/ }) as HTMLButtonElement;
@@ -182,12 +322,14 @@ describe("开发空间工作项先查重再明确创建", () => {
   it("返回继续编辑保留 Bug 的标题、描述、验收与复现信息", async () => {
     renderDialog({ bug: true });
     const values = { "标题": "中文文件名乱码", "描述": "导出后无法读取", "验收要求": "导出内容正确",
+      "负责人": "小李", "影响范围": "所有中文路径",
       "复现步骤（每行一步）": "1. 选择中文文件\n2. 导出", "预期结果": "中文正常", "实际结果": "乱码",
       "环境": "Windows 11", "关联文件（逗号或换行分隔）": "export.ts, report.ts" };
     for (const [name, value] of Object.entries(values)) {
       fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
     }
     await check();
+    expect(api.previewLifecycleIssue.mock.calls[0][2]).toMatchObject({ assignee: "小李", impact: "所有中文路径" });
     fireEvent.click(screen.getByRole("button", { name: "返回继续编辑" }));
     for (const [name, value] of Object.entries(values)) {
       expect(screen.getByRole("textbox", { name })).toHaveProperty("value", value);
@@ -262,6 +404,7 @@ describe("开发空间工作项先查重再明确创建", () => {
   });
 
   it.each([false, true])("需求/Bug（bug=%s）仅明确点击创建才携带预览确认写入", async (bug) => {
+    api.createLifecycleIssue.mockResolvedValue({ issue: { ...issue(), kind: bug ? "bug" : "feature" }, duplicateCandidates: [], idempotentReplay: false });
     const { props } = renderDialog({ bug });
     fill();
     const confirm = await check();
@@ -668,5 +811,87 @@ describe("开发工作项创建前的重复检查", () => {
     expect(api.createLifecycleIssue.mock.calls[1][3]).toMatchObject({ previewToken: "fresh-preview", confirmed: true });
     expect(api.createLifecycleIssue.mock.calls[0][2].clientRequestId)
       .not.toBe(api.createLifecycleIssue.mock.calls[1][2].clientRequestId);
+  });
+});
+
+describe("截图来源的联合明确确认",()=>{
+  const sourceDraftKey="screenshot-combined-7";
+  const storageKey="development.intake.source.v1."+JSON.stringify(["root-a",true,sourceDraftKey]);
+  const digest="b".repeat(64);
+  function setupScreenshot(overrides:Partial<Props>={}){
+    api.previewLifecycleIssue.mockImplementation(async (_root:string,planId:string,input:IssueInput)=>
+      preview([],{planningProjectId:planId,inputDigest:digest,scope:{...preview().scope,kind:input.kind}}));
+    const beforeCreate=vi.fn(async()=>{}),onCreated=vi.fn(()=>true);
+    const opts={bug:true,sourceDraftKey,sourceKey:sourceDraftKey,screenshotFix:{beforeCreate,onCreated}};
+    return {...renderDialog({...opts,...overrides}),beforeCreate,onCreated};
+  }
+  async function checkedScreenshot(){
+    fireEvent.click(screen.getByRole("button",{name:"检查相似 Bug"}));
+    return screen.findByRole("button",{name:"登记并生成修复任务"});
+  }
+  it("仅截图来源显示联合主操作，先保存原草稿再核验元数据，然后实际创建",async()=>{
+    localStorage.removeItem(storageKey);
+    const before=vi.fn(async(context:{clientRequestId:string;inputDigest:string})=>{
+      const stored=JSON.parse(localStorage.getItem(storageKey)!);
+      expect(stored.requestId).toBe(context.clientRequestId);
+      expect(context.inputDigest).toBe(digest);
+      expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+    });
+    const completed=vi.fn(()=>true);
+    const events=setupScreenshot({screenshotFix:{beforeCreate:before,onCreated:completed}});
+    api.createLifecycleIssue.mockResolvedValue({issue:{...issue(),kind:"bug"},duplicateCandidates:[],idempotentReplay:false});
+    fill("截图反馈缺陷");
+    const submit=await checkedScreenshot();
+    expect(submit.className).toContain("primary");
+    expect(screen.getByRole("button",{name:"确认创建 Bug"}).className).not.toContain("primary");
+    fireEvent.click(submit);
+    await waitFor(()=>expect(completed).toHaveBeenCalledTimes(1));
+    expect(before).toHaveBeenCalledTimes(1);
+    const [ref,context]=completed.mock.calls[0] as never as [unknown,{issueRevision:number;idempotentReplay:boolean;clientRequestId:string;inputDigest:string}];
+    expect(ref).toEqual({workspaceProjectId:"root-a",planningProjectId:"plan-a",kind:"issue",id:"created-a"});
+    expect(context).toMatchObject({issueRevision:1,idempotentReplay:false,inputDigest:digest});
+    expect(events.props.onCreated).not.toHaveBeenCalled();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+  it("前置持久化核验失败绝不创建 Bug，已保存原 intake 可继续核对",async()=>{
+    localStorage.removeItem(storageKey);
+    const before=vi.fn(async()=>{throw new Error("原操作无法持久保存");});
+    setupScreenshot({screenshotFix:{beforeCreate:before,onCreated:vi.fn(()=>true)}});
+    fill("截图反馈缺陷");
+    fireEvent.click(await checkedScreenshot());
+    expect(await screen.findByText("原操作无法持久保存")).toBeTruthy();
+    expect(localStorage.getItem(storageKey)).not.toBeNull();
+    expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+    localStorage.removeItem(storageKey);
+  });
+  it("已打开的普通确认在发送前发现新的联合登记时不创建 Bug",async()=>{
+    localStorage.removeItem(storageKey);
+    const guard=vi.fn(()=>{throw new Error("已有原截图登记");});
+    setupScreenshot({screenshotFix:{beforeCreate:vi.fn(async()=>{}),beforePlainCreate:guard,onCreated:vi.fn(()=>true)}});
+    fill("截图反馈缺陷"); await checkedScreenshot();
+    fireEvent.click(screen.getByRole("button",{name:"确认创建 Bug"}));
+    expect(await screen.findByText("已有原截图登记")).toBeTruthy();
+    expect(guard).toHaveBeenCalledTimes(1); expect(api.createLifecycleIssue).not.toHaveBeenCalled();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+  it("Bug 回执未持久保存后重开仅允许原联合请求，锁定编辑和普通按钮",async()=>{
+    localStorage.removeItem(storageKey);
+    const before=vi.fn(async()=>{}),completed=vi.fn(()=>false);
+    setupScreenshot({screenshotFix:{beforeCreate:before,onCreated:completed}});
+    api.createLifecycleIssue.mockResolvedValue({issue:{...issue(),kind:"bug"},duplicateCandidates:[],idempotentReplay:false});
+    fill("截图反馈缺陷");fireEvent.click(await checkedScreenshot());
+    await waitFor(()=>expect(completed).toHaveBeenCalledTimes(1));
+    const persisted=JSON.parse(localStorage.getItem(storageKey)!);
+    expect(persisted.requestId).toBeTruthy();cleanup();
+    const recovered=vi.fn(()=>true);
+    setupScreenshot({screenshotFix:{lockedRequestId:persisted.requestId,beforeCreate:before,onCreated:recovered}});
+    expect(screen.getByRole("textbox",{name:"标题"}).matches(":disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button",{name:"检查相似 Bug"}));
+    const retry=await screen.findByRole("button",{name:"核对并重试原登记"});
+    expect(screen.queryByRole("button",{name:"确认创建 Bug"})).toBeNull();
+    api.createLifecycleIssue.mockResolvedValue({issue:{...issue(),kind:"bug"},duplicateCandidates:[],idempotentReplay:true});
+    fireEvent.click(retry);await waitFor(()=>expect(recovered).toHaveBeenCalledTimes(1));
+    expect(api.createLifecycleIssue.mock.calls[1][2].clientRequestId).toBe(persisted.requestId);
+    expect(localStorage.getItem(storageKey)).toBeNull();
   });
 });

@@ -829,3 +829,94 @@ fn outline_node_can_be_linked_to_event_and_scene() {
     .unwrap();
     assert_eq!(links.len(), 1);
 }
+
+#[test]
+fn event_and_scene_link_saves_preserve_notes_identity_and_reject_conflicting_duplicates() {
+    let db = memdb();
+    let project = novel_project(&db, "Stable references");
+    let chapter = make_chapter(&db, &project.id, "Chapter");
+    let event = timeline_event_save_impl(&db, &project.id, None, event_draft("Event", "unknown")).unwrap();
+    let scene = scene_save_impl(&db, &project.id, None, scene_draft(&chapter, "Scene", 0)).unwrap();
+    insert_character(&db, &project.id, "link-char-a", "Character A");
+    insert_character(&db, &project.id, "link-char-b", "Character B");
+    let event_link = |id: &str, role: &str, note: &str| NovelEventLinkDraft {
+        entity_type: "character".into(), entity_id: id.into(), role: role.into(), note: note.into(),
+    };
+    let scene_link = |id: &str, role: &str, note: &str| NovelSceneLinkDraft {
+        entity_type: "character".into(), entity_id: id.into(), role: role.into(), note: note.into(),
+    };
+    let saved = timeline_event_links_set_impl(&db, &project.id, &event.id,
+        vec![event_link("link-char-a", "lead", "original"), event_link("link-char-b", "ally", "kept")]).unwrap();
+    let first_id = saved.iter().find(|link| link.entity_id == "link-char-a").unwrap().id.clone();
+    let first_at = saved.iter().find(|link| link.id == first_id).unwrap().created_at.clone();
+    // Editing one matching key must not replace its identity or timestamp.
+    let edited = timeline_event_links_set_impl(&db, &project.id, &event.id,
+        vec![event_link("link-char-a", "lead", "updated"), event_link("link-char-a", "lead", "updated")]).unwrap();
+    assert_eq!(edited.len(), 1);
+    assert_eq!(edited[0].id, first_id);
+    assert_eq!(edited[0].created_at, first_at);
+    assert_eq!(edited[0].note, "updated");
+    let event_state = serde_json::to_value(timeline_snapshot_impl(&db, &project.id).unwrap()).unwrap();
+    assert!(matches!(timeline_event_links_set_impl(&db, &project.id, &event.id,
+        vec![event_link("link-char-a", "lead", "draft 1"), event_link("link-char-a", "ally", "draft 2")]), Err(AppError::Validation(_))));
+    assert_eq!(serde_json::to_value(timeline_snapshot_impl(&db, &project.id).unwrap()).unwrap(), event_state);
+
+    let saved_scene = scene_links_set_impl(&db, &project.id, &scene.id,
+        vec![scene_link("link-char-a", "lead", "original")]).unwrap();
+    let duplicates = scene_links_set_impl(&db, &project.id, &scene.id,
+        vec![scene_link("link-char-a", "lead", "updated"), scene_link("link-char-a", "lead", "updated")]).unwrap();
+    assert_eq!(duplicates.len(), 1);
+    assert_eq!(duplicates[0].id, saved_scene[0].id);
+    assert_eq!(duplicates[0].note, "updated");
+    let scene_state = serde_json::to_value(scene_planning_snapshot_impl(&db, &project.id).unwrap()).unwrap();
+    assert!(matches!(scene_links_set_impl(&db, &project.id, &scene.id,
+        vec![scene_link("link-char-a", "lead", "draft 1"), scene_link("link-char-a", "lead", "draft 2")]), Err(AppError::Validation(_))));
+    assert_eq!(serde_json::to_value(scene_planning_snapshot_impl(&db, &project.id).unwrap()).unwrap(), scene_state);
+}
+#[test]
+fn changing_event_time_kind_requires_consistent_fields_and_clears_obsolete_anchor_explicitly() {
+    let db = memdb();
+    let project = novel_project(&db, "Time kind transition");
+    let anchor = timeline_event_save_impl(&db, &project.id, None, event_draft("Anchor", "absolute")).unwrap();
+    let mut relative = event_draft("Dependent", "unknown");
+    relative.time_kind = "relative".into();
+    relative.time_precision = "day".into();
+    relative.relative_anchor_event_id = Some(anchor.id.clone());
+    relative.relative_offset = "two days later".into();
+    let follower = timeline_event_save_impl(&db, &project.id, None, relative.clone()).unwrap();
+    let snapshot = || serde_json::to_value(timeline_snapshot_impl(&db, &project.id).unwrap()).unwrap();
+    let before = snapshot();
+    for kind in ["absolute", "interval"] {
+        let mut dirty = event_draft("Dependent", kind);
+        dirty.relative_anchor_event_id = Some(anchor.id.clone());
+        dirty.relative_offset = "two days later".into();
+        assert!(matches!(timeline_event_save_impl(&db, &project.id, Some(follower.id.clone()), dirty), Err(AppError::Validation(_))));
+        assert_eq!(snapshot(), before);
+    }
+    // Legacy contradictory rows must still be readable. Do not migrate or
+    // silently rewrite author's stored data during a list/read operation.
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE novel_timeline_events SET time_kind='absolute',start_value='new date' WHERE id=?1", [&follower.id])?;
+        Ok(())
+    }).unwrap();
+    let legacy = timeline_snapshot_impl(&db, &project.id).unwrap();
+    let legacy_follower = legacy.events.iter().find(|item| item.id == follower.id).unwrap();
+    assert_eq!(legacy_follower.time_kind, "absolute");
+    assert_eq!(legacy_follower.relative_anchor_event_id.as_deref(), Some(anchor.id.as_str()));
+    let corrected = timeline_event_save_impl(&db, &project.id, Some(follower.id.clone()), event_draft("Dependent", "absolute")).unwrap();
+    assert!(corrected.relative_anchor_event_id.is_none());
+    assert!(corrected.relative_offset.is_empty());
+    timeline_event_delete_impl(&db, &project.id, &anchor.id).unwrap();
+
+    let next_anchor = timeline_event_save_impl(&db, &project.id, None, event_draft("Next anchor", "absolute")).unwrap();
+    relative.relative_anchor_event_id = Some(next_anchor.id.clone());
+    let before_relative = snapshot();
+    let mut dirty_relative = relative.clone();
+    dirty_relative.start_value = "old absolute date".into();
+    assert!(timeline_event_save_impl(&db, &project.id, Some(follower.id.clone()), dirty_relative).is_err());
+    assert_eq!(snapshot(), before_relative);
+    let saved = timeline_event_save_impl(&db, &project.id, Some(follower.id), relative).unwrap();
+    assert_eq!(saved.relative_anchor_event_id.as_deref(), Some(next_anchor.id.as_str()));
+    assert!(saved.start_value.is_empty());
+    assert!(timeline_event_delete_impl(&db, &project.id, &next_anchor.id).is_err());
+}

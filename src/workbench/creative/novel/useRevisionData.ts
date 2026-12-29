@@ -5,8 +5,25 @@ import type { NovelReviewSnapshot, NovelManuscriptRevisionList, NovelRevisionDif
 import { errorText } from "./shared";
 import { readNovelDirectory } from "./readNovelDirectory";
 
+// Window-session navigation only. Keep bounded, project-scoped IDs/fingerprints;
+// never retain private manuscript text, rendered diffs, or pending operations.
+type SnapshotRef = { id: string; hash: string };
+type RevisionView = { chapter: string; before: SnapshotRef | null; after: SnapshotRef | null };
+const recentViews = new Map<string, RevisionView>();
+function rememberView(project: string, view: RevisionView) {
+  recentViews.delete(project);
+  recentViews.set(project, view);
+  if (recentViews.size > 12) recentViews.delete(recentViews.keys().next().value!);
+}
+
 /** 修订读取按项目/章节代次失效；正文仅在选定版本后预览或计算 diff。 */
-export function useRevisionData(projectId: string) {
+export function useRevisionData(projectId: string, explicitNavigation = false) {
+  const resume = useRef<{project: string; view: RevisionView | null} | null>(null);
+  if (resume.current?.project !== projectId) {
+    resume.current = { project: projectId, view: recentViews.get(projectId) ?? null };
+  }
+  // A deep link takes priority even when it arrives during the directory/list read.
+  if (explicitNavigation) resume.current.view = null;
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
   const [volumes, setVolumes] = useState<Awaited<ReturnType<typeof novelVolumeList>>["volumes"]>([]);
   const [snapshot, setSnapshot] = useState<NovelReviewSnapshot | null>(null);
@@ -65,7 +82,10 @@ export function useRevisionData(projectId: string) {
       setVolumes(directory.volumes);
       setSnapshot(reviewResult);
       setInitialLoaded(true);
-      setChapterId((current) => directory.chapters.some((chapter) => chapter.id === current) ? current : directory.chapters[0]?.id ?? "");
+      const lastChapter = resume.current?.view?.chapter;
+      setChapterId((current) => directory.chapters.some((chapter) => chapter.id === current) ? current
+        : directory.chapters.find(chapter => chapter.projectId === projectId && chapter.id === lastChapter)?.id
+          ?? directory.chapters[0]?.id ?? "");
       setLoadError(null);
     } catch (error) {
       if (projectCurrent() && token === initialSeq.current) setLoadError(errorText(error));
@@ -80,7 +100,17 @@ export function useRevisionData(projectId: string) {
     try {
       const result = await novelManuscriptRevisionList(projectId, chapter);
       if (!chapterCurrent() || token !== listSeq.current) return;
+      if (result.chapter.id !== chapter || result.revisions.some(row => row.projectId !== projectId || row.chapterId !== chapter)) {
+        throw new Error("版本列表与所选章节不一致，请刷新。");
+      }
+      const last = resume.current?.view;
+      if (resume.current) resume.current.view = null;
       setList(result); setLoadError(null);
+      const exists = (ref: SnapshotRef) => result.revisions.some(row => row.id === ref.id && row.contentSha256 === ref.hash);
+      if (!keepId && last?.chapter === chapter && last.before && exists(last.before) && (!last.after || exists(last.after))) {
+        setSelectedId(last.before.id); setCompareId(last.after?.id ?? null); return;
+      }
+      setCompareId(current => current && result.revisions.some(row => row.id === current) ? current : null);
       setSelectedId(keepId && result.revisions.some((revision) => revision.id === keepId) ? keepId : result.revisions[0]?.id ?? null);
     } catch (error) {
       if (!chapterCurrent() || token !== listSeq.current) return;
@@ -102,6 +132,17 @@ export function useRevisionData(projectId: string) {
     if (!scopeReady) return;
     void loadVersions(chapterId);
   }, [chapterId, loadVersions, scopeReady]);
+
+  // Record only a fully resolved current chapter/version pair; an unloaded list,
+  // a pending deep link or an obsolete selection must not replace the last view.
+  useEffect(() => {
+    if (!scopeReady || !list || resume.current?.view || explicitNavigation) return;
+    const other = compareId ? list.revisions.find(row => row.id === compareId) : undefined;
+    if ((list.revisions.length && !selected) || (compareId && !other)) return;
+    rememberView(projectId, { chapter: chapterId,
+      before: selected ? {id: selected.id, hash: selected.contentSha256} : null,
+      after: other ? {id: other.id, hash: other.contentSha256} : null });
+  }, [projectId, scopeReady, list, chapterId, selected, compareId, explicitNavigation]);
 
   useEffect(() => {
     const token = ++diffSeq.current;

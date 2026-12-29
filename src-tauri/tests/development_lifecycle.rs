@@ -22,6 +22,8 @@ mod capability_gaps;
 mod capability_links;
 #[path = "development_lifecycle/delivery.rs"]
 mod delivery;
+#[path = "development_lifecycle/monitor.rs"]
+mod monitor;
 #[path = "development_lifecycle/detail.rs"]
 mod detail;
 #[path = "development_lifecycle/evidence_detail.rs"]
@@ -34,10 +36,16 @@ mod feature_task_create;
 mod git_review;
 #[path = "development_lifecycle/intake.rs"]
 mod intake;
+#[path = "development_lifecycle/issue_pool.rs"]
+mod issue_pool;
+#[path = "development_lifecycle/issue_work.rs"]
+mod issue_work;
 #[path = "development_lifecycle/ipc.rs"]
 mod ipc;
 #[path = "development_lifecycle/item_operations.rs"]
 mod item_operations;
+#[path = "development_lifecycle/task_context_projection.rs"]
+mod task_context_projection;
 #[path = "development_lifecycle/item_link.rs"]
 mod item_link;
 #[path = "development_lifecycle/item_quality.rs"]
@@ -50,6 +58,10 @@ mod relations;
 mod release_candidates;
 #[path = "development_lifecycle/requirement_trace.rs"]
 mod requirement_trace;
+#[path = "development_lifecycle/requirement_close.rs"]
+mod requirement_close;
+#[path = "development_lifecycle/schedule.rs"]
+mod schedule;
 #[path = "development_lifecycle/task_execution.rs"]
 mod task_execution;
 #[path = "development_lifecycle/triage.rs"]

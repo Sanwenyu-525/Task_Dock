@@ -7,11 +7,16 @@ use rusqlite::{params, params_from_iter, types::Value};
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::State;
+pub mod impact;
+mod schedule;
+pub use schedule::{save, ScheduleInput};
 
 #[derive(Serialize, Clone)]
 pub struct Dependency {
     pub id: String,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +28,7 @@ pub struct RoadmapRow {
     pub start_at: Option<String>,
     pub due_at: Option<String>,
     pub depends_on: Vec<Dependency>,
+    pub schedule_revision: Option<i64>,
 }
 #[derive(Serialize)]
 pub struct Roadmap {
@@ -55,10 +61,13 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
     ));
     let limit = request.limit.unwrap_or(200).clamp(1, 500) as usize;
     let cte = format!("{}, schedule AS (
-          SELECT id,kind,title,plan_id,NULL AS start_at,NULLIF(due_at,'') AS due_at,status,CAST(priority AS TEXT) AS priority FROM work_items WHERE kind IN ('feature','task')
-          UNION ALL SELECT m.id,m.kind,m.name,p.id,CASE WHEN m.kind='phase' THEN NULLIF(m.start_date,'') END,NULLIF(m.target_date,''),NULL,NULL
+          SELECT w.id,w.kind,w.title,w.plan_id,s.start_at,NULLIF(w.due_at,'') AS due_at,w.status,CAST(w.priority AS TEXT) AS priority,
+            CASE WHEN NOT w.archived AND (w.kind='feature' OR w.task_can_move) THEN COALESCE(s.revision,0) END AS schedule_revision
+          FROM work_items w LEFT JOIN development_schedules s ON s.workspace_project_id=?1 AND s.kind=w.kind AND s.item_id=w.id
+          WHERE w.kind IN ('feature','task')
+          UNION ALL SELECT m.id,m.kind,m.name,p.id,CASE WHEN m.kind='phase' THEN NULLIF(m.start_date,'') END,NULLIF(m.target_date,''),NULL,NULL,NULL
           FROM planning_milestones m JOIN selected_plans p ON p.id=m.project_id
-        ) SELECT id,kind,title,plan_id,start_at,due_at,count(*) OVER() FROM schedule
+        ) SELECT id,kind,title,plan_id,start_at,due_at,count(*) OVER(),schedule_revision FROM schedule
           WHERE (?4='' OR kind=?4) AND (?5='' OR instr(lower(title),lower(?5))>0)
             AND (?6='' OR status=?6 OR kind||':'||status=?6)
             AND (?7='' OR priority=?7 OR kind||':'||priority=?7)
@@ -77,6 +86,7 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
             start_at: r.get(4)?,
             due_at: r.get(5)?,
             depends_on: Vec::new(),
+            schedule_revision: if scope.read_only { None } else { r.get(7)? },
         });
     }
     drop(cursor);
@@ -107,6 +117,7 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
                 Dependency {
                     id: r.get(1)?,
                     title: r.get(2)?,
+                    warning: None,
                 },
             ))
         },
@@ -120,12 +131,21 @@ fn read_transaction(conn: &rusqlite::Connection, request: &LifecycleRequest) -> 
         }
     }
     drop(deps);
+    schedule::attach(&tx, &scope.root, &mut rows)?;
     tx.commit()?;
     Ok(Roadmap {
         truncated: total > rows.len(),
         rows,
         total,
     })
+}
+
+#[tauri::command]
+pub fn development_lifecycle_schedule_save(
+    db: State<'_, Arc<Db>>,
+    input: ScheduleInput,
+) -> AppResult<()> {
+    save(&db, &input)
 }
 
 #[tauri::command]

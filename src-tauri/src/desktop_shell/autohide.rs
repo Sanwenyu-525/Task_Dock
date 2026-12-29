@@ -216,7 +216,7 @@ fn capture_snapshot(app: &AppHandle) -> Option<Snapshot> {
     let (coord_active, popover_open) = {
         let state = super::lock_state();
         let local_popover = state.dock_pop_open
-            || state.dock_pill.1 > geometry::DOCK_HEIGHT + POPOVER_HEIGHT_EPSILON_CSS
+            || state.dock_frame.size().1 > geometry::DOCK_HEIGHT + POPOVER_HEIGHT_EPSILON_CSS
             || state.tray_size.1 > geometry::DOCK_HEIGHT + POPOVER_HEIGHT_EPSILON_CSS
             || state.weather_size.1 > geometry::WEATHER_HEIGHT + POPOVER_HEIGHT_EPSILON_CSS;
         (

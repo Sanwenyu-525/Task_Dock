@@ -28,7 +28,7 @@ function fixture() {
     textarea: { current: input }, currentProject: { current: "book" }, currentChapter: { current: "previous" },
     draft: { current: searchContent }, persisted: { current: searchContent }, hash: { current: searchHit.contentHash },
     flush: { current: vi.fn().mockResolvedValue(true) }, mounted: { current: true },
-    selectChapter: vi.fn(), engageEditor: vi.fn(), rememberPosition: vi.fn(), onChanged: vi.fn(),
+    navigationGeneration: { current: 0 }, selectChapter: vi.fn(() => true), engageEditor: vi.fn(), rememberPosition: vi.fn(), onChanged: vi.fn(),
   };
   return { input, scope };
 }
@@ -94,6 +94,7 @@ it("从全书调研记录定位后一个同文选段，按 textarea 的 UTF-16 �
   });
   expect(scope.rememberPosition).not.toHaveBeenCalled();
   scope.hash.current = manuscript.contentSha256;
+  scope.draft.current = manuscript.content; scope.persisted.current = manuscript.content;
   input.value = manuscript.content;
   rerender({ ...scope, selectedId: entry.chapterId });
   expect([input.selectionStart, input.selectionEnd]).toEqual([4, 7]);
@@ -181,4 +182,47 @@ it("validates the current volume and rejects a retained chapter that no longer b
   await expect(result.current.openTextSearchHit(searchHit)).rejects.toThrow("重新搜索");
   expect(readChapter).toHaveBeenLastCalledWith("book", searchHit);
   expect(scope.selectChapter).not.toHaveBeenCalled();
+});
+
+it.each(["dirty", "newer-intent", "unavailable"] as const)("全文搜索查询期间 %s 时不允许切章或伪造定位成功", async reason => {
+  const { scope } = fixture();
+  const { result } = renderHook(() => useManuscriptWritingFocus(scope));
+  readChapter.mockImplementationOnce(async () => {
+    if (reason === "dirty") scope.draft.current += "作者刚输入的正文";
+    if (reason === "newer-intent") ++scope.navigationGeneration.current;
+    if (reason === "unavailable") scope.selectChapter.mockReturnValue(false);
+    return chapter;
+  });
+  await expect(result.current.openTextSearchHit(searchHit)).resolves.toBe(false);
+  expect(scope.engageEditor).not.toHaveBeenCalled();
+  if (reason !== "unavailable") expect(scope.selectChapter).not.toHaveBeenCalled();
+});
+
+it("搜索和调研定位并行返回时仅允许最新导航意图生效", async () => {
+  const { scope } = fixture();
+  const { result } = renderHook(() => useManuscriptWritingFocus(scope));
+  let resolveSearch!: (value: typeof chapter) => void;
+  readChapter.mockImplementationOnce(() => new Promise(resolve => { resolveSearch = resolve; }));
+  getManuscript.mockResolvedValue({chapter: manuscript});
+  let search!: Promise<boolean>;
+  await act(async () => { search = result.current.openTextSearchHit(searchHit); await Promise.resolve(); });
+  await act(async () => { expect(await result.current.openResearchRecord(entry)).toBe(true); });
+  resolveSearch(chapter);
+  await expect(search).resolves.toBe(false);
+  expect(scope.selectChapter.mock.calls).toEqual([[entry.chapterId]]);
+});
+
+it("搜索结果已打开但真正聚焦之前产生未保存正文时不沿用旧搜索选区", async () => {
+  const { scope, input } = fixture();
+  const { result, rerender } = renderHook(state => useManuscriptWritingFocus(state), { initialProps: scope });
+  await act(async () => {
+    expect(await result.current.openTextSearchHit(searchHit)).toBe(true);
+    rerender({ ...scope, selectedId: searchHit.id, chapterReady: false });
+  });
+  scope.draft.current += "作者新写内容"; input.value = scope.draft.current;
+  input.setSelectionRange(0, 0);
+  rerender({ ...scope, selectedId: searchHit.id });
+  expect(scope.onChanged).toHaveBeenCalledOnce();
+  expect(scope.rememberPosition).not.toHaveBeenCalled();
+  expect(input.selectionStart).toBe(0);
 });

@@ -3,13 +3,14 @@
  */
 //! 任务视图页面：加载成功/空态/失败重试、点击激活并收起、悬停关闭刷新、Esc 收起、键盘导航。
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TaskViewApp from "./TaskViewApp";
 
 const state = vi.hoisted(() => ({
   windows: vi.fn(),
+  opened: vi.fn(async (_cb: () => void) => () => {}),
   activate: vi.fn(async () => undefined),
   closeWindow: vi.fn(async () => undefined),
   closeTaskView: vi.fn(async () => undefined),
@@ -24,6 +25,7 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     getSettings: vi.fn(async () => ({ theme: "dark", visual_preset: "frosted" })),
     onSettingsChanged: vi.fn(async () => () => {}),
     desktopShellTaskviewWindows: state.windows,
+    onDesktopShellTaskviewOpened: state.opened,
     desktopShellTaskviewActivate: state.activate,
     desktopShellTaskviewCloseWindow: state.closeWindow,
     desktopShellCloseTaskView: state.closeTaskView,
@@ -72,7 +74,33 @@ describe("TaskViewApp", () => {
     void user;
   });
 
-  it("activates the clicked window and closes the task view", async () => {
+  it("refreshes the real window list when the hidden native view is opened again", async () => {
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+
+    state.windows.mockResolvedValueOnce([sample[1]]);
+    await act(async () => { state.opened.mock.calls[0][0](); });
+
+    await waitFor(() => expect(screen.getByLabelText("VS Code")).toBeTruthy());
+    expect(screen.queryByLabelText("记事本")).toBeNull();
+    expect(state.windows).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not let a late old window-list response replace the reopened view", async () => {
+    let finishOld: (value: typeof sample) => void = () => {};
+    state.windows.mockImplementationOnce(() => new Promise<typeof sample>((resolve) => {
+      finishOld = resolve;
+    })).mockResolvedValueOnce([sample[1]]);
+    render(<TaskViewApp />);
+    await waitFor(() => expect(state.windows).toHaveBeenCalledTimes(1));
+    await act(async () => { state.opened.mock.calls[0][0](); });
+    await waitFor(() => expect(screen.getByLabelText("VS Code")).toBeTruthy());
+
+    await act(async () => { finishOld(sample); });
+    expect(screen.queryByLabelText("记事本")).toBeNull();
+  });
+
+  it("activates the clicked window via the command without duplicating native close", async () => {
     const user = userEvent.setup();
     render(<TaskViewApp />);
 
@@ -80,7 +108,92 @@ describe("TaskViewApp", () => {
     await user.click(screen.getByLabelText("记事本"));
 
     await waitFor(() => expect(state.activate).toHaveBeenCalledWith(101));
-    await waitFor(() => expect(state.closeTaskView).toHaveBeenCalled());
+    expect(state.closeTaskView).not.toHaveBeenCalled();
+  });
+
+  it("ignores an old activation failure after native reopening", async () => {
+    let failOld = (_err: Error) => {};
+    state.activate.mockImplementationOnce(() => new Promise<undefined>((_resolve, reject) => {
+      failOld = reject;
+    }));
+    const user = userEvent.setup();
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+    await user.click(screen.getByLabelText("记事本"));
+    await waitFor(() => expect(state.activate).toHaveBeenCalledTimes(1));
+
+    state.windows.mockResolvedValueOnce([sample[1]]);
+    await act(async () => { state.opened.mock.calls[0][0](); });
+    await waitFor(() => expect(screen.getByLabelText("VS Code")).toBeTruthy());
+    await act(async () => { failOld(new Error("旧窗口不存在")); });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(state.closeTaskView).not.toHaveBeenCalled();
+    await user.click(screen.getByLabelText("VS Code"));
+    await waitFor(() => expect(state.activate).toHaveBeenCalledWith(102));
+  });
+
+  it("keeps window cards visible on activation failure and can retry", async () => {
+    state.activate.mockRejectedValueOnce(new Error("窗口激活失败"));
+    const user = userEvent.setup();
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+
+    await user.click(screen.getByLabelText("记事本"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("窗口激活失败"));
+    expect(state.closeTaskView).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("记事本")).toBeTruthy();
+
+    await user.click(screen.getByLabelText("记事本"));
+    await waitFor(() => expect(state.activate).toHaveBeenCalledTimes(2));
+    expect(state.closeTaskView).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not activate a card when Enter is used on its focused action", async () => {
+    const user = userEvent.setup();
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+    const closeButton = screen.getAllByRole("button", { name: "关闭窗口" })[1];
+    closeButton.focus();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(state.closeWindow).toHaveBeenCalledWith(102));
+    expect(state.activate).not.toHaveBeenCalled();
+    expect(state.closeTaskView).not.toHaveBeenCalled();
+  });
+
+  it("uses actual grid columns after a responsive layout change", async () => {
+    state.windows.mockResolvedValue([
+      ...sample,
+      { ...sample[1], hwnd: 103, title: "第三个窗口" },
+      { ...sample[1], hwnd: 104, title: "第四个窗口" },
+    ]);
+    const user = userEvent.setup();
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("第四个窗口")).toBeTruthy());
+    const grid = screen.getByRole("list");
+    grid.style.gridTemplateColumns = "260px 260px";
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByLabelText("第三个窗口").classList.contains("is-active")).toBe(true);
+    await user.keyboard("{ArrowUp}");
+    expect(screen.getByLabelText("记事本").classList.contains("is-active")).toBe(true);
+    grid.style.gridTemplateColumns = "260px";
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByLabelText("VS Code").classList.contains("is-active")).toBe(true);
+  });
+
+  it("keeps the current list and reports a failed window-close request", async () => {
+    state.closeWindow.mockRejectedValueOnce(new Error("窗口无法关闭"));
+    const user = userEvent.setup();
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+
+    await user.click(screen.getAllByRole("button", { name: "关闭窗口" })[0]);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("窗口无法关闭"));
+    expect(screen.getByLabelText("记事本")).toBeTruthy();
+    expect(state.windows).toHaveBeenCalledTimes(1);
   });
 
   it("closes the hovered window and refreshes the list", async () => {
@@ -139,18 +252,72 @@ describe("TaskViewApp", () => {
     await waitFor(() => expect(state.closeTaskView).toHaveBeenCalled());
   });
 
+  it("reports a failed Escape hide and lets the user retry without losing the visible windows", async () => {
+    const user = userEvent.setup();
+    state.closeTaskView.mockRejectedValueOnce(new Error("收起任务视图失败：窗口无法隐藏"));
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+
+    await user.keyboard("{Escape}");
+    expect((await screen.findByRole("alert")).textContent).toContain("收起任务视图失败");
+    expect(screen.getByLabelText("记事本")).toBeTruthy();
+    expect(state.closeTaskView).toHaveBeenCalledTimes(1);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(state.closeTaskView).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("shows task-view-specific guidance when the hide IPC rejects with a plain transport error", async () => {
+    const user = userEvent.setup();
+    state.closeTaskView.mockRejectedValueOnce({ code: "unavailable" });
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+
+    await user.keyboard("{Escape}");
+    expect((await screen.findByRole("alert")).textContent).toBe("收起任务视图失败，请重试");
+  });
+
+  it("never surfaces an old hide failure on a newly reopened task view", async () => {
+    const user = userEvent.setup();
+    let rejectOld!: (reason: Error) => void;
+    state.closeTaskView.mockImplementationOnce(() => new Promise<undefined>((_resolve, reject) => { rejectOld = reject; }));
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+    await user.keyboard("{Escape}");
+    expect(state.closeTaskView).toHaveBeenCalledTimes(1);
+
+    state.windows.mockResolvedValueOnce([sample[1]]);
+    await act(async () => { state.opened.mock.calls[0][0](); });
+    await waitFor(() => expect(screen.getByLabelText("VS Code")).toBeTruthy());
+    await act(async () => { rejectOld(new Error("旧窗口收起失败")); });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not surface an older hide error after a newer retry succeeded", async () => {
+    const user = userEvent.setup();
+    let rejectOld!: (reason: Error) => void;
+    state.closeTaskView.mockImplementationOnce(() => new Promise<undefined>((_resolve, reject) => { rejectOld = reject; }));
+    render(<TaskViewApp />);
+    await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
+
+    await user.keyboard("{Escape}");
+    await user.keyboard("{Escape}");
+    expect(state.closeTaskView).toHaveBeenCalledTimes(2);
+    await act(async () => { rejectOld(new Error("迟到的收起失败")); });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("navigates with arrow keys and activates the highlighted card on Enter", async () => {
     const user = userEvent.setup();
     render(<TaskViewApp />);
     await waitFor(() => expect(screen.getByLabelText("记事本")).toBeTruthy());
 
-    const dialog = screen.getByRole("dialog");
-    await user.click(dialog);
     await user.keyboard("{ArrowRight}");
     await user.keyboard("{Enter}");
 
     await waitFor(() => expect(state.activate).toHaveBeenCalledWith(102));
-    await waitFor(() => expect(state.closeTaskView).toHaveBeenCalled());
+    expect(state.closeTaskView).not.toHaveBeenCalled();
   });
 
   it("forwards virtual desktop actions without activating cards on toolbar Enter", async () => {

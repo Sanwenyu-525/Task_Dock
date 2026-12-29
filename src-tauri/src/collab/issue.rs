@@ -314,6 +314,11 @@ pub fn update_issue(
     assert_project_scope(conn, actor, &current.project_id)?;
 
     let mut next = current.clone();
+    let reason = patch
+        .change_reason
+        .as_deref()
+        .map(|v| validate_text(v, "变更原因", 500, false))
+        .transpose()?;
     if let Some(v) = &patch.title {
         next.title = validate_text(v, "标题", MAX_TITLE, true)?;
         next.dedupe_key = normalize_key(&next.title);
@@ -396,20 +401,26 @@ pub fn update_issue(
 
     // 变更审计只记录字段名，不复制正文。
     let mut fields = Vec::new();
-    if patch.title.is_some() {
-        fields.push("title");
-    }
-    if patch.description.is_some() {
-        fields.push("description");
-    }
-    if patch.priority.is_some() {
-        fields.push("priority");
-    }
-    if patch.status.is_some() {
-        fields.push("status");
-    }
-    if patch.assignee.is_some() {
-        fields.push("assignee");
+    for (name, changed) in [
+        ("title", next.title != current.title),
+        ("description", next.description != current.description),
+        ("priority", next.priority != current.priority),
+        ("status", next.status != current.status),
+        ("assignee", next.assignee != current.assignee),
+        ("impact", next.impact != current.impact),
+        ("acceptance", next.acceptance != current.acceptance),
+        ("reproSteps", next.repro_steps != current.repro_steps),
+        (
+            "expectedResult",
+            next.expected_result != current.expected_result,
+        ),
+        ("actualResult", next.actual_result != current.actual_result),
+        ("environment", next.environment != current.environment),
+        ("relatedFiles", next.related_files != current.related_files),
+    ] {
+        if changed {
+            fields.push(name);
+        }
     }
     if fields.is_empty() {
         fields.push("meta");
@@ -423,7 +434,7 @@ pub fn update_issue(
         actor,
         Some(current.revision),
         Some(revision),
-        serde_json::json!({"fields": fields}),
+        serde_json::json!({"fields": fields, "reason":reason, "from":current.status,"to":next.status}),
     )?;
 
     next.revision = revision;
@@ -492,6 +503,25 @@ pub fn assign_issue(
     )
 }
 
+/// 只排除已经用于验收、且该验收之后发生过重开的证据。
+/// 未被采纳的历史附件仍可核对，不能按上传时间推断验收状态。
+pub(crate) fn superseded_evidence(conn: &Connection, issue: &Issue) -> AppResult<Vec<String>> {
+    if issue.kind != "bug" {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT json_extract(a.detail_json,'$.evidenceId') FROM collab_audit a
+         WHERE a.project_id=?1 AND a.entity_kind='issue' AND a.entity_id=?2 AND a.action='verify'
+           AND json_type(a.detail_json,'$.evidenceId')='text'
+           AND a.revision_after < (SELECT MAX(revision_after) FROM collab_audit
+               WHERE project_id=?1 AND entity_kind='issue' AND entity_id=?2 AND action='reopen')",
+    )?;
+    let ids = stmt
+        .query_map(rusqlite::params![issue.project_id, issue.id], |r| r.get(0))?
+        .collect::<Result<Vec<String>, _>>()?;
+    Ok(ids)
+}
+
 pub fn get_issue(conn: &Connection, actor: &Actor, id: &str) -> AppResult<IssueDetail> {
     actor.require(Capability::IssuesRead)?;
     let issue = load_issue(conn, id)?;
@@ -523,7 +553,10 @@ pub fn get_issue(conn: &Connection, actor: &Actor, id: &str) -> AppResult<IssueD
         .query_map(rusqlite::params![id], |r| r.get(0))?
         .collect::<Result<Vec<_>, _>>()?;
 
+    let mut superseded_evidence_ids = superseded_evidence(conn, &issue)?;
+    superseded_evidence_ids.retain(|id| evidence.iter().any(|row| &row.id == id));
     Ok(IssueDetail {
+        superseded_evidence_ids,
         issue,
         links,
         evidence,
@@ -685,6 +718,16 @@ pub fn resolve_bug(
         )));
     }
     let resolution = validate_text(resolution, "解决说明", MAX_DESCRIPTION, true)?;
+    let resolution = if current.resolution.is_empty() {
+        resolution
+    } else {
+        validate_text(
+            &format!("{}\n修复说明：{}", current.resolution, resolution),
+            "处理与处置记录",
+            MAX_DESCRIPTION,
+            true,
+        )?
+    };
     let now = now_iso();
     let changed = conn.execute(
         "UPDATE collab_issues SET status='resolved', resolution=?2, revision=revision+1,
@@ -728,7 +771,10 @@ pub fn verify_bug(
     }
     let evidence: Option<i64> = conn
         .query_row(
-            &format!("SELECT 1 {} AND e.id=?3", super::evidence::ISSUE_EVIDENCE_SCOPE),
+            &format!(
+                "SELECT 1 {} AND e.id=?3",
+                super::evidence::ISSUE_EVIDENCE_SCOPE
+            ),
             rusqlite::params![id, current.project_id, evidence_id],
             |r| r.get(0),
         )
@@ -736,6 +782,14 @@ pub fn verify_bug(
     if evidence.is_none() {
         return Err(AppError::Validation(
             "验收必须关联该 Bug 的修复证据".to_string(),
+        ));
+    }
+    if superseded_evidence(conn, &current)?
+        .iter()
+        .any(|id| id == evidence_id)
+    {
+        return Err(AppError::Validation(
+            "该证据已用于重开前的验收，请补充本轮回归结果".into(),
         ));
     }
     if current.status == "verified" {

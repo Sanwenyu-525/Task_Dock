@@ -4,6 +4,7 @@ import { ConfirmDialog, DataCard, EmptyState, SearchField, Select, WorkspaceStat
 import type { CreativeModuleProps } from "../types";
 import type { NovelChapterSummary } from "./types";
 import { planningReferencesRemoved } from "./planningReferenceImpact";
+import { outlineBriefRemovalCounts, type OutlineDeleteImpact } from "./outlineIpc";
 import { OUTLINE_NODE_KINDS, OUTLINE_NODE_KIND_LABELS, OUTLINE_NODE_STATUSES, OUTLINE_NODE_STATUS_LABELS, PLOTLINE_KIND_LABELS, buildOutlineTree, type NovelOutlineNode, type NovelStoryPlanningSnapshot, type OutlineNodeKind, type OutlineNodeStatus } from "./storyPlanning";
 import { Field } from "./shared";
 import { useOutlineEditor } from "./useOutlineEditor";
@@ -38,6 +39,15 @@ function descendantIds(nodes: NovelOutlineNode[], nodeId: string): Set<string> {
     stack.push(...(children.get(current) ?? []));
   }
   return result;
+}
+
+function outlineBriefRemovalText(impact: OutlineDeleteImpact["impact"]): string {
+  const { refs, versions, complete } = outlineBriefRemovalCounts(impact);
+  if (!complete) {
+    const known = [refs === null ? "" : `${refs} 条企划字段引用`, versions === null ? "" : `${versions} 条引用版本记录`].filter(Boolean);
+    return `企划引用及版本记录也会随节点删除。${known.length ? `已核实：${known.join("、")}。` : ""}当前删除预览未提供完整企划引用影响，无法核实其余数量（不代表 0 条）。为保护资料，请重新获取预览；如仍缺少影响，请更新桌面端。企划原文保留。`;
+  }
+  return `另将删除 ${refs} 条企划字段引用和 ${versions} 条引用版本记录；企划原文保留。`;
 }
 
 // ── 大纲 ────────────────────────────────────────────────────────────
@@ -487,7 +497,8 @@ export function OutlineBriefBoard({
         title="删除大纲节点？"
         danger
         confirmLabel="级联删除"
-        detail={deleteTarget && `「${deleteTarget.target.title}」及其 ${deleteTarget.impact.descendants} 个子节点会一起删除。将移除 ${deleteTarget.impact.nodeLinksRemoved} 条剧情线关联，并解除 ${deleteTarget.impact.arcNodesDetached} 个弧光节点的引用。${planningReferencesRemoved(deleteTarget.impact, deleteTarget.currentReferences)}场景、时间事件、章节正文与弧光文字保留。`}
+        confirmDisabled={!deleteTarget || !outlineBriefRemovalCounts(deleteTarget.impact).complete}
+        detail={deleteTarget && `「${deleteTarget.target.title}」及其 ${deleteTarget.impact.descendants} 个子节点会一起删除。将移除 ${deleteTarget.impact.nodeLinksRemoved} 条剧情线关联，并解除 ${deleteTarget.impact.arcNodesDetached} 个弧光节点的引用。${planningReferencesRemoved(deleteTarget.impact, deleteTarget.currentReferences)}${outlineBriefRemovalText(deleteTarget.impact)}场景、时间事件、章节正文与弧光文字保留。`}
         onCancel={cancelDelete}
         onConfirm={() => void confirmDelete()}
       />

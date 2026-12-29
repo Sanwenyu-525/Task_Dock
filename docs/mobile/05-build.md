@@ -357,3 +357,41 @@ prebuild 后用 `aapt2 dump permissions` 或 `adb shell dumpsys package dev.task
   `READ_EXTERNAL_STORAGE`，保留 Android ≤9 保存相册所需的 `WRITE_EXTERNAL_STORAGE`。
   **本轮未执行 prebuild/Release 构建**：工作区 `android/` 为旧生成物，配置需下次
   prebuild 后生效；混淆版 APK 与正式签名均未验证（见 §8）。
+- 2026-12-26 vc79 Release（配对后自动探测，配套桌面端配对在线状态修复）：
+  `0.1.31 / versionCode 79`，arm64-v8a，不混淆 Release 内部包。`BUILD SUCCESSFUL in 2m 17s`
+  （823 tasks：35 executed / 788 up-to-date），exit 0，构建时间 16:12:31–16:16:37。
+  APK `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`（副本
+  `tmp/acceptance/mobile-apk-vc79/taskdock-0.1.31-vc79-arm64.apk`），96,558,493 B，
+  SHA-256 `390C175C8476E9D6C8FEB07D03C2A1324EFA1871C79DCEA52A260000653FC233`；
+  `aapt2 dump badging` 为 `versionCode='79' versionName='0.1.31'`、`native-code: 'arm64-v8a'`；
+  `apksigner verify` V2 通过（`CN=Android Debug`，证书 SHA-256
+  `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`）；`zipalign -c 4` 通过；
+  dex 内 `DeviceIdentityModule`、`SecureHttpModule` 保持原名；JS bundle 含配对后探测文案。
+  已用 `adb install -r` 安装到 vivo V2323A（无线 adb）：`versionCode=79 / versionName=0.1.31 /
+  lastUpdateTime=2026-12-26 16:18:51`；从手机 `pm path` 拉回的 base.apk 与构建 APK SHA-256 一致。
+  **工作树包说明**：产物来自共享工作树（Git HEAD `40f90ae` + 481 项未提交/未跟踪改动，含手机端
+  其他在途修改），不是正式集成快照。
+  构建参数：经 `scripts/with-agent-build.ps1` 调用 `android\gradlew.bat assembleRelease
+  -PreactNativeArchitectures=arm64-v8a --offline --no-daemon --console=plain`。本轮环境注意：
+  共享 `gradle-home` 写死的代理 `127.0.0.1:7897` 未监听且缺 `foojay-resolver-convention:1.0.0`
+  缓存，改用默认 `~/.gradle`（依赖缓存完整）并加 `--offline`；**Gradle 9.4.1 下不要传
+  `-Pandroid.enableMinifyInReleaseBuilds=false`**——点号 `-Pandroid.*` 会在项目中生成空字符串
+  属性 `android`，使 `project.android` 解析成 `String`，`expo-constants` 的
+  `get-app-config-android.gradle:19` 报 `No such property: libraryVariants for class:
+  java.lang.String`。不混淆由 `android/gradle.properties` 已有的
+  `android.enableMinifyInReleaseBuilds=false` 保证（`npm run build:android` 脚本仍带该参数，
+  当前环境下需修正）。
+- 2026-12-26 vc81 Release（修复投屏启动即早断）：`0.1.32 / versionCode 81`，arm64-v8a，
+  不混淆 Release 内部包；`CastForegroundService` 启动新会话时不再误调 `stopSession()`。
+  经 `scripts/with-agent-build.ps1` 调用 `android\gradlew.bat assembleRelease
+  -PreactNativeArchitectures=arm64-v8a --offline --no-daemon --console=plain`，
+  `BUILD SUCCESSFUL in 2m 54s`（823 tasks：47 executed / 776 up-to-date），exit 0。
+  APK 副本 `tmp/acceptance/mobile-apk-vc81/taskdock-0.1.32-vc81-arm64.apk`，96,562,745 B，
+  SHA-256 `201BE4F9879E6F46AA5AE87AF641E0C6F9550D1834E930B56EAF5D7A3803CBCE`；
+  `aapt2 dump badging` 为 `versionCode='81' versionName='0.1.32'`、`native-code: 'arm64-v8a'`；
+  `apksigner verify` V2 通过（同 vc79 调试证书）、`zipalign -c 4` 通过；构建日志确认
+  `:cast-stream:compileReleaseKotlin` 已重新执行。已 `adb install -r` 安装到 vivo V2323A：
+  `versionCode=81 / versionName=0.1.32 / lastUpdateTime=2026-12-26 16:30:39`，从手机回拉的
+  `base.apk` SHA-256 与构建包一致。**工作树包说明**：共享工作树含其他会话在途改动（含 16:23
+  对 `app.json`/`build.gradle` 的 versionCode 80 提升，本轮在其上递增为 81；以及采集/配对页改动），
+  非正式集成快照；真机投屏端到端复验待用户操作。

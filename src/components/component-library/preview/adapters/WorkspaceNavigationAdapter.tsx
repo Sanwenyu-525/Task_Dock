@@ -40,7 +40,7 @@ const GROUPS: WorkspaceNavGroupView[] = [
 const PROFILE: WorkspaceProfile = {
   kind: "novel",
   label: "小说工作空间",
-  icon: "book-open",
+  icon: "book-text",
   modules: MODULES,
   navGroups: GROUPS.map((group) => ({
     id: group.id,

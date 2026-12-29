@@ -57,6 +57,37 @@ pub struct JobSnapshot {
     pub can_undo_delete: Option<bool>,
 }
 
+/// 原任务的重试派发归属。计划与逐项报告保持只读历史；派发回执单独锁定。
+#[derive(Default)]
+pub(crate) enum RetryDispatch {
+    #[default]
+    Available,
+    Submitting,
+    Dispatched(String),
+}
+
+pub(crate) enum RetryClaim<'a> {
+    Submit(RetryPermit<'a>),
+    Submitting,
+    Dispatched(String),
+}
+
+/// 仅成功入队和明确未入队才能改变 Submitting；未知/中断时故意不释放，以免重复执行。
+pub(crate) struct RetryPermit<'a> {
+    state: &'a Mutex<RetryDispatch>,
+}
+
+impl RetryPermit<'_> {
+    pub(crate) fn dispatched(self, child_id: String) {
+        *self.state.lock().unwrap_or_else(|e| e.into_inner()) =
+            RetryDispatch::Dispatched(child_id);
+    }
+
+    pub(crate) fn rejected_before_enqueue(self) {
+        *self.state.lock().unwrap_or_else(|e| e.into_inner()) = RetryDispatch::Available;
+    }
+}
+
 pub struct JobInner {
     pub(crate) snapshot: Mutex<JobSnapshot>,
     /// 完整路径只供按需 IPC 查询，不放入广播事件；最多 500 项，随任务历史淘汰。
@@ -75,6 +106,8 @@ pub struct JobInner {
     pub(crate) unattached_batch: std::sync::OnceLock<String>,
     /// 失败项重试计划；终态后仍保留，直到任务被注册表淘汰。
     pub(crate) retry_plan: Mutex<Option<RetryPlan>>,
+    /// 与旧任务绑定的原子重试派发护栏；进程内只有一个被接受的子任务。
+    pub(crate) retry_dispatch: Mutex<RetryDispatch>,
     /// 终态通知：让同步等待方（资源清理面板）不必轮询。
     pub(crate) finished: Mutex<bool>,
     pub(crate) finished_signal: Condvar,
@@ -142,6 +175,18 @@ impl JobHandle {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    pub(crate) fn claim_retry_dispatch(&self) -> RetryClaim<'_> {
+        let mut state = self.inner.retry_dispatch.lock().unwrap_or_else(|e| e.into_inner());
+        match &*state {
+            RetryDispatch::Available => {
+                *state = RetryDispatch::Submitting;
+                RetryClaim::Submit(RetryPermit { state: &self.inner.retry_dispatch })
+            }
+            RetryDispatch::Submitting => RetryClaim::Submitting,
+            RetryDispatch::Dispatched(id) => RetryClaim::Dispatched(id.clone()),
+        }
     }
 
     pub fn snapshot(&self) -> JobSnapshot {

@@ -3,7 +3,7 @@ import { Dialog, InlineDisclosure, Select } from "../../../components/ui";
 import { errorMessage, normalizeError } from "../../../lib/errors";
 import { createRequestId, requestSignature } from "../../../lib/projectHub/requestId";
 import {
-  confirmArtifactTest, previewArtifactTest, readArtifactTests, type ArtifactTestPage,
+  confirmArtifactTest, previewArtifactTest, readArtifactTests, runArtifactTest, type ArtifactTestPage,
   type ArtifactTestPreview, type ArtifactTestRun, type ArtifactTestTarget, type ConfirmArtifactTest,
 } from "./artifactTestApi";
 import { ArtifactTestEvidence, ArtifactTestHistory } from "./ArtifactTestEvidence";
@@ -36,7 +36,7 @@ function ScopedTests({ target, repoName, readOnly, onClose }: Props) {
   const [preview, setPreview] = useState<ArtifactTestPreview | null>(null);
   const [pending, setPending] = useState<ConfirmArtifactTest | null>(null);
   const [saved, setSaved] = useState<ArtifactTestRun | null>(null);
-  const [busy, setBusy] = useState<"read" | "preview" | "write" | null>("read");
+  const [busy, setBusy] = useState<"read" | "preview" | "write" | "run" | null>("read");
   const [error, setError] = useState("");
   const writing = useRef(false);
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -80,6 +80,27 @@ function ScopedTests({ target, repoName, readOnly, onClose }: Props) {
     setPreview(null);
     setPage(null);
     setAttempt(value => value + 1);
+  }
+
+  async function runLocal() {
+    if (!page?.current || locked || readonly || writing.current) return;
+    writing.current = true;
+    setBusy("run");
+    setError("");
+    setPreview(null);
+    setSaved(null);
+    const operationId = createRequestId();
+    try {
+      const run = await runArtifactTest({ target, operationId, previousId: page.latestLocalId ?? null });
+      if (run.operationId !== operationId || run.provenance !== "local_vitest" || run.targetBinding !== "runner_argument"
+        || requestSignature({ target, current: page.current }) !== requestSignature({ target: run.snapshot.target, current: run.snapshot.current })) {
+        throw new Error("执行结果与所选制品不一致，请重新读取。");
+      }
+      reload(run);
+    } catch (cause) {
+      setError("测试未确认，请先重新读取历史记录。" + errorMessage(cause));
+      setBusy(null);
+    } finally { writing.current = false; }
   }
 
   async function verify() {
@@ -138,7 +159,7 @@ function ScopedTests({ target, repoName, readOnly, onClose }: Props) {
     }
   }
 
-  return <Dialog open title="制品测试记录" size="lg" dismissOnScrim={false}
+  return <Dialog open pageNavigation title="制品测试记录" size="lg" dismissOnScrim={false}
     onClose={() => { if (!writing.current) onClose(); }}>
     <div className="artifact-tests">
       <div className="artifact-test-group">
@@ -159,8 +180,16 @@ function ScopedTests({ target, repoName, readOnly, onClose }: Props) {
         </> : <p role="alert">当前制品无法核验，仅可查看历史记录。{page.unavailableReason}</p>)}
         <p>外部报告由操作人关联，无法证明运行器实际使用了此制品。关联不会自动验收或覆盖旧记录。</p>
       </div>
-      {busy && <p role="status">{busy === "read" ? "正在读取记录并核验制品…" : busy === "preview" ? "正在核对报告…" : "正在关联测试记录…"}</p>}
-      {saved && <p role="status" tabIndex={-1} ref={error ? undefined : feedback}>已关联测试记录 · {saved.snapshot.report.sourceName} · {formatDateTime(saved.receivedAt)}</p>}
+      {page?.current && !readonly && !pending && <section className="artifact-test-group" aria-label="本机自动化测试">
+        <div className="artifact-test-row"><strong>本机自动化测试</strong>
+          <button type="button" className="btn primary" disabled={locked} onClick={runLocal}>
+            {page.latestLocalId ? "重新测试制品" : "运行制品测试"}</button></div>
+        <p>确认后用仓库的 Vitest 执行 <code>src/artifact.test.ts</code>，传入当前文件路径和摘要。失败用例可关联 Bug，复测不会自动关闭 Bug 或通过验收。</p>
+      </section>}
+      {busy && <p role="status">{busy === "run" ? "正在等待确认或执行测试…" : busy === "read" ? "正在读取记录并核验制品…" : busy === "preview" ? "正在核对报告…" : "正在关联测试记录…"}</p>}
+      {saved && <p role="status" tabIndex={-1} ref={error ? undefined : feedback}>{saved.provenance === "local_vitest"
+        ? "本机测试" + ({ pass: "通过", fail: "失败", incomplete: "未完整执行" }[saved.snapshot.report.verdict])
+        : "已关联测试记录"} · {saved.snapshot.report.sourceName} · {formatDateTime(saved.receivedAt)}</p>}
       {error && <p role="alert" tabIndex={-1} ref={feedback}>{error}{" "}
         {pending && !readonly && <button type="button" className="btn sm" disabled={!!busy} onClick={() => void save()}>重试原请求</button>}
       </p>}

@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { WorkspaceState } from "../../../../components/ui";
 import type { CreativeModuleProps } from "../../types";
 import type { NovelEntityRef } from "../types";
+import { refChapterAvailability } from "../chapterLabels";
 import { KindIcon, PathNode, NARRATIVE_LABELS, kindLabelOf } from "./NovelGraphNodePresentation";
 import type { GraphEdge, GraphNode, NarrativeNodeKind } from "./novelGraph.project";
 import "./novelGraphReferences.css";
@@ -283,7 +284,7 @@ function RefsBlock({
     <span className="novel-graph-refs">
       <span>{`共 ${refs.length} 章：`}</span>
       {refs.map((ref) => (
-        ref.chapterExists !== false && openManuscriptChapter ? (
+        refChapterAvailability(ref) === null && openManuscriptChapter ? (
           <button key={ref.id} type="button" className="novel-graph-cell-link"
             aria-label={`打开正文：${ref.volumeTitle.trim() || "未分卷"} · ${ref.chapterTitle || ref.chapterId}`}
             onClick={() => openManuscriptChapter(ref.chapterId)}>
@@ -293,7 +294,7 @@ function RefsBlock({
         ) : (
           <span key={ref.id} className="novel-graph-refs-item">
             <span className="novel-meta">{ref.volumeTitle.trim() || "未分卷"} · </span>
-            <span>{ref.chapterTitle || ref.chapterId}{ref.chapterExists === false ? "（章节已删除）" : ""}</span>
+            <span>{ref.chapterTitle || ref.chapterId}{refChapterAvailability(ref) ? `（${refChapterAvailability(ref)}）` : ""}</span>
           </span>
         )
       ))}

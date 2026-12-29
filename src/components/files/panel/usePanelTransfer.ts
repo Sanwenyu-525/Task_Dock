@@ -22,6 +22,7 @@ import {
 } from "../../../lib/filesWorkspace/transferFlow";
 
 import type { PanelTransferDeps } from "./panelTransferTypes";
+import type { CutPasteLease } from "../../../lib/filesWorkspace/clipboardPaste";
 
 export function usePanelTransfer(deps: PanelTransferDeps) {
   const store = useFilesWorkspaceStore;
@@ -38,6 +39,13 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
     previewPending,
   } = deps;
 
+  // 新的确认对话框若替换旧意图，只放弃尚未提交的旧剪切。
+  const choiceLeaseRef = useRef<CutPasteLease | undefined>(undefined);
+  const replaceChoiceLease = useCallback((lease?: CutPasteLease) => {
+    if (choiceLeaseRef.current !== lease) choiceLeaseRef.current?.abandon();
+    choiceLeaseRef.current = lease;
+  }, []);
+
   const applyFileDrop = useCallback(
     async (
       paths: string[],
@@ -45,7 +53,12 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
       effect: TransferEffect,
       strategy: ConflictStrategy = "rename",
       decisions?: FsTransferDecision[],
+      cutLease?: CutPasteLease,
     ): Promise<FsOpReport | null> => {
+      if (cutLease && !cutLease.begin()) {
+        showToast(t("fw.menu.transferContextChanged"), { kind: "warning" });
+        return null;
+      }
       const { report } = await runTransferJob({
         effect,
         paths,
@@ -54,6 +67,7 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
         decisions,
         t,
         showToast,
+        onReceipt: cutLease?.settle,
         // 入队计数：IPC 发起前后配对，归零后刷新通知徽标。
         beforeJobStart: () => {
           unboundTransferStarts.current += 1;
@@ -92,6 +106,9 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
             recent.delete(oldest.value);
           }
         },
+      }).catch(error => {
+        cutLease?.settle({ kind: "unknown" });
+        throw error;
       });
       return report;
     },
@@ -117,6 +134,7 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
       effect: TransferEffect,
       after?: (report: FsOpReport | null) => void,
       validateContext?: () => boolean,
+      cutLease?: CutPasteLease,
     ): Promise<FsOpReport | null> => {
       const result = await requestTransferFlow(paths, targetDir, effect, {
         t,
@@ -124,6 +142,7 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
         validateContext,
       });
       if (result.kind === "preview") {
+        replaceChoiceLease(cutLease);
         setPreviewPending({
           preview: result.preview,
           paths: result.paths,
@@ -131,10 +150,12 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
           effect: result.effect,
           after,
           validateContext,
+          cutLease,
         });
         return null;
       }
       if (result.kind === "conflict") {
+        replaceChoiceLease(cutLease);
         setConflictPending({
           effect: result.effect,
           paths: result.paths,
@@ -142,17 +163,19 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
           conflicts: result.conflicts,
           after,
           validateContext,
+          cutLease,
         });
         return null;
       }
       if (result.kind === "execute") {
-        const report = await applyFileDrop(result.paths, result.targetDir, result.effect);
+        const report = await applyFileDrop(result.paths, result.targetDir, result.effect, "rename", undefined, cutLease);
         after?.(report);
         return report;
       }
+      cutLease?.abandon();
       return null;
     },
-    [applyFileDrop, setConflictPending, setPreviewPending, showToast, t],
+    [applyFileDrop, replaceChoiceLease, setConflictPending, setPreviewPending, showToast, t],
   );
 
   /**
@@ -199,6 +222,7 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
   const confirmPreview = useCallback(() => {
     const pending = previewPending;
     if (!pending) return;
+    if (choiceLeaseRef.current === pending.cutLease) choiceLeaseRef.current = undefined;
     setPreviewPending(null);
     void (async () => {
       const result = await confirmPreviewFlow(
@@ -206,6 +230,7 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
         { t, showToast, validateContext: pending.validateContext },
       );
       if (result.kind === "conflict") {
+        replaceChoiceLease(pending.cutLease);
         setConflictPending({
           effect: result.effect,
           paths: result.paths,
@@ -213,15 +238,18 @@ export function usePanelTransfer(deps: PanelTransferDeps) {
           conflicts: result.conflicts,
           after: pending.after,
           validateContext: pending.validateContext,
+          cutLease: pending.cutLease,
         });
         return;
       }
       if (result.kind === "execute") {
-        const report = await applyFileDrop(result.paths, result.targetDir, result.effect);
+        const report = await applyFileDrop(result.paths, result.targetDir, result.effect, "rename", undefined, pending.cutLease);
         pending.after?.(report);
+      } else {
+        pending.cutLease?.abandon();
       }
     })();
-  }, [applyFileDrop, previewPending, setConflictPending, setPreviewPending, showToast, t]);
+  }, [applyFileDrop, previewPending, replaceChoiceLease, setConflictPending, setPreviewPending, showToast, t]);
 
   /**
    * 双来源粘贴统一入口（FW-FILE-005，架构 §2.5.1）：内部 fwClipboard 与系统 CF_HDROP

@@ -22,7 +22,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webview, WebviewUrl, Wry};
 
 use super::audio::{update_audio_state, AudioStatePatch, TabAudioState};
-use super::popups::{classify_new_window, NewWindowTarget};
+use super::popups::{classify_new_window, is_google_account_signin, NewWindowTarget};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
@@ -47,6 +47,8 @@ pub const EVENT_HISTORY_CHANGED: &str = "browser://history-changed";
 pub const EVENT_PAGE_BLANK: &str = "browser://page-blank";
 /// 子 WebView 捕获到浏览器保留快捷键时发给宿主页面（见 [`super::shortcuts`]）。
 pub const EVENT_SHORTCUT_REQUESTED: &str = "browser://shortcut-requested";
+/// 子 WebView 内的导航被取消并转交系统默认浏览器时发给宿主页面（如 Google 账号登录）。
+pub const EVENT_EXTERNAL_OPEN: &str = "browser://external-open";
 
 /// 页面内新标签桥接协议：初始化脚本把「普通页面的新标签意图」（`target=_blank` / Ctrl+点击 /
 /// 非登录类 `window.open`）转成一次该协议导航，由宿主导航拦截转为应用内新标签。
@@ -215,6 +217,39 @@ pub struct PageBlankPayload {
 pub struct NewTabRequestedPayload {
     pub url: String,
     pub source_tab_id: String,
+}
+
+/// 转交系统默认浏览器的载荷：宿主页面据此提示用户（例如 Google 不允许在嵌入式 WebView 登录账号）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalOpenPayload {
+    pub tab_id: String,
+    pub url: String,
+    pub reason: &'static str,
+    /// 系统默认浏览器是否成功拉起；false 时前端仍需提示原因。
+    pub opened: bool,
+}
+
+/// 把嵌入式 WebView 内无法完成的导航交给系统默认浏览器打开，并把结果事件发给宿主页面。
+pub(super) fn open_external_url(app: &AppHandle, tab_id: &str, url: &str, reason: &'static str) {
+    use tauri_plugin_opener::OpenerExt;
+    let opened = match app.opener().open_url(url, None::<&str>) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("[embedded-browser] 无法用系统浏览器打开 {url}: {error}");
+            false
+        }
+    };
+    let _ = app.emit_to(
+        WORKBENCH_WINDOW_LABEL,
+        EVENT_EXTERNAL_OPEN,
+        ExternalOpenPayload {
+            tab_id: tab_id.to_string(),
+            url: url.to_string(),
+            reason,
+            opened,
+        },
+    );
 }
 
 /// 浏览器快捷键事件载荷：`action` 为 kebab-case 动作名；`index` 仅 `select-tab` 携带（0 起始）。

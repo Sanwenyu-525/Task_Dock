@@ -20,7 +20,8 @@ const domainDir = `${srcRoot}lib/bridge`;
 
 const barrel = readFileSync(barrelPath, "utf8");
 const domainFiles = readdirSync(domainDir)
-  .filter((n) => n.endsWith(".ts"))
+  // 单元测试不是生产域模块，不应被 barrel 聚合；全部生产 .ts 仍参与三项守卫。
+  .filter((n) => n.endsWith(".ts") && !n.endsWith(".test.ts"))
   .map((n) => n.slice(0, -3));
 
 describe("bridge 域拆分", () => {

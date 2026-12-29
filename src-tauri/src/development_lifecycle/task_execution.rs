@@ -12,7 +12,8 @@ use std::sync::Arc;
 use tauri::State;
 
 pub use query::{query, TaskExecutionPage, TaskExecutionQuery};
-pub use write::{write, TaskExecutionAction, TaskExecutionReceipt, TaskExecutionWrite};
+pub use write::{read_receipt, write, HistoricalTaskExecutionReceipt, TaskExecutionAction, TaskExecutionReceipt,
+    TaskExecutionReceiptObservation, TaskExecutionWrite};
 
 struct TaskState {
     title: String,
@@ -66,21 +67,49 @@ pub(crate) fn check_writable_task(
             "该任务当前不能交接或领取，请刷新后核对".into(),
         ));
     }
+    if require_open {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT l.feature_id FROM planning_feature_task_links l
+             JOIN planning_features f ON f.id=l.feature_id
+             JOIN planning_projects p ON p.id=f.project_id AND p.workspace_project_id=?1 AND p.archived=0
+             WHERE l.workspace_project_id=?1 AND l.task_id=?2",
+        )?;
+        for id in stmt.query_map(params![root, task], |r| r.get::<_, String>(0))? {
+            super::feature_design::review::ensure_approved(conn, root, &id?)?;
+        }
+    }
     Ok(())
 }
 
 #[tauri::command]
-pub fn development_lifecycle_task_execution(
+pub fn development_lifecycle_task_execution<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
     db: State<'_, Arc<Db>>,
     request: TaskExecutionQuery,
 ) -> AppResult<TaskExecutionPage> {
+    // The execution page exposes reports and Agent identity in the local
+    // workbench, not in an embedded browser or preview WebView.
+    super::links::require_receipt_webview(&webview, "任务交接")?;
     query(&db, &request)
 }
 
 #[tauri::command]
-pub fn development_lifecycle_write_task_execution(
+pub fn development_lifecycle_write_task_execution<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
     db: State<'_, Arc<Db>>,
     request: TaskExecutionWrite,
 ) -> AppResult<TaskExecutionReceipt> {
+    super::links::require_receipt_webview(&webview, "任务交接")?;
     write(&db, &request)
+}
+
+/// Same trusted local workbench boundary as the other historical receipts.
+#[tauri::command]
+pub fn development_lifecycle_task_execution_receipt<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    db: State<'_, Arc<Db>>,
+    original: TaskExecutionWrite,
+) -> AppResult<TaskExecutionReceiptObservation> {
+    super::links::require_receipt_webview(&webview, "任务交接")?;
+    read_receipt(&db, &crate::collab::actor::Actor::ui(), &original)
 }

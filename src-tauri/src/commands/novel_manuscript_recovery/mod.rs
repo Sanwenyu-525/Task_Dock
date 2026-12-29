@@ -135,6 +135,25 @@ pub fn novel_manuscript_recovery_write(
     Ok(meta)
 }
 
+fn ensure_clear_owner(
+    owners: &sessions::Sessions,
+    window_label: &str,
+    project_id: &str,
+    chapter_id: &str,
+    id: &str,
+    editor_id: Option<&str>,
+) -> AppResult<()> {
+    if owners.active(id)
+        && (editor_id != Some(id) || !owners.owns(window_label, project_id, chapter_id, id))
+    {
+        return Err(AppError::Conflict(
+            "恢复草稿仍在其他编辑器中使用，不能丢弃".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// 明确由用户选择丢弃恢复副本；不得用作自动保存后的清理。
 #[tauri::command]
 pub fn novel_manuscript_recovery_clear(
     db: State<'_, Arc<Db>>,
@@ -146,16 +165,53 @@ pub fn novel_manuscript_recovery_clear(
     editor_id: Option<String>,
 ) -> AppResult<()> {
     let mut owners = sessions(&window);
-    if owners.active(&id)
-        && (editor_id.as_deref() != Some(id.as_str())
-            || !owners.owns(window.label(), &project_id, &chapter_id, &id))
-    {
-        return Err(AppError::Conflict(
-            "恢复草稿仍在其他编辑器中使用，不能丢弃".into(),
-        ));
-    }
+    ensure_clear_owner(
+        &owners,
+        window.label(),
+        &project_id,
+        &chapter_id,
+        &id,
+        editor_id.as_deref(),
+    )?;
     db.with_transaction(|conn| {
         store::clear_in_conn(conn, &project_id, &chapter_id, &id, expected_sequence)
+    })?;
+    owners.note_inactive_clear(&id);
+    Ok(())
+}
+
+/// 保存成功或相同恢复稿预览后的自动清理：正式正文与恢复稿必须仍完全一致。
+#[tauri::command]
+pub fn novel_manuscript_recovery_clear_saved(
+    db: State<'_, Arc<Db>>,
+    window: Window,
+    project_id: String,
+    chapter_id: String,
+    id: String,
+    expected_sequence: i64,
+    editor_id: Option<String>,
+    expected_formal_sha256: String,
+    expected_recovery_sha256: String,
+) -> AppResult<()> {
+    let mut owners = sessions(&window);
+    ensure_clear_owner(
+        &owners,
+        window.label(),
+        &project_id,
+        &chapter_id,
+        &id,
+        editor_id.as_deref(),
+    )?;
+    db.with_transaction(|conn| {
+        store::clear_saved_in_conn(
+            conn,
+            &project_id,
+            &chapter_id,
+            &id,
+            expected_sequence,
+            &expected_formal_sha256,
+            &expected_recovery_sha256,
+        )
     })?;
     owners.note_inactive_clear(&id);
     Ok(())

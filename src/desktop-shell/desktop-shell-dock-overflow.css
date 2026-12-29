@@ -35,6 +35,13 @@
   scrollbar-width: thin;
 }
 
+.ds-dov-group-label {
+  grid-column: 1 / -1;
+  padding: var(--space-1) var(--space-1);
+  font-size: var(--font-size-10);
+  color: var(--ds-ink-2);
+}
+
 .ds-dov-app {
   position: relative;
   display: flex;

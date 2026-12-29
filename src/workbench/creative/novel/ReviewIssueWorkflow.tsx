@@ -1,6 +1,6 @@
 import type { CreativeModuleProps } from "../types";
 import type { NovelReviewIssue } from "./revisionsReview";
-import type { ReviewWorkflowActionResult, ReviewVerificationState } from "./reviewWorkflowIpc";
+import type { ReviewSnapshotPublication, ReviewWorkflowActionResult, ReviewVerificationState } from "./reviewWorkflowIpc";
 import { activeRevisionBaseline, changedSinceApproval, type ReviewComparison } from "./reviewWorkflowComparison";
 import { ReviewWorkflowDialog } from "./ReviewWorkflowDialog";
 import { ReviewWorkflowHistory } from "./ReviewWorkflowHistory";
@@ -13,6 +13,11 @@ const STATES: Record<ReviewVerificationState, { label: string; tone: string; des
   passed: { label: "人工复核通过", tone: "is-ok", description: "问题已按人工结论关闭，修订前后版本与复核记录均已保留。" },
   stale: { label: "原复核需重新核对", tone: "is-warn", description: "历史人工结论仍保留。可查看复核记录，或重新打开问题开展新一轮修订。" },
   manual_fixed: { label: "手工标记已修复", tone: "is-muted", description: "这条问题没有人工复核凭证，不能视为复核通过；需要留下修订与复核证据时，请重新打开问题。" },
+};
+const PUBLICATION_HINTS: Partial<Record<ReviewSnapshotPublication, string>> = {
+  pending: "本地审校记录已保留，待手机快照发布。",
+  paused: "手机快照暂停更新，本地审校记录已保留。",
+  unavailable: "手机快照状态暂无法核实，本地审校记录已保留。",
 };
 type Props = {
   projectId: string;
@@ -39,6 +44,8 @@ function ReviewIssueWorkflowContent(props: Props) {
   const workflow = useReviewWorkflow(props);
   const { snapshot, loading, readError, actionError, form, working, outdated, committed } = workflow;
   const state = snapshot ? STATES[snapshot.verificationState] : null;
+  const publication = !loading && !readError && !committed && !outdated ? snapshot?.snapshotPublication : undefined;
+  const publicationHint = publication && PUBLICATION_HINTS[publication];
   const disabled = archived || blocked || working || loading || Boolean(form || committed || readError);
   const { manuscriptChapterId: availableChapterId = snapshot?.currentEvidence?.chapterId } = props;
   const chapterId = availableChapterId === undefined ? issue.chapterId : availableChapterId;
@@ -63,14 +70,15 @@ function ReviewIssueWorkflowContent(props: Props) {
   const canReopen = snapshot && workflowAllows(snapshot, "reopen");
   return <section className="novel-rv-evidence" aria-label="修订与人工复核">
     <h4>修订与人工复核</h4>
-    {loading && !snapshot && <p className="novel-meta">正在读取修订与复核凭证…</p>}
-    {readError && <p className="novel-field-error" aria-live="polite">修订与复核记录读取失败：{readError}</p>}
+    {loading && <p className="novel-meta" role="status">{snapshot ? "正在核对最新修订记录…" : "正在读取修订与复核凭证…"}</p>}
+    {readError && <p className="novel-field-error" aria-live="polite">修订与复核记录读取失败：{readError}{snapshot && "（以下为上次记录）"}</p>}
     {state && <>
       <p><span className={`novel-rv-status ${state.tone}`}>{state.label}</span></p>
       <p className="novel-meta">{state.description}</p>
       {snapshot?.assigneeLabel && <p>作者记录的处理人：{snapshot.assigneeLabel}</p>}
       {snapshot && !snapshot.currentEvidence && <p className="novel-meta">没有可用的正文版本候选。请先编辑问题并绑定可用章节；已有历史凭证仍可查看。</p>}
     </>}
+    {publicationHint && <p role="status" className="novel-meta">{publicationHint}</p>}
     {committed && <p role="status">本次操作已保存，正在等待最新记录；请重新读取核验，不必重复提交。</p>}
     {archived && <p className="novel-meta">项目已归档，修订与复核只读，历史版本和人工结论仍可查看。</p>}
     {baseline && <p className="novel-meta">第 {snapshot?.activeCycleNo} 轮修订基准为第 {baseline.revisionNo} 版{sameBinding && "（也是问题绑定版）"}，可与当前正文对比。</p>}
@@ -101,7 +109,8 @@ function ReviewIssueWorkflowContent(props: Props) {
     {snapshot && <ReviewWorkflowHistory entries={snapshot.entries} manuscriptChapter={props.manuscriptHash ? issue.chapterId : null}
       onCompare={compare} blocked={compareDisabled} />}
     {form && <ReviewWorkflowDialog projectId={props.projectId} issueId={issue.id} hasContinuitySourceMarker={issue.sourceDetail.startsWith("连续性发现：")}
-      form={form} busy={working} checking={loading} blocked={archived || blocked} outdated={outdated}
+      form={form} busy={working} checking={loading} blocked={archived || blocked || Boolean(readError)} outdated={outdated}
+      lockedFields={workflow.unconfirmed}
       error={actionError || readError} onChange={workflow.update} onClose={workflow.close} onRefresh={() => void workflow.refresh()} onSubmit={() => void workflow.submit()} />}
   </section>;
 }

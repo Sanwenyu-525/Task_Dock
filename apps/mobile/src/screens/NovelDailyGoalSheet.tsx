@@ -12,60 +12,19 @@ import {
   type DailyGoal,
 } from "../lib/novelDailyGoal";
 
-interface PaperPalette {
-  card: string;
-  border: string;
-  track: string;
-  ink: string;
-  sub: string;
-  faint: string;
-  accent: string;
-  accentSoft: string;
-  ok: string;
-  rest: string;
-  infoBg: string;
-  infoBorder: string;
-  sourceBg: string;
-  pcDot: string;
-  phoneDot: string;
-}
+// K uses the same read-only companion surface as E/G/H, not the warm editor paper.
+import { novelCompanionPalette } from "../theme/novelCompanionPalette";
+import type { ColorScheme, Palette } from "../theme/tokens";
 
-function paperPalette(scheme: "light" | "dark"): PaperPalette {
-  if (scheme === "dark") {
-    return {
-      card: "#241d12",
-      border: "#3b3020",
-      track: "#3a2f1f",
-      ink: "#f4e8d0",
-      sub: "#c4b18d",
-      faint: "#9c8a68",
-      accent: "#a5b4fc",
-      accentSoft: "#2c2a44",
-      ok: "#86efac",
-      rest: "#d8c79f",
-      infoBg: "#2d2618",
-      infoBorder: "#4a3c27",
-      sourceBg: "#1d170e",
-      pcDot: "#6366f1",
-      phoneDot: "#d6a74a",
-    };
-  }
+function goalPalette(scheme: ColorScheme, theme: Palette) {
+  const p = novelCompanionPalette(scheme, theme);
   return {
-    card: "#fffdf7",
-    border: "#e7dcc6",
-    track: "#ece1cb",
-    ink: "#33281a",
-    sub: "#8a7859",
-    faint: "#a08d6c",
-    accent: "#4f46e5",
-    accentSoft: "#eef2ff",
-    ok: "#16a34a",
-    rest: "#9a7b4f",
-    infoBg: "#f1e7d3",
-    infoBorder: "#e4d6bc",
-    sourceBg: "#f8f1e3",
-    pcDot: "#6366f1",
-    phoneDot: "#d6a74a",
+    card: p.card, border: p.cardBorder, track: p.cardBorder,
+    ink: p.text, sub: p.muted, faint: p.muted,
+    accent: p.accentFill, ok: p.ok, rest: p.muted, restTrack: p.faint,
+    infoBg: p.searchFace, infoBorder: p.cardBorder, sourceBg: p.card,
+    pcDot: p.info, phoneDot: p.accentFill,
+    ruleTitle: p.textSoft, noteText: p.textSoft, noteIcon: p.muted,
   };
 }
 
@@ -73,11 +32,13 @@ export interface NovelDailyGoalRowProps {
   goal: DailyGoal;
   onPress: () => void;
   accessibilityLabel?: string;
+  /** True only for retained, previously confirmed values, never a fabricated zero. */
+  stale?: boolean;
 }
 
-export function NovelDailyGoalRow({ goal, onPress, accessibilityLabel }: NovelDailyGoalRowProps) {
-  const { scheme } = useTheme();
-  const c = paperPalette(scheme);
+export function NovelDailyGoalRow({ goal, onPress, accessibilityLabel, stale = false }: NovelDailyGoalRowProps) {
+  const { scheme, tokens } = useTheme();
+  const c = goalPalette(scheme, tokens);
   const summary = formatDailyGoalSummary(goal);
   const stateColor =
     summary.status === "achieved"
@@ -91,7 +52,7 @@ export function NovelDailyGoalRow({ goal, onPress, accessibilityLabel }: NovelDa
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? `今日写作目标，${summary.stateLabel}，点按查看明细`}
+      accessibilityLabel={accessibilityLabel ?? `今日写作进度，${stale ? "上次确认：" : ""}${summary.stateLabel}，点按查看明细`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
@@ -109,7 +70,7 @@ export function NovelDailyGoalRow({ goal, onPress, accessibilityLabel }: NovelDa
           <Text style={[styles.denominator, { color: c.faint }]}>{summary.denominatorLabel}</Text>
         ) : null}
         <Text style={[styles.state, { color: stateColor }]} numberOfLines={1}>
-          {summary.stateLabel}
+          {stale ? "上次确认：" : ""}{summary.stateLabel}
         </Text>
       </View>
       {summary.barTone !== "empty" ? (
@@ -123,7 +84,7 @@ export function NovelDailyGoalRow({ goal, onPress, accessibilityLabel }: NovelDa
                   summary.barTone === "done"
                     ? c.ok
                     : summary.barTone === "rest"
-                      ? c.rest
+                      ? c.restTrack
                       : c.accent,
               },
             ]}
@@ -135,9 +96,9 @@ export function NovelDailyGoalRow({ goal, onPress, accessibilityLabel }: NovelDa
       <View style={styles.hintRow}>
         <AppIcon name="info" size={12} color={c.faint} />
         <Text style={[styles.hint, { color: c.faint }]} numberOfLines={1}>
-          {summary.hint}
+          {stale ? "统计未更新，点按查看上次确认明细" : summary.hint}
         </Text>
-        <AppIcon name="chevronDown" size={13} color={c.faint} />
+        <AppIcon name="chevronRight" size={12} color={c.faint} />
       </View>
     </Pressable>
   );
@@ -147,11 +108,12 @@ export interface NovelDailyGoalSheetProps {
   visible: boolean;
   onClose: () => void;
   goal: DailyGoal | null;
+  stale?: boolean;
 }
 
-export function NovelDailyGoalSheet({ visible, onClose, goal }: NovelDailyGoalSheetProps) {
-  const { scheme } = useTheme();
-  const c = paperPalette(scheme);
+export function NovelDailyGoalSheet({ visible, onClose, goal, stale = false }: NovelDailyGoalSheetProps) {
+  const { scheme, tokens } = useTheme();
+  const c = goalPalette(scheme, tokens);
   const status = goal ? getDailyGoalStatus(goal) : "unset";
   const summary = goal ? formatDailyGoalSummary(goal) : null;
   const stateColor =
@@ -168,10 +130,10 @@ export function NovelDailyGoalSheet({ visible, onClose, goal }: NovelDailyGoalSh
     <BottomSheet
       visible={visible}
       onRequestClose={onClose}
-      accessibilityLabel="今日写作目标明细"
+      accessibilityLabel="今日写作进度明细"
     >
       <View style={styles.sheetHeader}>
-        <Text style={[styles.sheetTitle, { color: c.ink }]}>今日写作目标</Text>
+        <Text style={[styles.sheetTitle, { color: c.ink }]}>今日写作进度</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="关闭目标明细"
@@ -188,17 +150,16 @@ export function NovelDailyGoalSheet({ visible, onClose, goal }: NovelDailyGoalSh
           <View style={styles.totalRow}>
             <Text style={[styles.totalNumber, { color: c.ink }]}>{summary.valueLabel}</Text>
             {summary.denominatorLabel ? (
-              <Text style={[styles.totalDen, { color: c.faint }]}>{summary.denominatorLabel}</Text>
+              <Text style={[styles.totalDen, { color: c.sub }]}>{summary.denominatorLabel}</Text>
             ) : null}
-            <Text style={[styles.totalUnit, { color: c.faint }]}>字</Text>
           </View>
-          <Text style={[styles.sheetState, { color: stateColor }]}>{summary.stateLabel}</Text>
+          <Text style={[styles.sheetState, { color: stateColor }]}>{stale ? "上次确认：" : ""}{summary.stateLabel}</Text>
 
           <View style={styles.sourceGrid}>
             <View style={[styles.sourceCard, { backgroundColor: c.sourceBg, borderColor: c.border }]}>
               <View style={styles.sourceTop}>
-                <AppIcon name="desktop" size={15} color={c.pcDot} />
-                <Text style={[styles.sourceLabel, { color: c.sub }]}>电脑端保存</Text>
+                <View style={[styles.sourceDot, { backgroundColor: c.pcDot }]} />
+                <Text style={[styles.sourceLabel, { color: c.sub }]}>电脑端</Text>
               </View>
               <Text style={[styles.sourceValue, { color: c.ink }]}>
                 {formatDailyWords(goal.todayWords.computer)}
@@ -207,8 +168,8 @@ export function NovelDailyGoalSheet({ visible, onClose, goal }: NovelDailyGoalSh
             </View>
             <View style={[styles.sourceCard, { backgroundColor: c.sourceBg, borderColor: c.border }]}>
               <View style={styles.sourceTop}>
-                <AppIcon name="smartphone" size={15} color={c.phoneDot} />
-                <Text style={[styles.sourceLabel, { color: c.sub }]}>手机端同步</Text>
+                <View style={[styles.sourceDot, { backgroundColor: c.phoneDot }]} />
+                <Text style={[styles.sourceLabel, { color: c.sub }]}>手机端</Text>
               </View>
               <Text style={[styles.sourceValue, { color: c.ink }]}>
                 {formatDailyWords(goal.todayWords.phone)}
@@ -217,25 +178,33 @@ export function NovelDailyGoalSheet({ visible, onClose, goal }: NovelDailyGoalSh
             </View>
           </View>
 
+          {stale ? (
+            <View accessibilityRole="alert" style={[styles.noteBox, { backgroundColor: c.infoBg, borderColor: c.infoBorder }]}>
+              <Text style={[styles.noteText, { color: c.noteText }]}>今日统计尚未重新核对，以上为本自然日上次确认的字数。</Text>
+            </View>
+          ) : null}
           <View style={[styles.noteBox, { backgroundColor: c.infoBg, borderColor: c.infoBorder }]}>
-            <AppIcon name="info" size={15} color={c.sub} />
-            <Text style={[styles.noteText, { color: c.sub }]}>
+            <AppIcon name="info" size={15} color={c.noteIcon} />
+            <Text style={[styles.noteText, { color: c.noteText }]}>
               {status === "unset"
-                ? "电脑端尚未设定每日目标；目标与休息日由电脑端设定，手机仅展示，不能修改。"
-                : status === "rest"
-                  ? `今天是休息日，不计入目标达成；已写字数仍按电脑端与手机端来源保留。目标与休息日由电脑端设定，手机仅展示。`
-                  : `电脑端设定的目标为 ${formatDailyWords(goal.target ?? 0)} 字/日，每周休息日：${restDaysText}。目标与休息日由电脑端设定，手机仅展示，不能修改。`}
+                ? "电脑端尚未设置每日目标；在电脑端设定并保存后，会同步到手机。"
+                : `每日目标 ${formatDailyWords(goal.target ?? 0)} 字，每周休息日：${restDaysText}。目标与休息日由电脑端设定，手机仅展示，不能修改。`}
             </Text>
           </View>
 
           {status !== "unset" ? (
-            <View style={[styles.ruleBox, { borderColor: c.border }]}>
-              <Text style={[styles.ruleTitle, { color: c.ink }]}>计数口径</Text>
+            <View style={styles.ruleBox}>
+              <Text style={[styles.ruleTitle, { color: c.ruleTitle }]}>计数口径</Text>
               <Text style={[styles.ruleText, { color: c.sub }]}>
-                按当天各端保存后的净增正文字数分别累计；手机口述插入、本机草稿保存计入手机来源，删除内容不产生倒扣。跨天自动归零。
+                {"• 按各端保存后的净增正文字数分别累计，再相加；同一设备同一次保存不重复计数。\n"}
+                {"• 手机口述插入、本机草稿保存计入手机来源；删除不产生倒扣。\n"}
+                {"• 跨天自动归零。"}
               </Text>
             </View>
           ) : null}
+          <Text style={[styles.readOnlyFoot, { color: c.faint }]}>
+            手机端为只读进度，目标设置请在电脑端完成。
+          </Text>
         </>
       ) : (
         <View style={styles.emptySheet}>
@@ -256,35 +225,35 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 16,
     paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 11,
+    paddingTop: 13,
+    paddingBottom: 12,
     minHeight: 44,
   },
   rowTop: {
     flexDirection: "row",
     alignItems: "baseline",
-    gap: 5,
+    gap: 7,
   },
   label: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "700",
-    marginRight: 1,
   },
   number: {
-    fontSize: 21,
-    lineHeight: 25,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: "800",
-    letterSpacing: -0.2,
+    fontVariant: ["tabular-nums"],
   },
   denominator: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "600",
+    fontVariant: ["tabular-nums"],
   },
   state: {
     marginLeft: "auto",
     fontSize: 11,
     lineHeight: 15,
-    fontWeight: "700",
+    fontWeight: "800",
     flexShrink: 1,
     textAlign: "right",
   },
@@ -305,7 +274,7 @@ const styles = StyleSheet.create({
   hintRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 5,
     marginTop: 8,
   },
   hint: {
@@ -341,18 +310,16 @@ const styles = StyleSheet.create({
     fontSize: 30,
     lineHeight: 36,
     fontWeight: "800",
-    letterSpacing: -0.4,
+    fontVariant: ["tabular-nums"],
   },
   totalDen: {
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  totalUnit: {
     fontSize: 12,
-    fontWeight: "600",
+    lineHeight: 18,
+    fontWeight: "500",
   },
   sheetState: {
-    marginTop: 4,
+    marginTop: 6,
+    marginBottom: 12,
     fontSize: 12.5,
     lineHeight: 18,
     fontWeight: "700",
@@ -360,7 +327,7 @@ const styles = StyleSheet.create({
   sourceGrid: {
     flexDirection: "row",
     gap: 9,
-    marginTop: 16,
+    marginTop: 10,
   },
   sourceCard: {
     flex: 1,
@@ -368,12 +335,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    minHeight: 76,
+    minHeight: 64,
   },
   sourceTop: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  sourceDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   sourceLabel: {
     fontSize: 11,
@@ -381,10 +353,11 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   sourceValue: {
-    marginTop: 8,
+    marginTop: 4,
     fontSize: 19,
     lineHeight: 23,
     fontWeight: "800",
+    fontVariant: ["tabular-nums"],
   },
   sourceUnit: {
     fontSize: 11,
@@ -395,9 +368,9 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 1,
     borderRadius: 12,
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    marginTop: 14,
+    marginTop: 10,
   },
   noteText: {
     flex: 1,
@@ -406,21 +379,23 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   ruleBox: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    marginTop: 10,
+    marginTop: 12,
   },
   ruleTitle: {
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 11.5,
+    lineHeight: 18,
     fontWeight: "800",
     marginBottom: 4,
   },
   ruleText: {
     fontSize: 11,
-    lineHeight: 17,
+    lineHeight: 18.7,
+  },
+  readOnlyFoot: {
+    marginTop: 12,
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: "center",
   },
   emptySheet: {
     alignItems: "center",

@@ -41,7 +41,7 @@ pub fn story_thread_links_set_in_conn(
         )));
     }
     let mut normalized: Vec<(String, String, String, String)> = Vec::new();
-    let mut seen = HashSet::new();
+    let mut seen = HashMap::new();
     for link in links {
         let role = validate_enum(&link.role, "关联角色", THREAD_LINK_ROLES)?;
         let target_type = validate_enum(&link.target_type, "关联对象类型", THREAD_TARGET_TYPES)?;
@@ -52,9 +52,14 @@ pub fn story_thread_links_set_in_conn(
                 "关联角色 {role} 不能关联 {target_type}"
             )));
         }
-        if !seen.insert((role.clone(), target_type.clone(), target_id.clone())) {
+        let key = (role.clone(), target_type.clone(), target_id.clone());
+        if let Some(previous) = seen.get(&key) {
+            if previous != &note {
+                return Err(AppError::Validation("同一关联存在不同备注，请合并后再保存".into()));
+            }
             continue;
         }
+        seen.insert(key, note.clone());
         normalized.push((role, target_type, target_id, note));
     }
 
@@ -76,10 +81,31 @@ pub fn story_thread_links_set_in_conn(
         if owner != project_id {
             return Err(AppError::Validation("伏笔/线索条目不属于当前项目".into()));
         }
-        for (_, target_type, target_id, _) in &normalized {
+        let existing = conn
+            .prepare(
+                "SELECT id, role, target_type, target_id, note FROM novel_story_thread_links
+                 WHERE project_id = ?1 AND thread_id = ?2",
+            )?
+            .query_map(params![project_id, thread_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    (row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?),
+                    row.get::<_, String>(4)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let original = existing.iter().map(|(_, key, note)| (key.clone(), note.clone())).collect::<HashMap<_, _>>();
+        for (role, target_type, target_id, note) in &normalized {
+            // Deleting a target intentionally leaves a weak historical row. An
+            // exact echo of that authorized, same-thread row is preservation,
+            // not a new link. New links or changed notes still require an active
+            // valid target and cannot rebind missing or foreign evidence.
+            if original.get(&(role.clone(), target_type.clone(), target_id.clone())) == Some(note) {
+                continue;
+            }
             match target_type.as_str() {
                 "chapter" => ensure_chapter(conn, project_id, target_id)?,
-                "scene" => ensure_scene(conn, project_id, target_id)?,
+                "scene" => ensure_scene(conn, project_id, target_id, None)?,
                 "character" => ensure_character(conn, project_id, target_id)?,
                 "plotline" => ensure_plotline(conn, project_id, target_id)?,
                 "timeline_event" => ensure_timeline_event(conn, project_id, target_id)?,
@@ -88,25 +114,9 @@ pub fn story_thread_links_set_in_conn(
                 }
             }
         }
-        let existing = conn
-            .prepare(
-                "SELECT id, role, target_type, target_id FROM novel_story_thread_links
-                 WHERE project_id = ?1 AND thread_id = ?2",
-            )?
-            .query_map(params![project_id, thread_id], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    (
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                    ),
-                ))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
         // 同一逻辑关联保留身份和创建时间，连续性证据仍能按原 ID 定位。
-        for (id, key) in existing {
-            if !seen.contains(&key) {
+        for (id, key, _) in existing {
+            if !seen.contains_key(&key) {
                 conn.execute(
                     "DELETE FROM novel_story_thread_links
                      WHERE project_id = ?1 AND thread_id = ?2 AND id = ?3",
@@ -121,7 +131,7 @@ pub fn story_thread_links_set_in_conn(
                  (id, project_id, thread_id, role, target_type, target_id, note, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
                  ON CONFLICT(project_id, thread_id, role, target_type, target_id)
-                 DO UPDATE SET note = excluded.note",
+                 DO UPDATE SET note = excluded.note WHERE novel_story_thread_links.note<>excluded.note",
                 params![
                     uuid::Uuid::new_v4().to_string(),
                     project_id,

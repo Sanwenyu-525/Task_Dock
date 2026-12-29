@@ -12,6 +12,7 @@ import {
 } from "../../lib/bridge";
 import ShellIcon, { type ShellIconName } from "../shellIcons";
 import { useShellMetrics } from "../useShellMetrics";
+import { describeBluetoothActive, useBluetoothActiveDevices } from "../useBluetoothActiveDevices";
 import { batteryPercentLabel, formatRemainingMinutes } from "../shellDataModel";
 import { BluetoothSubView } from "./QuickSubViews";
 import WifiSubView from "./WifiSubView";
@@ -164,17 +165,13 @@ export default function QuickPanel() {
         ? network?.wifi_ssid ?? "已开启"
         : "已关闭"
     : network?.wifi_ssid ?? (networkWifiOn ? "已连接" : "打开系统设置");
-  const bluetoothCount = metrics?.bluetooth.length ?? 0;
-  const bluetoothOn = bluetoothSupported ? Boolean(radios?.bluetooth) : bluetoothCount > 0;
-  const bluetoothSub = bluetoothSupported
-    ? radios?.bluetooth
-      ? bluetoothCount > 0
-        ? `${bluetoothCount} 台设备`
-        : "已开启"
-      : "已关闭"
-    : bluetoothCount > 0
-      ? `${bluetoothCount} 台设备`
-      : "打开系统设置";
+  const bluetoothEnabled = !(bluetoothSupported && !radios?.bluetooth)
+    && radioBusy !== "bluetooth" && radioBusy !== "airplane";
+  const { view: activeBluetooth, refresh: refreshBluetooth } = useBluetoothActiveDevices(bluetoothEnabled);
+  const bluetoothOn = bluetoothSupported ? Boolean(radios?.bluetooth) : activeBluetooth.devices.length > 0;
+  const bluetoothSub = bluetoothSupported && !radios?.bluetooth
+    ? "已关闭"
+    : describeBluetoothActive(activeBluetooth);
   const airplaneOn = radioReady ? Boolean(radios?.airplane) : false;
   const airplaneSub = radioReady
     ? airplaneOn
@@ -243,10 +240,10 @@ export default function QuickPanel() {
           bluetoothOn={bluetoothOn}
           bluetoothSupported={bluetoothSupported}
           busy={radioBusy !== null}
-          devices={metrics?.bluetooth ?? []}
+          active={activeBluetooth}
           onToggle={bluetoothToggle}
           onSettings={() => runAction("open_bluetooth_settings")}
-          onRefresh={() => void refresh()}
+          onRefresh={() => { void refresh(); refreshBluetooth(); }}
           errorText={errorText}
         />
       ) : sub === "audio" ? (

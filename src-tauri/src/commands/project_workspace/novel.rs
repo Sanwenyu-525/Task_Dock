@@ -338,6 +338,27 @@ pub fn novel_chapter_save_content_checked_impl(
     content: String,
     expected_sha256: Option<String>,
 ) -> AppResult<NovelChapterSummary> {
+    Ok(novel_chapter_save_content_with_daily_progress_impl(
+        db, id, content, expected_sha256, false,
+    )?.chapter)
+}
+
+#[derive(Serialize)]
+pub struct NovelChapterContentSaved {
+    pub chapter: NovelChapterSummary,
+    #[serde(rename = "dailyGoal", skip_serializing_if = "Option::is_none")]
+    pub daily_goal: Option<serde_json::Value>,
+}
+
+/// Opt-in only for the desktop manuscript editor. Other clients and internal
+/// domain writes preserve their existing daily-statistics semantics.
+pub fn novel_chapter_save_content_with_daily_progress_impl(
+    db: &Db,
+    id: &str,
+    content: String,
+    expected_sha256: Option<String>,
+    record_daily_progress: bool,
+) -> AppResult<NovelChapterContentSaved> {
     let expected = normalize_expected_sha256(expected_sha256);
     db.with_transaction(|conn| {
         let (previous_at, current_hash, previous_words) = chapter_save_baseline(conn, id)?;
@@ -349,26 +370,57 @@ pub fn novel_chapter_save_content_checked_impl(
             }
         }
         let prepared = prepare_chapter_body(content)?;
-        let word_change = (current_hash != prepared.hash)
-            .then_some((previous_words, prepared.word_count));
-        let (project_id, saved_at) =
-            save_prepared_chapter_body(conn, id, prepared)?;
-        // UI 自动保存正文同样推进版本；Agent 领域核心走 `_in_conn`，不会重复推进。
-        crate::agent_access::domains::revision::note_ui_write(
-            conn,
-            "novel.chapter",
-            id,
-            &previous_at,
-            &saved_at,
+        // A checked autosave of an already persisted identical body is not a new edit.
+        // Compare the actual stored body as well as both cached metadata fields; legacy
+        // NULL hashes or stale word counts must still be repaired by the normal save.
+        // Deliberately keep the earlier expected-hash conflict check and legacy
+        // unconditional-save behavior, rather than treating stale retries as success.
+        let unchanged = expected.is_some() && current_hash == prepared.hash && conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM novel_chapters
+                           WHERE id=?1 AND content=?2 COLLATE BINARY
+                             AND content_sha256=?3 AND word_count=?4)",
+            params![id, prepared.content, prepared.hash, prepared.word_count],
+            |row| row.get::<_, bool>(0),
         )?;
-        if let Some((before, after)) = word_change {
-            crate::commands::novel_writing_activity::record_desktop_save_in_conn(
-                conn, &project_id, id, before, after, &saved_at,
+        let (project_id, word_change) = if unchanged {
+            let project_id = chapter_project_id(conn, id)?;
+            ensure_novel_project(conn, &project_id, true)?;
+            super::chapter_merge::ensure_active_chapter_in_conn(conn, &project_id, id)?;
+            (project_id, None)
+        } else {
+            let word_change = (current_hash != prepared.hash)
+                .then_some((previous_words, prepared.word_count));
+            let (project_id, saved_at) = save_prepared_chapter_body(conn, id, prepared)?;
+            // UI 正文实际写入推进版本；Agent 领域核心走 `_in_conn`，不会重复推进。
+            crate::agent_access::domains::revision::note_ui_write(
+                conn,
+                "novel.chapter",
+                id,
+                &previous_at,
+                &saved_at,
             )?;
-        }
-        Ok(())
-    })?;
-    db.with_read(|conn| read_chapter_summary(conn, id))
+            if let Some((before, after)) = word_change {
+                crate::commands::novel_writing_activity::record_desktop_save_in_conn(
+                    conn, &project_id, id, before, after, &saved_at,
+                )?;
+            }
+            (project_id, word_change)
+        };
+        let daily_goal = if record_daily_progress {
+            use crate::commands::novel_handoff::{daily_goal_state, record_desktop_daily_delta_in_conn};
+            let delta = word_change.map_or(0, |(before, after)| after.saturating_sub(before).max(0));
+            record_desktop_daily_delta_in_conn(conn, &project_id, delta)?;
+            let mut state = daily_goal_state(conn, &project_id)?;
+            // Do not read or generate the whole companion payload during autosave.
+            // GET can verify publication independently after the existing handoff flush.
+            state["snapshotPublication"] = serde_json::json!(if delta > 0 { "pending" } else { "unknown" });
+            Some(state)
+        } else { None };
+        Ok(NovelChapterContentSaved {
+            chapter: read_chapter_summary(conn, id)?,
+            daily_goal,
+        })
+    })
 }
 
 /// 已有哈希时只读元数据；仅历史缺失哈希的章节需要读取旧正文回算。
@@ -462,4 +514,164 @@ pub fn novel_chapter_updated_at(conn: &rusqlite::Connection, id: &str) -> AppRes
     )
     .optional()?
     .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))
+}
+
+#[cfg(test)]
+mod manuscript_daily_progress_tests {
+    use super::*;
+    use crate::commands::novel_handoff::{daily_goal_get_impl, handoff_save_computer_impl};
+
+    fn fixture() -> (Db, String, String) {
+        let db = Db::open_in_memory().unwrap();
+        let project = workspace_project_save_impl(
+            &db, None, "synthetic manuscript daily progress".into(), "novel".into(), None, None, None,
+        ).unwrap().id;
+        let chapter = novel_chapter_save_impl(&db, None, project.clone(), None, "synthetic chapter".into(), None).unwrap().id;
+        (db, project, chapter)
+    }
+
+    fn save(db: &Db, chapter: &str, old: &str, new: &str) -> AppResult<NovelChapterContentSaved> {
+        novel_chapter_save_content_with_daily_progress_impl(db, chapter, new.into(), Some(content_sha256(old)), true)
+    }
+
+    fn computer_words(db: &Db, project: &str) -> i64 {
+        daily_goal_get_impl(db, project).unwrap()["todayWords"]["computer"].as_i64().unwrap()
+    }
+
+    fn publication(db: &Db, project: &str) -> (Option<String>, i64) {
+        db.with_read(|conn| {
+            let payload = conn.query_row("SELECT payload FROM novel_mobile_snapshots WHERE project_id=?1", [project], |r| r.get(0)).optional()?;
+            let seq = conn.query_row("SELECT COUNT(*) FROM sync_changes WHERE entity='novel_companion' AND id=?1", [project], |r| r.get(0))?;
+            Ok((payload, seq))
+        }).unwrap()
+    }
+
+    #[test]
+    fn repeated_checked_save_is_readback_only_but_metadata_repair_and_real_edits_still_write() {
+        let (db, project, chapter) = fixture();
+        save(&db, &chapter, "", "原稿").unwrap();
+        let stored = || db.with_read(|conn| {
+            let summary = read_chapter_summary(conn, &chapter)?;
+            let revision = crate::agent_access::domains::revision::read_revision_snapshot(
+                conn, "novel.chapter", &chapter, &summary.updated_at,
+            )?.revision;
+            let events: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM novel_writing_activity_events WHERE project_id=?1",
+                [&project], |row| row.get(0),
+            )?;
+            Ok((serde_json::to_value(summary)?, revision, events))
+        }).unwrap();
+        let before = stored();
+        db.with_transaction(|conn| {
+            conn.execute_batch("CREATE TRIGGER reject_redundant_save BEFORE UPDATE ON novel_chapters BEGIN SELECT RAISE(ABORT,'redundant body write'); END;")?;
+            Ok(())
+        }).unwrap();
+        let unchanged = save(&db, &chapter, "原稿", "原稿").unwrap();
+        assert_eq!(serde_json::to_value(unchanged.chapter).unwrap(), before.0);
+        assert_eq!(unchanged.daily_goal.unwrap()["todayWords"]["computer"], 2);
+        assert_eq!(stored(), before);
+        assert!(matches!(save(&db, &chapter, "", "原稿"), Err(AppError::Conflict(_))));
+        assert_eq!(stored(), before);
+        db.with_transaction(|conn| {
+            conn.execute_batch("DROP TRIGGER reject_redundant_save")?;
+            // Old records without the stored hash must still be repaired, even for identical text.
+            conn.execute("UPDATE novel_chapters SET content_sha256=NULL,word_count=999 WHERE id=?1", [&chapter])?;
+            Ok(())
+        }).unwrap();
+        let repaired = save(&db, &chapter, "原稿", "原稿").unwrap();
+        assert_eq!(repaired.chapter.content_sha256, Some(content_sha256("原稿")));
+        assert_eq!(repaired.chapter.word_count, 2);
+        let after_repair = stored();
+        assert_eq!(after_repair.1, before.1 + 1);
+        assert_eq!(after_repair.2, before.2);
+        assert_eq!(computer_words(&db, &project), 2);
+        let changed = save(&db, &chapter, "原稿", "原稿增写").unwrap();
+        assert_eq!(changed.chapter.word_count, 4);
+        let after_edit = stored();
+        assert_eq!(after_edit.1, after_repair.1 + 1);
+        assert_eq!(after_edit.2, after_repair.2 + 1);
+        assert_eq!(computer_words(&db, &project), 4);
+        workspace_project_set_status_impl(&db, &project, "archived".into()).unwrap();
+        assert!(save(&db, &chapter, "原稿增写", "原稿增写").is_err());
+        assert_eq!(stored(), after_edit);
+    }
+
+    #[test]
+    fn opt_in_counts_actual_persisted_positive_words_once_without_a_full_snapshot() {
+        let (db, project, chapter) = fixture();
+        let legacy = novel_chapter_save_content_with_daily_progress_impl(&db, &chapter, "甲".into(), None, false).unwrap();
+        assert!(serde_json::to_value(legacy).unwrap().get("dailyGoal").is_none());
+        assert_eq!(computer_words(&db, &project), 0);
+        let saved = save(&db, &chapter, "甲", "甲乙 😀\n").unwrap();
+        assert_eq!(saved.chapter.word_count, 3);
+        let goal = saved.daily_goal.unwrap();
+        assert_eq!(goal["todayWords"]["computer"], 2);
+        assert_eq!(goal["snapshotPublication"], "pending");
+        assert_eq!(publication(&db, &project), (None, 0));
+        // An unknown reply cannot be retried against the old hash to count again.
+        assert!(matches!(save(&db, &chapter, "甲", "甲乙 😀\n"), Err(AppError::Conflict(_))));
+        save(&db, &chapter, "甲乙 😀\n", "甲乙 😀\n").unwrap();
+        save(&db, &chapter, "甲乙 😀\n", "甲").unwrap();
+        assert_eq!(computer_words(&db, &project), 2);
+        save(&db, &chapter, "甲", "甲丙").unwrap();
+        assert_eq!(computer_words(&db, &project), 3);
+        db.with_transaction(|conn| {
+            conn.execute("UPDATE workspace_projects SET status='archived' WHERE id=?1", [&project])?;
+            Ok(())
+        }).unwrap();
+        assert!(save(&db, &chapter, "甲丙", "甲丙丁").is_err());
+        assert_eq!(computer_words(&db, &project), 3);
+        assert_eq!(novel_chapter_get_impl(&db, &chapter).unwrap().content, "甲丙");
+    }
+
+    #[test]
+    fn daily_counter_failure_rolls_back_body_activity_and_revision_then_retry_is_atomic() {
+        let (db, project, chapter) = fixture();
+        let old = novel_chapter_get_impl(&db, &chapter).unwrap();
+        let stored = || db.with_read(|conn| {
+            let revision = crate::agent_access::domains::revision::read_revision_snapshot(conn, "novel.chapter", &chapter, &old.summary.updated_at)?.revision;
+            let events: i64 = conn.query_row("SELECT COUNT(*) FROM novel_writing_activity_events WHERE project_id=?1", [&project], |r| r.get(0))?;
+            Ok((revision, events))
+        }).unwrap();
+        let before = stored();
+        db.with_conn(|conn| {
+            conn.execute_batch("CREATE TRIGGER reject_daily_words BEFORE INSERT ON novel_daily_writing BEGIN SELECT RAISE(ABORT,'synthetic daily write failure'); END;")?;
+            Ok(())
+        }).unwrap();
+        assert!(save(&db, &chapter, "", "甲乙").is_err());
+        assert_eq!(novel_chapter_get_impl(&db, &chapter).unwrap().content, "");
+        assert_eq!(stored(), before);
+        assert_eq!(computer_words(&db, &project), 0);
+        db.with_conn(|conn| { conn.execute_batch("DROP TRIGGER reject_daily_words;")?; Ok(()) }).unwrap();
+        save(&db, &chapter, "", "甲乙").unwrap();
+        assert_eq!(computer_words(&db, &project), 2);
+        assert_eq!(stored().1, before.1 + 1);
+        assert_eq!(novel_chapter_get_impl(&db, &chapter).unwrap().content, "甲乙");
+    }
+
+    #[test]
+    fn failed_existing_handoff_publication_preserves_saved_words_and_reports_durable_pending() {
+        let (db, project, chapter) = fixture();
+        handoff_save_computer_impl(&db, &project, &chapter, 0, "edit", 0).unwrap();
+        let before = publication(&db, &project);
+        db.with_conn(|conn| {
+            conn.execute_batch("CREATE TRIGGER reject_companion_log BEFORE INSERT ON sync_changes WHEN NEW.entity='novel_companion' BEGIN SELECT RAISE(ABORT,'synthetic publication failure'); END;")?;
+            Ok(())
+        }).unwrap();
+        save(&db, &chapter, "", "甲乙").unwrap();
+        assert_eq!(computer_words(&db, &project), 2);
+        assert!(handoff_save_computer_impl(&db, &project, &chapter, 0, "edit", 50).is_err());
+        assert_eq!(publication(&db, &project), before);
+        assert_eq!(daily_goal_get_impl(&db, &project).unwrap()["snapshotPublication"], "pending");
+        assert_eq!(novel_chapter_get_impl(&db, &chapter).unwrap().content, "甲乙");
+        db.with_conn(|conn| { conn.execute_batch("DROP TRIGGER reject_companion_log;")?; Ok(()) }).unwrap();
+        handoff_save_computer_impl(&db, &project, &chapter, 0, "edit", 50).unwrap();
+        let after = publication(&db, &project);
+        assert_eq!(after.1, before.1+1);
+        let payload: serde_json::Value = serde_json::from_str(&after.0.unwrap()).unwrap();
+        assert_eq!(payload["dailyGoal"]["todayWords"]["computer"], 2);
+        assert_eq!(payload["dailyGoal"], payload["settings"]["dailyGoal"]);
+        assert_eq!(daily_goal_get_impl(&db, &project).unwrap()["snapshotPublication"], "published");
+        assert_eq!(computer_words(&db, &project), 2);
+    }
 }

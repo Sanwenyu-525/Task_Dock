@@ -1,4 +1,4 @@
-/* K：今日写作目标卡片与设置弹层。视觉基准：output/novel-next/daily-writing-goal。 */
+/* K：今日写作目标卡片与设置弹层。视觉基准：prototypes/novel-mobile/features/daily-writing-goal。 */
 
 /* 页脚每日目标入口：只占一个图标位；完整进度、来源拆分与口径说明在点开的浮层卡片里。 */
 .novel-msx-daily-goal-entry {
@@ -441,6 +441,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+.ndg-publication-status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.55;
+}
+
+.ndg-publication-status > svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+
+.ndg-publication-status[data-publication="unavailable"] {
+  border-color: var(--status-warning-border);
+  background: var(--status-warning-soft);
+}
+
+.ndg-publication-status[data-publication="unavailable"] > svg {
+  color: var(--status-warning);
+}
+
 .ndg-error-banner {
   display: flex;
   align-items: center;
@@ -448,10 +478,10 @@
   gap: 10px;
   margin-top: 12px;
   padding: 9px 11px;
-  border: 1px solid #fecaca;
+  border: 1px solid var(--status-danger-border);
   border-radius: 9px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--status-error-soft);
+  color: var(--status-error);
   font-size: 11.5px;
   line-height: 1.55;
 }
@@ -620,12 +650,21 @@
   padding: 0;
   border: 0;
   outline: 0;
+  box-shadow: none;
   background: transparent;
   color: var(--text-primary);
   font: inherit;
   font-variant-numeric: tabular-nums;
   appearance: textfield;
   -moz-appearance: textfield;
+}
+
+/* .ndg-goal-input 已由 :focus-within 提供唯一一层焦点边框与光晕；清掉主题层
+   input[type="number"]:focus 给内层 input 叠加的焦点环，避免「大框套小框」双重聚焦。 */
+.ndg-goal-input input:focus,
+.ndg-goal-input input:focus-visible {
+  outline: 0;
+  box-shadow: none;
 }
 
 .ndg-goal-input input:disabled {
@@ -892,6 +931,7 @@
   flex: 0 0 auto;
 }
 
+.ndg-card--compact .ndg-publication-status,
 .ndg-card--compact .ndg-error-banner {
   margin-top: 0;
   padding: var(--space-2) var(--space-3);

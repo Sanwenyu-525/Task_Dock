@@ -1,0 +1,66 @@
+/* Saved evidence backdrop, independent from native textarea selection. */
+.novel-msx-root .manuscript-selection-backdrop {
+  box-sizing: border-box;
+  min-height: 0;
+  padding: var(--space-3) 0 var(--space-4);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-family: var(--font-reading, var(--font-sans, system-ui, sans-serif));
+  font-size: var(--msx-body-font);
+  line-height: var(--msx-body-lh);
+  letter-spacing: 0.012em;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 8;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Temporary selection must remain native; do not override ::selection to transparent. */
+.novel-msx-root .manuscript-selection-mark {
+  padding: 0;
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.novel-msx-root .manuscript-selection-mark[data-kind="annotation"] {
+  background-color: var(--status-warning-soft);
+  text-decoration: underline solid var(--status-warning);
+}
+.novel-msx-root .manuscript-selection-mark[data-kind="excerpt"] {
+  background-color: var(--status-success-soft);
+  text-decoration: underline dashed var(--status-success);
+}
+.novel-msx-root .manuscript-selection-mark[data-kind="review"] {
+  background-color: var(--status-danger-soft);
+  text-decoration: underline wavy var(--status-danger);
+}
+.novel-msx-root .manuscript-selection-mark[data-kind="legacy"] {
+  background-color: var(--color-bg-hover);
+  text-decoration: underline dotted var(--text-secondary);
+}
+.manuscript-selection-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.manuscript-selection-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.manuscript-selection-hint {
+  margin: 0;
+  max-inline-size: 16rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

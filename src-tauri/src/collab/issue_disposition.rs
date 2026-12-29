@@ -108,6 +108,7 @@ pub(super) fn close(
     id: &str,
     expected: i64,
     reason: &str,
+    gate: Option<&crate::development_lifecycle::requirement_close::Prepared>,
 ) -> AppResult<Issue> {
     actor.require_review()?;
     let issue = writable(conn, actor, id, expected)?;
@@ -118,7 +119,25 @@ pub(super) fn close(
             "Bug 需先人工验证，普通需求需先记录处理结果，才能正常关闭".into(),
         ));
     }
-    save(conn, actor, &issue, "closed", "close", reason)
+    let decision = crate::development_lifecycle::requirement_close::confirm(conn, &issue, gate)?;
+    let reason = validate_text(reason, "关闭理由", MAX_DESCRIPTION, true)?;
+    let reason = if let Some(report) = decision {
+        write_audit(
+            conn,
+            &issue.project_id,
+            "issue",
+            id,
+            "close_exception",
+            actor,
+            Some(expected),
+            Some(expected + 1),
+            serde_json::json!({"reason":reason,"gate":report,"grantsVerification":false}),
+        )?;
+        format!("【人工例外】{reason}")
+    } else {
+        reason
+    };
+    save(conn, actor, &issue, "closed", "close", &reason)
 }
 
 pub(super) fn reject(

@@ -51,6 +51,9 @@ fn failed_bug_regression_reopens_then_can_resolve_verify_close_and_reopen_again(
         },
     )
     .unwrap();
+    for text in ["原修复说明", "复现仍然失败", "再次修复"] {
+        assert!(fixed.resolution.contains(text));
+    }
     let verified = write_issue_for_lifecycle(
         &db,
         &r,
@@ -83,6 +86,46 @@ fn failed_bug_regression_reopens_then_can_resolve_verify_close_and_reopen_again(
         .status,
         "open"
     );
+    let reopened = db
+        .with_read(|c| Core::new(c).get_issue(&Actor::ui(), "b1"))
+        .unwrap();
+    assert_eq!(reopened.superseded_evidence_ids, ["regression"]);
+    assert_eq!(reopened.evidence.len(), 1);
+    let repaired = write_issue_for_lifecycle(
+        &db,
+        &r,
+        reopened.issue.revision,
+        LifecycleIssueAction::Resolve {
+            resolution: "第三次修复".into(),
+        },
+    )
+    .unwrap();
+    for text in [
+        "原修复说明",
+        "再次修复",
+        "人工确认无需继续处理",
+        "用户报告回归",
+        "第三次修复",
+    ] {
+        assert!(repaired.resolution.contains(text));
+    }
+    let verify = |evidence_id: &str| {
+        write_issue_for_lifecycle(
+            &db,
+            &r,
+            repaired.revision,
+            LifecycleIssueAction::Verify {
+                evidence_id: evidence_id.into(),
+            },
+        )
+    };
+    assert!(matches!(verify("regression"), Err(AppError::Validation(_))));
+    db.with_transaction(|c| {
+        c.execute("INSERT INTO collab_evidence(id,project_id,subject_kind,subject_id,kind,title,path,sha256,size_bytes,created_at)
+            VALUES ('fresh','old','bug','b1','test','本轮复测','fresh.txt','fresh',1,'2026-12-05')", [])?;
+        Ok(())
+    }).unwrap();
+    assert_eq!(verify("fresh").unwrap().status, "verified");
 }
 
 #[test]

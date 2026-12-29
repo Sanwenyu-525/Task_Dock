@@ -42,6 +42,7 @@ use crate::error::{AppError, AppResult};
 pub mod files;
 
 pub mod server;
+pub(crate) mod change_notifier;
 
 pub mod sync;
 
@@ -56,6 +57,10 @@ pub mod tls;
 /// 手机投屏 3A（手机端推流 → 桌面窗口）：票据、帧协议与独立 TLS 监听。
 /// 协议与边界见 `docs/mobile/20-cast-streaming.md`。
 pub mod cast;
+
+/// 手机被控 3B 的桌面侧会话门禁：请求授权、grant 校验/一次性消费、活跃会话与输入发送。
+/// 协议与边界见 `docs/mobile/22-android-remote-control.md`。
+pub mod control;
 
 /// 远程动作通道（S4.1）：手机提交白名单动作、桌面执行并回传状态。
 /// 端点与边界见 `docs/mobile/21-remote-actions.md`。

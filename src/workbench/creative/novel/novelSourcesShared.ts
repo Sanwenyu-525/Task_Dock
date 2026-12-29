@@ -2,7 +2,7 @@
 //!
 //! 状态与后端 `parse_status` 一一对应；未知新状态由后端先行拒绝，不在前端兜底猜语义。
 
-import type { NovelImportMode, NovelSourceParseStatus, NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
+import type { NovelImportConflict, NovelImportMode, NovelSourceParseStatus, NovelSourceRoot, NovelSourceScanRun } from "../../../lib/bridge";
 import { formatBytes as formatByteSize } from "../../../lib/format";
 
 export const ROOT_STATUS_LABEL: Record<NovelSourceRoot["status"], string> = {
@@ -80,4 +80,20 @@ export function scanLabel(scan: NovelSourceScanRun | null): string {
   }
   if (scan.status === "cancelled") return "已取消";
   return `失败：${scan.errorMessage ?? scan.errorCode ?? "未知原因"}`;
+}
+
+/** Conflict confirmation belongs to the exact observed record, including both
+ * three-way merge baselines. A changed source or identity invalidates consent. */
+export function sameImportConflictSnapshot(a: NovelImportConflict, b: NovelImportConflict): boolean {
+  return a.projectId === b.projectId && a.id === b.id && a.chapterId === b.chapterId &&
+    a.provenanceId === b.provenanceId && a.relativePath === b.relativePath && a.sectionKey === b.sectionKey &&
+    a.kind === b.kind && a.status === b.status && a.detectedAt === b.detectedAt &&
+    a.sourceHash === b.sourceHash && a.localHash === b.localHash &&
+    a.baseSourceHash === b.baseSourceHash && a.baseLocalHash === b.baseLocalHash;
+}
+
+/** Missing/moved source and retired chapter records are notifications, not a verified replacement body. */
+export function canAdoptSourceConflict(conflict: NovelImportConflict): boolean {
+  return conflict.kind === "source_changed_local_changed" && conflict.status === "open" &&
+    Boolean(conflict.chapterId && conflict.sourceHash && conflict.localHash);
 }

@@ -285,3 +285,35 @@ fn export_includes_chapters_beyond_the_ui_list_page_limit() {
         .unwrap()
         .ends_with("章5001\n\n\n\n"));
 }
+
+#[test]
+fn desktop_history_reads_share_a_snapshot_when_another_connection_removes_a_batch() {
+    let (_dir, db, project) = fixture();
+    chapter(&db, &project, None, "Original chapter", 0, "original text");
+    let export = create_export_impl(&db, &project, &actor()).unwrap();
+    let path = db.path().unwrap();
+    let id = export.record.id;
+    // Separate SQLite writer on the fixture file, not the reader connection.
+    // Commit a cascade after the reader has reached its first SELECT; the
+    // desktop snapshot must still yield one coherent batch and child manifest.
+    super::store::read_export_snapshot(&db, |conn| {
+        assert!(!conn.is_autocommit());
+        let first = list_exports_in_conn(conn, path, &project, Some(50), Some(0))?;
+        assert_eq!(first.total, 1);
+        assert_eq!(first.items[0].id, id);
+        let writer = rusqlite::Connection::open(path)?;
+        writer.pragma_update(None, "foreign_keys", "ON")?;
+        assert_eq!(writer.execute("DELETE FROM novel_exports WHERE id=?1 AND project_id=?2", params![id, project])?, 1);
+        let same = list_exports_in_conn(conn, path, &project, Some(50), Some(0))?;
+        assert_eq!(same.total, 1);
+        assert_eq!(same.items[0].id, id);
+        let detail = get_export_in_conn(conn, path, &project, &id)?;
+        assert_eq!(detail.record.chapter_count, 1);
+        assert_eq!(detail.chapters, export.chapters);
+        Ok(())
+    }).unwrap();
+    let current = list_exports_impl(&db, &project, Some(50), Some(0)).unwrap();
+    assert_eq!(current.total, 0);
+    assert!(current.items.is_empty());
+    assert!(matches!(get_export_impl(&db, &project, &id), Err(AppError::NotFound(_))));
+}

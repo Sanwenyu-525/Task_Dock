@@ -1,6 +1,19 @@
 //! 出场引用连接内核心；调用方统一持有事务和集合版本。
 use super::*;
 
+/// Current chapter references are editable only in the active chapter catalog;
+/// the retired manuscript and legacy reference rows remain readable as history.
+pub(super) fn ensure_writable_ref_chapter(
+    conn: &Connection,
+    project: &str,
+    chapter: &str,
+) -> AppResult<()> {
+    if owner_of_chapter(conn, chapter)? != project {
+        return Err(AppError::Validation("章节不属于当前项目".into()));
+    }
+    crate::commands::project_workspace::chapter_merge::ensure_active_chapter_in_conn(conn, project, chapter)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn entity_ref_add_data_in_conn(
     conn: &Connection,
@@ -36,10 +49,7 @@ pub fn entity_ref_add_data_in_conn(
 
     let saved_id = (|| -> AppResult<String> {
         ensure_novel_project(conn, &project_id, true)?;
-        let chapter_owner = owner_of_chapter(conn, &chapter_id)?;
-        if chapter_owner != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
+        ensure_writable_ref_chapter(conn, &project_id, &chapter_id)?;
         match entity_type.as_str() {
             "character" => {
                 let owner = owner_of_character(conn, &entity_id)?;
@@ -154,9 +164,7 @@ pub fn entity_ref_update_data_in_conn(
         }
         ensure_novel_project(conn, &project_id, true)?;
         // 归属复检：章节/实体被移动到别的项目（理论不可达）时不允许继续写入。
-        if owner_of_chapter(conn, &chapter_id)? != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
+        ensure_writable_ref_chapter(conn, &project_id, &chapter_id)?;
         match entity_type.as_str() {
             "character" => {
                 if owner_of_character(conn, &entity_id)? != project_id {
@@ -210,18 +218,64 @@ pub fn entity_ref_update_data_in_conn(
 
 #[allow(clippy::too_many_arguments)]
 pub fn entity_ref_delete_data_in_conn(conn: &Connection, id: &str) -> AppResult<()> {
-    let project_id: Option<String> = conn
-        .query_row(
-            "SELECT project_id FROM novel_entity_refs WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let Some(project_id) = project_id else {
-        return Err(AppError::NotFound("引用不存在或已被删除".into()));
-    };
+    let (project_id, _, _, chapter_id) = ref_scope(conn, id)?;
     ensure_novel_project(conn, &project_id, true)?;
+    ensure_writable_ref_chapter(conn, &project_id, &chapter_id)?;
     // 解绑：只删除引用行，人物/设定/章节全部保留。
     conn.execute("DELETE FROM novel_entity_refs WHERE id = ?1", params![id])?;
     Ok(())
+}
+
+#[cfg(test)]
+mod merged_chapter_reference_tests {
+    use super::*;
+    use crate::agent_access::{Principal, Source};
+    use crate::commands::project_workspace::{
+        novel_chapter_save_impl, novel_chapter_save_content_impl, workspace_project_save_impl,
+        chapter_merge::{novel_chapter_merge_preview_impl, novel_chapter_merge_apply_impl, NovelChapterMergeInput},
+    };
+
+    #[test]
+    fn retired_chapter_references_remain_readable_but_no_current_writes_are_allowed() {
+        let db = Db::open_in_memory().unwrap();
+        let project = workspace_project_save_impl(&db, None, "Reference merge".into(), "novel".into(), None, None, None).unwrap().id;
+        let chapter = |name: &str| novel_chapter_save_impl(&db, None, project.clone(), None, name.into(), None).unwrap().id;
+        let target = chapter("Current chapter");
+        let source = chapter("Retiring chapter");
+        novel_chapter_save_content_impl(&db, &target, "first manuscript".into()).unwrap();
+        novel_chapter_save_content_impl(&db, &source, "second manuscript".into()).unwrap();
+        let worldview = |name: &str| novel_worldview_save_impl(&db, None, project.clone(), "location".into(), name.into(), String::new(), vec![], None).unwrap().id;
+        let location = worldview("Original location");
+        let stale_location = worldview("Historical location");
+        let actor = Principal::local(Source::Ui);
+        let add = |chapter: &str, entity: &str| db.with_transaction(|conn| entity_ref_add_in_conn(
+            conn, project.clone(), "worldview".into(), entity.into(), chapter.into(), Some("author evidence".into()), None, None, None, &actor,
+        ));
+        let original = add(&source, &location).unwrap();
+        let merge = NovelChapterMergeInput { target_chapter_id: target.clone(), source_chapter_id: source.clone() };
+        let preview = novel_chapter_merge_preview_impl(&db, &project, merge.clone()).unwrap();
+        novel_chapter_merge_apply_impl(&db, &project, merge, &preview.preview_hash).unwrap();
+        let migrated = db.with_read(|conn| read_entity_ref_in_project(conn, &project, &original.id)).unwrap();
+        assert_eq!(migrated.chapter_id, target);
+        assert_eq!(migrated.note, "author evidence");
+        assert!(add(&source, &stale_location).is_err());
+        // Reproduce a legacy incorrect row without changing the production
+        // data or weakening merge triggers; old evidence should remain inspectable.
+        db.with_transaction(|conn| {
+            conn.execute("INSERT INTO novel_entity_refs(id,project_id,entity_type,entity_id,chapter_id,note,appearance_type,sort_order,created_at) VALUES('legacy-ref',?1,'worldview',?2,?3,'historic evidence','',0,'t')", params![project,stale_location,source])?;
+            Ok(())
+        }).unwrap();
+        let state = || db.with_read(|conn| entity_refs_snapshot_in_conn(conn, &project, None, None, None)).unwrap();
+        let before = state();
+        let legacy = db.with_read(|conn| read_entity_ref_in_project(conn, &project, "legacy-ref")).unwrap();
+        assert_eq!(legacy.note, "historic evidence");
+        assert!(db.with_transaction(|conn| entity_ref_update_in_conn(conn, "legacy-ref", &project, Some("changed".into()), None, None, None, &actor)).is_err());
+        assert!(db.with_transaction(|conn| entity_ref_reorder_in_conn(conn, &project, &source, "worldview", Some("location"), &["legacy-ref".into()], None, &actor)).is_err());
+        assert!(db.with_transaction(|conn| entity_ref_delete_in_conn(conn, &project, "legacy-ref", None, &actor)).is_err());
+        assert_eq!(state(), before);
+        let updated = db.with_transaction(|conn| entity_ref_update_in_conn(conn, &original.id, &project, Some("edited current fact".into()), None, None, None, &actor)).unwrap();
+        assert_eq!(updated.note, "edited current fact");
+        db.with_transaction(|conn| entity_ref_delete_in_conn(conn, &project, &original.id, None, &actor)).unwrap();
+        assert_eq!(db.with_read(|conn| entity_ref_list_in_conn(conn, &project, None, None, Some(&source))).unwrap()[0].id, "legacy-ref");
+    }
 }

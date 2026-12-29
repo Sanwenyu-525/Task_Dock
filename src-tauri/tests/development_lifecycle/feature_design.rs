@@ -363,3 +363,117 @@ fn wrong_scope_stale_revisions_and_archived_endpoints_reject_writes_without_side
     assert_eq!(historical["items"][0]["id"], valid);
     assert_eq!(historical["items"][0]["readOnly"], true);
 }
+
+fn review_page(db: &Db, scope: &Value) -> Value {
+    let scope = serde_json::from_value(scope.clone()).unwrap();
+    json!(designs::review::read(db, &scope).unwrap())
+}
+fn decide(db: &Db, input: Value) -> AppResult<Value> {
+    let input = serde_json::from_value(input).unwrap();
+    Ok(json!(designs::review::write(db, &input)?))
+}
+fn decision(db: &Db, scope: &Value, action: &str, solution: &str, note: &str) -> Value {
+    let p = review_page(db, scope);
+    json!({"scope":scope,"scopeVersion":p["scopeVersion"],"expectedSequence":p["sequence"],
+        "operationId":uuid::Uuid::new_v4().to_string(),"action":action,"solution":solution,"note":note})
+}
+
+#[test]
+fn design_review_blocks_development_until_revised_and_approved_and_expires_on_change() {
+    use task_dock_lib::commands::planning::update_feature_impl;
+    let db = setup();
+    let scope = source();
+    let patch = |body: Value| {
+        update_feature_impl(&db, "fold".into(), serde_json::from_value(body).unwrap())
+    };
+    assert_eq!(review_page(&db, &scope)["state"], "optional");
+    let created = write(&db, &create("architecture", "new-design")).unwrap();
+    assert_eq!(review_page(&db, &scope)["state"], "unsubmitted");
+    assert!(patch(json!({"status":"in_progress"})).is_err());
+    assert!(decide(&db, decision(&db, &scope, "approve", "", "")).is_err());
+    let submit = decision(&db, &scope, "submit", "方案一", "");
+    let pending = decide(&db, submit.clone()).unwrap();
+    assert_eq!(pending["state"], "pending");
+    assert_eq!(
+        pending["documents"][0]["documentId"],
+        created["document"]["id"]
+    );
+    assert_eq!(decide(&db, submit.clone()).unwrap(), pending);
+    let stale = decision(&db, &scope, "approve", "", "");
+    assert!(decide(&db, decision(&db, &scope, "reject", "", "  ")).is_err());
+    decide(&db, decision(&db, &scope, "reject", "", "需要失败恢复")).unwrap();
+    assert!(matches!(decide(&db, stale), Err(AppError::Conflict(_))));
+    assert!(patch(json!({"status":"review"})).is_err());
+    assert!(decide(&db, decision(&db, &scope, "submit", "方案一", "")).is_err());
+    decide(
+        &db,
+        decision(&db, &scope, "submit", "方案二，增加失败恢复", ""),
+    )
+    .unwrap();
+    decide(&db, decision(&db, &scope, "approve", "", "已逐项核对")).unwrap();
+    assert_eq!(decide(&db, submit).unwrap(), pending);
+    let final_page = review_page(&db, &scope);
+    assert_eq!(final_page["state"], "approved");
+    assert_eq!(final_page["history"].as_array().unwrap().len(), 4);
+    assert_eq!(final_page["history"][2]["note"], "需要失败恢复");
+    assert!(patch(json!({"status":"in_progress","description":"同时变更"})).is_err());
+    patch(json!({"status":"in_progress"})).unwrap();
+    assert_eq!(review_page(&db, &scope)["state"], "approved");
+    execute(
+        &db,
+        "UPDATE collab_visual_docs SET version=version+1,revision=revision+1",
+    );
+    assert_eq!(review_page(&db, &scope)["state"], "stale");
+    assert!(patch(json!({"status":"review"})).is_err());
+    decide(
+        &db,
+        decision(&db, &scope, "submit", "方案二，增加失败恢复", ""),
+    )
+    .unwrap();
+    execute(
+        &db,
+        "DELETE FROM collab_visual_links WHERE target_id='fold'",
+    );
+    assert_eq!(review_page(&db, &scope)["state"], "stale");
+    assert!(patch(json!({"status":"review"})).is_err());
+}
+
+#[test]
+fn technical_review_is_atomic_scoped_and_required_for_acceptance_and_release() {
+    use crate::delivery;
+    let db = setup();
+    delivery::seed(&db);
+    let scope = json!({"workspaceProjectId":"a","planningProjectId":"current","featureId":"f1"});
+    let input = decision(&db, &scope, "submit", "导出接口和异常恢复", "");
+    execute(&db,"CREATE TEMP TRIGGER fail_design BEFORE INSERT ON project_events WHEN NEW.kind='feature_design_review'
+        BEGIN SELECT RAISE(ABORT,'fail'); END;");
+    assert!(decide(&db, input.clone()).is_err());
+    assert_eq!(review_page(&db, &scope)["sequence"], 0);
+    execute(&db, "DROP TRIGGER fail_design");
+    decide(&db, input.clone()).unwrap();
+    let mut other = input.clone();
+    other["scope"]["workspaceProjectId"] = json!("b");
+    assert!(decide(&db, other).is_err());
+    assert!(delivery::accept(&db, delivery::review(&db)).is_err());
+    let draft = delivery::write(&db, "a", delivery::draft()).unwrap();
+    assert!(delivery::write(&db, "a", delivery::publish(&draft, 1)).is_err());
+    decide(&db, decision(&db, &scope, "approve", "", "已确认")).unwrap();
+    delivery::accept(&db, delivery::review(&db)).unwrap();
+    let q = || task_dock_lib::development_lifecycle::quality::read(&db, "a", "f1").unwrap();
+    assert!(q().history[0].current);
+    decide(&db, decision(&db, &scope, "submit", "修订技术方案", "")).unwrap();
+    assert!(!q().history[0].current);
+    let approve = decision(&db, &scope, "approve", "", "");
+    execute(
+        &db,
+        "UPDATE planning_features SET description='新需求' WHERE id='f1'",
+    );
+    assert!(decide(&db, approve).is_err());
+    assert_eq!(review_page(&db, &scope)["state"], "stale");
+    execute(
+        &db,
+        "UPDATE planning_projects SET archived=1 WHERE id='current'",
+    );
+    assert_eq!(review_page(&db, &scope)["readOnly"], true);
+    assert!(matches!(decide(&db, input), Err(AppError::Forbidden(_))));
+}

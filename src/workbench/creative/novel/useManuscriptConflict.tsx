@@ -10,7 +10,7 @@ interface Scope {
   draft: RefObject<string>;
   mounted: RefObject<boolean>;
   archived: RefObject<boolean>;
-  onReload: (chapter: NovelChapter) => void;
+  onReload: (chapter: NovelChapter) => boolean;
   onNotice: (kind: "ok" | "error" | "info", text: string) => void;
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -31,11 +31,19 @@ export function useManuscriptConflict(s: Scope) {
     const draft = s.draft.current;
     busyRef.current = true; setBusy(true);
     try {
-      const result = await novelChapterGet(id);
+      const result = await novelChapterGet(id, project);
       if (!s.mounted.current || s.selected.current !== id || s.project.current !== project || s.archived.current) return;
       if (result.chapter.id !== id || result.chapter.projectId !== project) throw new Error("返回的章节不属于当前项目。");
       if (s.draft.current !== draft) throw new Error("读取期间正文又有修改，已保留草稿；请重新确认是否丢弃。");
-      s.onReload(result.chapter); setConfirmReload(false); s.setOpen(false);
+      if (!result.chapter.contentSha256 || typeof result.chapter.content !== "string") {
+        throw new Error("最新正文的内容或版本信息缺失，已保留本地草稿。");
+      }
+      if (!s.onReload(result.chapter)) {
+        setConfirmReload(false);
+        s.onNotice("info", "当前编辑状态已变化，未替换或丢弃本地草稿。");
+        return;
+      }
+      setConfirmReload(false); s.setOpen(false);
       s.onNotice("ok", "已载入最新正文，本地未保存修改已丢弃");
     } catch (e) {
       if (s.mounted.current && s.selected.current === id && s.project.current === project) s.onNotice("error", `载入最新正文失败：${errorMessage(e)}`);

@@ -6,37 +6,38 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { shelfList } from "../lib/bridge/shelf";
-import { desktopLayerDesktopFiles } from "../lib/bridge/desktopLayer";
-import { zoneCounts, type LayerZone } from "./layerModel";
+import { useDesktopFilesSnapshot } from "./useDesktopFilesSnapshot";
+import { partitionCatalog } from "./partitionCatalog";
+import type { DesktopPartitionId } from "../lib/bridge/desktopLayer";
 
 export interface LayerRailData {
   /** 各分区真实文件数。 */
-  counts: Record<LayerZone, number>;
+  counts: Partial<Record<DesktopPartitionId, number>>;
+  catalog: ReturnType<typeof partitionCatalog>;
   /** 暂存架真实总数。 */
   shelfTotal: number;
   /** 手动触发一次重读（舱开合 / 隐身变化后的事件刷新走依赖项，不走这里）。 */
   reload: () => void;
 }
 
-const ZERO_COUNTS: Record<LayerZone, number> = { dev: 0, docs: 0, apps: 0, inbox: 0 };
+
 
 /**
  * @param active 是否可见且在前台；false 时完全不发请求。
  * @param refreshSignal 舱开合 / 隐身 / 可见性变化的信号，变化后重读一次。
  */
 export function useLayerRail(active: boolean, refreshSignal: string): LayerRailData {
-  const [counts, setCounts] = useState<Record<LayerZone, number>>(ZERO_COUNTS);
+  const desktop = useDesktopFilesSnapshot(active, refreshSignal);
+  const catalog = partitionCatalog(desktop.files);
+  const counts: Partial<Record<DesktopPartitionId, number>> = {};
+  for (const entry of catalog.entries) counts[entry.key] = 0;
+  for (const item of desktop.files?.items ?? []) if (counts[item.zone] !== undefined) counts[item.zone]! += 1;
   const [shelfTotal, setShelfTotal] = useState(0);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
     if (!active) return;
     let alive = true;
-    void desktopLayerDesktopFiles()
-      .then((next) => {
-        if (alive) setCounts(zoneCounts(next.items));
-      })
-      .catch(() => {});
     void shelfList({ limit: 100 })
       .then((next) => {
         if (alive) setShelfTotal(next.total);
@@ -47,7 +48,7 @@ export function useLayerRail(active: boolean, refreshSignal: string): LayerRailD
     };
   }, [active, nonce, refreshSignal]);
 
-  const reload = useCallback(() => setNonce((value) => value + 1), []);
+  const reload = useCallback(() => { desktop.reload(); setNonce((value) => value + 1); }, [desktop.reload]);
 
-  return { counts, shelfTotal, reload };
+  return { counts, catalog, shelfTotal, reload };
 }

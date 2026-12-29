@@ -2,10 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Dialog, InlineDisclosure, SearchField, Select } from "../../../../components/ui";
 import { queryLifecycleItems, queryLifecycleObject, type EntityRef, type LifecycleDetail, type LifecyclePlan } from "../../../../lib/developmentLifecycle";
-import { checkedFeaturePlanningLink, createLifecycleFeature, linkLifecycleObjects, matchesScopedLifecycleRef, type LifecycleLink } from "../../../../lib/developmentLifecycleTrace";
+import { checkedFeaturePlanningLink, linkLifecycleObjects, matchesScopedLifecycleRef, type LifecycleLink } from "../../../../lib/developmentLifecycleTrace";
 import { errorMessage, normalizeError } from "../../../../lib/errors";
 import { createRequestId, emptyRequestIdState, resolveRequestId } from "../../../../lib/projectHub/requestId";
 import { useLifecycleItems } from "./useLifecycleQuery";
+import { usePendingFeatureCreation } from "./featureCreationPending";
+import { FeatureCreationPendingNotice, HistoricalFeatureCreation } from "./FeatureCreationRecovery";
 import "./lifecycleFeaturePlanning.css";
 
 export function canPlanRequirement(detail: LifecycleDetail) {
@@ -19,21 +21,29 @@ type Priority = "P0" | "P1" | "P2";
 const priorities: Priority[] = ["P0", "P1", "P2"];
 const planLabel = (plan: LifecyclePlan) => `${plan.title} · ${plan.id}`;
 
-export function LifecycleFeaturePlanning({ detail, plans: initialPlans, onClose, onSaved, onSelect, onOpenFeature }: {
-  detail: LifecycleDetail; plans: LifecyclePlan[];
+interface FeaturePlanningProps {
+  detail: LifecycleDetail; plans: LifecyclePlan[]; readOnly?: boolean;
   onClose: () => void; onSaved: () => void;
   onSelect: (ref: EntityRef) => void;
   onOpenFeature?: (ref: EntityRef, source?: EntityRef) => void;
-}) {
+}
+export function LifecycleFeaturePlanning(props: FeaturePlanningProps) {
+  return <ScopedFeaturePlanning key={JSON.stringify(props.detail.item.ref)} {...props} />;
+}
+function ScopedFeaturePlanning({ detail, plans: initialPlans, readOnly = false, onClose, onSaved, onSelect, onOpenFeature }: FeaturePlanningProps) {
   const formId = useId();
+  const { pending, store } = usePendingFeatureCreation(detail.item.ref);
+  const original = pending?.original;
+  const pendingBusy = pending?.phase === "writing" || pending?.phase === "checking";
+  const sameSource = (ref: EntityRef) => matchesScopedLifecycleRef(ref, detail.item.ref);
   const [snapshot, setSnapshot] = useState(detail);
   const [plans, setPlans] = useState(initialPlans);
   const [mode, setMode] = useState<"new" | "existing">("new");
-  const [planId, setPlanId] = useState(detail.item.ref.planningProjectId ?? "");
-  const [title, setTitle] = useState(detail.item.title);
-  const [description, setDescription] = useState(detail.description);
-  const [acceptance, setAcceptance] = useState(detail.triageContext?.acceptance ?? "");
-  const [priority, setPriority] = useState<Priority | "">(() => priorities.find(value => value === detail.item.priority?.raw) ?? "");
+  const [planId, setPlanId] = useState(original?.planningProjectId ?? detail.item.ref.planningProjectId ?? "");
+  const [title, setTitle] = useState(original?.title ?? detail.item.title);
+  const [description, setDescription] = useState(original?.description ?? detail.description);
+  const [acceptance, setAcceptance] = useState(original?.acceptanceCriteria ?? detail.triageContext?.acceptance ?? "");
+  const [priority, setPriority] = useState<Priority | "">(() => original?.priority ?? priorities.find(value => value === detail.item.priority?.raw) ?? "");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [targetId, setTargetId] = useState("");
@@ -55,25 +65,47 @@ export function LifecycleFeaturePlanning({ detail, plans: initialPlans, onClose,
   const source = snapshot.item;
   const root = source.ref.workspaceProjectId;
   const candidates = useLifecycleItems({ workspaceProjectId: root, planningProjectId: planId,
-    typeFilter: "feature", query, limit: 50 }, mode === "existing" && !receipt, refresh);
+    typeFilter: "feature", query, limit: 50 }, mode === "existing" && !receipt && !pending, refresh);
   const writablePlans = plans.filter(plan => !plan.archived);
   const targetPlan = writablePlans.find(plan => plan.id === planId);
   const rows = (candidates.data?.items ?? []).filter(item => item.ref.kind === "feature"
     && item.ref.workspaceProjectId === root && item.ref.planningProjectId === planId && !item.archived);
   const target = targetSnapshot?.ref.id === targetId && targetSnapshot.ref.planningProjectId === planId
     ? targetSnapshot : rows.find(item => item.ref.id === targetId);
-  const eligible = canPlanRequirement(snapshot) && canPlanRequirement(detail) && !sourceReadOnly && Boolean(targetPlan);
+  const eligible = !readOnly && sameSource(source.ref) && canPlanRequirement(snapshot) && canPlanRequirement(detail) && !sourceReadOnly && Boolean(targetPlan) && initialPlans.some(plan => plan.id === planId && !plan.archived);
   const usableTarget = Boolean(target && !target.archived && typeof target.nativeRevision === "number");
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useLayoutEffect(() => { if (failure) messageTarget.current?.focus(); }, [failure]);
   useLayoutEffect(() => { if (receipt) receiptTarget.current?.focus(); }, [receipt]);
 
-  const locked = busy || uncertain;
+  const locked = busy || uncertain || Boolean(pending) || readOnly;
   function clearLocalFailure() { if (localError) { setLocalError(false); setFailure(null); } }
-  function finish() { if (receipt || uncertain) onSaved(); onClose(); }
+  function finish() {
+    if (pending?.phase === "committed") store.acknowledge(pending.source, pending.original.operationId);
+    if (receipt || uncertain || pending) onSaved();
+    onClose();
+  }
+  const canReplay = Boolean(pending && !readOnly && !detail.item.archived && sameSource(pending.source)
+    && initialPlans.some(plan => plan.id === pending.original.planningProjectId && !plan.archived));
+  async function checkCreation() {
+    if (writing.current || !pending) return;
+    const result = await store.check(pending.source);
+    if (mounted.current && result === "revisionChanged") {
+      setMode("new"); setPlanId(pending.original.planningProjectId); setTitle(pending.original.title);
+      setDescription(pending.original.description ?? ""); setAcceptance(pending.original.acceptanceCriteria ?? "");
+      setPriority(pending.original.priority); setNeedsRefresh(true);
+      setFailure("原提交回执未见，来源版本已更新，原请求不会再通过版本校验。请重新读取并核对草稿。");
+    }
+  }
+  async function retryCreation() {
+    if (writing.current || !pending || !canReplay) return;
+    // Replay an immutable original, never reconstruct this payload from the form.
+    await store.retry(pending.source);
+  }
   async function submit() {
-    if (writing.current || !uncertain && (!eligible || needsRefresh) || typeof source.nativeRevision !== "number") return;
+    if (writing.current || pending || readOnly || !sameSource(source.ref)
+      || !uncertain && (!eligible || needsRefresh) || typeof source.nativeRevision !== "number") return;
     if (mode === "new" && (!title.trim() || !acceptance.trim() || !priority)) {
       setLocalError(true); setFailure("请填写功能目标、可核对的验收标准，并明确选择功能优先级。"); return;
     }
@@ -85,16 +117,29 @@ export function LifecycleFeaturePlanning({ detail, plans: initialPlans, onClose,
     const input = mode === "new" ? { ...request, planningProjectId: planId, title: title.trim(), description,
       acceptanceCriteria: acceptance.trim(), priority: priority as Priority } : { ...request, targetKind: "feature" as const,
       targetId, relation: "implemented_by" as const, expectedTargetRevision: target!.nativeRevision as number };
-    const identity = resolveRequestId(requestId.current, JSON.stringify([mode, input]), createRequestId);
-    requestId.current = identity.state;
+    const identity = mode === "existing" ? resolveRequestId(requestId.current, JSON.stringify([mode, input]), createRequestId) : null;
+    if (identity) requestId.current = identity.state;
     writing.current = true; setBusy(true); setFailure(null); setLocalError(false); setChecked(false);
     try {
-      const result = mode === "new" ? await createLifecycleFeature({ ...input as Parameters<typeof createLifecycleFeature>[0], operationId: identity.id })
-        : await linkLifecycleObjects({ ...input as Parameters<typeof linkLifecycleObjects>[0], operationId: identity.id });
-      const featureId = "featureId" in result ? result.featureId : target!.ref.id;
-      const expectedFeature: EntityRef = { workspaceProjectId: root, kind: "feature", id: featureId, planningProjectId: planId };
+      if (mode === "new") {
+        const outcome = await store.start(source.ref, { ...request, planningProjectId: planId, title: title.trim(),
+          description, acceptanceCriteria: acceptance.trim(), priority: priority as Priority });
+        if (!mounted.current) return;
+        if (outcome.state === "saved" && !outcome.result.replayed) {
+          // First, direct write receipt has already passed exact endpoint validation.
+          setReceipt({ link: outcome.result.link, replayed: false, title: outcome.original.title });
+          store.acknowledge(source.ref, outcome.original.operationId);
+        } else if (outcome.state === "failed" && !outcome.uncertain) {
+          setFailure(errorMessage(outcome.error));
+          setNeedsRefresh(outcome.error.code !== "VALIDATION_ERROR");
+        }
+        // Ambiguous/committed replay outcomes remain in the shared recovery store.
+        return;
+      }
+      const result = await linkLifecycleObjects({ ...input as Parameters<typeof linkLifecycleObjects>[0], operationId: identity!.id });
+      const expectedFeature: EntityRef = { workspaceProjectId: root, kind: "feature", id: target!.ref.id, planningProjectId: planId };
       const link = checkedFeaturePlanningLink(result.link, source.ref, expectedFeature);
-      if (mounted.current) setReceipt({ link, replayed: result.replayed, title: mode === "new" ? title.trim() : target!.title });
+      if (mounted.current) setReceipt({ link, replayed: result.replayed, title: target!.title });
     } catch (cause) {
       if (mounted.current) {
         const error = normalizeError(cause);
@@ -109,7 +154,7 @@ export function LifecycleFeaturePlanning({ detail, plans: initialPlans, onClose,
   }
 
   async function readAgain() {
-    if (writing.current) return;
+    if (writing.current || pending) return;
     writing.current = true; setBusy(true); setFailure(null);
     try {
       const [latest, page, targetDetail] = await Promise.all([
@@ -141,14 +186,15 @@ export function LifecycleFeaturePlanning({ detail, plans: initialPlans, onClose,
     setPlanId(value); setTargetId(""); setTargetSnapshot(null); setSearch(""); setQuery("");
     if (checked && canPlanRequirement(snapshot)) { setNeedsRefresh(false); setFailure(null); }
   }
-  return <Dialog open size="lg" title="需求进入功能规划" onClose={() => !busy && finish()}
+  return <Dialog open size="lg" title="需求进入功能规划" onClose={() => !busy && !pendingBusy && finish()}
     panelClassName="lifecycle-feature-planning" dismissOnScrim={false}
-    footer={receipt ? <button type="button" className="btn" onClick={finish}>返回来源需求</button> : <>
-      <button type="submit" form={formId} className="btn primary" disabled={busy || !uncertain && (!eligible || needsRefresh)}>
-        {busy ? "正在处理…" : uncertain ? "重试并找回保存结果" : mode === "new" ? "创建功能并关联需求" : "关联功能与需求"}</button>
-      <button type="button" className="btn" disabled={busy} onClick={finish}>取消</button>
+    footer={receipt || pending?.phase === "committed" ? <button type="button" className="btn" onClick={finish}>返回来源需求</button> : <>
+      <button type="submit" form={formId} className="btn primary" disabled={busy || Boolean(pending) || readOnly || !uncertain && (!eligible || needsRefresh)}>
+        {busy || pendingBusy ? "正在处理…" : pending ? "已锁定本次提交" : uncertain ? "重试并找回保存结果" : mode === "new" ? "创建功能并关联需求" : "关联功能与需求"}</button>
+      <button type="button" className="btn" disabled={busy || pendingBusy} onClick={finish}>取消</button>
     </>}>
-    {receipt ? <section className="lifecycle-planning-receipt" aria-label="功能规划回执">
+    {pending?.phase === "committed" ? <HistoricalFeatureCreation pending={pending}
+      onSelect={onSelect} onOpenFeature={onOpenFeature} onFinish={finish} /> : receipt ? <section className="lifecycle-planning-receipt" aria-label="功能规划回执">
       <CheckCircle2 size={24} aria-hidden="true" />
       <h3 ref={receiptTarget} tabIndex={-1}>功能规划已保存</h3>
       <p role="status">{source.title} 已关联功能「{receipt.title}」。{receipt.replayed ? "已找回上次保存结果，没有重复创建。" : ""}</p>
@@ -176,20 +222,20 @@ export function LifecycleFeaturePlanning({ detail, plans: initialPlans, onClose,
           <p className="lifecycle-meta">需求 ID：{source.ref.id} · 版本 {String(source.nativeRevision)}</p>
         </InlineDisclosure>
       </section>
-      <label>规划方式<Select ariaLabel="规划方式" block value={mode} disabled={locked} onChange={value => {
+      <label>规划方式<Select ariaLabel="规划方式" block value={pending ? "new" : mode} disabled={locked} onChange={value => {
         clearLocalFailure(); setMode(value); setTargetId(""); setTargetSnapshot(null);
       }} options={[{ value: "new", label: "新建功能" }, { value: "existing", label: "关联已有功能" }]} /></label>
-      {writablePlans.length > 1 || !targetPlan && writablePlans.length > 0 ? <label>目标计划（必填）<Select ariaLabel="目标计划" block value={planId} disabled={locked}
+      {pending ? <p className="lifecycle-meta">原目标计划：{original?.planningProjectId}</p> : writablePlans.length > 1 || !targetPlan && writablePlans.length > 0 ? <label>目标计划（必填）<Select ariaLabel="目标计划" block value={original?.planningProjectId ?? planId} disabled={locked}
         onChange={choosePlan} options={writablePlans.map(plan => ({ value: plan.id, label: planLabel(plan) }))} /></label>
         : <p className="lifecycle-meta">目标计划：{targetPlan ? planLabel(targetPlan) : "没有可写计划，请返回工作项刷新"}</p>}
-      {mode === "new" ? <>
-        <label htmlFor={`${formId}-title`}>功能目标（必填）<input id={`${formId}-title`} name="title" className="input" required value={title}
+      {mode === "new" || pending ? <>
+        <label htmlFor={`${formId}-title`}>功能目标（必填）<input id={`${formId}-title`} name="title" className="input" required value={original?.title ?? title}
           disabled={locked} onChange={event => setTitle(event.target.value)} /></label>
         <label htmlFor={`${formId}-description`}>功能描述<textarea id={`${formId}-description`} name="description" className="input" rows={3}
-          value={description} disabled={locked} onChange={event => setDescription(event.target.value)} /></label>
+          value={original ? original.description ?? "" : description} disabled={locked} onChange={event => setDescription(event.target.value)} /></label>
         <label htmlFor={`${formId}-acceptance`}>验收标准（必填）<textarea id={`${formId}-acceptance`} name="acceptance" className="input" rows={3} required
-          value={acceptance} disabled={locked} onChange={event => setAcceptance(event.target.value)} /></label>
-        <label>功能优先级（必填）<Select ariaLabel="功能优先级" block value={priority} placeholder="请选择 P0、P1 或 P2" disabled={locked}
+          value={original ? original.acceptanceCriteria ?? "" : acceptance} disabled={locked} onChange={event => setAcceptance(event.target.value)} /></label>
+        <label>功能优先级（必填）<Select ariaLabel="功能优先级" block value={original?.priority ?? priority} placeholder="请选择 P0、P1 或 P2" disabled={locked}
           onChange={value => { clearLocalFailure(); setPriority(value); }} options={priorities.map(value => ({ value, label: value }))} /></label>
         {!priorities.includes(source.priority?.raw as Priority) && <p className="lifecycle-meta">来源优先级为 {source.priority?.label || "未设置"}，请明确选择功能的 P0–P2 优先级。</p>}
       </> : <>
@@ -215,10 +261,12 @@ export function LifecycleFeaturePlanning({ detail, plans: initialPlans, onClose,
         <p>{source.title} · {source.nativeStatus.label} · 版本 {String(source.nativeRevision)}</p>
         <InlineDisclosure title="核对最新描述与验收要求"><p className="lifecycle-prose">{snapshot.description}</p>
           <p className="lifecycle-prose">{snapshot.triageContext?.acceptance || "最新来源未填写验收要求"}</p></InlineDisclosure></section>}
-      {failure && <p role="alert" ref={messageTarget} tabIndex={-1}>{failure}</p>}
-      {failure && !localError && (uncertain ? <p role="status">保存是否完成尚未确认，已锁定本次内容。请重试找回同一次结果，或取消并返回来源需求核对。</p>
+      {pending && <FeatureCreationPendingNotice pending={pending} writable={canReplay}
+        onCheck={() => void checkCreation()} onRetry={() => void retryCreation()} />}
+      {!pending && failure && <p role="alert" ref={messageTarget} tabIndex={-1}>{failure}</p>}
+      {!pending && failure && !localError && (uncertain ? <p role="status">保存是否完成尚未确认，已锁定本次内容。请重试找回同一次结果，或取消并返回来源需求核对。</p>
         : <button type="button" className="btn" disabled={busy} onClick={() => void readAgain()}>重新读取并核对</button>)}
-      {!eligible && <p role="status">当前来源或目标计划不可规划，请返回来源需求核对。</p>}
+      {!pending && !eligible && <p role="status">当前来源或目标计划不可规划，请返回来源需求核对。</p>}
     </form>}
   </Dialog>;
 }

@@ -22,6 +22,7 @@ export default function ItemDetailDrawer({
   return (
     <Dialog
       open={open}
+      pageNavigation
       onClose={onClose}
       title="事项详情"
       ariaLabel="事项详情弹窗"

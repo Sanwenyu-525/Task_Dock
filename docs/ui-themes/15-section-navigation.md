@@ -1,6 +1,6 @@
 # 15 · 全局页面级导航规范（SectionTabs / SectionNavigation）
 
-> 状态：Accepted（2026-11-22 引入，2026-12-06 按实际用途统一桌面端横向控件）。
+> 状态：Accepted（2026-11-22 引入，2026-12-06 按实际用途统一桌面端横向控件，2026-12-26 统一文字到指示线净距）。
 > 事实源：[全局控件样式](../../src/styles-ui/chrome.css)与
 > [导航轨道](../../src/components/ui/section-navigation.css)。迁移与动画层沿革见 §9、§10。
 
@@ -41,17 +41,27 @@
 | 用途 | Token |
 |---|---|
 | 页面导航轨道 | 透明，外边框和投影均为零 |
-| 选中指示线 | 紧贴页签底边的 2 CSS px 实线，颜色为 `--color-brand`，系统强制色使用 `Highlight` |
+| 选中指示线 | 覆盖选中项标签内容（图标 + 文字 + 紧邻计数）的 2px 实线，水平居中；文字底部与指示线顶边之间保留全局净距（`--horizontal-tab-indicator-gap`，默认 `--space-1-5` = 6px），**不得紧贴或压住文字**；轨道允许时贴轨道底边（`--ui-horizontal-tab-label-bottom: 0px`），带 1px 底边框的轨道下沉 1px 与边框重合；仅上方 2px 圆角；颜色为 `--color-brand`，系统强制色使用 `Highlight` |
 | 选中面 | 透明，边框透明，投影为零 |
 | 选中文字 | `--color-text-primary`，字重 `--font-weight-semibold` |
 | 未选中文字 | `--text-secondary` |
-| Hover | `--surface-hover` + `--text-primary` |
+| Hover（未选中） | 与选中线**完全同一几何**（同宽、同底边基线、同 2px 高度、同上方圆角），只换颜色为 `--border-strong`；不铺底色，文字转为 `--text-primary`；不把悬停线拉回按钮全宽 |
 | 焦点 | `:focus-visible` 使用 `--color-border-focus` 内收轮廓，横向滚动时可见 |
 | 禁用 | `--text-disabled`，无底色、`cursor: not-allowed` |
 
 只有显式使用 `.ui-horizontal-tabs` 的轨道接入页面导航视觉。公共组件负责默认标记，自定义轨道按 §9 登记。
-轨道直接子项从自身的 `aria-selected`、`aria-current` 或 `aria-pressed` 取得当前状态，Git 工作区沿用 `data-active`。
+轨道直接子项从自身的 `aria-selected`、`aria-current` 或 `aria-pressed` 取得当前状态。
 `role="tablist"` 表达可访问性语义。纵向轨道及 `data-tab-appearance="segmented"` 轨道各自绘制状态反馈。
+行内横线统一挂在标签内容外壳 `.ui-horizontal-tab-label` 上：宽度取内容自身，随按钮水平居中；选中滑动条（`.ui-tab-pill[data-variant="underline"]`）、静态选中线与未选中悬停线共用同一组线宽、圆角、左右位置和底部基线，三者只允许颜色不同。
+
+**文字到指示线的净距属于全局规范，不允许逐页手调：**
+
+- 轨道 `.ui-horizontal-tabs:not([aria-orientation="vertical"], [data-tab-appearance="segmented"])` 提供 `--horizontal-tab-indicator-gap: var(--space-1-5)`（6px，与文字行盒叠加后实测文字底边到线顶边约 7–10px）。
+- 标签外壳 `.ui-horizontal-tab-label` 用 `align-self: flex-end` 沉到轨道底部，并以 `padding-block-end: calc(var(--horizontal-tab-indicator-gap, var(--space-1-5)) + var(--horizontal-tab-indicator-width, 2px))` 预留「净距 + 线高」；指示线 `::after` 以 `inset-block-end: var(--ui-horizontal-tab-label-bottom, 0px)` 落在预留区底部。未挂 `.ui-horizontal-tabs` 的自定义轨道（小说本章资料、小说手机设定与审校弹窗）通过 fallback 自动吃到同一净距。
+- 业务样式只允许在带 1px 底边框的轨道上声明 `--ui-horizontal-tab-label-bottom: -1px`（无边框偏移 0，双线叠放偏移 -2px），**不得改写标签外壳的 `padding-block-end` / 底距、`align-self` 或 `--horizontal-tab-indicator-gap`**；`src/styles-horizontal-navigation.test.ts` 守卫此约束。新增页签若视觉上离文字太近，改全局 Token，不改单页。
+- 轨道变高来自标签外壳的底部预留（md 约 30px、sm 约 29px），不是额外 `margin`；因此 `hover` 不会出现底色位移或行高抖动。
+
+保留自定义下划线页签结构的轨道（开发事项视图切换、小说本章资料分类、小说手机设定与审校弹窗）使用同一外壳和悬停 / 选中几何，仅颜色沿用局部主题 Token；场景详情页签直接复用 `SectionTabs` 与共享滑动指示条，不再维护局部激活条。
 
 文件工作区范围切换沿用浅色分段底块，文件 / 回收站使用独立的透明轨道。两组共享按钮布局，
 尺寸不足时先缩项目名，操作区保留按钮宽度。
@@ -62,6 +72,7 @@
 |---|---|---|
 | 横向轨道内边距（上 / 两侧 / 下） | 3px / 3px / 0 | 2px / 2px / 0 |
 | 项最小高度 | `--btn-height-sm`（28px） | 26px |
+| 项实际高度 | 约 30px（最小高度 + 标签底部净距撑开） | 约 29px |
 | 字号 | `--font-size-secondary`（13px） | 12px |
 | 图标 / 间距 | 14px / 6px | 13px / 5px |
 | 项水平内边距 | 11px | 10px |
@@ -69,21 +80,21 @@
 
 ### 3.3 状态体系（不得仅靠颜色区分）
 
-悬停通过 `--surface-hover` 提示可操作，选中用底部实线定位，键盘焦点用轮廓显示。
+悬停与选中都使用标签内容下方 2px 横线，线顶与文字底之间保留与选中态相同的全局净距，长度、左右位置与底边基线一致，仅颜色不同：悬停用 `--border-strong` 且不铺底色，选中用品牌色；键盘焦点用轮廓显示。
 禁用项使用灰字，跳过键盘激活。
 Loading 属于页面职责（如工作空间 `ws-tab-loading` 指示条），不在导航项内做 spin。
 
 ### 3.4 指示线与滑动动画
 
-普通轨道由共享 CSS 画静态指示线。`SectionTabs`、横向 `SectionNavigation` 以及剪贴板「历史 / 分组」
-通过 `useTabStrip` 滑动指示线（180ms）。两种画法共用线宽与颜色。开发事项视图沿用浅色滑动选中面。
+普通轨道由共享 CSS 画静态选中线。`SectionTabs`、横向 `SectionNavigation` 以及剪贴板「历史 / 分组」
+通过 `useTabStrip` 滑动指示线（180ms）。下划线变体按选中项的 `.ui-horizontal-tab-label` 用 `getBoundingClientRect` 亚像素量出 x / 宽度与 y / 高度（无布局环境如 jsdom 高度为 0 时回退 `offsetTop/offsetHeight`），写入 `--ui-tab-pill-{x,y,w,h}`，所以滑动条、静态线与悬停短线三者的左右边缘、底部基线和「文字到线净距」完全重合（实测 15 种横向页签偏差 ≤0.5px）。此前对整项用 `offsetTop/offsetHeight` 取整会让滑动条比静态线高 0.1–0.4px 或基线悬出 1px。
 
 在既有滑动轨道复用以下实现。
 
 | 层 | 文件 | 职责 |
 |---|---|---|
-| 动画层（全局） | `src/components/ui/tab-strip.css` | `.ui-tab-pill[data-variant="underline"]` 的绘制、位移/尺寸过渡、`prefers-reduced-motion` 关闭过渡 |
-| 测量层（全局） | `src/components/ui/useTabStrip.ts` | 量选中项几何 → 写 `--ui-tab-pill-{x,y,w,h}` → 挂 `data-tab-pill="ready"` |
+| 动画层（全局） | `src/components/ui/tab-strip.css` | `.ui-tab-pill[data-variant="underline"]` 的 ::after 短线绘制、位移/尺寸过渡、`prefers-reduced-motion` 关闭过渡 |
+| 测量层（全局） | `src/components/ui/useTabStrip.ts` | 下划线变体对选中项标签外壳 `getBoundingClientRect` 亚像素量 x / y / 宽 / 高（高度 0 时回退 `offsetTop/offsetHeight`）→ 写 `--ui-tab-pill-{x,y,w,h}` → 挂 `data-tab-pill="ready"`；其余变体仍量整项 |
 
 静态指示线在完成测量前显示。轨道接入方式如下。
 
@@ -200,7 +211,7 @@ interface SectionNavigationProps {
 ### 9.3 范围、筛选、编辑与纵向例外
 
 - **B 范围和互斥选项**。文件工作区范围、知识范围、设置导航表面、设备模式、保险箱解锁方式使用原有浅色分段响应。
-- **C 筛选和视图**。Agent 统计、全局搜索、任务、记录和剪贴板筛选使用既有分段。阅读 / 源码、MCP 表单 / JSON、开发事项看板 / 列表、小说资料分类和图谱显示模式、目录标签、可视化编辑器内部模式沿用各自的选中面。时间轴显示模式保留 `SectionTabs` 的键盘和面板关联，显式使用 `segmented`。
+- **C 筛选和视图**。Agent 统计、全局搜索、任务、记录和剪贴板筛选使用既有分段。阅读 / 源码、MCP 表单 / JSON、图谱显示模式、目录标签、可视化编辑器内部模式沿用各自的选中面。时间轴显示模式保留 `SectionTabs` 的键盘和面板关联，显式使用 `segmented`。开发事项视图和小说本章资料分类已统一为横向下划线页签（见 §9.4）。
 - **纵向导航**。Agent、微件、资源管理和沉浸工作空间用自己的侧栏规则。资源管理「概览」按冻结契约绘制。
 - **独立宿主**。主窗口与胶囊的拖动、固定和展开入口沿用宿主管理。Android 的原生 TabBar 由移动端主题管理。
 
@@ -245,14 +256,15 @@ interface SectionNavigationProps {
 | 项目管理 | `src/workbench/ProjectManagementPanel.tsx` | 项目计划内容面板；内部规划视图模式另为分段控件 | A + C | Tabs + 自定义 | 项目管理布局，模式不铺页面底线 | 保留 |
 | 工作空间工作台 | `src/workbench/ProjectWorkspacePanel.tsx` | 一级模块与二级子模块 | A | Nav | 工作台布局，布局按钮独立于轨道 | 保留 |
 | 沉浸工作空间 | `src/workbench/WorkspaceNavigation.tsx` | 纵向模块列表及展开分组子项 | 纵向 | Nav | 保留展开层级及侧栏选中面 | 保留 |
-| Git 工作区 | `src/workbench/creative/development/GitRiskPanel.tsx` | 变更文件 / 分支与 Worktree；由 data-active 标记 | A | 共享 CSS | d1.css 布局；ARIA tablist 的按钮未声明 tab 角色，待协调 | 保留外观；语义待修 |
-| 开发事项模式 | `src/workbench/creative/development/ItemsPanel.tsx` | 同一批事项的看板 / 列表 | C | 自定义 + hook | d1.css 显式分段，不混用 Git 轨道 | 保留 |
+| Git 工作区 | `src/workbench/creative/development/GitRiskPanel.tsx` | 变更文件 / 分支与 Worktree；使用 SectionTabs | A | Tabs | d1.css 布局 | 保留 |
+| 开发事项模式 | `src/workbench/creative/development/ItemsPanel.tsx` | 同一批事项的看板 / 列表 / 统计 | A（局部实现） | 自定义下划线页签 | itemsPanel.css 布局；横线走共享 `.ui-horizontal-tab-label`，选中/悬停同几何 | 保留 |
 | 研发管理 | `src/workbench/creative/development/lifecycle/LifecycleWorkspace.tsx` | 工作项视图面板 | A | Tabs | lifecycle.css 宽度布局 | 保留 |
 | 游戏内容对象 | `src/workbench/creative/game/GameObjectWorkbench.tsx` | 对象内容、事项、反馈、验收与交接面板 | A | Tabs | 对象工作台容器 | 保留 |
 | 游戏阶段档案 | `src/workbench/creative/game/lifecycle/GameLifecyclePanel.tsx` | 阶段证据 / 决策历史 | A | Tabs | 档案容器 | 保留 |
-| 小说本章资料 | `src/workbench/creative/novel/ChapterContextPanel.tsx` | 按人物 / 地点等过滤同一批资料 | C | 自定义 | 章资料分段样式 | 保留 |
+| 小说本章资料 | `src/workbench/creative/novel/ChapterContextPanel.tsx` | 本章资料分类页签 | A（局部实现） | 自定义下划线页签 | manuscript.css 布局；横线走共享 `.ui-horizontal-tab-label`（文字 + 数量同宽居中） | 保留 |
+| 小说手机设定与审校 | `src/workbench/creative/novel/NovelMobileCompanionDialog.tsx` | 手机设定快照 / 手机审校弹窗内容面板 | A（局部实现） | 自定义下划线页签 | novelMobileCompanion.css 布局；横线走共享 `.ui-horizontal-tab-label`，选中/悬停同几何 | 保留 |
 | 小说人物弧光 | `src/workbench/creative/novel/CharacterArcPanel.tsx` | 人物弧光 / 关系阶段 | A | Tabs | 容器 | 保留 |
-| 小说场景详情 | `src/workbench/creative/novel/ScenePlanningPanel.tsx` | 场景信息 / 关联 | A | Tabs | 容器 | 保留 |
+| 小说场景详情 | `src/workbench/creative/novel/ScenePlanningPanel.tsx` | 场景信息 / 关联 | A | Tabs | sceneBoardStage.css 仅保留布局；选中与悬停统一由共享标签外壳和滑动条绘制 | 保留 |
 | 小说设定图谱 | `src/workbench/creative/novel/SettingsGraphPanel.tsx` | 同一图谱的视图模式 | C | 自定义 | 图谱分段样式 | 保留 |
 | 小说故事规划 | `src/workbench/creative/novel/StoryPlanningPanel.tsx` | 规划内容面板，离开门禁与禁用保留 | A | Tabs | 容器 | 保留 |
 | 小说时间轴模式 | `src/workbench/creative/novel/TimelinePanel.tsx` | 时间轴的显示方式 | C | Tabs (segmented) | 无页面底线，保留选中块 | 保留 |
@@ -267,7 +279,7 @@ interface SectionNavigationProps {
 
 不把 CSS 定义、`useTabStrip` 的使用示意及键盘命中选择器算作页面入口；组件库示例单独记为演示。根目录 `src/` 是当前 Vite 桌面入口；另扫描到的 `src-tauri/components/` 镜像不混入当前页面数量或本轮样式改造。Android 原生 TabBar 不使用该 CSS；保持原作用域。
 
-静态 CSS 守卫负责检查选择器、Token、透明选中面、两种底线实现、分段及焦点；组件测试负责语义、键盘与观察器驱动的重新定位，两者都不验证实际 CSS 计算值或桌面截图。实际运行按主题预设 × 明暗分别检查计算样式；七个入口、窄窗和长标签单独取证。缺少隔离当前 Dev 时明确记为未验证。本轮运行门禁、复现脚本及证据见第二轮验收记录。Git 工作区当前是带 `data-active` 的按钮组，但容器声明了 tablist，子按钮没有对应 tab role；不调整已有外观，不把该语义缺口算作通过。
+静态 CSS 守卫负责检查选择器、Token、透明选中面、两种底线实现、分段及焦点；组件测试负责语义、键盘与观察器驱动的重新定位，两者都不验证实际 CSS 计算值或桌面截图。实际运行按主题预设 × 明暗分别检查计算样式；七个入口、窄窗和长标签单独取证。缺少隔离当前 Dev 时明确记为未验证。本轮运行门禁、复现脚本及证据见第二轮验收记录。
 
 
 ## 10. 横向 tab 动画抽全局（2026-11-24）
@@ -306,7 +318,20 @@ ADR 取舍：没有把指示条做成 `SectionTabs` 内部私有实现，而是�
 
 - **语义与可达**：页面用 `SectionNavigation`，互斥内容面板用 `SectionTabs`；仅换外观时保持角色、键盘契约及面板关联 ID。分段选择保留其原有 Tab、单选或 pressed 语义，禁用项和焦点保持可辨。按内容优先级收缩；若轨道溢出，最后一项必须能经键盘及指针到达，焦点与选中项不能被裁切，不给页面引入横向溢出。
 - **状态与权限**：保持稳定路由、深链接、返回目标、项目及对象作用域、模块显隐顺序、未保存守卫和归档/权限门禁；业务导航和视图切换不要各造一套路由。公开导航与后端访问权限分开，不能以隐藏入口代替门禁。对刷新、返回、切项目分别声明哪些状态持久、哪些状态可重置；测试中验证异步旧响应不会覆盖新范围。
-- **视觉作用域**：业务页签选中外观按既有主题规范，保留已有适用的浅色白色选中设计；局部控件视觉弱于业务导航，不把白底或紫色底强制铺给所有轨道。横向下划线样式的**未选中悬停**上角圆、下角直，作用域仅为该类轨道；不套到选中项、纵向导航、segmented 或文件夹/目录选中面。悬停不能替代选中标记、键盘焦点或禁用状态。
+- **视觉作用域**：业务页签选中外观按既有主题规范，保留已有适用的浅色白色选中设计；局部控件视觉弱于业务导航，不把白底或紫色底强制铺给所有轨道。横向下划线样式的**选中线与未选中悬停线**共用同一几何：覆盖标签内容（图标 + 文字 + 紧邻计数）宽度、水平居中沉到页签底边、2px 高、上方 2px 圆角；文字底边到线顶边保留全局净距 `--horizontal-tab-indicator-gap`（`--space-1-5` = 6px），不允许页面局部贴紧文字或压线；选中线用品牌色，未选中悬停线用 `--border-strong` 且不铺底色。作用域仅为该类轨道；不套到纵向导航、segmented 或文件夹/目录选中面。悬停不能替代选中标记、键盘焦点或禁用状态。
 - **验收**：组件测试覆盖键盘、ARIA、状态和落点，不能替代 1280×800、1440×900、1920×1080 与紧凑窗口/侧栏折叠的开发态截图及实际布局；覆盖普通和沉浸宿主。未执行的检查明确记为未验证。
+
+## 12. 文字到指示线净距统一（2026-12-26）
+
+手机互传页评审提出两点：横向页签的横线离文字太近，且间距应归全局规范而不是逐页调。本轮处理 15 种横向页签（公共 `SectionTabs` md/sm、`SectionNavigation`、以及手机互传、暂存盘、设置、规划、剪贴板、Skill 紧凑/详情、保险箱、文件工具栏、开发事项、小说本章资料、小说手机审校等自定义轨道）。
+
+| 项 | 结果 |
+|---|---|
+| 全局 Token | `src/styles-ui/chrome.css` 轨道新增 `--horizontal-tab-indicator-gap: var(--space-1-5)`（6px）；`.ui-horizontal-tab-label` 改 `align-self: flex-end` + `padding-block-end: calc(gap + 线宽)`；默认 `--ui-horizontal-tab-label-bottom: 0px` |
+| 业务退让 | 手机互传删掉 `-1px` 覆盖；小说本章资料 `.chapter-context-tab-it` 删除 `align-self: stretch; padding-bottom: 0`，只保留 `--ui-horizontal-tab-label-bottom: -1px`；带 1px 底边框的轨道统一只留 `-1px` 偏移 |
+| 测量修正 | `useTabStrip` 下划线变体对标签外壳取亚像素矩形，滑动条与静态/悬停线像素级重合 |
+| 守卫 | `src/styles-horizontal-navigation.test.ts` 断言新 Token、`align-self: flex-end`、`padding-block-end` 组合，并禁止业务样式改写标签底距或 gap Token |
+| 实测（验收台 `tmp/acceptance/tabs-gap-20261226`） | 改前文字到线净距 4.1 / 3.3 / 0.9 / -0.7 / -0.9 … px（多数贴线或压字）；改后 15 项 7.1–10.2px，有基线的 11 项基线偏移全 0，选中/悬停/滑动线几何完全一致 |
+| 遗留风险 | 所有横向轨道项高增加约 2–8px（由标签底部预留撑开而非 margin）；其它页面对齐按验收台覆盖，个别页面若依赖固定像素高度需实测确认 |
 
 

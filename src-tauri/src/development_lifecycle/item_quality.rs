@@ -9,11 +9,14 @@ use crate::{
         actor::Actor,
         util::{new_id, now_iso, sha256_bytes, validate_text},
     },
-    commands::development_workspace::ensure_development_project,
+    commands::{
+        development_workspace::ensure_development_project,
+        project_workspace::{workspace_item_get_in_conn, WorkspaceItem},
+    },
     db::Db,
     error::{AppError, AppResult},
 };
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::State;
@@ -77,9 +80,25 @@ pub(super) fn status_label(status: &str) -> &str {
     }
 }
 
-pub(super) fn scope_version(title: &str, stage: &str, status: &str, updated_at: &str) -> String {
-    let payload = serde_json::to_vec(&(title, stage, status, updated_at)).unwrap_or_default();
-    sha256_bytes(&payload)
+/// One opaque scope digest shared by detail and queue. The display revision is
+/// still the timestamp, but the acceptance guard also binds the actual item
+/// identity, authoritative revision, and complete persisted business fields.
+pub(super) fn scope_version(item: &WorkspaceItem) -> AppResult<String> {
+    let payload = serde_json::to_vec(&(
+        "development.item.acceptance.v2",
+        &item.project_id,
+        &item.id,
+        &item.parent_id,
+        &item.title,
+        &item.stage,
+        &item.status,
+        item.sort_order,
+        &item.metadata_json,
+        &item.created_at,
+        &item.updated_at,
+        item.revision,
+    ))?;
+    Ok(sha256_bytes(&payload))
 }
 
 struct Snapshot {
@@ -93,22 +112,17 @@ struct Snapshot {
 
 fn snapshot(conn: &Connection, root: &str, item_id: &str) -> AppResult<Snapshot> {
     let (_, project_status) = ensure_development_project(conn, root, false)?;
-    let row: Option<(String, String, String, String)> = conn
-        .query_row(
-            "SELECT title,stage,status,updated_at FROM workspace_items WHERE id=?1 AND project_id=?2",
-            params![item_id, root],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )
-        .optional()?;
-    let (title, stage, status, revision) =
-        row.ok_or_else(|| AppError::NotFound("开发事项不存在或不属于该项目".into()))?;
-    let scope_version = scope_version(&title, &stage, &status, &revision);
-    let read_only = project_status != "active" || status == "archived";
+    let item = workspace_item_get_in_conn(conn, root, item_id).map_err(|error| match error {
+        AppError::NotFound(_) => AppError::NotFound("开发事项不存在或不属于该项目".into()),
+        other => other,
+    })?;
+    let scope_version = scope_version(&item)?;
+    let read_only = project_status != "active" || item.status == "archived";
     Ok(Snapshot {
-        title,
-        stage,
-        status,
-        revision,
+        title: item.title,
+        stage: item.stage,
+        status: item.status,
+        revision: item.updated_at,
         scope_version,
         read_only,
     })
@@ -116,8 +130,9 @@ fn snapshot(conn: &Connection, root: &str, item_id: &str) -> AppResult<Snapshot>
 
 pub fn read_item(db: &Db, root: &str, item_id: &str) -> AppResult<ItemQuality> {
     db.with_read(|conn| {
-        let snap = snapshot(conn, root, item_id)?;
-        let mut stmt = conn.prepare(
+        let tx = conn.unchecked_transaction()?;
+        let snap = snapshot(&tx, root, item_id)?;
+        let mut stmt = tx.prepare(
             "SELECT id,item_revision,criteria_version,scope_version,code_snapshot,results_json,actor,created_at
              FROM development_item_reviews WHERE workspace_project_id=?1 AND item_id=?2
              ORDER BY created_at DESC,rowid DESC LIMIT 101",
@@ -150,14 +165,14 @@ pub fn read_item(db: &Db, root: &str, item_id: &str) -> AppResult<ItemQuality> {
                 stale_reason: if current {
                     None
                 } else {
-                    Some("事项内容或修订已变化，待复验".into())
+                    Some("事项内容、修订或核验依据已变化，待复验".into())
                 },
             });
         }
         drop(rows);
         drop(stmt);
         let code_snapshot = history.first().map(|r| r.code_snapshot.clone());
-        Ok(ItemQuality {
+        let quality = ItemQuality {
             item_id: item_id.to_string(),
             title: snap.title,
             stage: snap.stage,
@@ -169,7 +184,9 @@ pub fn read_item(db: &Db, root: &str, item_id: &str) -> AppResult<ItemQuality> {
             history,
             truncated,
             read_only: snap.read_only,
-        })
+        };
+        tx.commit()?;
+        Ok(quality)
     })
 }
 
@@ -273,4 +290,198 @@ pub async fn development_lifecycle_accept_item<R: tauri::Runtime>(
         accept_item(db, &workspace_project_id, &item_id, &input)
     })
     .await
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+    use crate::{
+        agent_access::domains::revision::note_ui_write,
+        commands::project_workspace::ITEM_REVISION_KIND,
+        development_lifecycle::{quality_queue, LifecycleRequest},
+    };
+
+    const STAMP: &str = "2026-12-25T12:34:56Z";
+
+    fn fixture() -> Db {
+        let db = Db::open_in_memory().unwrap();
+        db.with_transaction(|conn| {
+            for root in ["a", "b"] {
+                conn.execute(
+                    "INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at)
+                     VALUES (?1,?1,'development','active',?2,?2)",
+                    params![root, STAMP],
+                )?;
+            }
+            for (id, root) in [("a1", "a"), ("a2", "a"), ("b1", "b")] {
+                conn.execute(
+                    "INSERT INTO workspace_items(id,project_id,title,stage,status,sort_order,metadata_json,created_at,updated_at)
+                     VALUES (?1,?2,'same title','integration','doing',0,'{}',?3,?3)",
+                    params![id, root, STAMP],
+                )?;
+                assert_eq!(note_ui_write(conn, ITEM_REVISION_KIND, id, "", STAMP)?, 1);
+            }
+            Ok(())
+        })
+        .unwrap();
+        db
+    }
+
+    fn request(scope: &ItemQuality, operation_id: &str) -> ItemAcceptanceInput {
+        ItemAcceptanceInput {
+            operation_id: operation_id.into(),
+            expected_revision: scope.revision.clone(),
+            expected_scope_version: scope.scope_version.clone(),
+            code_snapshot: "fixture-commit".into(),
+            results: vec![ItemCriterionResult {
+                criterion: "criterion".into(),
+                verdict: "pass".into(),
+                note: "".into(),
+            }],
+        }
+    }
+
+    fn queue_state(db: &Db, root: &str, item: &str) -> String {
+        let queue = quality_queue::read(
+            db,
+            &LifecycleRequest {
+                workspace_project_id: root.into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        queue
+            .items
+            .iter()
+            .find(|entry| entry.r#ref.id == item)
+            .expect("fixture item must appear in quality queue")
+            .quality_state
+            .to_owned()
+    }
+
+    #[test]
+    fn item_acceptance_scope_is_bound_to_identity_and_exact_request_replay() {
+        let db = fixture();
+        let a1 = read_item(&db, "a", "a1").unwrap();
+        for (root, id, op) in [("a", "a2", "wrong-item"), ("b", "b1", "wrong-project")] {
+            let other = read_item(&db, root, id).unwrap();
+            assert_eq!(other.revision, a1.revision);
+            assert_ne!(other.scope_version, a1.scope_version);
+            assert!(matches!(
+                accept_item(&db, root, id, &request(&a1, op)),
+                Err(AppError::Conflict(_))
+            ));
+            assert!(read_item(&db, root, id).unwrap().history.is_empty());
+        }
+        let original = request(&a1, "first-review");
+        let id = accept_item(&db, "a", "a1", &original).unwrap();
+        assert_eq!(accept_item(&db, "a", "a1", &original).unwrap(), id);
+        let mut changed = request(&a1, "first-review");
+        changed.results[0].note = "different request".into();
+        assert!(matches!(
+            accept_item(&db, "a", "a1", &changed),
+            Err(AppError::Conflict(_))
+        ));
+        assert_eq!(read_item(&db, "a", "a1").unwrap().history.len(), 1);
+        let b1 = read_item(&db, "b", "b1").unwrap();
+        accept_item(&db, "b", "b1", &request(&b1, "valid-b")).unwrap();
+        assert_eq!(queue_state(&db, "b", "b1"), "current");
+        assert_eq!(queue_state(&db, "a", "a2"), "unrecorded");
+    }
+
+    #[test]
+    fn item_quality_and_queue_recheck_revision_metadata_and_legacy_scope() {
+        let db = fixture();
+        let original = read_item(&db, "a", "a1").unwrap();
+        let legacy = sha256_bytes(
+            &serde_json::to_vec(&("same title", "integration", "doing", STAMP)).unwrap(),
+        );
+        db.with_transaction(|conn| {
+            conn.execute(
+                "INSERT INTO development_item_reviews(id,workspace_project_id,item_id,item_revision,criteria_version,scope_version,code_snapshot,results_json,actor,created_at)
+                 VALUES ('legacy','a','a1',?1,'old-criteria',?2,'old-code',?3,'ui','2026-12-24T00:00:00Z')",
+                params![
+                    STAMP,
+                    legacy,
+                    r#"[{"criterion":"legacy","verdict":"pass","note":""}]"#
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let legacy_view = read_item(&db, "a", "a1").unwrap();
+        assert_eq!(legacy_view.history[0].id, "legacy");
+        assert_eq!(legacy_view.history[0].code_snapshot, "old-code");
+        assert!(!legacy_view.history[0].current);
+        assert_eq!(queue_state(&db, "a", "a1"), "stale");
+        let mut old_token = request(&original, "legacy-attempt");
+        old_token.expected_scope_version = legacy;
+        assert!(matches!(
+            accept_item(&db, "a", "a1", &old_token),
+            Err(AppError::Conflict(_))
+        ));
+        let accepted = request(&original, "current-review");
+        let accepted_id = accept_item(&db, "a", "a1", &accepted).unwrap();
+        assert_eq!(queue_state(&db, "a", "a1"), "current");
+
+        // Clock collisions must not hide an authoritative revision increment,
+        // even when all visible business fields and the display timestamp match.
+        db.with_transaction(|conn| {
+            conn.execute(
+                "UPDATE workspace_items SET updated_at=?1 WHERE id='a1' AND project_id='a'",
+                [STAMP],
+            )?;
+            assert_eq!(
+                note_ui_write(conn, ITEM_REVISION_KIND, "a1", STAMP, STAMP)?,
+                2
+            );
+            Ok(())
+        })
+        .unwrap();
+        let changed = read_item(&db, "a", "a1").unwrap();
+        assert_eq!(changed.revision, original.revision);
+        assert_ne!(changed.scope_version, original.scope_version);
+        assert!(!changed.history[0].current);
+        assert_eq!(queue_state(&db, "a", "a1"), "stale");
+        // Exact previously committed request is still replayable; it does not
+        // append a new conclusion or reactivate the historical one.
+        assert_eq!(accept_item(&db, "a", "a1", &accepted).unwrap(), accepted_id);
+        assert!(matches!(
+            accept_item(&db, "a", "a1", &request(&original, "stale-new-operation")),
+            Err(AppError::Conflict(_))
+        ));
+        assert_eq!(read_item(&db, "a", "a1").unwrap().history.len(), 2);
+        accept_item(&db, "a", "a1", &request(&changed, "newly-reviewed")).unwrap();
+        assert_eq!(queue_state(&db, "a", "a1"), "current");
+
+        // A legacy/direct metadata change without timestamp or counter change
+        // still invalidates the complete content-bound approval scope.
+        db.with_transaction(|conn| {
+            conn.execute(
+                "UPDATE workspace_items SET metadata_json=?1 WHERE id='a1' AND project_id='a'",
+                [r#"{"reviewScope":"changed"}"#],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let modified = read_item(&db, "a", "a1").unwrap();
+        assert_eq!(modified.revision, changed.revision);
+        assert_ne!(modified.scope_version, changed.scope_version);
+        assert!(!modified.history[0].current);
+        assert_eq!(queue_state(&db, "a", "a1"), "stale");
+        assert!(matches!(
+            accept_item(&db, "a", "a1", &request(&changed, "metadata-stale")),
+            Err(AppError::Conflict(_))
+        ));
+        assert_eq!(modified.history.len(), 3);
+        accept_item(&db, "a", "a1", &request(&modified, "metadata-reviewed")).unwrap();
+        let final_view = read_item(&db, "a", "a1").unwrap();
+        assert_eq!(final_view.history.len(), 4);
+        assert!(final_view.history[0].current);
+        assert!(final_view
+            .history
+            .iter()
+            .any(|review| review.id == "legacy" && !review.current));
+        assert_eq!(queue_state(&db, "a", "a1"), "current");
+    }
 }

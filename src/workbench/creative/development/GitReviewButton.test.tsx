@@ -348,3 +348,51 @@ describe("代码变更核对", () => {
     expectCannotSave();
   });
 });
+
+// 直接覆盖核对记录中的评审步骤，不以文件清单代替差异。
+describe("人工代码评审", () => {
+  it.each(["approve", "changes_requested"])("检查差异并提交 %s，回读最新决定", async verdict => {
+    const { CodeReviewPanel } = await import("./CodeReviewPanel");
+    const key = { target: report, receiptId: "checked" };
+    const detail = { current: true, patch: "diff --git a/export b/export", digest: "digest",
+      decision: null, correction: { toCommit: change.fromCommit, note: "检查空文件" } };
+    const saved = { verdict, actor: "本机", at: "2026-12-27T00:00:00Z", note: "已检查空文件" };
+    ipc.mockResolvedValueOnce(detail).mockResolvedValueOnce(saved).mockResolvedValueOnce({ ...detail, decision: saved });
+    render(<CodeReviewPanel reviewKey={key} readOnly={false} />);
+    await click("查看差异与评审");
+    expect(await screen.findByText(/diff --git/)).toBeTruthy();
+    expect(screen.getByText(/上次退回/)).toBeTruthy();
+    expect((await button("通过代码评审")).hasAttribute("disabled")).toBe(true);
+    expect((await button("退回整改")).hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText(/评审意见/), { target: { value: saved.note } });
+    if (verdict === "approve") fireEvent.click(screen.getByRole("checkbox"));
+    await click(verdict === "approve" ? "通过代码评审" : "退回整改");
+    expect(await screen.findByText(saved.note)).toBeTruthy();
+    expect(ipc).toHaveBeenCalledWith("development_code_decide", { input: expect.objectContaining({
+      key, expectedDigest: "digest", note: saved.note, verdict,
+    }) });
+    expect(screen.queryByText("通过代码评审")).toBeNull();
+  });
+
+  it("旧提交和不可核验的差异不提供审批按钮", async () => {
+    const { CodeReviewPanel } = await import("./CodeReviewPanel");
+    ipc.mockResolvedValueOnce({ current: false, reason: "提交已变化", patch: null, digest: null });
+    render(<CodeReviewPanel reviewKey={{ target: task, receiptId: "old" }} readOnly={false} />);
+    await click("查看差异与评审");
+    expect(await screen.findByText("提交已变化")).toBeTruthy();
+    expect(screen.queryByText("通过代码评审")).toBeNull();
+  });
+});
+
+it("用最后一条核对记录继续加载历史，保留当前记录", async () => {
+  read.mockResolvedValueOnce(page({ history: [receipt(verified(), "new")], historyTruncated: true }))
+    .mockResolvedValueOnce(page({ history: [receipt(verified(), "old")] }));
+  render(<GitReviewButton {...props} target={task} />);
+  await open();
+  await click("加载更早的核对记录");
+  expect(await screen.findByText(/本任务的核对记录 · 2/)).toBeTruthy();
+  expect(ipc).toHaveBeenCalledWith("development_lifecycle_git_reviews", {
+    request: { target: task, devProjectId: repo.devProjectId }, beforeId: "new",
+  });
+  expect(screen.queryByText("加载更早的核对记录")).toBeNull();
+});

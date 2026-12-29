@@ -26,7 +26,11 @@ pub fn chapter_research_list_impl(
         )?;
         let has_more = items.len() > limit as usize;
         items.truncate(limit as usize);
-        Ok(ChapterResearchPage { items, has_more })
+        Ok(ChapterResearchPage {
+            items,has_more,
+            supports_request_id: source::supports_ui_request(&tx,source::ResearchKind::Chapter)?,
+            supports_pending_operations: crate::commands::novel_pending_operations::available(&tx)?,
+        })
     })
 }
 
@@ -63,12 +67,7 @@ pub fn list_chapter_research_for_notes_in_conn(
         "AND ?4 IS NULL"
     };
     let sql = format!(
-        "SELECT a.id,a.chapter_id,a.chapter_title,a.content_sha256,a.anchor_start,a.anchor_end,
-            a.anchor_text,a.link_id,a.note_id,a.note_revision,a.note_title,a.source_excerpts,
-            a.applied_text,a.created_at,
-            EXISTS(SELECT 1 FROM workspace_resource_links l JOIN notes n ON n.id=l.target
-                WHERE l.id=a.link_id AND l.project_id=a.project_id
-                    AND l.kind='note' AND n.id=a.note_id)
+        "{RECORD_COLUMNS}
          FROM novel_chapter_research a WHERE a.project_id=?1 {filter}
              AND (?5 IS NULL OR a.note_id IN (SELECT value FROM json_each(?5)))
          ORDER BY a.created_at DESC,a.id DESC LIMIT ?2 OFFSET ?3"
@@ -83,13 +82,7 @@ pub fn list_chapter_research_for_notes_in_conn(
     let mut chapters = HashMap::new();
     for item in &mut items {
         if !chapters.contains_key(&item.chapter_id) {
-            let body: Option<String> = conn
-                .query_row(
-                    "SELECT content FROM novel_chapters WHERE project_id=?1 AND id=?2",
-                    params![project_id, item.chapter_id],
-                    |row| row.get(0),
-                )
-                .optional()?;
+            let body=source::current_research_chapter_content(conn,project_id,&item.chapter_id)?;
             chapters.insert(
                 item.chapter_id.clone(),
                 body.map(|body| content_sha256(&body)),
@@ -100,6 +93,32 @@ pub fn list_chapter_research_for_notes_in_conn(
         item.location_current = current == Some(item.content_sha256.as_str());
     }
     Ok(items)
+}
+
+const RECORD_COLUMNS: &str = "SELECT a.id,a.chapter_id,a.chapter_title,a.content_sha256,a.anchor_start,a.anchor_end,
+            a.anchor_text,a.link_id,a.note_id,a.note_revision,a.note_title,a.source_excerpts,
+            a.applied_text,a.created_at,
+            EXISTS(SELECT 1 FROM workspace_resource_links l JOIN notes n ON n.id=l.target
+                WHERE l.id=a.link_id AND l.project_id=a.project_id
+                    AND l.kind='note' AND n.id=a.note_id)";
+
+/// Exact committed row only; do not re-execute the write against a new body.
+/// Recompute current chapter availability/hash and original association state
+/// while retaining the historical titles, anchor, note revision and excerpts.
+pub(super) fn read_chapter_research_receipt(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+) -> AppResult<ChapterResearchRecord> {
+    ensure_novel_project(conn,project_id,false)?;
+    let mut row=conn.query_row(
+        &format!("{RECORD_COLUMNS} FROM novel_chapter_research a WHERE a.project_id=?1 AND a.id=?2"),
+        params![project_id,id],row_to_record,
+    )?;
+    let current=source::current_research_chapter_content(conn,project_id,&row.chapter_id)?;
+    row.chapter_available=current.is_some();
+    row.location_current=current.as_deref().map(content_sha256).as_deref()==Some(row.content_sha256.as_str());
+    Ok(row)
 }
 
 fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChapterResearchRecord> {

@@ -10,9 +10,10 @@
  * 几何变量（由 useTabStrip 测量写入，单位 px）：
  *   --ui-tab-pill-x 相对轨道 padding 边的左边
  *   --ui-tab-pill-y 相对轨道 padding 边的上边
- *   --ui-tab-pill-w / --ui-tab-pill-h 宽高（跟随项宽度，不假设等宽）
+ *   --ui-tab-pill-w / --ui-tab-pill-h 宽高（普通变体跟随整项；
+ *   underline 变体的 x / 宽跟随选中项内的 .ui-horizontal-tab-label，与悬停短横线同几何）
  *
- * 颜色与线宽和 styles-ui/chrome.css 中的静态指示线共用同一个变量。
+ * 颜色、线宽、圆角与 styles-ui/chrome.css 中的静态指示线共用同一组变量。
  */
 
 [data-tab-pill] {
@@ -57,11 +58,25 @@
   visibility: visible;
 }
 
+/* 下划线指示条：整块滑块只承担定位与位移，真正的横线画在 ::after 上，
+   宽度跟随选中项标签内容，与静态选中线 / 悬停短横线共用同一组几何变量。 */
 .ui-tab-pill[data-variant="underline"] {
   box-sizing: border-box;
   border-radius: 0;
-  border-block-end: var(--horizontal-tab-indicator);
+  background: transparent;
   forced-color-adjust: none;
+}
+
+.ui-tab-pill[data-variant="underline"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: var(--horizontal-tab-indicator-width, 2px);
+  border-start-start-radius: var(--horizontal-tab-hover-line-radius, 2px);
+  border-start-end-radius: var(--horizontal-tab-hover-line-radius, 2px);
+  background: var(--horizontal-tab-indicator-color, var(--color-brand));
+  pointer-events: none;
 }
 
 /* 抬升面。 */

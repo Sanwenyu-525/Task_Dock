@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="taskdock_accessibility_label">TaskDock 远程控制</string>
+    <string name="taskdock_accessibility_description">仅用于你在 TaskDock 主动发起的电脑控制会话：电脑查看本机屏幕时，用触摸手势和返回、主屏幕、最近任务键操作本机。不读取界面文字，不自动点击，不用于任何跨应用自动化。</string>
+</resources>

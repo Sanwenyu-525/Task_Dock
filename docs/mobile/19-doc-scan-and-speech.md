@@ -183,3 +183,26 @@ cd apps/mobile/android && .\gradlew.bat :speech-recognition:compileDebugKotlin
 
 - 2026-12-14 首版：S1（四角 + 透视校正）与 S2（系统语音识别）落地，
   记录坐标系约定、拒绝条件、能力矩阵、错误码与验收方法；真机未执行。
+- 2026-12-26 采集页「转成文字」能力提示改为实时刷新（`CaptureScreen.tsx`）：进入「转成文字」
+  分段时探测；麦克风授权返回后、应用回到前台时重新调用 `getSpeechCapabilities()`，不再沿用
+  授权前的旧 `reason`（录音保存可用但转文字提示「缺少麦克风权限」的根因）；识别失败改用
+  `lib/voiceDrafting.ts` 的 `classifyVoiceError(error, latest)` 按最新能力区分
+  「TaskDock 缺权限」与「系统语音服务缺权限」。回归用例：
+  `src/screens/__tests__/captureSpeechPermissionAndTaskFeedback.test.ts`。真机验收（2026-12-26，
+  v0.1.32 / vc81，vivo V2323A / Android 16）：撤销麦克风权限后进入「转成文字」显示缺权限提示，
+  点麦克风圆钮弹系统权限弹窗，允许后约 1.8s 刷新为「识别结果会经过系统语音服务」（vc79）；已授权
+  进入直接显示服务说明（vc81）；麦克风被永久拒绝时点麦克风圆钮弹应用内「需要麦克风权限」（取消 /
+  去设置）通过（vc81）。见 `tmp/acceptance/mobile-feedback-fixes-20261226/report.md`。
+- 2026-12-26 文档扫描页 `CaptureScanScreen.tsx` 未授权进入时自动弹一次系统相机权限询问；
+  系统已标记「不再询问」时弹应用内「需要相机权限」弹窗，可点「去设置」跳系统设置页。该页本轮
+  真机未单独走查（单测覆盖）；配对扫码页的同类弹窗已在真机验证，见 `06-pairing.md`。
+- 2026-12-26 权限兜底交互整改（同上条同日整改）：不再用原生 `Alert.alert`。系统已标记「不再询问」时
+  `CaptureScanScreen.tsx` 直接渲染兜底页：主按钮「返回上一页」、「去系统设置开启相机」为底部文字链；
+  可再询问时主按钮「授予相机权限」继续弹系统询问。说一句「转成文字」麦克风永久关闭时弹
+  `PermissionSheet`：主操作「先用键盘输入」（切回正文输入）、兜底文字链「去系统设置开启麦克风」。
+  回归用例见 `06-pairing.md` 同日条与 `captureSpeechPermissionAndTaskFeedback.test.ts`。
+  真机验收（2026-12-26，v0.1.33 / vc82）：说一句「转成文字」麦克风永久拒绝时弹应用自有
+  `PermissionSheet`「麦克风权限已关闭」，主按钮「先用键盘输入」可回到正文键盘编辑页（配对页同类
+  `PermissionSheet` 与扫码兜底已在 vc82 真机验证）；`CaptureScanScreen` 兜底页与「返回上一页」
+  未单独真机走查（单测覆盖）。证据见 `tmp/acceptance/mobile-permission-ux-20261226/report.md`。
+- 2026-12-26 文案精简（v0.1.34 / vc83）：拍照/扫描未授权页说明压成一句；转成文字状态与 helper 改短（本机离线提示保留「离线识别 · 仅在本机」，系统识别仍显示「识别结果会经过系统语音服务」）。详见 `03-ui-spec.md` 同日条。

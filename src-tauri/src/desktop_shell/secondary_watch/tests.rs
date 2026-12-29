@@ -22,14 +22,12 @@ fn monitor(index: usize, left: i32, right: i32, bottom: i32, reserved: i32, scal
 }
 
 fn setup(monitor: SecondaryMonitor, hwnd: Option<isize>) -> SecondarySetup {
-    SecondarySetup {
-        monitor,
-        native_hwnd: hwnd,
-    }
+    let native_window = hwnd.map(|value| taskbar(&monitor, value));
+    SecondarySetup { monitor, native_window }
 }
 
-fn taskbar(monitor: &SecondaryMonitor, hwnd: isize) -> (isize, RectPx) {
-    (hwnd, secondary::bar_rect(monitor))
+fn taskbar(monitor: &SecondaryMonitor, hwnd: isize) -> SecondaryNativeWindow {
+    SecondaryNativeWindow { hwnd, pid: 11, thread: 12, process_created: 100, rect: secondary::bar_rect(monitor) }
 }
 
 #[test]
@@ -61,7 +59,7 @@ fn explorer_restart_refreshes_only_changed_handles() {
         plan_reconcile(&active, &[m2, m1], &taskbars, false),
         ReconcilePlan::RefreshNative(vec![NativeHandleUpdate {
             index: 2,
-            hwnd: Some(0x999),
+            window: Some(taskbar(&monitor(2, 2560, 4480, 1080, 48, 1.0), 0x999)),
         }])
     );
 }
@@ -74,7 +72,7 @@ fn disappeared_native_taskbar_reports_none_handle() {
         plan_reconcile(&active, &[m1], &[], false),
         ReconcilePlan::RefreshNative(vec![NativeHandleUpdate {
             index: 1,
-            hwnd: None,
+            window: None,
         }])
     );
 }
@@ -125,4 +123,24 @@ fn missing_secondary_window_triggers_rebuild() {
         plan_reconcile(&active, &[m1], &taskbars, true),
         ReconcilePlan::Rebuild
     );
+}
+
+#[test]
+fn reused_numeric_hwnd_with_new_explorer_birth_is_not_unchanged() {
+    let m = monitor(1, 2560, 4480, 1080, 48, 1.0);
+    let active = vec![setup(m.clone(), Some(0x201))];
+    let mut reused = taskbar(&m, 0x201);
+    reused.process_created += 1;
+    assert_eq!(plan_reconcile(&active, &[m], &[reused], false),
+        ReconcilePlan::RefreshNative(vec![NativeHandleUpdate { index: 1, window: Some(reused) }]));
+}
+
+#[test]
+fn reused_numeric_hwnd_with_new_thread_is_not_unchanged() {
+    let m = monitor(1, 2560, 4480, 1080, 48, 1.0);
+    let active = vec![setup(m.clone(), Some(0x201))];
+    let mut reused = taskbar(&m, 0x201);
+    reused.thread += 1;
+    assert_eq!(plan_reconcile(&active, &[m], &[reused], false),
+        ReconcilePlan::RefreshNative(vec![NativeHandleUpdate { index: 1, window: Some(reused) }]));
 }

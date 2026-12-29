@@ -1,16 +1,22 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { createHash, webcrypto } from "node:crypto";
+import type { AnnotationWrite } from "./annotationIpc";
+import { ManuscriptAnnotations, type AnnotationCapture } from "./ManuscriptAnnotations";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dirtyModuleGuard } from "../../../lib/moduleGuard";
 import { issue, round } from "./reviewCliFixtures";
 import { ManuscriptSelectionActions } from "./ManuscriptSelectionActions";
 
 const api = vi.hoisted(() => ({
-  read: vi.fn(), load: vi.fn(), create: vi.fn(), save: vi.fn(),
+  read: vi.fn(), load: vi.fn(), create: vi.fn(), save: vi.fn(), annotations: vi.fn(), annotationWrite: vi.fn(), annotationKindVersion: vi.fn(),
   flush: vi.fn(), notify: vi.fn(), resume: vi.fn(), open: vi.fn(), locate: vi.fn(),
 }));
 vi.mock("../../../lib/bridge", () => ({ novelChapterGet: api.read }));
+vi.mock("./annotationIpc", () => ({
+  novelAnnotationKindVersion: api.annotationKindVersion, novelAnnotationList: api.annotations, novelAnnotationWrite: api.annotationWrite,
+}));
 vi.mock("./reviewIpc", () => ({
   novelReviewSnapshot: api.load, novelReviewRoundSave: api.create, novelReviewIssueSave: api.save,
 }));
@@ -20,10 +26,15 @@ const quote = "雨夜𠮷舟\n返航";
 const content = "🌊" + quote + "。";
 function Writer({ draft = content, readOnly = false, id = chapter.id, emptyGuide = false }) {
   const editor = useRef<HTMLTextAreaElement>(null);
+  const [panel, setPanel] = useState<{ id: string; capture: AnnotationCapture | null } | null>(null);
   return <>
     <ManuscriptSelectionActions key={id} chapter={{ ...chapter, id }} editor={editor} draft={draft}
       disabled={false} readOnly={readOnly} emptyGuide={emptyGuide} flush={{ current: api.flush }} onNotice={api.notify}
-      onResume={api.resume} onOpenIssue={api.open} onLocateIssue={api.locate} />
+      onResume={api.resume} onOpenIssue={api.open} onLocateIssue={api.locate}
+      annotationsOpen={panel?.id === id} onOpenAnnotations={capture => setPanel({ id, capture })} />
+    {panel?.id === id && <ManuscriptAnnotations key={"annotations:"+id} projectId={chapter.projectId} chapterId={id}
+      chapterTitle={chapter.title} draft={draft} capture={panel.capture} readOnly={readOnly}
+      onClose={() => setPanel(null)} />}
     <textarea aria-label="正文" ref={editor} defaultValue={draft} readOnly={readOnly} />
   </>;
 }
@@ -33,10 +44,12 @@ beforeEach(() => {
   api.load.mockResolvedValue({ rounds: [round] });
   api.read.mockResolvedValue({ chapter: { ...chapter, content: content.replace("\n", "\r\n") } });
   api.flush.mockResolvedValue(true);
+  api.annotations.mockResolvedValue([]);
+  api.annotationKindVersion.mockResolvedValue(2);
   api.create.mockResolvedValue(round);
   api.save.mockResolvedValue(issue({ title: "核对人名", evidence: quote }));
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const button = (name: string) => screen.getByRole("button", { name });
 const editor = () => screen.getByLabelText<HTMLTextAreaElement>("正文");
@@ -52,6 +65,24 @@ async function ready() {
   await screen.findByRole("combobox", { name: "审校轮次" });
 }
 
+it("正文工具和新增摘录使用不同语义的图标，保留统一尺寸和可访问名称", () => {
+  render(<Writer />);
+  const entries = [
+    ["记为审校问题", "lucide-file-plus2"],
+    ["本章批注", "lucide-message-square-text"],
+    ["摘录选中文字", "lucide-quote"],
+    ["本章问题", "lucide-list-checks"],
+  ];
+  for (const [name, iconClass] of entries) {
+    const tool = button(name);
+    const icon = tool.querySelector("svg");
+    expect(icon?.classList.contains(iconClass)).toBe(true);
+    expect(icon?.getAttribute("width")).toBe("14");
+    expect(icon?.getAttribute("height")).toBe("14");
+    expect(icon?.getAttribute("aria-hidden")).toBe("true");
+    expect(tool.getAttribute("data-tip")).toBeTruthy();
+  }
+});
 it("先选择非空正文，证据按 Unicode 字符计数，超长时不截断也不请求轮次", async () => {
   const draft = "𠮷".repeat(4001);
   render(<Writer draft={draft} />);
@@ -383,4 +414,82 @@ it("重读时当前问题已关闭，不把原序号交给另一条，也不再�
   fireEvent.click(button("返回正文"));
   expect(screen.queryByRole("group", { name: "本章逐条核对" })).toBeNull();
   expect(api.locate).toHaveBeenCalledOnce();
+});
+
+it("本章批注工具入口沿用当前项目和章节，切章关闭旧批注而不启动审校流程", async () => {
+  const view = render(<Writer draft="原文" />);
+  editor().setSelectionRange(0, 2);
+  fireEvent.click(button("本章批注"));
+  expect(await screen.findByRole("region", { name: "本章批注" })).toBeTruthy();
+  expect(screen.queryByRole("dialog", { name: "本章批注" })).toBeNull();
+  await screen.findByText("本章暂无批注或摘录");
+  expect(api.annotations).toHaveBeenCalledWith("p1", "ch1");
+  expect(api.load).not.toHaveBeenCalled();
+  view.rerender(<Writer id="ch2" draft="另一章" />);
+  expect(screen.queryByRole("region", { name: "本章批注" })).toBeNull();
+  fireEvent.click(button("本章批注"));
+  await waitFor(() => expect(api.annotations).toHaveBeenLastCalledWith("p1", "ch2"));
+});
+
+it("选中文字后摘录在同一右侧检查器编辑，空想法通过实际同步写入口保存一次，正文不改写", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const draft = "第一段\n\n摘录文本";
+  const quote = "摘录文本";
+  api.annotationWrite.mockImplementationOnce(async (request: AnnotationWrite) => {
+    api.annotations.mockResolvedValue([{ entity: "novel_annotation", id: request.id, rev: 1,
+      deleted: false, updated_at: request.fields.timestamp, fields: request.fields }]);
+    return { ack: [request.operationId], conflicts: [] };
+  });
+  render(<Writer draft={draft} />);
+  editor().setSelectionRange(draft.indexOf(quote), draft.length);
+  fireEvent.click(button("摘录选中文字"));
+  expect(await screen.findByRole("textbox", { name: "摘录想法（可选）" })).toHaveProperty("value", "");
+  expect(screen.getByRole("region", { name: "本章批注" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(api.annotationWrite).not.toHaveBeenCalled();
+  fireEvent.click(button("保存摘录"));
+  await screen.findByText("第 2 段 · 摘录");
+  expect(api.annotationWrite).toHaveBeenCalledTimes(1);
+  expect(api.annotationWrite.mock.calls[0][0]).toMatchObject({projectId:"p1",chapterId:"ch1",baseRevision:0,deleted:false,
+    fields:{projectId:"p1",chapterId:"ch1",paragraphIndex:1,excerpt:quote,note:"",kind:"excerpt",
+      anchorHash:createHash("sha256").update(quote).digest("hex"),
+      chapterHash:createHash("sha256").update(draft).digest("hex")}});
+  expect(editor().value).toBe(draft);
+  expect(api.load).not.toHaveBeenCalled();
+  expect(api.save).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "AI 修改" })).toBeNull();
+});
+
+it("不可核对选段不会打开摘录编辑器或写入；归档保持只读", () => {
+  const draft = "第一段\n" + "字".repeat(121);
+  const view = render(<Writer draft={draft} />);
+  editor().setSelectionRange(0, 0);
+  fireEvent.click(button("摘录选中文字"));
+  editor().setSelectionRange(0, draft.length);
+  fireEvent.click(button("摘录选中文字"));
+  editor().setSelectionRange(4, draft.length);
+  fireEvent.click(button("摘录选中文字"));
+  expect(api.notify).toHaveBeenCalledTimes(3);
+  expect(api.annotations).not.toHaveBeenCalled();
+  expect(api.annotationWrite).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "本章批注" })).toBeNull();
+  view.rerender(<Writer draft={draft} readOnly />);
+  expect(screen.queryByRole("button", { name: "摘录选中文字" })).toBeNull();
+});
+
+it("顶栏摘录遇到重复引文明确提示，扩大到唯一上下文后仍走原同步摘录编辑器", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const text = "重复原文，重复原文！";
+  render(<Writer draft={text} />);
+  editor().setSelectionRange(0, 4);
+  fireEvent.click(button("摘录选中文字"));
+  expect(api.notify).toHaveBeenCalledWith("info", expect.stringContaining("引文在本段重复出现"));
+  expect(api.annotationWrite).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "本章批注" })).toBeNull();
+
+  editor().setSelectionRange(5, 10);
+  fireEvent.click(button("摘录选中文字"));
+  await screen.findByRole("textbox", { name: "摘录想法（可选）" });
+  expect(api.annotationWrite).not.toHaveBeenCalled();
+  expect(editor().value).toBe(text);
 });

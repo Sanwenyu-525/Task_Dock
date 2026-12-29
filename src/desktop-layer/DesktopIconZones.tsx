@@ -1,15 +1,18 @@
 //! 桌面层图标视图的分区网格：四分区、真实图标、选择态、拖拽落点指示、暂存架落点与待整理标题操作。
 //! 只呈现分区与图标，不持有菜单 / 文件操作 / 拖拽手势状态。
 
+import { useId } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import { AppWindow, FileText, FolderKanban, Inbox, Layers, type LucideIcon } from "lucide-react";
-import type { DesktopFileItem, DesktopFiles, DesktopViewPrefs } from "../lib/bridge/desktopLayer";
+import { AppWindow, ChevronDown, FileText, FolderKanban, Inbox, Layers, type LucideIcon } from "lucide-react";
+import type { DesktopFileItem, DesktopFiles, DesktopPartitionId, DesktopViewPrefs } from "../lib/bridge/desktopLayer";
 import { useLocale } from "../hooks/useLocale";
 import CabinFileIcon from "./cabin/CabinFileIcon";
-import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
+import { desktopFileDisplayName } from "./desktopFileDisplayName";
+import { partitionCatalog, partitionLabel, type PartitionEntry } from "./partitionCatalog";
+import type { DesktopBuiltinZone } from "../lib/bridge/desktopLayer";
 import { overrideKey, zoneItems, type DragState } from "./iconSurfaceModel";
 
-const ZONE_ICONS: Record<CabinZone, LucideIcon> = {
+const ZONE_ICONS: Record<DesktopBuiltinZone, LucideIcon> = {
   dev: FolderKanban,
   docs: FileText,
   apps: AppWindow,
@@ -18,7 +21,10 @@ const ZONE_ICONS: Record<CabinZone, LucideIcon> = {
 
 interface Props {
   /** 当前场景可见分区（默认全部分区）。 */
-  zones?: typeof CABIN_ZONES;
+  zones?: readonly PartitionEntry[];
+  collapsedZones?: ReadonlySet<DesktopPartitionId>;
+  onTogglePartition?: (zone: DesktopPartitionId) => void;
+  scene?: string;
   files: DesktopFiles | null;
   loading: boolean;
   error: string | null;
@@ -54,8 +60,9 @@ function itemDropFlags(item: DesktopFileItem, drag: DragState | null) {
 
 export default function DesktopIconZones(props: Props) {
   const { t } = useLocale();
+  const disclosureId = useId();
   const { files, loading, error, busy, selected, drag, viewPrefs, overlays } = props;
-  const zones = props.zones ?? CABIN_ZONES;
+  const zones = props.zones ?? partitionCatalog(files).entries;
 
   return (
     <>
@@ -73,23 +80,33 @@ export default function DesktopIconZones(props: Props) {
 
       {zones.map((zone) => {
         const items = zoneItems(files, zone.key);
-        const ZoneIcon = ZONE_ICONS[zone.key];
+        const collapsed = props.collapsedZones?.has(zone.key) ?? false;
+        const contentId = disclosureId + "-" + (props.scene ?? "daily") + "-" + zone.key;
+        const ZoneIcon = zone.kind === "builtin" ? ZONE_ICONS[zone.key] : FolderKanban;
         const zoneTarget = drag?.target?.kind === "zone" && drag.target.zone === zone.key;
         return (
           <section
             key={zone.key}
             className="dli-zone"
             data-zone={zone.key}
+            data-collapsed={collapsed ? "true" : undefined}
             data-drop-role="zone"
             data-drop-target={zoneTarget ? true : undefined}
             data-testid={`desktop-layer-zone-${zone.key}`}
           >
             <header className="dli-zone-head">
-              <ZoneIcon size={12} aria-hidden="true" />
-              <span>{t(zone.labelKey)}</span>
+              <button type="button" className="dli-zone-disclosure" aria-expanded={!collapsed}
+                aria-controls={contentId} aria-label={partitionLabel(zone, t)}
+                onPointerDown={event => event.stopPropagation()}
+                onKeyDown={event => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}
+                onClick={event => { event.stopPropagation(); props.onTogglePartition?.(zone.key); }}>
+                <ChevronDown size={12} aria-hidden="true" className={collapsed ? "is-collapsed" : ""} />
+                <ZoneIcon size={12} aria-hidden="true" />
+                <span>{partitionLabel(zone, t)}</span>
+              </button>
               {/* 待整理头部的「整理 N 项」已承载数量信息，去掉重复的计数胶囊。 */}
-              {zone.key !== "inbox" ? <span className="dli-zone-count">{items.length}</span> : null}
-              {zone.key === "inbox" ? (
+              {zone.key !== "inbox" || collapsed ? <span className="dli-zone-count">{items.length}</span> : null}
+              {zone.key === "inbox" && !collapsed ? (
                 <>
                   <button
                     type="button"
@@ -125,7 +142,8 @@ export default function DesktopIconZones(props: Props) {
                 </>
               ) : null}
             </header>
-            {items.length === 0 ? (
+            <div id={contentId} className="dli-zone-content" hidden={collapsed}>
+            {!collapsed && (items.length === 0 ? (
               <div className="dli-zone-empty">{t("settings.desktopLayer.iconsEmptyZone")}</div>
             ) : (
               <div className="dli-grid" data-snap-grid={viewPrefs.snap_to_grid ? "true" : "false"}>
@@ -136,18 +154,19 @@ export default function DesktopIconZones(props: Props) {
                     className="dli-item"
                     data-testid="desktop-layer-desktop-item"
                     data-selected={selected.has(item.id) ? true : undefined}
-                    title={`${item.name}\n${item.path}`}
+                    title={`${desktopFileDisplayName(item)}\n${item.path}`}
                     {...itemDropFlags(item, drag)}
                     onClick={(event) => props.onItemClick(item, event)}
                     onContextMenu={(event) => props.onItemContextMenu(item, event)}
                     onPointerDown={(event) => props.onItemPointerDown(item, event)}
                   >
                     <CabinFileIcon item={item} overlay={overlays[overrideKey(item.path)]} />
-                    <span className="dli-item-name">{item.name}</span>
+                    <span className="dli-item-name">{desktopFileDisplayName(item)}</span>
                   </button>
                 ))}
               </div>
-            )}
+            ))}
+            </div>
           </section>
         );
       })}

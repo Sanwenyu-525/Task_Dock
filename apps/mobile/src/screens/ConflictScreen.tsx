@@ -1,6 +1,6 @@
 // 冲突处理：同步 push 遇到 base_rev 不一致时，这里逐条让用户选择保留哪一端，
 // 或对任务/笔记/收集箱按字段逐项选择本机值或桌面端值后合并重发（不自动判定冲突）。
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { AppBar } from "../components/AppBar";
@@ -23,9 +23,12 @@ import {
   resolveLifeNameConflict,
   type SyncConflictRow,
 } from "../db/sync";
+import { connectionSignal, withLocalConnectionQueue } from "../db/syncConnection";
 import { describeError } from "../lib/errors";
 import type { Nav } from "../lib/nav";
+import { loadSyncStatus } from "../lib/sync/autoSync";
 import { syncNow } from "../lib/sync/engine";
+import { notifyLocalChange } from "../lib/sync/localChange";
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
 
@@ -36,6 +39,7 @@ const REASON_LABEL: Record<string, string> = {
   invalid_patch: "补丁被拒绝",
   permission_denied: "设备权限不足",
   life_item_name_conflict: "同名商品不同 ID",
+  source_missing: "小说来源不可用",
   unknown: "未知冲突",
 };
 
@@ -48,6 +52,41 @@ const ENTITY_LABEL: Record<string, string> = {
   life_event_item: "购买明细",
   life_document_link: "票据关联",
 };
+
+const NOVEL_RECOVERY: Record<string, { label: string; hint: string }> = {
+  novel_draft: { label: "小说草稿", hint: "草稿保留在本机。请在小说书架「本机草稿」或编辑器核对来源后处理。" },
+  novel_progress: { label: "小说接力", hint: "请先同步核对作品及章节，再从阅读或编辑页更新接力位置。" },
+  novel_mobile_intake: { label: "小说摘录提交", hint: "请在对应作品的摘录列表核对电脑与原提交记录。" },
+  novel_annotation: { label: "小说批注", hint: "请在对应作品的批注列表核对两个版本。" },
+};
+
+function ordinaryConflict(conflict: SyncConflictRow): boolean {
+  return Object.prototype.hasOwnProperty.call(ENTITY_LABEL, conflict.entity)
+    && (!isLifeNameConflict(conflict) || conflict.entity === "life_item");
+}
+
+function novelRecovery(entity: string) {
+  return Object.prototype.hasOwnProperty.call(NOVEL_RECOVERY, entity) ? NOVEL_RECOVERY[entity] : null;
+}
+
+function sameConflict(a: SyncConflictRow | undefined, b: SyncConflictRow): boolean {
+  return !!a && a.op_id === b.op_id && a.entity === b.entity && a.target_id === b.target_id &&
+    a.reason === b.reason && a.server_json === b.server_json && a.created_at === b.created_at;
+}
+
+function sameSource(signal: AbortSignal): boolean {
+  return !signal.aborted && signal === connectionSignal();
+}
+
+function choiceKey(id: string, field: string): string {
+  return JSON.stringify([id, field]);
+}
+
+interface ConflictSnapshot {
+  version: number;
+  rows: SyncConflictRow[];
+  previews: Record<string, ConflictMergePreview | null>;
+}
 
 interface ServerRecordPreview {
   title: string | null;
@@ -91,97 +130,202 @@ function formatTime(ms: number): string {
   return `${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: number }) {
+export function ConflictScreen(props: { nav: Nav; version?: number }) {
+  const [owner, setOwner] = useState(() => ({ signal: connectionSignal(), revision: 0 }));
+  const signal = owner.signal;
+  useEffect(() => {
+    const invalidate = () => {
+      if (sameSource(signal)) return;
+      setOwner(current => current.signal === signal
+        ? { signal: connectionSignal(), revision: current.revision + 1 } : current);
+    };
+    signal.addEventListener("abort", invalidate, { once: true });
+    invalidate();
+    return () => signal.removeEventListener("abort", invalidate);
+  }, [signal]);
+  return <ConflictSourceView key={owner.revision} {...props} signal={signal} />;
+}
+
+function ConflictSourceView({ nav, version = 0, signal }: { nav: Nav; version?: number; signal: AbortSignal }) {
   const { tokens } = useTheme();
-  const [conflicts, setConflicts] = useState<SyncConflictRow[]>([]);
+  const [snapshot, setSnapshot] = useState<ConflictSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sendNote, setSendNote] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [previews, setPreviews] = useState<Record<string, ConflictMergePreview | null>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  // key = `${op_id}:${字段 key}`；缺省视为「本机」。
   const [choices, setChoices] = useState<Record<string, ConflictMergeChoice>>({});
+  const mounted = useRef(true);
+  const loadSequence = useRef(0);
+  const latestVersion = useRef(version);
+  latestVersion.current = version;
+  const readySnapshot = useRef<ConflictSnapshot | null>(null);
+  const previousSnapshot = useRef<ConflictSnapshot | null>(null);
+  const busyRef = useRef(false);
 
   const { showToast } = useToast();
-  // 稳定的 dismiss 引用：内联函数会让 Toast 的 effect 每次重渲染都重置 2.4s 计时
+  const current = useCallback(() => mounted.current && sameSource(signal), [signal]);
 
-  const load = useCallback(async () => {
+  // Read the rows and their field previews as one UI snapshot. A refresh
+  // failure leaves the previous choices visible but cannot enable a stale write.
+  const load = useCallback(async (): Promise<ConflictSnapshot | null> => {
+    if (!current()) return null;
+    const request = ++loadSequence.current;
+    const readVersion = latestVersion.current;
+    const valid = () => current() && request === loadSequence.current && readVersion === latestVersion.current;
+    readySnapshot.current = null;
+    setLoading(true);
+    setLoadError(null);
     try {
-      const rows = await listSyncConflicts();
-      setConflicts(rows);
-      const entries = await Promise.all(
-        rows.map(async (row) => {
-          try {
-            return [row.op_id, await readConflictMergePreview(row)] as const;
-          } catch {
-            return [row.op_id, null] as const;
-          }
-        }),
-      );
-      setPreviews(Object.fromEntries(entries));
+      // Invalidate occurs before a pairing transaction commits. Wait for
+      // that transaction too, otherwise a fresh signal can read the old list.
+      const result = await withLocalConnectionQueue(async () => {
+        if (!valid()) return null;
+        const rows = await listSyncConflicts();
+        if (!valid()) return null;
+        const entries = await Promise.all(rows.map(async row => {
+          if (!ordinaryConflict(row)) return [row.op_id, null] as const;
+          // Nonmergeable is a normal preview result. A failed DB read
+          // must not erase a previously reviewed field selection.
+          return [row.op_id, await readConflictMergePreview(row)] as const;
+        }));
+        return { rows, previews: Object.fromEntries(entries) };
+      });
+      if (!result || !valid()) return null;
+      const { rows, previews } = result;
+      const next: ConflictSnapshot = { version: readVersion, rows, previews };
+      const previous = previousSnapshot.current;
+      const retainedKeys = new Set<string>();
+      const changed = new Set<string>();
+      for (const row of rows) {
+        const prior = previous?.rows.find(item => item.op_id === row.op_id);
+        if (sameConflict(prior, row) && JSON.stringify(previous?.previews[row.op_id]) === JSON.stringify(previews[row.op_id])) {
+          for (const field of previews[row.op_id]?.fields ?? []) retainedKeys.add(choiceKey(row.op_id, field.key));
+        } else if (prior) {
+          changed.add(row.op_id);
+        }
+      }
+      setChoices(old => Object.fromEntries(Object.entries(old).filter(([key]) => retainedKeys.has(key))));
+      // A changed remote version must be reviewed again, not silently inherit
+      // a field choice meant for its previous values.
+      setExpandedId(old => old && rows.some(row => row.op_id === old) && !changed.has(old) ? old : null);
+      previousSnapshot.current = next;
+      readySnapshot.current = next;
+      setSnapshot(next);
+      return next;
     } catch (error) {
-      showToast(`读取冲突失败：${describeError(error)}`, "danger");
+      if (valid()) setLoadError(describeError(error));
+      return null;
     } finally {
-      setLoading(false);
+      if (valid()) setLoading(false);
     }
-  }, [showToast]);
+  }, [current]);
 
   useEffect(() => {
-    void load();
-    // version 变化代表同步刚刚写入/解决了冲突：本页必须重新读取，不能只依赖首次挂载
-  }, [load, version]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      readySnapshot.current = null;
+      loadSequence.current += 1;
+    };
+  }, []);
+  useEffect(() => { void load(); }, [load, version]);
 
-  const resolve = useCallback(
-    async (conflict: SyncConflictRow, mode: "server" | "local" | "merge") => {
-      if (busyId) return;
-      setBusyId(conflict.op_id);
-      try {
+  const conflicts = sameSource(signal) ? snapshot?.rows ?? [] : [];
+  const previews = snapshot?.previews ?? {};
+  const actionsDisabled = busyId !== null || loading || !!loadError || !sameSource(signal) ||
+    !snapshot || snapshot.version !== version || readySnapshot.current !== snapshot;
+
+  const resolve = async (conflict: SyncConflictRow, mode: "server" | "local" | "name" | "merge") => {
+    if (busyRef.current || actionsDisabled || !current() || !ordinaryConflict(conflict) || !snapshot ||
+      readySnapshot.current !== snapshot || latestVersion.current !== snapshot.version) return;
+    busyRef.current = true;
+    setBusyId(conflict.op_id);
+    setSendNote(null);
+    let committed = false;
+    try {
+      const preview = previews[conflict.op_id];
+      const picked: Record<string, ConflictMergeChoice> = {};
+      if (mode === "merge") {
+        if (!preview?.mergeable) return;
+        for (const field of preview.fields) picked[field.key] = choices[choiceKey(conflict.op_id, field.key)] ?? "local";
+      }
+
+      // Existing queue serializes local decisions with sync settlement and
+      // pairing commits. No network wait is held inside it.
+      await withLocalConnectionQueue(async () => {
+        if (!current() || readySnapshot.current !== snapshot || latestVersion.current !== snapshot.version) {
+          throw new Error("冲突已更新，请重新核对");
+        }
+        const actual = (await listSyncConflicts()).find(row => row.op_id === conflict.op_id);
+        if (!current() || !sameConflict(actual, conflict)) throw new Error("冲突已更新，请重新核对");
         if (mode === "merge") {
+          const actualPreview = await readConflictMergePreview(conflict);
+          if (!current() || JSON.stringify(actualPreview) !== JSON.stringify(preview)) {
+            throw new Error("冲突字段已更新，请重新核对");
+          }
+          await resolveConflictWithMerge(conflict, picked);
+        } else if (mode === "name") {
           await resolveLifeNameConflict(conflict);
-          await syncNow();
-          showToast("已关联到桌面端商品，购买历史已保留并重新同步", "success");
         } else if (mode === "server") {
           await resolveConflictWithServer(conflict);
-          showToast("已采用桌面端版本", "success");
         } else {
           await resolveConflictWithLocal(conflict);
-          await syncNow();
-          showToast("已保留本机版本并重新发送", "success");
         }
-        await load();
-      } catch (error) {
-        showToast(`处理失败：${describeError(error)}`, "danger");
-      } finally {
-        setBusyId(null);
-      }
-    },
-    [busyId, load, showToast],
-  );
+        committed = true;
+      });
+      if (!sameSource(signal)) return;
 
-  const applyMerge = useCallback(
-    async (conflict: SyncConflictRow) => {
-      if (busyId) return;
-      setBusyId(conflict.op_id);
-      try {
-        const preview = previews[conflict.op_id];
-        const picked: Record<string, ConflictMergeChoice> = {};
-        if (preview?.mergeable) {
-          for (const field of preview.fields) {
-            const key = `${conflict.op_id}:${field.key}`;
-            picked[field.key] = choices[key] === "server" ? "server" : "local";
-          }
-        }
-        await resolveConflictWithMerge(conflict, picked);
-        await syncNow();
-        await load();
-        showToast("已按字段合并并重新发送", "success");
-      } catch (error) {
-        showToast(`处理失败：${describeError(error)}`, "danger");
-      } finally {
-        setBusyId(null);
+      // The local decision really committed even if the user left the page.
+      // Notify the source's existing scheduler and invalidate other views.
+      notifyLocalChange();
+      void load();
+      if (mode === "server") {
+        await loadSyncStatus().catch(() => undefined);
+        if (current()) showToast("已采用桌面端版本", "success");
+        return;
       }
-    },
-    [busyId, choices, load, previews, showToast],
-  );
+
+      if (!sameSource(signal)) return;
+      const outcome = await syncNow();
+      if (!sameSource(signal)) return;
+      const latest = current() ? await load() : null;
+      // SyncScreen may already be open by the time this round completes.
+      // Publish persisted state even if the originating conflict page left.
+      const status = await loadSyncStatus();
+      if (!current()) return;
+      const repeated = latest?.rows.some(row => row.entity === conflict.entity && row.target_id === conflict.target_id);
+      if ((latest?.rows.length ?? 0) > 0 || outcome.conflicts > 0 || status.conflictCount > 0 || status.annotationConflictCount > 0) {
+        setSendNote("上次同步仍有冲突待处理");
+        showToast(repeated ? "本机决定已保存，桌面端再次返回冲突" : "本机决定已保存，本轮仍有冲突待处理", "warn");
+      } else if (latest && status.queueCountsVerified && status.annotationVerified &&
+        status.pendingOps === 0 && status.annotationReadbackPending === 0 && status.protectedDrafts === 0 &&
+        outcome.pullComplete === true && !outcome.error && outcome.rejected === 0 && outcome.deferred === 0) {
+        showToast("本机决定已保存，本轮同步完成", "success");
+      } else {
+        setSendNote("本轮结果尚未确认，可在同步中心继续");
+        showToast("本机决定已保存，本轮同步尚未确认完成", "info");
+      }
+    } catch (error) {
+      if (!current()) {
+        if (committed && sameSource(signal)) await loadSyncStatus().catch(() => undefined);
+        return;
+      }
+      if (committed) {
+        setSendNote("本机决定已保存，可在同步中心重试发送");
+        showToast(`本机决定已保存，后续同步未确认：${describeError(error)}`, "warn");
+      } else {
+        showToast(`处理失败：${describeError(error)}`, "danger");
+      }
+      // A push may have committed before a later pull failed. Reload real
+      // state; do not leave the already-consumed decision button available.
+      await load();
+      await loadSyncStatus().catch(() => undefined);
+    } finally {
+      busyRef.current = false;
+      if (current()) setBusyId(null);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -202,35 +346,59 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
         <View style={[styles.explainer, { backgroundColor: tokens.accentSoft }]}>
           <Text style={[styles.explainerText, { color: tokens.text }]}>
             同一任务、笔记或收集箱条目在两台设备被修改时，同步不会自动覆盖任何一端。
-            这里并列展示冲突，选择后写回本地并重新同步；截止时间、提醒、重复规则永不使用
+            选择后写回本地并重新同步；小说类冲突在原功能核对。截止时间、提醒、重复规则永不使用
             「最后写入者覆盖」。
           </Text>
         </View>
 
-        {loading ? (
+        {loadError ? (
+          <View style={styles.mergeFields}>
+            <Text style={[styles.cardMeta, { color: tokens.danger }]}>读取冲突失败：{loadError}</Text>
+            <PressableScale accessibilityLabel="重新读取冲突" disabled={busyId !== null}
+              onPress={() => void load()} contentStyle={[styles.mergeToggle, { borderColor: tokens.cardBorder }]}>
+              <Text style={[styles.mergeToggleText, { color: tokens.text }]}>重新读取</Text>
+            </PressableScale>
+          </View>
+        ) : null}
+        {sendNote ? (
+          <View style={styles.mergeFields}>
+            <Text style={[styles.cardMeta, { color: tokens.warn }]}>{sendNote}</Text>
+            <PressableScale accessibilityLabel="查看同步状态" onPress={() => nav.push("sync")}
+              contentStyle={[styles.mergeToggle, { borderColor: tokens.cardBorder }]}>
+              <Text style={[styles.mergeToggleText, { color: tokens.text }]}>查看同步状态</Text>
+            </PressableScale>
+          </View>
+        ) : null}
+        {loading || !sameSource(signal) ? (
           <Text style={[styles.loading, { color: tokens.muted }]}>读取冲突…</Text>
-        ) : conflicts.length === 0 ? (
+        ) : null}
+        {conflicts.length === 0 ? (!loading && !loadError && sameSource(signal) ? (
           <EmptyState
             icon="warning"
             title="暂无需要处理的冲突"
-            hint="冲突只在两台设备同时修改同一条数据时出现；同步完成后会自动出现在这里"
+            hint="待发送和待回读的数据可在同步中心查看"
           />
-        ) : (
+        ) : null) : (
           conflicts.map((conflict) => {
-            const server = parseServerRecord(conflict.server_json);
-            const entityLabel = ENTITY_LABEL[conflict.entity] ?? "记录";
+            const recovery = novelRecovery(conflict.entity);
+            const supported = ordinaryConflict(conflict);
+            // Special/unknown envelopes cannot prove the displayed snapshot
+            // is the current computer's version. Preserve evidence without
+            // presenting old remote content as a current resolution choice.
+            const server = parseServerRecord(supported ? conflict.server_json : null);
+            const entityLabel = recovery?.label ?? (supported ? ENTITY_LABEL[conflict.entity] : "记录");
             const title =
               server.title?.trim() ||
               `${entityLabel} ${conflict.target_id.slice(0, 8)}`;
             const busy = busyId === conflict.op_id;
-            const nameConflict = isLifeNameConflict(conflict);
+            const nameConflict = supported && isLifeNameConflict(conflict);
             const preview = previews[conflict.op_id] ?? null;
             const diffFields =
               preview?.mergeable === true
                 ? preview.fields.filter((field) => field.differs)
                 : [];
             const canMerge =
-              !nameConflict && !server.deleted && preview?.mergeable === true && diffFields.length > 0;
+              supported && !nameConflict && !server.deleted && preview?.mergeable === true && diffFields.length > 0;
             const expanded = expandedId === conflict.op_id;
             return (
               <GlassCard key={conflict.op_id} style={styles.card}>
@@ -257,7 +425,7 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                   <View style={styles.mergeBox}>
                     <PressableScale
                       accessibilityLabel="按字段合并"
-                      disabled={busy}
+                      disabled={actionsDisabled}
                       onPress={() => setExpandedId(expanded ? null : conflict.op_id)}
                       contentStyle={[
                         styles.mergeToggle,
@@ -271,8 +439,8 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                     {expanded ? (
                       <View style={styles.mergeFields}>
                         {diffFields.map((field) => {
-                          const choiceKey = `${conflict.op_id}:${field.key}`;
-                          const chosen = choices[choiceKey] ?? "local";
+                          const key = choiceKey(conflict.op_id, field.key);
+                          const chosen = choices[key] ?? "local";
                           return (
                             <View key={field.key} style={styles.mergeField}>
                               <Text style={[styles.mergeFieldLabel, { color: tokens.text }]}>
@@ -281,9 +449,9 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                               <View style={styles.mergeOptions}>
                                 <PressableScale
                                   accessibilityLabel={`${field.label} 使用本机`}
-                                  disabled={busy}
+                                  disabled={actionsDisabled}
                                   onPress={() =>
-                                    setChoices((previous) => ({ ...previous, [choiceKey]: "local" }))
+                                    setChoices((previous) => ({ ...previous, [key]: "local" }))
                                   }
                                   style={styles.mergeOptionSlot}
                                   contentStyle={[
@@ -308,9 +476,9 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                                 </PressableScale>
                                 <PressableScale
                                   accessibilityLabel={`${field.label} 使用桌面端`}
-                                  disabled={busy}
+                                  disabled={actionsDisabled}
                                   onPress={() =>
-                                    setChoices((previous) => ({ ...previous, [choiceKey]: "server" }))
+                                    setChoices((previous) => ({ ...previous, [key]: "server" }))
                                   }
                                   style={styles.mergeOptionSlot}
                                   contentStyle={[
@@ -339,8 +507,8 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                         })}
                         <PressableScale
                           accessibilityLabel="应用合并并重新发送"
-                          disabled={busy}
-                          onPress={() => void applyMerge(conflict)}
+                          disabled={actionsDisabled}
+                          onPress={() => void resolve(conflict, "merge")}
                           style={styles.actionSlot}
                           contentStyle={[
                             styles.actionBtn,
@@ -357,10 +525,23 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                   </View>
                 ) : null}
                 <View style={styles.actions}>
-                  {nameConflict ? (
+                  {!supported ? (
+                    <View style={[styles.mergeFields, styles.actionSlot]}>
+                      <Text style={[styles.cardMeta, { color: tokens.textSoft }]}>
+                        {recovery?.hint ?? "此类记录无法在这里直接解决，原冲突记录已保留。"}
+                      </Text>
+                      {recovery ? (
+                        <PressableScale accessibilityLabel="打开小说空间" disabled={actionsDisabled}
+                          onPress={() => nav.push("novels")}
+                          contentStyle={[styles.actionBtn, { borderColor: tokens.cardBorder }]}>
+                          <Text style={[styles.actionText, { color: tokens.text }]}>打开小说空间</Text>
+                        </PressableScale>
+                      ) : null}
+                    </View>
+                  ) : nameConflict ? (
                     <PressableScale
-                      onPress={() => void resolve(conflict, "merge")}
-                      disabled={busy}
+                      onPress={() => void resolve(conflict, "name")}
+                      disabled={actionsDisabled}
                       accessibilityLabel="关联到桌面端已有商品"
                       style={styles.actionSlot}
                       contentStyle={[
@@ -378,7 +559,7 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                       {conflict.server_json ? (
                         <PressableScale
                           onPress={() => void resolve(conflict, "server")}
-                          disabled={busy}
+                          disabled={actionsDisabled}
                           accessibilityLabel="采用桌面端版本"
                           style={styles.actionSlot}
                           contentStyle={[styles.actionBtn, { borderColor: tokens.cardBorder }]}
@@ -388,7 +569,7 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
                       ) : null}
                       <PressableScale
                         onPress={() => void resolve(conflict, "local")}
-                        disabled={busy}
+                        disabled={actionsDisabled}
                         accessibilityLabel="保留本机版本并重新发送"
                         style={styles.actionSlot}
                         contentStyle={[

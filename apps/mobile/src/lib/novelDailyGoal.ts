@@ -107,11 +107,19 @@ function normalizeWords(raw: unknown): DailyGoalWords {
 
 /** 从 companion payload 顶层或 settings 内解析每日目标；没有目标字段时返回 null。 */
 export function parseCompanionDailyGoal(payload: unknown, now: number = Date.now()): DailyGoal | null {
-  if (!isRecord(payload)) return null;
-  const settings = isRecord(payload.settings) ? payload.settings : null;
+  let parsed = payload;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return null;
+    }
+  }
+  if (!isRecord(parsed)) return null;
+  const settings = isRecord(parsed.settings) ? parsed.settings : null;
   const source =
-    isRecord(payload.dailyGoal)
-      ? payload.dailyGoal
+    isRecord(parsed.dailyGoal)
+      ? parsed.dailyGoal
       : settings && isRecord(settings.dailyGoal)
         ? settings.dailyGoal
         : null;
@@ -254,11 +262,12 @@ export function formatDailyGoalSummary(goal: DailyGoal, _now: number = Date.now(
 
   const ratio = progressRatio(total, goal.target);
   if (status === "achieved") {
+    const over = goal.target ? total - goal.target : 0;
     return {
       status,
       valueLabel: formatDailyWords(total),
       denominatorLabel: goal.target ? `/ ${formatDailyWords(goal.target)} 字` : "",
-      stateLabel: "今日已达标",
+      stateLabel: over > 0 ? `今日已达标 +${formatDailyWords(over)} 字` : "今日已达标",
       hint: "点按查看两端字数与目标说明",
       ratio: 1,
       barTone: "done",

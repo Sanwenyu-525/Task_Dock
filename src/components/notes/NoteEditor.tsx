@@ -5,7 +5,7 @@
 //! 所有可见文案走 `notes.*` 词条，数字与时间用本地化格式化，不硬编码中文。
 
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { AlertCircle, Check, Eye, FileText, Link2, Link2Off, Monitor, Pencil, Pin, RefreshCw, Save, Star, Tag, Trash2, Undo2 } from "lucide-react";
+import { AlertCircle, Check, Eye, FileText, Folder, Link2, Link2Off, Monitor, Pencil, Pin, RefreshCw, Save, Star, Tag, Trash2, Undo2 } from "lucide-react";
 import Spinner from "../ui/Spinner";
 
 import { useLocale } from "../../hooks/useLocale";
@@ -223,6 +223,8 @@ export default function NoteEditor() {
 
   const contentChars = draft.content.length;
   const contentTooLong = contentChars > MAX_CONTENT;
+  // 上限只在接近时提醒；平时只报字数，不把 200,000 的实现上限常驻在界面上。
+  const showCharLimit = contentChars >= MAX_CONTENT * 0.9;
   const localizeCount = (value: number) => formatLocalizedNumber(value);
 
   const taskOptions: SelectOption<string>[] = [
@@ -244,7 +246,7 @@ export default function NoteEditor() {
     label: item.name,
   }));
   const categoryOptions: SelectOption<string>[] = [
-    { value: "", label: "未分类" },
+    { value: "", label: t("notes.category.placeholder") },
     ...categories.map((category) => ({
       value: category.id,
       label: category.name,
@@ -335,7 +337,7 @@ export default function NoteEditor() {
   const removeShelfLink = (link: NoteShelfLink) => {
     void unlinkShelf(link.shelf_item_id)
       .then(() => setShelfLinks((current) => current.filter((item) => item.shelf_item_id !== link.shelf_item_id)))
-      .catch(reportActionFailure("解除暂存引用"));
+      .catch(reportActionFailure(t("notes.shelf.removeAria")));
   };
 
   return (
@@ -459,12 +461,40 @@ export default function NoteEditor() {
               {t("notes.save.retry")}
             </button>
           ))}
-        <span className="notes-char-count" aria-hidden="true">
-          {t("notes.save.charCount", {
-            count: localizeCount(contentChars),
-            max: localizeCount(MAX_CONTENT),
-          })}
-        </span>
+        <div className="notes-meta-end">
+          <span className="notes-char-count" aria-hidden="true">
+            {showCharLimit
+              ? t("notes.save.charCountOfMax", {
+                  count: localizeCount(contentChars),
+                  max: localizeCount(MAX_CONTENT),
+                })
+              : t("notes.save.charCount", { count: localizeCount(contentChars) })}
+          </span>
+          <div
+            className="seg-group subtle notes-body-mode"
+            role="tablist"
+            aria-label={t("notes.bodyMode.aria")}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={bodyMode === "edit"}
+              className={`seg-btn ${bodyMode === "edit" ? "active" : ""}`}
+              onClick={() => setBodyMode("edit")}
+            >
+              <Pencil size={12} aria-hidden="true" /> {t("notes.bodyMode.edit")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={bodyMode === "preview"}
+              className={`seg-btn ${bodyMode === "preview" ? "active" : ""}`}
+              onClick={() => setBodyMode("preview")}
+            >
+              <Eye size={12} aria-hidden="true" /> {t("fw.preview.md.reading")}
+            </button>
+          </div>
+        </div>
       </div>
 
       {restored && (
@@ -496,125 +526,136 @@ export default function NoteEditor() {
         </div>
       )}
 
-      <div className="notes-link-row">
-        <label className="notes-link-field">
-          <span>
-            <Link2 size={12} aria-hidden="true" /> {t("notes.link.task")}
-          </span>
-          <Select
-            value={active.task_id ?? ""}
-            options={taskOptions}
-            onChange={(id) =>
-              void linkTask(id || null).catch(reportActionFailure(t("notes.link.task")))
-            }
-            placeholder={
-              linkOptionsLoading ? t("notes.loading") : t("notes.link.noneTask")
-            }
-            ariaLabel={t("notes.link.task")}
-            size="sm"
-            disabled={linkOptionsLoading}
-            block
-          />
-        </label>
-        <label className="notes-link-field">
-          <span>
-            <Monitor size={12} aria-hidden="true" /> {t("notes.link.workspace")}
-          </span>
-          <Select
-            value={active.workspace_id ?? ""}
-            options={workspaceOptions}
-            onChange={(id) =>
-              void linkWorkspace(id || null).catch(
-                reportActionFailure(t("notes.link.workspaceAria")),
-              )
-            }
-            placeholder={
-              linkOptionsLoading ? t("notes.loading") : t("notes.link.noneWorkspace")
-            }
-            ariaLabel={t("notes.link.workspaceAria")}
-            size="sm"
-            disabled={linkOptionsLoading}
-            block
-          />
-        </label>
-      </div>
-
-      <div className="notes-taxonomy-row">
-        <label className="notes-link-field notes-category-field">
-          <span>
-            <Tag size={12} aria-hidden="true" /> {t("notes.category.label")}
-          </span>
-          <Select
-            value={active.category_id ?? ""}
-            options={categoryOptions}
-            onChange={(id) =>
-              void setActiveCategory(id || null).catch(
-                reportActionFailure(t("notes.category.saveFailed")),
-              )
-            }
-            placeholder={t("notes.category.placeholder")}
-            ariaLabel={t("notes.category.aria")}
-            size="sm"
-            block
-          />
-        </label>
-        <div className="notes-tags-field">
-          <span className="notes-tags-label">
-            <Tag size={12} aria-hidden="true" />
-            {t("notes.tag.maxHint", { max: MAX_TAGS })}
-          </span>
-          <div className="notes-tags-editor">
-            {activeTags.map((tag) => (
-              <span key={tag} className="notes-tag-editable">
-                {tag}
-                <button
-                  type="button"
-                  aria-label={t("notes.tag.removeAria", { tag })}
-                  onClick={() => removeTag(tag)}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            <input
-              className="notes-tag-input"
-              value={tagDraft}
-              maxLength={32}
-              placeholder={
-                activeTags.length >= MAX_TAGS
-                  ? t("notes.tag.maxed")
-                  : t("notes.tag.inputPlaceholder")
+      <div className="notes-props">
+        <div className="notes-prop-row">
+          <div className="notes-prop-field">
+            <span className="notes-tags-label">
+              <Folder size={12} aria-hidden="true" /> {t("notes.category.label")}
+            </span>
+            <Select
+              value={active.category_id ?? ""}
+              options={categoryOptions}
+              onChange={(id) =>
+                void setActiveCategory(id || null).catch(
+                  reportActionFailure(t("notes.category.saveFailed")),
+                )
               }
-              disabled={activeTags.length >= MAX_TAGS}
-              aria-label={t("notes.tag.addAria")}
-              onChange={(event) => setTagDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === ",") {
-                  event.preventDefault();
-                  commitTag();
-                }
-              }}
-              onBlur={commitTag}
+              placeholder={t("notes.category.placeholder")}
+              ariaLabel={t("notes.category.aria")}
+              size="sm"
+              className="notes-prop-select notes-category-select"
             />
           </div>
-          {tagSuggestions.length > 0 && (
-            <div className="notes-tags-editor" aria-label={t("notes.tag.suggestAria")}>
-              {tagSuggestions.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="notes-tag-chip"
-                  onClick={() => {
-                    void setActiveTags([...activeTags, name])
-                      .then(() => setTagDraft(""))
-                      .catch(reportActionFailure(t("notes.tag.addFailed")));
+          <div className="notes-prop-field notes-tags-field">
+            <span className="notes-tags-label">
+              <Tag size={12} aria-hidden="true" />
+              {t("notes.tag.label")}
+            </span>
+            <div className="notes-tags-wrap">
+              <div className="notes-tags-editor">
+                {activeTags.map((tag) => (
+                  <span key={tag} className="notes-tag-editable">
+                    {tag}
+                    <button
+                      type="button"
+                      aria-label={t("notes.tag.removeAria", { tag })}
+                      onClick={() => removeTag(tag)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <input
+                  className="notes-tag-input input-embedded"
+                  value={tagDraft}
+                  maxLength={32}
+                  placeholder={
+                    activeTags.length >= MAX_TAGS
+                      ? t("notes.tag.maxed")
+                      : t("notes.tag.inputPlaceholder")
+                  }
+                  disabled={activeTags.length >= MAX_TAGS}
+                  aria-label={t("notes.tag.addAria")}
+                  onChange={(event) => setTagDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === ",") {
+                      event.preventDefault();
+                      commitTag();
+                    }
                   }}
-                >
-                  {name}
-                </button>
-              ))}
+                  onBlur={commitTag}
+                />
+              </div>
+              {tagSuggestions.length > 0 && tagDraft.trim() && (
+                <div className="notes-tag-suggestions" aria-label={t("notes.tag.suggestAria")}>
+                  {tagSuggestions.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="notes-tag-chip"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        void setActiveTags([...activeTags, name])
+                          .then(() => setTagDraft(""))
+                          .catch(reportActionFailure(t("notes.tag.addFailed")));
+                      }}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
+          </div>
+        </div>
+        <div className="notes-prop-row">
+          <div className="notes-prop-field">
+            <span className="notes-tags-label">
+              <Link2 size={12} aria-hidden="true" /> {t("notes.link.task")}
+            </span>
+            <Select
+              value={active.task_id ?? ""}
+              options={taskOptions}
+              onChange={(id) =>
+                void linkTask(id || null).catch(reportActionFailure(t("notes.link.task")))
+              }
+              placeholder={
+                linkOptionsLoading ? t("notes.loading") : t("notes.link.noneTask")
+              }
+              ariaLabel={t("notes.link.task")}
+              size="sm"
+              disabled={linkOptionsLoading}
+              className="notes-prop-select notes-task-select"
+            />
+          </div>
+          <div className="notes-prop-field">
+            <span className="notes-tags-label">
+              <Monitor size={12} aria-hidden="true" /> {t("notes.link.workspace")}
+            </span>
+            <Select
+              value={active.workspace_id ?? ""}
+              options={workspaceOptions}
+              onChange={(id) =>
+                void linkWorkspace(id || null).catch(
+                  reportActionFailure(t("notes.link.workspaceAria")),
+                )
+              }
+              placeholder={
+                linkOptionsLoading ? t("notes.loading") : t("notes.link.noneWorkspace")
+              }
+              ariaLabel={t("notes.link.workspaceAria")}
+              size="sm"
+              disabled={linkOptionsLoading}
+              className="notes-prop-select notes-workspace-select"
+            />
+          </div>
+          <button
+            type="button"
+            className="btn sm notes-shelf-link-add"
+            onClick={() => setShelfLinkOpen(true)}
+          >
+            <Link2 size={11} aria-hidden="true" /> {t("notes.shelf.label")}
+          </button>
         </div>
       </div>
 
@@ -645,75 +686,40 @@ export default function NoteEditor() {
         </div>
       )}
 
-      <div className="notes-shelf-links">
-        <span className="notes-tags-label">
-          <Link2 size={12} aria-hidden="true" /> {t("notes.shelf.label")}
-        </span>
-        <div className="notes-shelf-link-chips">
-          {shelfLinks.map((link) => {
-            const invalid = shelfLinkInvalid(link);
-            return (
-            <span
-              key={link.shelf_item_id}
-              className={`notes-shelf-link-chip${invalid ? " is-missing" : ""}`}
-            >
-              <button
-                type="button"
-                className="notes-shelf-link-open"
-                data-tip={invalid ? t("notes.shelf.missingTip") : t("notes.shelf.locateTip")}
-                onClick={() => void openShelfItem(link)}
+      {shelfLinks.length > 0 && (
+        <div className="notes-shelf-links notes-shelf-chips-row" aria-label={t("notes.shelf.label")}>
+          <div className="notes-shelf-link-chips">
+            {shelfLinks.map((link) => {
+              const invalid = shelfLinkInvalid(link);
+              return (
+              <span
+                key={link.shelf_item_id}
+                className={`notes-shelf-link-chip${invalid ? " is-missing" : ""}`}
               >
-                {link.display_name || link.shelf_item_id}
-                {link.group_name ? ` · ${link.group_name}` : ""}
-                {invalid ? ` · ${t("notes.shelf.missing")}` : ""}
-              </button>
-              <button
-                type="button"
-                className="notes-shelf-link-remove"
-                aria-label={t("notes.shelf.removeAria")}
-                onClick={() => removeShelfLink(link)}
-              >
-                {invalid ? <Link2Off size={11} /> : "×"}
-              </button>
-            </span>
-            );
-          })}
-          <button
-            type="button"
-            className="btn sm notes-shelf-link-add"
-            onClick={() => setShelfLinkOpen(true)}
-          >
-            <Link2 size={11} /> {t("notes.shelf.add")}
-          </button>
+                <button
+                  type="button"
+                  className="notes-shelf-link-open"
+                  data-tip={invalid ? t("notes.shelf.missingTip") : t("notes.shelf.locateTip")}
+                  onClick={() => void openShelfItem(link)}
+                >
+                  {link.display_name || link.shelf_item_id}
+                  {link.group_name ? ` · ${link.group_name}` : ""}
+                  {invalid ? ` · ${t("notes.shelf.missing")}` : ""}
+                </button>
+                <button
+                  type="button"
+                  className="notes-shelf-link-remove"
+                  aria-label={t("notes.shelf.removeAria")}
+                  onClick={() => removeShelfLink(link)}
+                >
+                  {invalid ? <Link2Off size={11} /> : "×"}
+                </button>
+              </span>
+              );
+            })}
+          </div>
         </div>
-      </div>
-
-      <div className="notes-body-toolbar">
-        <div
-          className="seg-group subtle notes-body-mode"
-          role="tablist"
-          aria-label={t("fw.preview.md.modeAria")}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={bodyMode === "edit"}
-            className={`seg-btn ${bodyMode === "edit" ? "active" : ""}`}
-            onClick={() => setBodyMode("edit")}
-          >
-            <Pencil size={12} aria-hidden="true" /> {t("fw.preview.md.source")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={bodyMode === "preview"}
-            className={`seg-btn ${bodyMode === "preview" ? "active" : ""}`}
-            onClick={() => setBodyMode("preview")}
-          >
-            <Eye size={12} aria-hidden="true" /> {t("fw.preview.md.reading")}
-          </button>
-        </div>
-      </div>
+      )}
 
       <div className="notes-body">
         {bodyMode === "edit" ? (

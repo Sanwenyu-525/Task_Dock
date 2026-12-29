@@ -24,99 +24,89 @@ pub(super) fn load_section_manual_kinds(
 ) -> AppResult<HashMap<String, String>> {
     db.with_read(|conn| {
         ensure_project_readable(conn, project_id)?;
-        let mut stmt = conn.prepare(
-            "SELECT section_key, manual_kind FROM novel_source_file_sections
-             WHERE file_id = ?1 AND manual_kind IS NOT NULL",
-        )?;
-        let rows = stmt.query_map(params![file_id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })?;
-        let mut out = HashMap::new();
-        for row in rows {
-            let (key, kind) = row?;
-            out.insert(key, kind);
-        }
-        Ok(out)
+        load_section_manual_kinds_in_conn(conn, project_id, file_id)
     })
 }
 
-pub(super) fn persist_sections(
-    db: &Db,
+pub(super) fn load_section_manual_kinds_in_conn(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    file_id: &str,
+) -> AppResult<HashMap<String, String>> {
+    let mut stmt = conn.prepare(
+        "SELECT section_key, manual_kind FROM novel_source_file_sections
+         WHERE file_id=?1 AND project_id=?2 AND manual_kind IS NOT NULL",
+    )?;
+    let rows = stmt.query_map(params![file_id, project_id], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// 调用方持有预览确认所在的写事务，文件候选与分节成为一个原子缓存更新。
+pub(super) fn persist_sections_in_conn(
+    conn: &rusqlite::Connection,
     project_id: &str,
     file_id: &str,
     sections: &[SectionDraft],
     candidates: &[MaterialCandidate],
 ) -> AppResult<()> {
+    ensure_project_writable(conn, project_id)?;
     let now = now_iso();
-    db.with_transaction(|conn| {
-        // 重新预览会重建分节行；先保留用户手动改判的类型（按 section_key 对齐）。
-        let mut manual: HashMap<String, String> = HashMap::new();
-        {
-            let mut stmt = conn.prepare(
-                "SELECT section_key, manual_kind FROM novel_source_file_sections
-                 WHERE file_id = ?1 AND manual_kind IS NOT NULL",
-            )?;
-            let rows = stmt.query_map(params![file_id], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })?;
-            for row in rows {
-                let (key, kind) = row?;
-                manual.insert(key, kind);
+    // 重新预览会重建分节行；读取事务内最新的用户手动改判，避免异步预览覆盖它。
+    let manual = load_section_manual_kinds_in_conn(conn, project_id, file_id)?;
+    conn.execute(
+        "DELETE FROM novel_source_file_sections WHERE file_id=?1 AND project_id=?2",
+        params![file_id, project_id],
+    )?;
+    for (index, section) in sections.iter().enumerate() {
+        let fallback;
+        let candidate = match candidates.get(index) {
+            Some(value) => value,
+            None => {
+                fallback = MaterialCandidate {
+                    kind: MATERIAL_KIND_UNKNOWN,
+                    reason: "内容过短，暂不判断资料类型".into(),
+                };
+                &fallback
             }
-        }
+        };
         conn.execute(
-            "DELETE FROM novel_source_file_sections WHERE file_id = ?1",
-            params![file_id],
+            "INSERT INTO novel_source_file_sections
+             (id, project_id, file_id, section_key, title, start_scalar, end_scalar,
+              start_line, end_line, content_hash, split_method, confidence, section_index,
+              created_at, updated_at, candidate_kind, candidate_reason, manual_kind)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14,
+                     ?15, ?16, ?17)",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                project_id,
+                file_id,
+                section.key,
+                section.title,
+                section.start_scalar as i64,
+                section.end_scalar as i64,
+                section.start_line,
+                section.end_line,
+                section.content_hash,
+                section.split_method,
+                section.confidence,
+                section.ordinal,
+                now,
+                candidate.kind,
+                candidate.reason,
+                manual.get(&section.key)
+            ],
         )?;
-        for (index, section) in sections.iter().enumerate() {
-            let fallback;
-            let candidate = match candidates.get(index) {
-                Some(value) => value,
-                None => {
-                    fallback = MaterialCandidate {
-                        kind: MATERIAL_KIND_UNKNOWN,
-                        reason: "内容过短，暂不判断资料类型".into(),
-                    };
-                    &fallback
-                }
-            };
-            conn.execute(
-                "INSERT INTO novel_source_file_sections
-                 (id, project_id, file_id, section_key, title, start_scalar, end_scalar,
-                  start_line, end_line, content_hash, split_method, confidence, section_index,
-                  created_at, updated_at, candidate_kind, candidate_reason, manual_kind)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14,
-                         ?15, ?16, ?17)",
-                params![
-                    uuid::Uuid::new_v4().to_string(),
-                    project_id,
-                    file_id,
-                    section.key,
-                    section.title,
-                    section.start_scalar as i64,
-                    section.end_scalar as i64,
-                    section.start_line,
-                    section.end_line,
-                    section.content_hash,
-                    section.split_method,
-                    section.confidence,
-                    section.ordinal,
-                    now,
-                    candidate.kind,
-                    candidate.reason,
-                    manual.get(&section.key)
-                ],
-            )?;
-        }
-        conn.execute(
-            "UPDATE novel_source_files
-             SET parse_status = CASE WHEN parse_status = 'duplicate' THEN 'duplicate' ELSE 'parsed' END,
-                 section_count = ?2, updated_at = ?3
-             WHERE id = ?1",
-            params![file_id, sections.len() as i64, now],
-        )?;
-        Ok(())
-    })
+    }
+    conn.execute(
+        "UPDATE novel_source_files
+         SET parse_status = CASE WHEN parse_status = 'duplicate' THEN 'duplicate' ELSE 'parsed' END,
+             section_count = ?2, updated_at = ?3
+         WHERE id = ?1 AND project_id = ?4",
+        params![file_id, sections.len() as i64, now, project_id],
+    )?;
+    Ok(())
 }
 
 fn normalize_manual_kind(kind: Option<&str>) -> AppResult<Option<&'static str>> {

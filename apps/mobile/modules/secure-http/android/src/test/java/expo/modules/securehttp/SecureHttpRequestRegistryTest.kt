@@ -9,6 +9,7 @@
 package expo.modules.securehttp
 
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -70,6 +71,55 @@ class InFlightRegistryTest {
     registry.complete(31, slot)
     assertFalse(registry.contains(31))
     assertEquals(0, registry.size())
+  }
+
+  @Test
+  fun `queued cancel runs cleanup without waiting for workers`() {
+    val executor = SecureHttpExecutors.create()
+    val started = CountDownLatch(SecureHttpExecutors.MAX_WORKERS)
+    val release = CountDownLatch(1)
+    try {
+      repeat(SecureHttpExecutors.MAX_WORKERS) {
+        executor.execute { started.countDown(); release.await() }
+      }
+      assertTrue(started.await(5, TimeUnit.SECONDS))
+      val slot = registry.register(71)!!
+      val work = FutureTask({
+        try { assertTrue(slot.cancelled); assertFalse(slot.started) }
+        finally { registry.complete(71, slot) }
+      }, Unit)
+      slot.future = work
+      executor.execute(work)
+      assertTrue(executor.queue.contains(work))
+      registry.cancel(71)!!.cancelWork(executor)
+      work.get(1, TimeUnit.SECONDS)
+      assertFalse(executor.queue.contains(work))
+      assertFalse(registry.contains(71))
+      assertNotNull(registry.register(71))
+    } finally {
+      release.countDown()
+      executor.shutdownNow()
+    }
+  }
+
+  @Test
+  fun `cancel before submit preserves callable cleanup`() {
+    val executor = SecureHttpExecutors.create()
+    try {
+      val slot = registry.register(72)!!
+      val work = FutureTask({
+        try { assertTrue(slot.cancelled); assertFalse(slot.started) }
+        finally { registry.complete(72, slot) }
+      }, Unit)
+      slot.future = work
+      registry.cancel(72)!!.cancelWork(executor)
+      assertFalse(work.isCancelled)
+      executor.execute(work)
+      work.get(1, TimeUnit.SECONDS)
+      assertFalse(registry.contains(72))
+    } finally {
+      executor.shutdownNow()
+    }
   }
 
   @Test

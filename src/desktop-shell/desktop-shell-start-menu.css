@@ -1,5 +1,26 @@
 /* 开始菜单固定项：拖拽重排 + 右键菜单（对齐原型 v12 拟态液态玻璃菜单）。 */
 
+/* 开始菜单主页：原生 geometry::MENU_MAX_WINDOW_HEIGHT = 470 DIP。
+   外框保持自然短菜单高度；屏幕更小时仅左右内容滚动，搜索和账户/电源不参与压缩。 */
+.ds-menu:has(> .ds-body) { max-height: min(100vh, 470px); }
+.ds-menu:has(> .ds-body) > .ds-search,
+.ds-menu:has(> .ds-body) > .ds-menu-footer,
+.ds-menu:has(> .ds-body) > .ds-error { flex: none; }
+.ds-menu > .ds-body { min-height: 0; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.ds-menu .ds-left { min-height: 0; display: flex; flex-direction: column; }
+.ds-menu .ds-left > .ds-sec,
+.ds-menu .ds-left > .ds-empty,
+.ds-menu .ds-left > .ds-allapps-btn { flex: none; }
+.ds-menu .ds-left .ds-grid { min-height: 0; grid-auto-rows: max-content; }
+.ds-menu .ds-right {
+  min-height: 0; overflow-x: hidden; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--ds-line) transparent;
+}
+
+/* 隐藏的电源选项不得进入 Tab 顺序；打开后恢复既有交互与外观。 */
+.ds-menu .ds-power-menu { visibility: hidden; }
+.ds-menu .ds-power-menu.open { visibility: visible; }
+
 /* 拖拽重排：邻位让位时禁用悬停反馈，拖动项保持浮起 */
 .ds-grid.is-reordering .ds-tile:not(.is-dragging):hover { background: transparent; box-shadow: none; }
 .ds-tile.is-dragging { cursor: grabbing; }
@@ -33,8 +54,10 @@ body.ds-menu-pin-dragging * { cursor: grabbing !important; user-select: none; }
   transition: background-color .12s ease, box-shadow .12s ease;
 }
 
-.ds-start-ctx-item:hover,
+.ds-start-ctx-item:hover:not(:disabled),
 .ds-start-ctx-item:focus-visible { background: var(--ds-btn-hover-bg); box-shadow: var(--ds-btn-hover-shadow); outline: none; }
+.ds-start-ctx-item:disabled { color: var(--ds-ink-3); opacity: 1; cursor: default; }
+.ds-native-pin-notice { flex: none; }
 .ds-start-ctx-item svg { flex: none; color: var(--ds-ink-2); }
 .ds-start-ctx-item.is-danger { color: var(--color-danger-default, #dc2626); }
 .ds-start-ctx-item.is-danger svg { color: currentColor; }
@@ -50,3 +73,14 @@ body.ds-menu-pin-dragging * { cursor: grabbing !important; user-select: none; }
 .ds-start-ctx-btn.is-danger { color: #fff; background: var(--color-danger-default, #dc2626); box-shadow: none; }
 .ds-start-ctx-btn.is-danger:hover,
 .ds-start-ctx-btn.is-danger:focus-visible { background: color-mix(in srgb, var(--color-danger-default, #dc2626) 86%, #000); }
+
+.ds-pin-order-hint {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  margin: 0 var(--space-0-5) var(--space-1-5);
+  color: var(--ds-ink-3);
+  font-size: var(--font-size-micro);
+}
+.ds-pin-order-hint .ds-link { flex: none; }

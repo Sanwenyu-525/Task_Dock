@@ -1,7 +1,8 @@
 // 卷章目录列表：内嵌目录页与阅读页的「目录抽屉」共用同一份渲染，
 // 保证两处的分组、序号、字数与「上次读到 / 当前」标记完全一致。
 // 纯展示组件：只读数据，不读写数据库，章节顺序由调用方保证（先卷内、后未分卷）。
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRef } from "react";
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 
 import type { NovelChapterMeta, NovelVolumeMeta } from "../db/novels";
 import { countNovelDraftWords, type NovelEditDraft } from "../lib/novelEditDrafts";
@@ -25,6 +26,7 @@ export function NovelChapterList({
   compact = false,
   drafts,
   onOpen,
+  onCurrentChapterLayout,
 }: {
   volumes: NovelVolumeMeta[];
   chapters: NovelChapterMeta[];
@@ -37,6 +39,8 @@ export function NovelChapterList({
   /** 本机草稿：chapterId → 草稿；草稿章显示草稿标题与暖色「草稿」标签，不再叠加「上次读到」 */
   drafts?: Record<string, NovelEditDraft>;
   onOpen: (chapterId: string) => void;
+  /** Exact visually measured current row relative to the containing ScrollView content. */
+  onCurrentChapterLayout?: (top: number, height: number) => void;
 }) {
   const { tokens } = useTheme();
 
@@ -56,12 +60,31 @@ export function NovelChapterList({
 
   // 章节序号跨卷连续：按 chapters 原始顺序编号，而不是按分组后的局部顺序。
   const ordinalOf = new Map(chapters.map((chapter, index) => [chapter.id, index + 1]));
+  const currentGroupKey = groups.find(group => group.chapters.some(chapter => chapter.id === currentId))?.key;
+  const layoutOwner = JSON.stringify([currentId, currentGroupKey]);
+  const layoutRef = useRef<{ owner: string; root?: number; section?: number; body?: number; row?: number; height?: number }>({ owner: layoutOwner });
+  if (layoutRef.current.owner !== layoutOwner) layoutRef.current = { owner: layoutOwner };
+  const measure = (part: "root" | "section" | "body" | "row", { nativeEvent }: LayoutChangeEvent) => {
+    if (!onCurrentChapterLayout || !currentGroupKey || layoutRef.current.owner !== layoutOwner) return;
+    const { y, height } = nativeEvent.layout;
+    if (!Number.isFinite(y)) return;
+    const layout = layoutRef.current;
+    layout[part] = y;
+    if (part === "row") layout.height = height;
+    // Each onLayout y is relative to its immediate parent, not the scroll
+    // content. Section and card offsets matter for later volumes.
+    if (layout.root !== undefined && layout.section !== undefined && layout.body !== undefined && layout.row !== undefined &&
+        layout.height !== undefined && Number.isFinite(layout.height) && layout.height > 0) {
+      onCurrentChapterLayout(layout.root + layout.section + layout.body + layout.row, layout.height);
+    }
+  };
 
   return (
-    <View>
+    <View onLayout={onCurrentChapterLayout ? event => measure("root", event) : undefined}>
       {groups.map((group, groupIndex) => (
         <View
           key={group.key}
+          onLayout={onCurrentChapterLayout && group.key === currentGroupKey ? event => measure("section", event) : undefined}
           style={[
             styles.section,
             compact ? styles.sectionCompact : null,
@@ -83,6 +106,7 @@ export function NovelChapterList({
           </View>
 
           <View
+            onLayout={onCurrentChapterLayout && group.key === currentGroupKey ? event => measure("body", event) : undefined}
             style={
               compact
                 ? undefined
@@ -101,6 +125,7 @@ export function NovelChapterList({
               return (
                 <Pressable
                   key={chapter.id}
+                  onLayout={onCurrentChapterLayout && isCurrent ? event => measure("row", event) : undefined}
                   accessibilityRole="button"
                   accessibilityLabel={`${formatChapterNo(ordinal)} ${rowTitle}${
                     isDraft ? "，本机草稿" : isLast ? "，上次读到" : isCurrent ? "，当前章节" : ""

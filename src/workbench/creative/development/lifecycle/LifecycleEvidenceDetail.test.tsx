@@ -4,9 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_TIME, lifecycleItem, lifecycleQuality } from "./lifecycleFixtures.testHelpers";
+import { AppError } from "../../../../lib/errors";
 
 const api = vi.hoisted(() => ({ readDevelopmentEvidence: vi.fn(), queryLifecycleQuality: vi.fn(), collabIssueGet: vi.fn(),
-  writeLifecycleIssue: vi.fn(), acceptLifecycleFeature: vi.fn() }));
+  queryLifecycleObject: vi.fn(), writeLifecycleIssue: vi.fn(), acceptLifecycleFeature: vi.fn() }));
 vi.mock("../../../../lib/developmentEvidence", () => ({ readDevelopmentEvidence: api.readDevelopmentEvidence }));
 vi.mock("../../../../lib/developmentLifecycleDelivery", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleDelivery")>(), queryLifecycleQuality: api.queryLifecycleQuality,
@@ -14,6 +15,7 @@ vi.mock("../../../../lib/developmentLifecycleDelivery", async (original) => ({
 }));
 vi.mock("../../../../lib/developmentLifecycle", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycle")>(), writeLifecycleIssue: api.writeLifecycleIssue,
+  queryLifecycleObject: api.queryLifecycleObject,
 }));
 vi.mock("../../../../lib/collab", async (original) => ({
   ...await original<typeof import("../../../../lib/collab")>(), collabIssueGet: api.collabIssueGet,
@@ -111,6 +113,8 @@ describe("证据详情与来源上下文", () => {
     expect(screen.getByText(/"results_json":/)).toBeTruthy();
     await user.click(within(results).getByRole("button", { name: "保存时的回归正文" }));
     await waitFor(() => expect(api.readDevelopmentEvidence).toHaveBeenLastCalledWith({ workspaceProjectId: "root-a", kind: "collab", id: "source-evidence" }));
+    expect(document.querySelectorAll(".ui-dialog-mask")).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "人工验收原结果" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "返回人工验收原结果" }));
     expect(screen.getByRole("region", { name: "人工验收原结果" })).toBe(results);
   });
@@ -198,20 +202,107 @@ describe("证据详情与来源上下文", () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
+  it("原始工作项保留可打开的重复来源，详情不显示内部关系码", async () => {
+    const item = lifecycleItem();
+    const ref = { ...item.ref, id: "duplicate-bug" };
+    const select = vi.fn();
+    api.collabIssueGet.mockResolvedValue({ issue: { id: item.ref.id, projectId: item.ref.planningProjectId,
+      reproSteps: [], relatedFiles: [] }, evidence: [] });
+    render(<LifecycleObjectDetail detail={{ item, description: "", relationsTruncated: false,
+      relations: [{ ref, relation: "reverse:duplicate", title: "重复登记的 Bug" }] }}
+      readOnly onClose={vi.fn()} onSelect={select} onChanged={vi.fn()} />);
+    expect(await screen.findByText("重复来源")).toBeTruthy();
+    expect(screen.queryByText("reverse:duplicate")).toBeNull();
+    fireEvent.click(screen.getByText("重复登记的 Bug"));
+    expect(select.mock.calls[0][0]).toEqual(ref);
+  });
+
+  it("重开后历史验收仍可查阅，只有历史证据时提示补充本轮结果", async () => {
+    const item = { ...lifecycleItem(), displayKind: "bug", actions: [{ id: "verify", enabled: true }] };
+    api.collabIssueGet.mockResolvedValue({ issue: { id: "issue-a", projectId: "plan-a", status: "resolved", reproSteps: [],
+      impact: "所有中文路径", relatedFiles: ["src/data,old.ts"] }, supersededEvidenceIds: ["old"],
+      evidence: [{ id: "old", title: "第一轮验证" }] });
+    render(<LifecycleObjectDetail detail={{ item, description: "", relations: [], relationsTruncated: false }} readOnly={false}
+      onClose={vi.fn()} onSelect={vi.fn()} onChanged={vi.fn()} />);
+    expect(await screen.findByText(/上轮验收已失效/)).toBeTruthy();
+    expect(screen.getByText("所有中文路径")).toBeTruthy();
+    expect(screen.getByText("src/data,old.ts")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "第一轮验证" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "人工验证" })).toBeNull();
+  });
+
+  it("编辑需求可以改派负责人和清空影响范围，不重写未修改的文件和步骤", async () => {
+    const item = { ...lifecycleItem(), actions: [{ id: "edit", enabled: true }] };
+    api.collabIssueGet.mockResolvedValue({ issue: { id: "issue-a", projectId: "plan-a", kind: "feature", title: "数据导出",
+      description: "", priority: "P1", acceptance: "", assignee: "小周", impact: "导出模块", reproSteps: ["1. 原步骤"],
+      relatedFiles: ["src/data,old.ts"] }, evidence: [] });
+    render(<LifecycleObjectDetail detail={{ item, description: "", relations: [], relationsTruncated: false }} readOnly={false}
+      onClose={vi.fn()} onSelect={vi.fn()} onChanged={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+    const editor = within(screen.getByRole("dialog", { name: "编辑" }));
+    fireEvent.change(editor.getByLabelText("负责人"), { target: { value: "小李" } });
+    fireEvent.change(editor.getByRole("textbox", { name: "影响范围" }), { target: { value: "" } });
+    fireEvent.click(editor.getByRole("button", { name: "确认" }));
+    await waitFor(() => expect(api.writeLifecycleIssue).toHaveBeenCalledOnce());
+    const patch = api.writeLifecycleIssue.mock.calls[0][2].patch;
+    expect(patch).toMatchObject({ assignee: "小李", impact: "" });
+    expect(patch).not.toHaveProperty("relatedFiles");
+    expect(patch).not.toHaveProperty("reproSteps");
+  });
+
+  it("同一需求并发修改时逐项确认冲突，自动保留未触碰字段的最新值", async () => {
+    const item = { ...lifecycleItem(), actions: [{ id: "edit", enabled: true }] };
+    const issue = { id: "issue-a", projectId: "plan-a", kind: "feature", title: "导出文件",
+      description: "", priority: "P1", acceptance: "可读", assignee: "甲", impact: "国内", reproSteps: [], relatedFiles: [] };
+    api.collabIssueGet.mockResolvedValueOnce({ issue, evidence: [] }).mockResolvedValueOnce({
+      issue: { ...issue, assignee: "乙", impact: "海外", acceptance: "中文文件可读", revision: 4 }, evidence: [],
+    }).mockResolvedValue({
+      issue: { ...issue, assignee: "乙", impact: "全部", acceptance: "中文文件可读", revision: 5 }, evidence: [],
+    });
+    api.queryLifecycleObject.mockResolvedValue({ item: { ...item, nativeRevision: 4 } });
+    api.writeLifecycleIssue.mockRejectedValueOnce(new AppError("冲突", { code: "CONFLICT" })).mockResolvedValueOnce({});
+    render(<LifecycleObjectDetail detail={{ item, description: "", relations: [], relationsTruncated: false }} readOnly={false}
+      onClose={vi.fn()} onSelect={vi.fn()} onChanged={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+    const editor = within(screen.getByRole("dialog", { name: "编辑" }));
+    fireEvent.change(editor.getByLabelText("负责人"), { target: { value: "丙" } });
+    fireEvent.change(editor.getByRole("textbox", { name: "影响范围" }), { target: { value: "全部" } });
+    const save = editor.getByRole("button", { name: "确认" });
+    fireEvent.click(save);
+    fireEvent.click(await editor.findByText("读取最新版本并保留输入"));
+    const owner = within(await editor.findByRole("group", { name: "负责人" }));
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.click(owner.getByText("采用最新内容"));
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.click(editor.getByText("保留我的输入"));
+    expect(editor.getByRole("textbox", { name: "验收要求" })).toHaveProperty("value", "中文文件可读");
+    fireEvent.click(save);
+    await waitFor(() => expect(api.writeLifecycleIssue).toHaveBeenLastCalledWith(item.ref, 4, {
+      kind: "edit", patch: expect.objectContaining({ assignee: "乙", impact: "全部", acceptance: "中文文件可读" }),
+    }));
+    expect(await screen.findByText("全部")).toBeTruthy();
+    expect(api.collabIssueGet).toHaveBeenCalledTimes(3);
+  });
+
   it("Bug 人工验证选中证据后原地回看，返回保留选择且不提交结论", async () => {
     const user = userEvent.setup(); const item = { ...lifecycleItem(), displayKind: "bug", actions: [{ id: "verify", enabled: true }] };
     const onChanged = vi.fn();
     api.collabIssueGet.mockResolvedValue({ issue: { id: "issue-a", projectId: "plan-a", reproSteps: [], relatedFiles: [] },
-      evidence: [{ id: "evidence-bug", kind: "regression", title: "供人工核对的回归证据" }] });
+      supersededEvidenceIds: ["old"], evidence: [{ id: "old", title: "已失效的验收" },
+        { id: "evidence-bug", kind: "regression", title: "供人工核对的回归证据" }] });
     render(<LifecycleObjectDetail detail={{ item, description: "", relations: [], relationsTruncated: false }} readOnly={false}
       onClose={vi.fn()} onSelect={vi.fn()} onChanged={onChanged} />);
     await user.click(await screen.findByRole("button", { name: "人工验证" }));
     const verification = screen.getByRole("dialog", { name: "人工验证" });
     expect(within(verification).queryByRole("button", { name: "查看所选回归证据" })).toBeNull();
     await user.click(within(verification).getByRole("combobox", { name: "回归证据" }));
+    expect(screen.queryByRole("option", { name: "已失效的验收" })).toBeNull();
     await user.click(screen.getByRole("option", { name: "供人工核对的回归证据" }));
     const trigger = within(verification).getByRole("button", { name: "查看所选回归证据" }); await user.click(trigger);
     await screen.findByText(/实际结果：保留选择/);
+    expect(screen.getByRole("dialog")).toBe(verification);
+    expect(document.querySelectorAll(".ui-dialog-mask")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "返回上一步" })).toBeDefined();
     expect(api.readDevelopmentEvidence).toHaveBeenCalledWith({ workspaceProjectId: "root-a", kind: "collab", id: "evidence-bug" });
     await user.click(screen.getByRole("button", { name: "返回Bug 人工验证" }));
     expect(within(verification).getByRole("combobox", { name: "回归证据" }).textContent).toContain("供人工核对的回归证据");

@@ -120,3 +120,41 @@ it("主事件接受写入后读回不阻止干净离开，期间新草稿仍受�
   expect(h.result.current.eventDirty).toBe(true);
   expect(activeModuleGuard()?.isDirty()).toBe(true);
 });
+
+it("时间类型切换只在显式保存时提交当前类型适用字段，失败保留完整本地草稿", async () => {
+  const relative = { ...a, timeKind: "relative" as const, timePrecision: "day" as const,
+    relativeAnchorEventId: "b", relativeOffset: "两天后", calendarRef: "作品历" };
+  const input = { ...props, snapshot: { ...snapshot, events: [relative, b] } };
+  const h = renderHook(() => useTimelineEditor(input));
+  act(() => h.result.current.setDraft({ ...h.result.current.draft, timeKind: "absolute", startValue: "第四天" }));
+  expect(api.novelTimelineEventSave).not.toHaveBeenCalled();
+  expect(h.result.current.draft.relativeOffset).toBe("两天后");
+  act(() => h.result.current.setDraft({ ...h.result.current.draft, timeKind: "relative" }));
+  expect(h.result.current.draft.relativeAnchorEventId).toBe("b");
+  act(() => h.result.current.setDraft({ ...h.result.current.draft, timeKind: "absolute" }));
+  api.novelTimelineEventSave.mockRejectedValueOnce(new Error("暂时保存失败"));
+  await act(async () => h.result.current.saveEvent());
+  expect(api.novelTimelineEventSave).toHaveBeenLastCalledWith("p1", expect.objectContaining({
+    timeKind: "absolute", startValue: "第四天", endValue: "", relativeAnchorEventId: null,
+    relativeOffset: "", calendarRef: "作品历", timePrecision: "day",
+  }), "a", 1);
+  expect(h.result.current.draft.relativeOffset).toBe("两天后");
+  expect(h.result.current.eventDirty).toBe(true);
+  await act(async () => h.result.current.saveEvent());
+  expect(h.result.current.draft.relativeAnchorEventId).toBeNull();
+  expect(h.result.current.draft.relativeOffset).toBe("");
+  expect(h.result.current.draft.startValue).toBe("第四天");
+});
+
+it("未知时间保存不会因已隐藏的旧时间值卡住，也不会修改无关资料", async () => {
+  const old = { ...a, timeKind: "interval" as const, timePrecision: "day" as const,
+    startValue: "第一天", endValue: "第七天", summary: "应保留的事件说明" };
+  const input = { ...props, snapshot: { ...snapshot, events: [old, b] } };
+  const h = renderHook(() => useTimelineEditor(input));
+  act(() => h.result.current.setDraft({ ...h.result.current.draft, timeKind: "unknown" }));
+  await act(async () => h.result.current.saveEvent());
+  expect(api.novelTimelineEventSave).toHaveBeenCalledExactlyOnceWith("p1", expect.objectContaining({
+    timeKind: "unknown", startValue: "", endValue: "", relativeAnchorEventId: null,
+    relativeOffset: "", summary: "应保留的事件说明",
+  }), "a", 1);
+});

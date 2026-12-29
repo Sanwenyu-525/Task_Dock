@@ -92,7 +92,7 @@ export interface WorkspaceProjectContext {
     patch: Partial<Pick<WorkspaceItem, "title" | "stage" | "status" | "parentId" | "sortOrder">>,
   ) => Promise<WorkspaceActionResult>;
   cycleItemStatus: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
-  removeItem: (item: WorkspaceItem, preview?: WorkspaceItemDeletePreview) => Promise<WorkspaceActionResult>;
+  removeItem: (item: WorkspaceItem, preview: WorkspaceItemDeletePreview) => Promise<WorkspaceActionResult>;
   addTaskLink: (taskId: string) => Promise<WorkspaceActionResult>;
   removeTaskLink: (taskId: string) => Promise<WorkspaceActionResult>;
   /** 已落地到「上一个项目」的写操作提示（切走后不写入新项目，但如实告知）。 */

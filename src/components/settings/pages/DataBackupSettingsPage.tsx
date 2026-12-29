@@ -27,6 +27,7 @@ import {
   type TestDataAudit,
 } from "../../../lib/bridge";
 import BackupRecord from "./BackupRecord";
+import NovelAnnotationResponseHistory from "./NovelAnnotationResponseHistory";
 import { useSettingsStore } from "../../../store/useSettingsStore";
 import { useUiStore } from "../../../store/useUiStore";
 import { useLocale } from "../../../hooks/useLocale";
@@ -454,6 +455,8 @@ export default function DataBackupSettingsPage() {
           />
         )}
       </SettingsGroup>
+
+      <NovelAnnotationResponseHistory />
 
       <SettingsGroup title={t("settings.data.group.audit")} description={t("settings.data.group.auditDesc")}>
         <div className="settings-actions-row">

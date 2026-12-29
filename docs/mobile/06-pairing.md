@@ -327,3 +327,55 @@ SPKI SHA-256（v2 扫码配对必有；手动输码配对在首轮连接后落�
     重复保存不重置（重放幂等）。
   - 环境：真机验证经 `adb reverse` 回环通道完成（本机 Windows Private profile 防火墙
     未放行 47822/47899 入站，日常实例同样不可达）；真实局域网使用需放行桌面端入站。
+- 2026-12-26 配对成功即记录首次连接：`/v1/pair` 落库时 `last_seen_at` 由 NULL 改为
+  与 `created_at` 相同的 `paired_at`；`list_active_devices` 对旧记录回落
+  `COALESCE(last_seen_at, created_at)`。修复「手机端显示已配对、桌面端设备行仍显示
+  尚未连接」：手机配对后不会主动发鉴权请求，旧逻辑要等首次 ping/同步才刷新。
+  在线口径（固定 2 分钟窗口）与协议均未变，已配对设备无需重新配对。
+- 2026-12-26 手机端配对成功后自动探测一次连接：`/v1/pair` 成功并落库后立即调用一次
+  真实 `/v1/ping`（`postPairProbe.ts`），把手机端链路状态从「未检测」推进到「在线/离线」，
+  并刷新本机 `lastSeenAt`；不伪造在线，失败按 `linkState` 既有规则归类（网络失败只标记
+  离线、保留凭据，401 标授权失效但不删令牌），不弹 Toast。页面仍允许之后在「同步」页
+  手动「重新检测连接」。回归用例：`src/lib/sync/__tests__/postPairProbe.test.ts`、
+  `src/screens/__tests__/pairingAutoProbe.test.ts`。
+- 2026-12-26 配对页扫码态改为整屏取景（`PairingScreen.tsx`）：扫码时 AppBar 以下整块区域
+  都是取景舞台（从屏幕底部往上约占 90%），取景窗为居中正方形（屏宽 66% 夹在 196–264dp），
+  扫描线在窗内往返；「扫描二维码 / 手动输入」分段浮在顶部，权限提示、取景说明、安全说明与
+  Personal Hub 入口收进底部面板。确认指纹 / 手动输入 / 配对成功仍走滚动卡片布局。首页 Hero
+  右侧新增「扫码」入口直达本页。相机权限弹窗见下一条（首版本条曾为不自动弹，当日按用户反馈改为自动询问）。
+  回归用例：`src/screens/__tests__/pairingScanLayout.test.ts`、`pairingAutoProbe.test.ts`。
+- 2026-12-26 相机权限自动询问弹窗（用户反馈「没有权限时应弹窗询问」）：未授权进入扫码态时
+  自动调用 `requestPermission()` 弹系统权限询问弹窗（每次进入扫码只自动问一次，拒绝后仍可点
+  面板按钮重试）；系统已标记「不再询问」或自动申请返回不可再问时，弹应用内「需要相机权限」弹窗，
+  提供「去设置」（`Linking.openSettings()`）与「手动输入」/「取消」。同一策略同步到 Personal Hub
+  扫码配对页（`HubPairingScreen.tsx`）与拍照/扫描文档相机页（`CaptureCameraScreen.tsx`、
+  `CaptureScanScreen.tsx`）；采集页「拍照」「录音保存」「转成文字」在权限被永久拒绝时同样改为
+  应用内弹窗引导去设置（`CaptureScreen.tsx`）。回归用例：`pairingScanLayout.test.ts`（自动询问一次、
+  不再询问弹窗、已授权不弹）。**真机验收（2026-12-26，v0.1.32 / vc81，vivo V2323A / Android 16）**：
+  整屏扫码取景通过；`pm revoke CAMERA` 后从首页点「扫码」自动弹系统权限询问弹窗通过；模拟永久
+  拒绝（`pm set-permission-flags … CAMERA user-set user-fixed`）进入扫码弹应用内「需要相机权限」
+  （取消 / 手动输入 / 去设置），「手动输入」切到手动表单、「去设置」打开系统应用信息页、切回
+  「扫描二维码」再次弹窗，均通过。`HubPairingScreen` 与相机采集/文档扫描页的同策略路径本轮真机
+  未单独走查（单测覆盖）。证据见 `tmp/acceptance/mobile-feedback-fixes-20261226/report.md`。
+- 2026-12-26 权限弹窗改为应用自己的 `PermissionSheet`，系统设置只做兜底（用户反馈「这个 UI 是原生的
+  吗，不想到设置里手动完成」）：原生 `Alert.alert` 在 Android 落到系统 `AlertDialog`，字体与形状不跟
+  应用设计，且「去设置」和主操作同权。新规则：能再问就只弹系统权限询问（首次拒绝后面板/按钮继续调
+  `requestPermission()`，文案只说「再点一次可重新授权」，不出现系统设置）；只有系统返回
+  `canAskAgain=false`（不再询问，系统不再弹授权窗）时才出现应用内兜底：主操作改为不需要该权限的
+  替代路径——配对新设备「手动输入配对码」、采集拍照「从相册选图」、说一句/语音「先用键盘输入」、
+  Personal Hub 与拍照/文档扫描页「返回上一页」；「去系统设置开启…」降为底部次要下划线文字链。
+  系统已标记不再询问时进入页面不再自动弹窗，只有用户主动点回扫码/重试才弹 `PermissionSheet` 说明。
+  `PermissionSheet` 基于现有 `BottomSheet` 组合，未新增弹层体系。涉及 `components/PermissionSheet.tsx`
+  （新）、`PairingScreen.tsx`、`HubPairingScreen.tsx`、`CaptureScreen.tsx`、`CaptureCameraScreen.tsx`、
+  `CaptureScanScreen.tsx`；回归用例：`pairingScanLayout.test.ts`（7 例）、
+  `captureSpeechPermissionAndTaskFeedback.test.ts`（4 例）、`pairingAutoProbe.test.ts`。
+  **真机验收（2026-12-26，v0.1.33 / vc82，vivo V2323A / Android 16）**：已授权扫码取景正常；
+  永久拒绝（`user-fixed`）进入扫码不自动弹窗，面板为「相机权限已被系统关闭…」+ 主按钮「手动输入
+  配对码」+ 下划线文字链「去系统设置开启相机」；点主按钮切手动输入表单，切回扫码弹应用自有
+  `PermissionSheet`（标题「相机权限已关闭」、主按钮「手动输入配对码」、文字链「去系统设置开启
+  相机」），主按钮回手动输入、文字链打开系统「应用信息 · TaskDock（0.1.33）」；清除 `user-fixed`
+  后未授权进入扫码仍自动弹系统权限弹窗。该机系统弹窗拒绝项只有「禁止且不再询问」，可再询问状态
+  下拒绝一次后 Toast 与再次弹系统窗分支仅单测覆盖，未真机走查；`HubPairingScreen` 永久拒绝兜底页 /
+  `PermissionSheet` 未单独真机走查。证据见 `tmp/acceptance/mobile-permission-ux-20261226/report.md`。
+
+- 2026-12-26 文案精简（v0.1.34 / vc83）：扫码面板、手动输入、配对成功、指纹确认、链接状态、Personal Hub 卡片与底部说明压成短句；扫码面板用 `scanMeta` 固定 54dp 保持取景窗位置；`PermissionSheet` 说明压为一句话。详见 `03-ui-spec.md` 同日条。

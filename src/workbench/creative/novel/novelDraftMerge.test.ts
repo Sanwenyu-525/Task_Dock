@@ -315,3 +315,67 @@ describe("computeMergeStats", () => {
     expect(stats.removedChars).toBe(0);
   });
 });
+
+
+describe("lossless source boundaries", () => {
+  const exact = (content: string, expected: string) =>
+    expect(new TextEncoder().encode(content)).toEqual(new TextEncoder().encode(expected));
+
+  it("all computer / all phone choices reconstruct exact original bytes including leading and trailing whitespace", () => {
+    const base = "甲\n\n乙\n丙";
+    const computer = "\r\n  甲  \r\n\r\n\t\r\n新段\r\n丙\r\n \t";
+    const phone = "\n甲\n\n\n\t乙  \n\n末尾\n\n";
+    const rows = alignMergeSegments(base, computer, phone);
+    const all = (choice: MergeChoice) => Object.fromEntries(rows.map((row) => [row.id, choice]));
+    exact(buildMergedContent(rows, all("computer"), "\n"), computer);
+    exact(buildMergedContent(rows, all("phone"), "\n"), phone);
+  });
+
+  it("equivalent CRLF/LF defaults to byte-exact desktop and does not duplicate common insertions", () => {
+    const desktop = "  甲\r\n\r\n\r\n乙  \r\n";
+    const phone = desktop.replace(/\r\n/g, "\n");
+    const draft = buildMergedDraft({ baseContent: "甲", computerContent: desktop,
+      phoneContent: phone, computerTitle: "章", phoneTitle: "章" });
+    expect(draft.progress.required).toBe(0);
+    exact(draft.content, desktop);
+    const same = buildMergedDraft({ baseContent: desktop, computerContent: desktop,
+      phoneContent: phone, computerTitle: "章", phoneTitle: "章" });
+    expect(same.segments.map((row) => row.kind)).toEqual(["same","same"]);
+    exact(same.content, desktop);
+  });
+
+  it("intentional indentation, trailing spaces, blank-run and terminal-line changes remain actual choices", () => {
+    const rows = alignMergeSegments("甲\n乙", "  甲 \n\n\n乙\n", "\t甲\n乙  \n ");
+    expect(rows[0].competing).toBe(true);
+    expect(rows[1].competing).toBe(true);
+    const chosen = { [rows[0].id]: "computer" as const, [rows[1].id]: "phone" as const };
+    exact(buildMergedContent(rows, chosen, "\n"), "  甲 \n乙  \n ");
+    const formatting = alignMergeSegments("甲\n乙", "甲\n\n\n乙", "甲\n乙");
+    expect(formatting[1].formattingChanged).toBe(true);
+    expect(formatting[1].defaultChoice).toBe("computer");
+    exact(buildMergedContent(formatting, {}, "\n"), "甲\n\n\n乙");
+  });
+
+  it("mixed choices retain each selected paragraph boundary rather than global newline normalization", () => {
+    const rows = alignMergeSegments("甲\n乙\n丙", "  甲\r\n\r\n乙\r\n丙  \r\n",
+      "甲\n乙手机\n\n\n丙\n");
+    exact(buildMergedContent(rows, {
+      [rows[0].id]: "computer", [rows[1].id]: "phone", [rows[2].id]: "computer",
+    }, "\n"), "  甲\n乙手机\r\n丙  \r\n");
+  });
+
+  it("auto-append and prepend reuse real boundaries without duplicating an existing final newline", () => {
+    const appended = alignMergeSegments("甲\r\n", "甲\r\n", "甲\n\n\n  新段\n");
+    exact(buildMergedContent(appended, undefined, "\n"), "甲\n\n\n  新段\n");
+    const prepended = alignMergeSegments("甲", "甲", "新段\r\n\r\n\r\n甲");
+    exact(buildMergedContent(prepended, undefined, "\n"), "新段\r\n\r\n\r\n甲");
+  });
+
+  it("whitespace-only manuscript is not deletion; exact empty and blank inputs remain distinct", () => {
+    const rows = alignMergeSegments("", " \r\n\t\r\n", "");
+    exact(buildMergedContent(rows, {}, "\n"), " \r\n\t\r\n");
+    exact(buildMergedContent(rows, { [rows[0].id]: "phone" }, "\n"), "");
+    const both = alignMergeSegments("甲", "电脑  ", " 手机 ");
+    exact(buildMergedContent(both, { [both[0].id]: "both" }, "\r\n\r\n"), "电脑  \r\n\r\n 手机 ");
+  });
+});

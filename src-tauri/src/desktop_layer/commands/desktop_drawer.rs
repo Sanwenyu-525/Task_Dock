@@ -1,7 +1,9 @@
 //! 快速抽屉专用命令：只允许桌面层窗口触发显示/隐藏，抽屉窗口只能读取自己的开合状态。
 //! 全部复用 `desktop_layer::drawer`，不写设置、不改数据库、不触碰其他窗口。
 
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
+use std::sync::Arc;
+use crate::db::Db;
 
 use crate::desktop_layer::drawer::{self, DrawerState, DRAWER_LABEL};
 use crate::error::{AppError, AppResult};
@@ -16,9 +18,10 @@ pub fn desktop_layer_drawer_show(
     app: AppHandle,
     window: tauri::Window,
     zone: String,
+    db: State<'_, Arc<Db>>,
 ) -> AppResult<()> {
     assert_allowed(&window, LAYER_WINDOWS, "显示快速抽屉")?;
-    drawer::show_drawer(&app, &zone).map_err(AppError::Unavailable)
+    drawer::show_drawer(&app, db.inner(), &zone).map_err(AppError::Unavailable)
 }
 
 /// 离开/点击胶囊：收起快速抽屉（幂等）。

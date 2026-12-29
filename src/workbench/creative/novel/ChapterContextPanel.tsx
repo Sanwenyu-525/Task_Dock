@@ -827,7 +827,7 @@ export function ChapterContextPanel({
         </span>
       </header>
 
-      <nav className="chapter-context-tabs" role="tablist" aria-label="本章资料分类" data-tab-appearance="segmented">
+      <nav className="chapter-context-tabs" role="tablist" aria-label="本章资料分类">
         {categoryTabs.map((tab, index) => (
           <button
             key={tab.id}
@@ -841,7 +841,7 @@ export function ChapterContextPanel({
             onClick={() => selectCategory(tab.id)}
             onKeyDown={(event) => onCategoryKeyDown(event, index)}
           >
-            <span className="chapter-context-tab-it">
+            <span className="chapter-context-tab-it ui-horizontal-tab-label">
               <span>{tab.label}</span>
               <span className="chapter-context-tab-count">{tab.count}</span>
             </span>

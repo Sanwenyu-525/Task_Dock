@@ -800,8 +800,8 @@ function ScenePlanningContent({
   const linkedWorldviews = useSceneWorldviewLinks(projectId, links, data.worldviews);
   const savedLinks = useMemo(() => data.links.filter(link =>
     link.projectId === projectId && link.sceneId === selectedId), [data.links, projectId, selectedId]);
-  const returnToSource = navigation.returnToOutline ?? navigation.returnToFinding;
-  const sourceLabel = navigation.returnToOutline ? "大纲节点" : "连续性发现";
+  const returnToSource = navigation.returnToWorldview ?? navigation.returnToOutline ?? navigation.returnToFinding;
+  const sourceLabel = navigation.returnToWorldview ? "世界观条目" : navigation.returnToOutline ? "大纲节点" : "连续性发现";
 
   const selectedIndex = chapterScenes.findIndex((scene) => scene.id === selectedId);
   const prevScene = selectedIndex > 0 ? chapterScenes[selectedIndex - 1] : null;
@@ -1149,6 +1149,7 @@ function ScenePlanningContent({
                     prevScene={prevScene} nextScene={nextScene} onMoved={() => setQuery("")}
                     indexLabel={indexLabel} treeToggle={treeToggle} ctxToggle={ctxToggle} />
 
+                  <div className="novel-scb-document">
                   <section className="novel-scb-hero">
                     <div className="novel-scb-hero-main">
                       {creating && <p className="novel-muted">新建场景</p>}
@@ -1236,6 +1237,7 @@ function ScenePlanningContent({
                       />
                     </div>
                   )}
+                  </div>
                   <SceneMainFoot
                     saving={saving}
                     dirty={editor.dirty}

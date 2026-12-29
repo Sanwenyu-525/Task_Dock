@@ -12,11 +12,13 @@ import { AppIcon } from "./icons/AppIcon";
 export function NovelBookmarksList({
   entries,
   now,
+  busy = false,
   onJump,
   onAskDelete,
 }: {
   entries: NovelBookmarkListEntry[];
   now: number;
+  busy?: boolean;
   onJump: (entry: NovelBookmarkListEntry) => void;
   onAskDelete: (entry: NovelBookmarkListEntry) => void;
 }) {
@@ -41,12 +43,12 @@ export function NovelBookmarksList({
       <View style={styles.hintRow}>
         <AppIcon name="info" size={13} color={tokens.faint} />
         <Text style={[styles.hintText, { color: tokens.muted }]}>
-          书签只保存在这台手机，不会改动电脑原稿；点条目可跳回该章并恢复章内位置。
+          仅本机书签，点击可续读该位置。
         </Text>
       </View>
       {entries.map((entry) => {
         const time = formatNovelUpdatedAt(entry.savedAt, now);
-        const meta = `${time ? `${time} 标记` : "已标记"} · 位置 ${entry.percentText}`;
+        const meta = time ? `${time} 标记` : "已标记";
         return (
           <View
             key={entry.chapterId}
@@ -55,7 +57,9 @@ export function NovelBookmarksList({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`跳回${formatChapterNo(entry.chapterNo)} ${entry.chapterTitle}，位置 ${entry.percentText}`}
-              onPress={() => onJump(entry)}
+              disabled={busy}
+              accessibilityState={{ disabled: busy }}
+              onPress={() => { if (!busy) onJump(entry); }}
               style={({ pressed }) => [styles.main, { opacity: pressed ? 0.7 : 1 }]}
             >
               <Text style={[styles.chapterTitle, { color: tokens.text }]} numberOfLines={1}>
@@ -63,6 +67,7 @@ export function NovelBookmarksList({
               </Text>
               <View style={styles.metaRow}>
                 <View style={[styles.percentTag, { backgroundColor: tokens.accentSoft }]}>
+                  <AppIcon name="star" size={13} color={tokens.accentText} />
                   <Text style={[styles.percentText, { color: tokens.accentText }]}>
                     位置 {entry.percentText}
                   </Text>
@@ -75,10 +80,12 @@ export function NovelBookmarksList({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="删除这条书签"
-              onPress={() => onAskDelete(entry)}
-              style={({ pressed }) => [styles.deleteButton, { opacity: pressed ? 0.55 : 1 }]}
+              disabled={busy}
+              accessibilityState={{ disabled: busy }}
+              onPress={() => { if (!busy) onAskDelete(entry); }}
+              style={({ pressed }) => [styles.deleteButton, { opacity: busy ? 0.5 : pressed ? 0.55 : 1 }]}
             >
-              <Text style={[styles.deleteText, { color: tokens.muted }]}>删除</Text>
+              <AppIcon name="delete" size={16} color={tokens.muted} />
             </Pressable>
           </View>
         );
@@ -125,7 +132,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingRight: space.xs,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 14,
+    borderRadius: radius.row,
   },
   main: {
     flex: 1,
@@ -137,7 +144,7 @@ const styles = StyleSheet.create({
   },
   chapterTitle: { fontSize: font.meta, fontWeight: "600" },
   metaRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
-  percentTag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.chip },
+  percentTag: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.chip },
   percentText: { fontSize: font.tab, fontWeight: "600" },
   meta: { fontSize: font.tab },
   deleteButton: {
@@ -147,5 +154,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  deleteText: { fontSize: font.label },
 });

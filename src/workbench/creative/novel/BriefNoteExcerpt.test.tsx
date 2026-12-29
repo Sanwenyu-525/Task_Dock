@@ -390,3 +390,44 @@ it("已打开弹窗期间归档或版本冲突会阻止追加，原企划草稿�
   expect(confirm().disabled).toBe(true);
   expect(api.save).not.toHaveBeenCalled();
 });
+
+it("笔记版本更新后旧作者草稿及原文选区仍可查看复制，绝不绑定到新版本", async () => {
+  start();
+  await selectNote();
+  selectField("故事梗概");
+  const original = screen.getByLabelText("笔记原文：原文n1") as HTMLTextAreaElement;
+  const chosenText = original.value.slice(0, 4);
+  original.focus(); original.setSelectionRange(0, 4); fireEvent.select(original);
+  fireEvent.click(screen.getByRole("button", { name: "追加选中文字" }));
+  writeExcerpt("原版本的完整作者结论");
+  api.invoke.mockResolvedValueOnce({ id: "n1", title: "原文n1", revision: 3, content: "已更新的新笔记" });
+  fireEvent.click(screen.getByRole("button", { name: "刷新关联笔记" }));
+  await waitFor(() => expect(screen.getByLabelText("笔记原文：原文n1")).toHaveProperty("value", "已更新的新笔记"));
+  expect(confirm().disabled).toBe(true);
+  expect(screen.getByLabelText("摘录或我的结论")).toHaveProperty("value", "");
+  fireEvent.click(screen.getByText("其他来源或版本的未提交草稿（1）"));
+  expect(screen.getByText("原文n1 · 笔记 v2")).toBeTruthy();
+  expect(screen.getByLabelText("旧草稿说明")).toHaveProperty("value", "原版本的完整作者结论");
+  expect(screen.getByLabelText("旧草稿说明")).toHaveProperty("readOnly", true);
+  expect(screen.getByLabelText("旧草稿选中的原文")).toHaveProperty("value", chosenText);
+  selectField("故事梗概");writeExcerpt("基于新版本重新确认的结论");
+  fireEvent.click(confirm());
+  fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
+  await waitFor(() => expect(api.saveWithAdoptions).toHaveBeenCalledWith("p1", expect.objectContaining({
+    synopsis: "原梗概\n\n基于新版本重新确认的结论",
+  }), 3, [expect.objectContaining({ noteId: "n1", noteRevision: 3, sourceExcerpts: [], appliedText: "基于新版本重新确认的结论" })]));
+});
+
+it("原关联解绑并以新ID关联同一笔记时，原草稿保留但不会被悄悄归入新来源", async () => {
+  start(); await selectNote(); selectField("核心卖点"); writeExcerpt("旧关联下的判断");
+  api.list.mockResolvedValueOnce(page([{ ...link(), id: "replacement-link" }]));
+  fireEvent.click(screen.getByRole("button", { name: "刷新关联笔记" }));
+  await screen.findByText("其他来源或版本的未提交草稿（1）");
+  expect(confirm().disabled).toBe(true);
+  await selectNote();
+  expect(screen.getByLabelText("摘录或我的结论")).toHaveProperty("value", "");
+  fireEvent.click(screen.getByText("其他来源或版本的未提交草稿（1）"));
+  expect(screen.getByLabelText("旧草稿说明")).toHaveProperty("value", "旧关联下的判断");
+  expect(confirm().disabled).toBe(true);
+  expect(api.saveWithAdoptions).not.toHaveBeenCalled();
+});

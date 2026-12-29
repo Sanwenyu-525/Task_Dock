@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps } from "../types";
 import { novelTimelineEventSave, novelTimelineEventDelete, novelTimelineDeleteImpact } from "./ipc";
-import { emptyEventDraft, eventDraftFrom, validateTimelineEventDraft, type NovelTimelineEvent, type TimelineEventDraft } from "./timelineScene";
+import { emptyEventDraft, eventDraftFrom, projectTimelineEventDraft, validateTimelineEventDraft, type NovelTimelineEvent, type TimelineEventDraft } from "./timelineScene";
 import type { TimelineSnapshot } from "./timelineData";
 import type { SavedTimelineEvent, TimelineDeleteImpact } from "./timelineIpc";
 import type { TimelineGuardChange, TimelineGuardState } from "./useTimelineDraft";
@@ -87,9 +87,10 @@ export function useTimelineEditor({ projectId, snapshot: source, archived, refre
   }
   async function saveEvent() {
     if (blocked || childDirty || !session) return;
-    if (Object.keys(validateTimelineEventDraft(draft, snapshot.events)).length) { setSaveError("请先修正表单字段"); return; }
+    const submitted = projectTimelineEventDraft(draft);
+    if (Object.keys(validateTimelineEventDraft(submitted, snapshot.events)).length) { setSaveError("请先修正表单字段"); return; }
     await run(async (valid) => {
-      const saved: SavedTimelineEvent = await novelTimelineEventSave(projectId, draft, selectedId, session.revision);
+      const saved: SavedTimelineEvent = await novelTimelineEventSave(projectId, submitted, selectedId, session.revision);
       if (!valid()) return; written.current = session.revision! + 1;
       if (saved.revision !== written.current || !Array.isArray(saved.links)) throw new Error("未取得保存后的时间线版本，请重新读取");
       setSession(sessionFor(saved, saved.revision)); setWriteConfirmed(true);

@@ -24,6 +24,39 @@ fn count(page: &task_dock_lib::development_lifecycle::LifecyclePage, kind: &str)
 }
 
 #[test]
+fn search_issue_by_id_and_owner_respects_queue_and_project_scope() {
+    let db = setup();
+    db.with_transaction(|c| {
+        c.execute(
+            "UPDATE collab_issues SET assignee='研发%_组' WHERE id IN ('i1','iforeign','b1')",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let search = |text: &str, req: LifecycleRequest| {
+        list_items(
+            &db,
+            &LifecycleRequest {
+                query: Some(text.into()),
+                ..req
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(ids(&search("i1", input())), BTreeSet::from(["i1".into()]));
+    let queue = search("研发%_组", input());
+    assert_eq!(ids(&queue), BTreeSet::from(["i1".into()]));
+    assert_eq!(count(&queue, "requirement"), Some(1));
+    assert_eq!(
+        ids(&search("研发%_组", request())),
+        BTreeSet::from(["i1".into(), "b1".into()])
+    );
+    assert!(search("iforeign", request()).items.is_empty());
+    assert!(search("研_组", request()).items.is_empty());
+}
+
+#[test]
 fn triage_queue_reads_every_issue_kind_in_exact_nonarchived_project_plan_scope() {
     let db = setup();
     for kind in task_dock_lib::collab::model::ISSUE_KINDS

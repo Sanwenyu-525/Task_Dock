@@ -1,6 +1,6 @@
 //! Create a real task, its project membership and an explicit feature relationship atomically.
 use super::links::{guard, operation_replay, record_operation, request_digest};
-use crate::collab::{actor::Actor, model::MAX_DESCRIPTION, util::validate_text};
+use crate::collab::{actor::{conceal_object_existence, Actor}, model::MAX_DESCRIPTION, util::validate_text};
 use crate::commands::{
     planning::{add_feature_task_link_inner, FEATURE_TASK_RELATIONS},
     project_workspace::workspace_task_link_add_tx,
@@ -137,6 +137,67 @@ fn create_in_transaction(
         &result,
     )?;
     Ok(result)
+}
+
+/// Historical IDs of an exact original task creation. These do not assert
+/// that the task or the original feature relationship is still live.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoricalFeatureTaskReceipt {
+    pub task_id: String,
+    pub link_id: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FeatureTaskReceipt {
+    NotObserved,
+    Committed {
+        historical_receipt: HistoricalFeatureTaskReceipt,
+    },
+}
+
+pub fn read_feature_task_receipt(
+    db: &Db,
+    actor: &Actor,
+    original: &CreateFeatureTaskRequest,
+) -> AppResult<FeatureTaskReceipt> {
+    conceal_object_existence(
+        actor,
+        db.with_read(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            let root = &original.workspace_project_id;
+            guard::root(&tx, actor, root, false)?;
+            let digest = request_digest(original)?;
+            let receipt = match operation_replay::<CreatedFeatureTask>(
+                &tx, actor, root, &original.operation_id, ACTION, &digest,
+            )? {
+                None => FeatureTaskReceipt::NotObserved,
+                Some(saved) if !saved.task_id.trim().is_empty() && !saved.link_id.trim().is_empty()
+                    && !saved.replayed => FeatureTaskReceipt::Committed {
+                        historical_receipt: HistoricalFeatureTaskReceipt {
+                            task_id: saved.task_id,
+                            link_id: saved.link_id,
+                        },
+                    },
+                Some(_) => return Err(AppError::Conflict(
+                    "拆分任务历史回执缺少有效标识，请停止并核对".into(),
+                )),
+            };
+            tx.commit()?;
+            Ok(receipt)
+        }),
+    )
+}
+
+#[tauri::command]
+pub fn development_lifecycle_create_feature_task_receipt<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    db: State<'_, Arc<Db>>,
+    original: CreateFeatureTaskRequest,
+) -> AppResult<FeatureTaskReceipt> {
+    super::links::require_receipt_webview(&webview, "拆分任务")?;
+    read_feature_task_receipt(&db, &Actor::ui(), &original)
 }
 
 #[tauri::command]

@@ -346,13 +346,90 @@
   color: var(--color-text-primary);
 }
 
-.browser-tab.is-dragging {
-  opacity: 0.45;
-}
-
-.browser-tab.is-drop-target {
+/* 拖拽占位槽（B 方案「弹簧磁吸」）：源标签留在槽位，内部图标/标题/关闭按钮淡化，
+   槽位填淡靛底 + 品牌描边并做轻微呼吸；轮廓沿用真实页签几何（顶部圆角 + 肩线弧由
+   活动页签自身的肩线 span 提供，占位态一并淡化）。 */
+.browser-tab.is-placeholder {
+  cursor: grabbing;
   background: var(--color-bg-selected);
   box-shadow: inset 0 0 0 1px var(--color-border-focus);
+  animation: browser-tab-slot-breathe 1.5s ease-in-out infinite;
+}
+
+.browser-tab.is-placeholder > * {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.browser-tab.is-placeholder::before,
+.browser-tab.is-placeholder::after {
+  display: none;
+}
+
+@keyframes browser-tab-slot-breathe {
+  50% {
+    background: #e3e1fb;
+  }
+}
+
+/* 指针拖拽标签期间统一抓取光标（手势见 BrowserTabStrip 的 onTabPointerDown）。 */
+body.browser-tab-dragging,
+body.browser-tab-dragging .browser-tabstrip,
+body.browser-tab-dragging .browser-tab,
+body.browser-tab-dragging .browser-tab *,
+body.is-tabbing,
+body.is-tabbing .browser-tabstrip,
+body.is-tabbing .browser-tab,
+body.is-tabbing .browser-tab * {
+  cursor: grabbing !important;
+}
+
+body.browser-tab-dragging,
+body.is-tabbing {
+  user-select: none;
+}
+
+/* 拖动期间抑制路过邻位时悬停底与关闭按钮闪烁。 */
+body.browser-tab-dragging .browser-tab:not(.is-placeholder):not(.drag-ghost) .browser-tab-close {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 拖拽浮影：克隆自真实页签，挂在 body 上，按弹簧磁吸参数追随指针；
+   保留真实页签的图标/标题/肩线外观，仅叠加品牌色描边与淡品牌投影。 */
+.browser-tab.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 80;
+  margin: 0 !important;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: none;
+  pointer-events: none;
+  will-change: transform;
+  transform-origin: 50% 62%;
+  border-color: color-mix(in srgb, var(--color-border-focus) 48%, var(--color-border-default));
+  box-shadow:
+    0 12px 26px -10px color-mix(in srgb, var(--color-border-focus) 40%, transparent),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+/* 落位回弹：松手后槽位标签轻微过冲一下再回正（B 方案 spring 落位动画）。 */
+.browser-tab.is-landing {
+  animation: browser-tab-land-spring 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes browser-tab-land-spring {
+  0% {
+    transform: scale(0.93);
+  }
+  55% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* ── 标签组（v24）─────────────────────────────────────────
@@ -822,15 +899,13 @@
   border-color: var(--color-border-strong);
 }
 
-/* 聚焦只画一层：1.5px 强调色贴边 + 极淡外扩（与胶囊搜索 `.ui-search--capsule:focus-within`
-   一致）。此前叠加 `--focus-ring`（2px 表面色间隙 + 3.5px 强调环）与强调色 1px 边框，
-   同心边变成「蓝边 + 白缝 + 蓝环」两层聚焦，视觉上像两个输入框。 */
+/* 聚焦沿用全局输入框样式（@layer components 的 input:focus）：
+   1px 品牌色边框贴边 + 3px 淡光环，不用额外 outline 或透明边框留缝的多层描边。 */
 .browser-address-input:focus {
-  border-color: transparent;
+  outline: none;
+  border-color: var(--field-border-focus);
   background: var(--color-bg-surface);
-  box-shadow:
-    0 0 0 1.5px var(--accent),
-    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 14%, transparent);
 }
 
 /* ── 缩放菜单 ─────────────────────────────────────────── */
@@ -1155,11 +1230,11 @@
   border-color: var(--color-border-strong);
 }
 
+/* 与地址栏一致：容器沿用全局输入框聚焦样式（1px 品牌色边框 + 3px 淡光环），内层 input 不另画焦点环。 */
 .browser-newtab-search:focus-within {
-  border-color: transparent;
-  box-shadow:
-    0 0 0 1.5px var(--accent),
-    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: none;
+  border-color: var(--field-border-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 14%, transparent);
 }
 
 .browser-newtab-search-icon {
@@ -1726,13 +1801,12 @@
   border-color: var(--color-border-strong);
 }
 
-/* 与地址栏一致：聚焦只画一层 1.5px 强调色贴边 + 极淡外扩 */
+/* 与地址栏一致：沿用全局输入框聚焦样式（1px 品牌色边框 + 3px 淡光环） */
 .browser-find-input:focus {
-  border-color: transparent;
+  outline: none;
+  border-color: var(--field-border-focus);
   background: var(--color-bg-surface);
-  box-shadow:
-    0 0 0 1.5px var(--accent),
-    0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 14%, transparent);
 }
 
 .browser-find-count {

@@ -41,6 +41,27 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("研发统一详情", () => {
+  it("功能的 review 状态不能当作研发方案审阅，质量入口传递完整功能引用", () => {
+    const detail = feature();
+    const inspect = vi.fn();
+    render(<LifecycleObjectDetail detail={detail} onChanged={vi.fn()} readOnly={false}
+      onClose={vi.fn()} onSelect={vi.fn()} onInspectQuality={inspect} />);
+    expect(screen.queryByRole("button", { name: "审阅方案" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "查看质量与验收" }));
+    expect(inspect).toHaveBeenCalledWith(detail.item.ref);
+  });
+  it("已完成功能不能直接改写验收标准，保留输入供重开后保存", () => {
+    const value = feature();
+    value.item.nativeStatus.value = "completed";
+    show(value);
+    fireEvent.click(screen.getByRole("button", { name: "编辑功能" }));
+    const dialog = within(screen.getByRole("dialog", { name: "编辑功能" }));
+    expect(dialog.getByText(/最新验收必须全部通过/)).toBeTruthy();
+    fireEvent.change(dialog.getByRole("textbox", { name: "验收标准" }), { target: { value: "新增条件" } });
+    expect(dialog.getByRole("alert").textContent).toContain("未完成状态");
+    expect((dialog.getByRole("button", { name: "确认" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(service.write).not.toHaveBeenCalled();
+  });
   it("提交 Feature 的已变字段和 revision，冲突后保留输入并读取新 revision", async () => {
     const value = feature();
     const reload = show(value);

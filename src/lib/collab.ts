@@ -84,6 +84,7 @@ export interface IssueCreateResult {
 
 export interface IssueDetail {
   issue: Issue;
+  supersededEvidenceIds?: string[];
   links: Array<{
     id: string;
     issueId: string;
@@ -560,6 +561,37 @@ export interface VisualLink {
   createdAt: string;
 }
 
+export interface ScreenshotEvidenceReceipt {
+  schemaVersion: 1;
+  linkId: string;
+  workspaceProjectId: string;
+  planningProjectId: string;
+  documentId: string;
+  targetKind: VisualLink["targetKind"];
+  targetId: string;
+  relation: "evidence_for";
+  documentRevision: number;
+  versionId: string;
+  version: number;
+  snapshotSha256: string;
+  assetId: string;
+  assetSha256: string;
+  assetSizeBytes: number;
+  assetMime: string;
+}
+
+export interface ScreenshotEvidenceReceiptRead {
+  status: "legacy_unbound" | "frozen_metadata" | "verified_image" | "unavailable";
+  receipt: ScreenshotEvidenceReceipt | null;
+  sourceContent: string | null;
+  image: AssetContent | null;
+  reason: string | null;
+}
+
+export const collabVisualEvidenceReceipt = (request: {
+  workspaceProjectId: string; documentId: string; linkId: string; includeImage: boolean;
+}) => invoke<ScreenshotEvidenceReceiptRead>("collab_visual_evidence_receipt", { request });
+
 export const collabVisualLinks = (documentId: string) =>
   invoke<VisualLink[]>("collab_visual_links", { documentId });
 
@@ -568,7 +600,8 @@ export const collabVisualLinkAdd = (
   targetKind: VisualLink["targetKind"],
   targetId: string,
   relation: VisualLink["relation"] = "related",
-) => invoke<VisualLink>("collab_visual_link_add", { documentId, targetKind, targetId, relation });
+  scope?: { workspaceProjectId: string; expectedRevision: number },
+) => invoke<VisualLink>("collab_visual_link_add", { documentId, targetKind, targetId, relation, ...scope });
 
 export const collabVisualLinkRemove = (linkId: string) =>
   invoke<VisualLink>("collab_visual_link_remove", { linkId });

@@ -1,0 +1,81 @@
+/* Local-only history stays an inline settings group, not a separate modal/card. */
+.settings-novel-history:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.settings-novel-history-list {
+  max-block-size: min(320px, 42vh);
+  overflow-y: auto;
+  min-width: 0;
+}
+.settings-panel .settings-novel-history-row {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-xs);
+}
+.settings-panel .settings-novel-history-row[data-selected="true"] {
+  background: var(--color-bg-selected);
+  box-shadow: inset 2px 0 var(--rail-active-bar);
+}
+.settings-novel-history-meta {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 190px;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.settings-novel-history-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.settings-novel-history-detail {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+.settings-novel-history-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  color: var(--color-text-primary);
+}
+.settings-novel-history-detail > .ui-status-badge {
+  justify-self: start;
+  white-space: normal;
+  max-width: 100%;
+}
+.settings-novel-history-proposal {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  min-width: 0;
+}
+.settings-novel-history-proposal dt {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+.settings-novel-history-proposal dd {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-block-size: 180px;
+  overflow-y: auto;
+  background: var(--surface-base);
+  border-inline-start: 2px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+}

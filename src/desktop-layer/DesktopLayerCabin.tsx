@@ -16,6 +16,8 @@ import { buildCommands } from "./cabin/cabinCommands";
 import { useCabinNote } from "./cabin/useCabinNote";
 import CabinSearchResults from "./cabin/CabinSearchResults";
 import CabinSidebar from "./cabin/CabinSidebar";
+import PartitionManager, { canManagePartitions } from "./cabin/PartitionManager";
+import { isCustomZone, partitionCatalog, partitionLabel } from "./partitionCatalog";
 import CabinMain from "./cabin/CabinMain";
 import CabinRight from "./cabin/CabinRight";
 import CabinTray from "./cabin/CabinTray";
@@ -48,13 +50,16 @@ const SCENES: DesktopLayerScene[] = ["daily", "coding", "writing", "focus"];
 export default function DesktopLayerCabin() {
   const { t, locale } = useLocale();
   const runtime = useCabinRuntime();
-  const data = useCabinData(runtime.open);
+  const quickSearch = runtime.mode === "search";
+  const externalCustom = isCustomZone(runtime.zone) && runtime.externalCustomVersion === runtime.zoneIntentVersion;
+  const intentSignal = externalCustom ? runtime.openGeneration + ":" + runtime.externalCustomVersion : "";
+  const data = useCabinData(runtime.open, intentSignal);
   const clock = useMinuteClock(runtime.open, locale);
-  const [zone, setZone] = useState<CabinZone>("docs");
-  const [zoneTouched, setZoneTouched] = useState(false);
   const [trayOpen, setTrayOpen] = useState(false);
+  const [partitionOpen, setPartitionOpen] = useState(false);
   const [toast, setToast] = useState<CabinToast | null>(null);
   const lastShelfNonce = useRef(0);
+  const catalog = useMemo(() => partitionCatalog(data.files), [data.files]);
 
   function notify(message: CabinToast) {
     setToast(message);
@@ -67,9 +72,9 @@ export default function DesktopLayerCabin() {
   }, [toast]);
 
   useEffect(() => {
+    setPartitionOpen(false);
     if (!runtime.open) return;
     setTrayOpen(false);
-    setZoneTouched(false);
   }, [runtime.open]);
 
   // 从桌面层暂存托盘胶囊点击开舱时直奔托盘；只消费新的 shelf 事件，普通重开不自动展开。
@@ -79,18 +84,12 @@ export default function DesktopLayerCabin() {
     setTrayOpen(true);
   }, [runtime.open, runtime.shelfNonce]);
 
-  // 舱打开事件携带的目标分区：定位初始分区并标记用户已手动切换。
+  // 即使本次文件读取/初始化 effect 延迟运行，也只能更新当前开舱代际中
+  // 尚未被用户点击或明确开舱目标占用的自动分区。
   useEffect(() => {
-    if (runtime.open && runtime.openZone) {
-      setZone(runtime.openZone);
-      setZoneTouched(true);
-    }
-  }, [runtime.open, runtime.openZone]);
-
-  useEffect(() => {
-    if (zoneTouched || !data.files) return;
-    setZone(pickInitialZone(data.files.items));
-  }, [zoneTouched, data.files]);
+    if (!runtime.open || !data.files) return;
+    runtime.assignDefaultZone(runtime.openGeneration, pickInitialZone(data.files.items, catalog.entries));
+  }, [runtime.open, runtime.openGeneration, runtime.assignDefaultZone, data.files, catalog]);
 
   const focus = useFocusSession({
     enabled: runtime.open,
@@ -101,16 +100,21 @@ export default function DesktopLayerCabin() {
   });
 
   const note = useCabinNote({ cabinOpen: runtime.open, noteNonce: runtime.noteNonce });
+  useEffect(() => {
+    if (!quickSearch) return;
+    setPartitionOpen(false);
+    setTrayOpen(false);
+    if (note.open) note.closeNote();
+  }, [quickSearch, note.open, note.closeNote]);
 
-  const zoneLabels = useMemo<Record<CabinZone, string>>(
-    () => ({
-      dev: t("desktopLayer.cabin.zone.dev"),
-      docs: t("desktopLayer.cabin.zone.docs"),
-      apps: t("desktopLayer.cabin.zone.apps"),
-      inbox: t("desktopLayer.cabin.zone.inbox"),
-    }),
-    [t],
-  );
+  const zoneLabels = useMemo<Record<CabinZone, string>>(() => {
+    const labels: Record<CabinZone, string> = {
+      dev: t("desktopLayer.cabin.zone.dev"), docs: t("desktopLayer.cabin.zone.docs"),
+      apps: t("desktopLayer.cabin.zone.apps"), inbox: t("desktopLayer.cabin.zone.inbox"),
+    };
+    for (const entry of catalog.entries) labels[entry.key] = partitionLabel(entry, t);
+    return labels;
+  }, [catalog, t]);
   const commands = useMemo(
     () =>
       buildCommands({
@@ -129,22 +133,27 @@ export default function DesktopLayerCabin() {
     t,
     notify,
     onToggleShelf: () => {
+      runtime.showCabin();
       setTrayOpen((value) => !value);
       search.setQuery("");
     },
-    onOpenNote: note.openNote,
+    onOpenNote: () => { runtime.showCabin(); search.setQuery(""); note.openNote(); },
   });
-  const counts = useMemo(() => zoneCounts(data.files?.items ?? []), [data.files]);
+  const counts = useMemo(() => zoneCounts(data.files?.items ?? [], catalog.entries), [data.files, catalog]);
   // 场景决定可见分区（原型：编码隐藏文档资料、写作隐藏开发项目、专注不显示分区）。
-  const activeZone = resolveSceneZone(runtime.scene, zone, counts);
+  const pendingCustom = externalCustom && !data.filesReadSignal?.toString().startsWith(intentSignal + ":");
+  const activeZone = pendingCustom ? null : resolveSceneZone(runtime.scene, runtime.zone, counts, catalog.entries);
 
   useEffect(() => {
-    if (activeZone && activeZone !== zone) setZone(activeZone);
-  }, [activeZone, zone]);
+    if (activeZone && activeZone !== runtime.zone) {
+      runtime.adaptZone(runtime.openGeneration, runtime.zoneIntentVersion, runtime.zone, activeZone);
+    }
+  }, [activeZone, runtime.zone, runtime.openGeneration, runtime.zoneIntentVersion, runtime.adaptZone]);
 
   const search = useCabinSearch({
     open: runtime.open,
     focusNonce: runtime.focusSearchNonce,
+    scopeKey: runtime.searchScope,
     commands,
     files: data.files?.items ?? [],
     zoneLabels,
@@ -162,7 +171,7 @@ export default function DesktopLayerCabin() {
   );
   const ops = useCabinFileOps({
     open: runtime.open,
-    searchActive: Boolean(search.query.trim()),
+    searchActive: quickSearch || Boolean(search.query.trim()) || partitionOpen,
     files: data.files,
     items: zoneItemsView,
     onFiles: data.applyFiles,
@@ -177,7 +186,7 @@ export default function DesktopLayerCabin() {
     if (!runtime.open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       // 输入框（重命名 / 便签 / 搜索）已自行处理 Esc 时不再触发全局层级（清选区 / 下次清搜索 / 收舱）。
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || partitionOpen) return;
       if (event.key === "Escape") {
         // 便签展开且焦点不在搜索框时，Esc 优先收起便签；搜索框聚焦时仍先清搜索。
         const focusInNote = note.open && document.activeElement !== search.inputRef.current;
@@ -219,6 +228,8 @@ export default function DesktopLayerCabin() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     runtime.open,
+    runtime.close,
+    partitionOpen,
     search.query,
     search.inputRef,
     note.open,
@@ -235,8 +246,7 @@ export default function DesktopLayerCabin() {
   const shelfTotal = data.shelf?.total ?? data.shelf?.items.length ?? 0;
 
   function selectZone(next: CabinZone) {
-    setZoneTouched(true);
-    setZone(next);
+    runtime.selectZone(next);
     setTrayOpen(false);
   }
 
@@ -246,20 +256,21 @@ export default function DesktopLayerCabin() {
       data-testid="desktop-layer-cabin"
       data-open={runtime.open ? true : undefined}
       data-scene={runtime.scene}
+      data-mode={runtime.mode}
       onContextMenu={(event) => event.preventDefault()}
     >
       <div className="dlc-shell">
         <header className="dlc-head">
           <div className="dlc-brand">
             <span className="dlc-brand-mark" aria-hidden="true">
-              <Layers size={18} />
+              {quickSearch ? <Search size={18} /> : <Layers size={18} />}
             </span>
             <div className="dlc-brand-text">
-              <b>{t("desktopLayer.cabin.title")}</b>
-              <small>{t("desktopLayer.cabin.subtitle")}</small>
+              <b>{t(quickSearch ? "desktopShell.searchPanelTitle" : "desktopLayer.cabin.title")}</b>
+              {!quickSearch && <small>{t("desktopLayer.cabin.subtitle")}</small>}
             </div>
           </div>
-          <div className="dlc-scenes" role="group" aria-label={t("desktopLayer.cabin.title")}>
+          {!quickSearch && <div className="dlc-scenes" role="group" aria-label={t("desktopLayer.cabin.title")}>
             {SCENES.map((scene) => {
               const meta = SCENE_META[scene];
               const Icon = meta.icon;
@@ -277,10 +288,11 @@ export default function DesktopLayerCabin() {
                 </button>
               );
             })}
-          </div>
+          </div>}
           <div className="dlc-search">
             <Search size={15} aria-hidden="true" />
             <input
+              className="input-embedded"
               ref={search.inputRef}
               type="search"
               data-testid="desktop-layer-cabin-search"
@@ -294,6 +306,12 @@ export default function DesktopLayerCabin() {
             />
             {search.loading && <span className="dlc-search-loading" aria-hidden="true" />}
           </div>
+          {quickSearch && <button
+            type="button" className="dlc-icon-btn"
+            data-testid="desktop-layer-cabin-show-management"
+            aria-label={t("desktopLayer.cabin.title")} title={t("desktopLayer.cabin.title")}
+            onClick={() => { search.setQuery(""); runtime.showCabin(); }}
+          ><Layers size={15} aria-hidden="true" /></button>}
           <button
             type="button"
             className="dlc-icon-btn dlc-close"
@@ -306,7 +324,7 @@ export default function DesktopLayerCabin() {
           </button>
         </header>
 
-        {search.query.trim() ? (
+        {quickSearch || search.query.trim() ? (
           <CabinSearchResults
             sections={search.sections}
             resultCount={search.rows.length}
@@ -322,6 +340,9 @@ export default function DesktopLayerCabin() {
           <div className="dlc-body">
             <CabinSidebar
               counts={counts}
+              catalog={catalog.entries}
+              canManage={canManagePartitions(data.files)}
+              onManage={() => { ops.closeContextMenu(); ops.closeNewMenu(); setPartitionOpen(true); }}
               activeZone={activeZone}
               scene={runtime.scene}
               shelfTotal={shelfTotal}
@@ -336,8 +357,9 @@ export default function DesktopLayerCabin() {
             />
             <CabinMain
               zone={activeZone}
+              catalog={catalog.entries}
               items={zoneItemsView}
-              loading={data.files === null && !data.filesError}
+              loading={(pendingCustom || data.files === null) && !data.filesError}
               error={data.filesError}
               shelfTotal={shelfTotal}
               noDesktop={!data.files?.user_desktop}
@@ -363,7 +385,7 @@ export default function DesktopLayerCabin() {
           </div>
         )}
 
-        {trayOpen && !search.query.trim() && (
+        {!quickSearch && trayOpen && !search.query.trim() && (
           <CabinTray
             shelf={data.shelf}
             locale={locale}
@@ -376,6 +398,8 @@ export default function DesktopLayerCabin() {
         )}
 
         <CabinNote note={note} locale={locale} t={t} />
+        {partitionOpen && runtime.open ? <PartitionManager files={data.files}
+          onFiles={data.applyFiles} onRefresh={data.reloadFiles} onClose={() => setPartitionOpen(false)} /> : null}
 
         {toast && (
           <div className="dlc-toast" role="status">

@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'dev.taskdock.modules.noveltextlayout'
+version = '1.0.0'
+android {
+  namespace "dev.taskdock.modules.noveltextlayout"
+  defaultConfig { versionCode 1; versionName "1.0.0" }
+}
+
+dependencies {
+  // Expo core declares React Android as implementation; this bridge uses its typed API.
+  // The root React Native plugin selects the same installed RN version as the app.
+  compileOnly('com.facebook.react:react-android')
+}

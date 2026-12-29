@@ -147,6 +147,15 @@ export default function DockPop() {
     [dismiss],
   );
 
+  const launchIcon = useCallback(
+    (app: DesktopShellApp) => {
+      dismiss();
+      void desktopShellLaunch(app.target_id, undefined, {
+        running: app.running, windows: app.windows ?? [],
+      }).catch(() => {});
+    }, [dismiss],
+  );
+
   const focusWindow = useCallback(
     (_app: DesktopShellApp, hwnd: number) => {
       dismiss();
@@ -200,7 +209,7 @@ export default function DockPop() {
             ref={panelRef}
             apps={view.apps}
             style={panelStyle}
-            onLaunch={launch}
+            onLaunch={launchIcon}
             onContextMenu={openContextMenu}
             onPointerEnter={panelPointerEnter}
             onPointerLeave={panelPointerLeave}

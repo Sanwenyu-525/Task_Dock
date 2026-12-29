@@ -109,12 +109,12 @@ pub(crate) const RULE_DEFS: &[RuleDef] = &[
     },
     RuleDef {
         id: "event.relative_anchor_missing",
-        version: 1,
+        version: 2,
         title: "相对时间缺少锚点事件",
         source: "deterministic",
         severity: "medium",
         confidence: 0.85,
-        description: "time_kind=relative，但锚点被删除或从未写入。",
+        description: "time_kind=relative，但没有当前作品中可用且非自身的锚点事件。",
     },
 ];
 
@@ -352,6 +352,9 @@ pub(crate) struct ContinuityData {
     pub(crate) relations: Vec<RelationInfo>,
     pub(crate) presentations: Vec<PresentationInfo>,
     pub(crate) scene_event_links: HashSet<(String, String)>,
+    /// Derived live projection; historical structure hash already contains its source relations.
+    #[serde(skip_serializing)]
+    pub(crate) event_positions: HashMap<String, Vec<(String, Option<String>)>>,
     pub(crate) locations: HashMap<String, String>,
     pub(crate) characters: HashSet<String>,
     pub(crate) plotlines: HashSet<String>,
@@ -399,10 +402,9 @@ impl ContinuityData {
     }
 
     pub(crate) fn chapter_scope_for_event(&self, event_id: &str) -> Option<String> {
-        self.presentations
-            .iter()
-            .find(|presentation| presentation.event_id == event_id)
-            .map(|presentation| presentation.chapter_id.clone())
+        self.event_positions.get(event_id)
+            .and_then(|positions| positions.first())
+            .map(|(chapter_id,_)| chapter_id.clone())
     }
 
     pub(crate) fn thread_link_valid(&self, link: &LinkInfo) -> bool {

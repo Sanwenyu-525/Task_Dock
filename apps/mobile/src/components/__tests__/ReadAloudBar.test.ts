@@ -5,6 +5,8 @@ import { createRoot } from "react-dom/client";
 
 import { ReadAloudBar } from "../ReadAloudBar";
 
+vi.mock("../icons/AppIcon", () => ({ AppIcon: () => null }));
+
 vi.mock("react-native", async () => {
   const React = await import("react");
   const clean = (props: Record<string, unknown>) => {

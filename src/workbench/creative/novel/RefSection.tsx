@@ -10,7 +10,7 @@
 //! - 卸载、切换项目、切换人物都会让在途结果失效，旧结果绝不写进当前界面；
 //! - 章节加载失败必须显示错误 + 独立重试，不能渲染成「没有章节」。
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Select, type SelectOption } from "../../../components/ui";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import {
@@ -26,7 +26,9 @@ import {
   type AppearanceType,
   type NovelEntityRef,
 } from "./types";
-import { buildChapterOptions, refChapterLabel, type ChapterOption } from "./chapterLabels";
+import { buildTimelineChapterOptions, refChapterLabel, refChapterAvailability, type ChapterOption } from "./chapterLabels";
+import { readNovelDirectory } from "./readNovelDirectory";
+import { NovelChapterPicker } from "./NovelChapterPicker";
 import { errorText, LoadError } from "./shared";
 import type { CreativeNoticeKind } from "../types";
 
@@ -69,7 +71,6 @@ export function RefSection({
   const [chapters, setChapters] = useState<ChapterOption[]>([]);
   const [chaptersLoading, setChaptersLoading] = useState(true);
   const [chaptersError, setChaptersError] = useState<string | null>(null);
-  const [chaptersTruncated, setChaptersTruncated] = useState(false);
 
   const [selectedChapterId, setSelectedChapterId] = useState<string | "">("");
   const [appearance, setAppearance] = useState<AppearanceType>("on_stage");
@@ -83,7 +84,19 @@ export function RefSection({
   const mountedRef = useRef(true);
   /** 当前界面真正对应的范围；异步结果回来时必须逐项比对。 */
   const scopeRef = useRef({ projectId, entityType, entityId });
-  scopeRef.current = { projectId, entityType, entityId };
+  // Chapter candidates are scoped to the project, independently of the
+  // selected character/setting; a return to the old project is a new scope.
+  const chapterScope = useRef({ projectId });
+  const chapterReadReady = useRef(false);
+  if (chapterScope.current.projectId !== projectId) {
+    chapterScope.current = { projectId };
+    chapterReadReady.current = false;
+  }
+  const refReadReady = useRef(false);
+  if (scopeRef.current.projectId !== projectId || scopeRef.current.entityType !== entityType || scopeRef.current.entityId !== entityId) {
+    scopeRef.current = { projectId, entityType, entityId };
+    refReadReady.current = false;
+  }
   /** 上层指标回调：用 ref 保存最新函数，避免把 loadRefs 的依赖搅进父组件。 */
   const onRefsChangeRef = useRef(onRefsChange);
   onRefsChangeRef.current = onRefsChange;
@@ -110,7 +123,6 @@ export function RefSection({
     refsSeqRef.current += 1;
     setChapters([]);
     setChaptersError(null);
-    setChaptersTruncated(false);
     setChaptersLoading(true);
     setRefs([]);
     setRefsError(null);
@@ -121,33 +133,35 @@ export function RefSection({
   }, [projectId]);
 
   const loadChapters = useCallback(async () => {
+    const scope = chapterScope.current;
+    if (!mountedRef.current || scope.projectId !== projectId) return;
     const token = ++chapterSeqRef.current;
-    const targetProject = projectId;
+    const current = () => mountedRef.current && token === chapterSeqRef.current && chapterScope.current === scope;
+    chapterReadReady.current = false;
     setChaptersLoading(true);
     try {
-      const [volumeResult, chapterResult] = await Promise.all([
-        novelVolumeList(targetProject),
-        novelChapterList(targetProject),
-      ]);
-      if (!mountedRef.current || token !== chapterSeqRef.current) return;
-      if (scopeRef.current.projectId !== targetProject) return;
-      setChapters(buildChapterOptions(chapterResult.chapters ?? [], volumeResult.volumes ?? []));
-      setChaptersTruncated(Boolean(chapterResult.truncated));
+      // Only accept the complete, token-validated active chapter directory;
+      // the same snapshot supplies the volumes and the remaining page tokens.
+      const directory = await readNovelDirectory(scope.projectId, novelChapterList, novelVolumeList, current);
+      if (!current()) return;
+      setChapters(buildTimelineChapterOptions(directory.chapters, directory.volumes));
+      chapterReadReady.current = true;
       setChaptersError(null);
     } catch (error) {
-      if (!mountedRef.current || token !== chapterSeqRef.current) return;
-      if (scopeRef.current.projectId !== targetProject) return;
-      // 失败就是失败：清空候选并给出可重试错误，不能显示成「没有章节」。
+      if (!current()) return;
+      // Keep the selected ID and note for a retry, but do not offer a partial
+      // page or authorize a write with an unverified directory.
       setChapters([]);
       setChaptersError(errorText(error));
     } finally {
-      if (mountedRef.current && token === chapterSeqRef.current) setChaptersLoading(false);
+      if (current()) setChaptersLoading(false);
     }
   }, [projectId]);
 
   const loadRefs = useCallback(async () => {
     const scope = scopeRef.current;
     const token = ++refsSeqRef.current;
+    refReadReady.current = false;
     if (!scope.entityId) {
       setRefs([]);
       setRefsRevision(undefined);
@@ -160,15 +174,9 @@ export function RefSection({
     try {
       const result = await novelEntityRefList(scope.projectId, scope.entityType, scope.entityId);
       if (!mountedRef.current || token !== refsSeqRef.current) return;
-      const current = scopeRef.current;
-      if (
-        current.projectId !== scope.projectId ||
-        current.entityType !== scope.entityType ||
-        current.entityId !== scope.entityId
-      ) {
-        return;
-      }
+      if (scopeRef.current !== scope) return;
       if (!result || !Array.isArray(result.refs)) throw new Error("章节引用响应不完整");
+      refReadReady.current = true;
       setRefs(result.refs);
       const version = result.refsRevision;
       const valid = Number.isSafeInteger(version) && version >= 0;
@@ -176,7 +184,7 @@ export function RefSection({
       setRefsError(valid ? null : "引用版本缺失，请重新读取后再修改");
       onRefsChangeRef.current?.(result.refs ?? []);
     } catch (error) {
-      if (!mountedRef.current || token !== refsSeqRef.current) return;
+      if (!mountedRef.current || token !== refsSeqRef.current || scopeRef.current !== scope) return;
       setRefsRevision(undefined);
       setRefsError(errorText(error));
     } finally {
@@ -203,24 +211,24 @@ export function RefSection({
   }, busy);
 
   useEffect(() => {
-    if (!selectedChapterId || chaptersLoading || chaptersError || chaptersTruncated) return;
+    if (!selectedChapterId || chaptersLoading || chaptersError || !chapterReadReady.current) return;
     if (chapters.some((chapter) => chapter.id === selectedChapterId)) return;
     setSelectedChapterId("");
     onNotice("info", "所选章节已不可用，请重新选择；引用备注已保留");
-  }, [chapters, chaptersLoading, chaptersError, chaptersTruncated, selectedChapterId, onNotice]);
+  }, [chapters, chaptersLoading, chaptersError, selectedChapterId, onNotice]);
 
-  const chapterOptions: SelectOption<string>[] = chapters.map((chapter) => ({
+  const chapterOptions = useMemo<SelectOption<string>[]>(() => chapters.map((chapter) => ({
     value: chapter.id,
     label: chapter.label,
-  }));
+  })), [chapters]);
   const selectedChapterAvailable = chapters.some((chapter) => chapter.id === selectedChapterId);
-  const versionUnavailable = refsLoading || refsRevision === undefined;
-  const currentScope = (target: typeof scopeRef.current) => mountedRef.current
-    && target.projectId === scopeRef.current.projectId && target.entityType === scopeRef.current.entityType
-    && target.entityId === scopeRef.current.entityId;
-  const canOpenChapter = (ref: NovelEntityRef) => Boolean(scopeRef.current.entityId
-    && ref.projectId === scopeRef.current.projectId && ref.entityType === scopeRef.current.entityType
-    && ref.entityId === scopeRef.current.entityId && ref.chapterId && ref.chapterExists !== false);
+  const versionUnavailable = refsLoading || !refReadReady.current || refsRevision === undefined;
+  const currentScope = (target: typeof scopeRef.current) => mountedRef.current && target === scopeRef.current;
+  const refInScope = (ref: NovelEntityRef) => Boolean(scopeRef.current.entityId &&
+    ref.projectId === scopeRef.current.projectId && ref.entityType === scopeRef.current.entityType &&
+    ref.entityId === scopeRef.current.entityId);
+  const canOpenChapter = (ref: NovelEntityRef) => refReadReady.current && !refsLoading && refInScope(ref) &&
+    refChapterAvailability(ref) === null;
 
   function openChapter(ref: NovelEntityRef) {
     if (!mountedRef.current || writingRef.current || !canOpenChapter(ref)) return;
@@ -228,7 +236,7 @@ export function RefSection({
   }
 
   async function addRef() {
-    if (!entityId || disabled || busy || writingRef.current || versionUnavailable || chaptersLoading || chaptersError) return;
+    if (!entityId || disabled || busy || writingRef.current || versionUnavailable || !chapterReadReady.current || chaptersLoading || chaptersError) return;
     if (!selectedChapterAvailable) {
       onNotice("error", "请先选择要关联的章节");
       return;
@@ -269,7 +277,7 @@ export function RefSection({
   }
 
   async function removeRef(ref: NovelEntityRef) {
-    if (disabled || busy || writingRef.current || versionUnavailable) return;
+    if (disabled || busy || writingRef.current || versionUnavailable || !refInScope(ref)) return;
     const target = scopeRef.current;
     writingRef.current = true;
     setBusy(true);
@@ -303,21 +311,23 @@ export function RefSection({
 
       {entityId && !disabled && (
         <div className="novel-ref-add">
-          <Select
+          <NovelChapterPicker
             value={selectedChapterId}
             options={chapterOptions}
-            onChange={(value) => setSelectedChapterId(value)}
+            onChange={(value) => {
+              if (chapterReadReady.current && !writingRef.current && chapters.some(row => row.id === value)) setSelectedChapterId(value);
+            }}
             placeholder={
               chaptersLoading
                 ? "章节加载中…"
                 : chaptersError
                   ? "章节读取失败"
                   : chapters.length === 0
-                    ? chaptersTruncated ? "候选未完整加载" : "还没有章节"
+                    ? "还没有章节"
                     : "选择章节"
             }
             ariaLabel="选择关联章节"
-            disabled={busy || chaptersLoading || chapters.length === 0}
+            disabled={busy || chaptersLoading || !chapterReadReady.current || chapters.length === 0}
           />
           {isCharacter && (
             <Select
@@ -340,7 +350,7 @@ export function RefSection({
           <button
             type="button"
             className="novel-btn"
-            disabled={busy || versionUnavailable || chaptersLoading || !!chaptersError || !selectedChapterAvailable}
+            disabled={busy || versionUnavailable || !chapterReadReady.current || chaptersLoading || !!chaptersError || !selectedChapterAvailable}
             onClick={() => void addRef()}
           >
             {busy ? "保存中…" : "关联章节"}
@@ -357,8 +367,7 @@ export function RefSection({
           onRetry={() => void loadChapters()}
         />
       )}
-      {chaptersTruncated && <p className="novel-muted">章节较多，当前候选列表不完整。</p>}
-      {!chaptersError && !chaptersLoading && !chaptersTruncated && chapters.length === 0 && entityId && (
+      {!chaptersError && !chaptersLoading && chapterReadReady.current && chapters.length === 0 && entityId && (
         <p className="novel-empty-hint">
           这本书还没有章节。先到「正文」新建章节，再回来记录出场位置。
         </p>
@@ -395,6 +404,7 @@ export function RefSection({
                   {refChapterLabel(ref)}
                 </span>
               )}
+              {refChapterAvailability(ref) && <span className="novel-meta">{refChapterAvailability(ref)}</span>}
               {isCharacter && ref.appearanceType && (
                 <span
                   className="novel-chip novel-chip-sm"
@@ -407,7 +417,7 @@ export function RefSection({
               <button
                 type="button"
                 className="novel-btn-ghost"
-                disabled={disabled || busy || versionUnavailable}
+                disabled={disabled || busy || versionUnavailable || !refInScope(ref)}
                 onClick={() => void removeRef(ref)}
                 aria-label={`解除与「${refChapterLabel(ref)}」的关联`}
               >

@@ -113,6 +113,43 @@ pub fn project_exists(conn: &Connection, id: &str) -> AppResult<bool> {
         .is_some())
 }
 
+/// Resolve the owning plan and project under the same write transaction as the
+/// content mutation. Explicit missing owners fail closed; only truly standalone
+/// legacy plans (no explicit owner and no legacy same-id root) remain writable.
+pub(super) fn require_plan_content_writable(
+    conn: &Connection,
+    plan_id: &str,
+    what: &str,
+) -> AppResult<Option<String>> {
+    let (archived, workspace_id, root_id, workspace_status): (
+        i64,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = conn
+        .query_row(
+            "SELECT p.archived, p.workspace_project_id, w.id, w.status
+               FROM planning_projects p
+               LEFT JOIN workspace_projects w ON w.id = COALESCE(NULLIF(p.workspace_project_id, ''), p.id)
+              WHERE p.id = ?1",
+            [plan_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::Validation(format!("项目不存在: {plan_id}")))?;
+    if archived != 0 {
+        return Err(AppError::Forbidden(format!("归档计划的{what}为只读")));
+    }
+    match workspace_status.as_deref() {
+        Some("archived") => Err(AppError::Forbidden(format!("归档项目的{what}为只读"))),
+        None if workspace_id.as_deref().is_some_and(|id| !id.is_empty()) => {
+            Err(AppError::NotFound("计划所属项目不存在或已删除".into()))
+        }
+        // A truly standalone legacy plan has neither an explicit owner nor a legacy root.
+        _ => Ok(root_id),
+    }
+}
+
 pub fn project_stats_from(
     total: i64,
     completed: i64,
@@ -426,12 +463,19 @@ pub fn update_plan_tx(
                 "{plan_id} 是项目根 ID，不是计划；项目根字段请更新项目，计划执行状态请传计划 ID"
             )));
         }
-        Some(crate::project_hub::service::ProjectRef::Plan { .. }) => {}
+        Some(crate::project_hub::service::ProjectRef::Plan { project_id, .. }) => {
+            crate::project_hub::service::require_writable_plan_root_by_id(
+                conn,
+                project_id.as_str(),
+            )?;
+        }
         None => return Err(AppError::NotFound(format!("计划不存在: {plan_id}"))),
     }
     if patch.is_empty() {
         return Err(AppError::Validation("没有可更新的字段".into()));
     }
+    // 独立于项目根生命周期：归档计划的执行字段只读，恢复后才能继续修改。
+    require_plan_content_writable(conn, plan_id, "计划执行信息")?;
     if let Some(status) = &patch.execution_status {
         check_status(status, PROJECT_STATUSES, "计划")?;
     }
@@ -585,7 +629,56 @@ pub fn archive_project_impl(db: &Db, id: String, archived: bool) -> AppResult<Pl
 /// 最后一个计划受保护：返回 Conflict，避免把项目变成没有计划的空壳。
 /// 删除整个项目请使用项目工作空间 / 项目中枢的删除入口。
 pub fn delete_project_impl(db: &Db, id: String) -> AppResult<()> {
-    db.with_transaction(|conn| crate::project_hub::service::delete_plan_tx(conn, &id))
+    db.with_transaction(|conn| {
+        // Known roots use the same actual user authority; unbound legacy plans
+        // retain their existing compatibility path, but never bypass hidden effects.
+        let owner: Option<String> = conn.query_row(
+            "SELECT workspace_project_id FROM planning_projects WHERE id=?1",
+            [&id], |row| row.get(0),
+        ).optional()?.flatten();
+        if let Some(root) = owner.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            require_plan_delete_project_scope(conn, root, true)?;
+        }
+        crate::project_hub::service::delete_plan_tx(conn, &id)
+    })
+}
+
+/// The server chooses the local UI principal. Do not accept a caller-supplied
+/// actor or silently rewrite an alias into a canonical project ID.
+fn require_plan_delete_project_scope(
+    conn: &Connection, project_id: &str, write: bool,
+) -> AppResult<()> {
+    let actor = crate::agent_access::Principal::local(crate::agent_access::Source::Ui);
+    let root = crate::agent_access::domains::policy::resolve_workspace_project(
+        conn, &actor, project_id, None, write,
+    )?;
+    if root != project_id {
+        return Err(AppError::Validation("删除计划需要真实项目 ID，请重新打开计划".into()));
+    }
+    Ok(())
+}
+
+pub fn preview_plan_delete_impl(
+    db: &Db, project_id: &str, plan_id: &str,
+) -> AppResult<crate::project_hub::service::PlanDeletePreview> {
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        require_plan_delete_project_scope(&tx, project_id, false)?;
+        let preview = crate::project_hub::service::preview_plan_delete_in_conn(
+            &tx, project_id, plan_id,
+        )?;
+        tx.commit()?;
+        Ok(preview)
+    })
+}
+
+pub fn delete_plan_checked_impl(
+    db: &Db, confirmation: &crate::project_hub::service::PlanDeleteConfirmation,
+) -> AppResult<crate::project_hub::service::PlanDeleteResult> {
+    db.with_transaction(|conn| {
+        require_plan_delete_project_scope(conn, &confirmation.project_id, true)?;
+        crate::project_hub::service::delete_plan_checked_in_conn(conn, confirmation)
+    })
 }
 
 /// 项目排序：按传入 id 顺序写入 sort_order；只允许调整已存在项目。
@@ -664,4 +757,122 @@ pub fn list_features_impl(db: &Db, project_id: String) -> AppResult<Vec<Planning
         }
         Ok(features)
     })
+}
+
+#[cfg(test)]
+mod plan_delete_ipc_tests {
+    use super::*;
+    use serde_json::{json, Value};
+    use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime, INVOKE_KEY};
+    use tauri::{LogicalPosition, LogicalSize, WebviewUrl};
+
+    fn fixture() -> Db {
+        let db = Db::open_in_memory().unwrap();
+        db.with_transaction(|c| {
+            c.execute_batch("
+                INSERT INTO workspace_projects(id,name,kind,status,created_at,updated_at)
+                VALUES('ipc-r40-root','Root','development','active','t','t'),
+                      ('ipc-r40-other','Other','development','active','t','t');
+                INSERT INTO planning_projects(id,name,workspace_project_id,is_active,created_at,updated_at)
+                VALUES('ipc-r40-plan','Plan','ipc-r40-root',1,'t','t'),
+                      ('ipc-r40-next','Next','ipc-r40-root',0,'t','t'),
+                      ('ipc-r40-foreign','Foreign','ipc-r40-other',1,'t','t');
+                UPDATE workspace_projects SET active_plan_id='ipc-r40-plan' WHERE id='ipc-r40-root';
+                UPDATE workspace_projects SET active_plan_id='ipc-r40-foreign' WHERE id='ipc-r40-other';
+                INSERT INTO collab_issues(id,project_id,workspace_project_id,kind,title,created_at,updated_at)
+                VALUES('ipc-r40-issue','ipc-r40-plan','ipc-r40-root','bug','Issue','t','t');
+            ")?;
+            Ok(())
+        }).unwrap();
+        db
+    }
+    fn counts(db: &Db) -> (i64, i64, String) {
+        db.with_read(|c| Ok((
+            c.query_row("SELECT COUNT(*) FROM planning_projects", [], |r|r.get(0))?,
+            c.query_row("SELECT COUNT(*) FROM collab_issues", [], |r|r.get(0))?,
+            c.query_row("SELECT active_plan_id FROM workspace_projects WHERE id='ipc-r40-root'", [], |r|r.get(0))?,
+        ))).unwrap()
+    }
+    #[test]
+    fn plan_delete_impl_requires_canonical_scope_and_guards_every_legacy_wrapper() {
+        let db=fixture();
+        let before=counts(&db);
+        assert!(preview_plan_delete_impl(&db,"ipc-r40-plan","ipc-r40-plan").is_err());
+        assert!(preview_plan_delete_impl(&db,"ipc-r40-other","ipc-r40-plan").is_err());
+        assert!(delete_project_impl(&db,"ipc-r40-plan".into()).is_err());
+        assert!(crate::project_hub::service::delete_plan(&db,"ipc-r40-plan").is_err());
+        assert_eq!(counts(&db),before);
+    }
+
+    struct ChildView(tauri::Webview<MockRuntime>);
+    impl AsRef<tauri::Webview<MockRuntime>> for ChildView {
+        fn as_ref(&self)->&tauri::Webview<MockRuntime>{&self.0}
+    }
+    fn call<W: AsRef<tauri::Webview<MockRuntime>>>(
+        view:&W, cmd:&str,args:Value,url:tauri::Url,
+    )->Result<Value,Value>{
+        let webview=view.as_ref();
+        webview.navigate(url.clone()).unwrap();
+        assert_eq!(webview.url().unwrap(),url);
+        get_ipc_response(view,tauri::webview::InvokeRequest{
+            cmd:cmd.into(),callback:tauri::ipc::CallbackFn(0),error:tauri::ipc::CallbackFn(1),
+            url,body:tauri::ipc::InvokeBody::Json(args),headers:Default::default(),
+            invoke_key:INVOKE_KEY.into(),
+        }).map(|body|body.deserialize().unwrap())
+    }
+    #[test]
+    fn checked_plan_delete_ipc_requires_trusted_workbench_and_preserves_exact_scope() {
+        let db=Arc::new(fixture());
+        let before=counts(&db);
+        let mut context=mock_context::<MockRuntime,_>(noop_assets());
+        context.config_mut().build.dev_url=Some("http://localhost:1420".parse().unwrap());
+        let app=mock_builder().manage(db.clone())
+            .register_uri_scheme_protocol("taskdock-preview",|_,_|tauri::http::Response::new(Vec::<u8>::new()))
+            .invoke_handler(tauri::generate_handler![
+                crate::commands::planning::planning_preview_plan_delete,
+                crate::commands::planning::planning_delete_plan_checked,
+                crate::commands::planning::planning_delete_project,
+            ]).build(context).unwrap();
+        let main=tauri::WebviewWindowBuilder::new(&app,"main",WebviewUrl::App("index.html".into())).build().unwrap();
+        let workspace=tauri::WebviewWindowBuilder::new(&app,"workspace",WebviewUrl::App("workspace.html".into())).build().unwrap();
+        let other=tauri::WebviewWindowBuilder::new(&app,"preview-fixture",WebviewUrl::App("index.html".into())).build().unwrap();
+        let child=ChildView(workspace.as_ref().window().add_child(
+            tauri::WebviewBuilder::new("browser-tab-fixture",WebviewUrl::App("index.html".into())),
+            LogicalPosition::new(0.0,0.0),LogicalSize::new(100.0,100.0),
+        ).unwrap());
+        assert_eq!(child.0.window().label(),"workspace");
+        let url:tauri::Url=if cfg!(any(windows,target_os="android")){"http://tauri.localhost/index.html"}
+            else{"tauri://localhost/index.html"}.parse().unwrap();
+        let preview_origin:tauri::Url=if cfg!(any(windows,target_os="android")){"http://taskdock-preview.localhost/test-token"}
+            else{"taskdock-preview://localhost/test-token"}.parse().unwrap();
+        let read=json!({"projectId":"ipc-r40-root","planId":"ipc-r40-plan"});
+        let p=call(&main,"planning_preview_plan_delete",read.clone(),url.clone()).unwrap();
+        assert_eq!(p["projectId"],"ipc-r40-root");
+        assert_eq!(p["planId"],"ipc-r40-plan");
+        assert_eq!(p["requiresChecked"],true);
+        let confirmation=json!({"confirmation":{
+            "projectId":p["projectId"],"planId":p["planId"],
+            "expectedPlanRevision":p["planRevision"],"expectedRootRevision":p["rootRevision"],
+            "previewHash":p["previewHash"],"confirm":true
+        }});
+        let legacy=json!({"id":"ipc-r40-plan"});
+        for (cmd,args) in [("planning_preview_plan_delete",&read),("planning_delete_plan_checked",&confirmation),("planning_delete_project",&legacy)] {
+            assert_eq!(call(&main,cmd,args.clone(),preview_origin.clone()).unwrap_err()["code"],"PERMISSION_DENIED");
+            assert_eq!(call(&other,cmd,args.clone(),url.clone()).unwrap_err()["code"],"PERMISSION_DENIED");
+            assert_eq!(call(&child,cmd,args.clone(),url.clone()).unwrap_err()["code"],"PERMISSION_DENIED");
+        }
+        assert_eq!(counts(&db),before);
+        assert!(call(&main,"planning_delete_project",legacy,url.clone()).is_err());
+        assert_eq!(counts(&db),before);
+        let mut wrong=confirmation.clone();
+        wrong["confirmation"]["projectId"]=json!("ipc-r40-other");
+        assert!(call(&workspace,"planning_delete_plan_checked",wrong,url.clone()).is_err());
+        assert_eq!(counts(&db),before);
+        let result=call(&workspace,"planning_delete_plan_checked",confirmation,url).unwrap();
+        assert_eq!(result["deleted"],true);
+        assert_eq!(result["projectId"],"ipc-r40-root");
+        assert_eq!(result["planId"],"ipc-r40-plan");
+        assert_eq!(result["successorId"],"ipc-r40-next");
+        assert_eq!(counts(&db),(2,0,"ipc-r40-next".into()));
+    }
 }

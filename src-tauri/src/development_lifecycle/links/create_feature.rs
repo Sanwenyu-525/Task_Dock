@@ -88,3 +88,65 @@ pub fn create_feature(
         }),
     )
 }
+
+/// Observe a historical committed creation without attempting another write.
+/// An absent receipt is only "not observed in this snapshot", never proof that
+/// the original in-flight write did not (or will not) commit.
+pub fn read_create_feature_receipt(
+    db: &Db,
+    actor: &Actor,
+    original: &CreateFeatureRequest,
+) -> AppResult<CreateFeatureReceipt> {
+    conceal_object_existence(
+        actor,
+        db.with_read(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            guard::root(&tx, actor, &original.workspace_project_id, false)?;
+            let digest = request_digest(original)?;
+            let recorded = operation_replay::<CreateFeatureResult>(
+                &tx,
+                actor,
+                &original.workspace_project_id,
+                &original.operation_id,
+                "create_feature",
+                &digest,
+            )?;
+            let observation = match recorded {
+                None => CreateFeatureReceipt::NotObserved,
+                Some(recorded) => {
+                    let link = &recorded.link;
+                    // A receipt is historical: do not require the live endpoints still to
+                    // exist or still have their original revisions. Validate every identity
+                    // that is bound by the original request and the authenticated actor.
+                    if recorded.feature_id.trim().is_empty()
+                        || link.id.trim().is_empty()
+                        || link.workspace_project_id != original.workspace_project_id
+                        || link.issue.workspace_project_id != original.workspace_project_id
+                        || link.issue.kind != "issue"
+                        || link.issue.id != original.issue_id
+                        || !link.issue.planning_project_id.as_ref().is_some_and(|p| !p.trim().is_empty())
+                        || link.target.workspace_project_id != original.workspace_project_id
+                        || link.target.kind != "feature"
+                        || link.target.id != recorded.feature_id
+                        || link.target.planning_project_id.as_deref()
+                            != Some(original.planning_project_id.as_str())
+                        || link.relation != "implemented_by"
+                        || link.created_by != actor.id
+                    {
+                        return Err(AppError::Conflict(
+                            "功能创建历史回执与原提交范围不一致，请停止并核对".into(),
+                        ));
+                    }
+                    CreateFeatureReceipt::Committed {
+                        historical_receipt: HistoricalCreateFeatureReceipt {
+                            feature_id: recorded.feature_id,
+                            link_id: recorded.link.id,
+                        },
+                    }
+                }
+            };
+            tx.commit()?;
+            Ok(observation)
+        }),
+    )
+}

@@ -7,7 +7,7 @@ import { useNovelSources } from "./useNovelSources";
 import { useNovelSourceFileSelection } from "./useNovelSourceFileSelection";
 
 const api = vi.hoisted(() => ({
-  novelSourceRootList: vi.fn(), novelImportConflictList: vi.fn(), novelSourceFileList: vi.fn(), novelSourceRootSave: vi.fn(),
+  novelSourceRootList: vi.fn(), novelImportConflictList: vi.fn(), novelSourceFileList: vi.fn(), novelSourceRootSave: vi.fn(), novelSourceRootDelete: vi.fn(),
   novelSourceScanList: vi.fn(), novelImportPreview: vi.fn(), novelImportApply: vi.fn(), novelSourceFilePreview: vi.fn(),
   novelSourceFileSetKind: vi.fn(), novelSourceSectionSetKind: vi.fn(), novelSourceDefaultSectionKeys: vi.fn(),
 }));
@@ -412,4 +412,123 @@ it("归档或工作空间目录缺失时不自动登记来源", async () => {
   hook.rerender({ ...props, workspaceRootExists: true, archived: true });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   expect(api.novelSourceRootSave).not.toHaveBeenCalled();
+});
+
+it("已选来源被扫描为新内容时，只取消变化文件的旧选择，其他文件不受影响", async () => {
+  const hook = renderHook(() => useNovelSourceFileSelection("p1", "r1", "new_chapters", clearSections, onError));
+  act(()=>{hook.result.current.toggleFile(a);hook.result.current.toggleFile(b);});
+  rows=[{...a,contentHash:"new-version"},b];
+  let current!:NovelSourceFile[]|null;
+  await act(async()=>{current=await hook.result.current.readCurrentSelection();});
+  expect(current).toEqual([b]);
+  expect(hook.result.current.selectedFiles).toEqual([b]);
+  expect(clearSections).toHaveBeenCalledWith(a.id);
+  expect(clearSections).not.toHaveBeenCalledWith(b.id);
+  act(()=>hook.result.current.toggleFile(rows[0]));
+  expect(hook.result.current.selectedFiles.map(row=>[row.id,row.contentHash])).toContainEqual([a.id,"new-version"]);
+});
+
+
+it.each(["import_plan_stale: 来源已变化，请重新预览","import_plan_expired: 导入计划已过期","import_plan_stale: 备份恢复代次已变化"] as const)("明确失效的导入计划 %s 不能重复应用",async message=>{
+  api.novelImportApply.mockRejectedValueOnce(new Error(message));
+  const hook=renderHook(()=>useNovelSources({open:true,projectId:"p1",archived:false,onNotice:notice}));
+  await waitFor(()=>expect(hook.result.current.files).toHaveLength(3));
+  act(()=>hook.result.current.toggleFile(a));
+  await act(async()=>hook.result.current.buildPlan());
+  expect(hook.result.current.plan?.planId).toBe("plan");
+  await act(async()=>hook.result.current.applyPlan());
+  expect(hook.result.current.plan?.planId).toBe("plan");
+  expect(hook.result.current.planError).toContain("重新预览");
+  expect(hook.result.current.planOutcomeUnknown).toBe(false);
+  expect(hook.result.current.selectedFileIds.has(a.id)).toBe(true);
+  await act(async()=>hook.result.current.applyPlan());
+  expect(api.novelImportApply).toHaveBeenCalledTimes(1);
+  act(()=>hook.result.current.closePlan());
+  expect(hook.result.current.plan).toBeNull();
+  expect(hook.result.current.selectedFileIds.has(a.id)).toBe(true);
+  api.novelImportPreview.mockResolvedValueOnce({...plan,planId:"new"});
+  await act(async()=>hook.result.current.buildPlan());
+  expect(hook.result.current.plan?.planId).toBe("new");
+  expect(hook.result.current.planError).toBeNull();
+});
+it("未知导入结果保留原计划ID，关闭再核对不会生成新计划，只发同一操作ID",async()=>{
+  const result:NovelImportResult={planId:"plan",appliedAt:"t",created:1,updated:0,linked:0,skipped:0,conflicts:0,chapters:[]};
+  api.novelImportApply.mockRejectedValueOnce(new Error("通信未确认")).mockResolvedValueOnce(result);
+  const hook=renderHook(()=>useNovelSources({open:true,projectId:"p1",archived:false,onNotice:notice}));
+  await waitFor(()=>expect(hook.result.current.files).toHaveLength(3));
+  act(()=>hook.result.current.toggleFile(a));
+  await act(async()=>hook.result.current.buildPlan());
+  await act(async()=>hook.result.current.applyPlan());
+  expect(hook.result.current.planOutcomeUnknown).toBe(true);
+  expect(hook.result.current.planError).toContain("提交结果尚未确认");
+  expect(api.novelImportApply).toHaveBeenCalledTimes(1);
+  act(()=>hook.result.current.closePlan());
+  expect(hook.result.current.plan).toBeNull();
+  expect(hook.result.current.previousOutcomeUnknown).toBe(true);
+  await act(async()=>hook.result.current.buildPlan());
+  expect(hook.result.current.plan?.planId).toBe("plan");
+  expect(api.novelImportPreview).toHaveBeenCalledTimes(1);
+  await act(async()=>hook.result.current.applyPlan());
+  expect(api.novelImportApply.mock.calls).toEqual([["p1","plan"],["p1","plan"]]);
+  expect(hook.result.current.previousOutcomeUnknown).toBe(false);
+  expect(hook.result.current.plan).toBeNull();
+});
+
+it("未知操作跨越10分钟待提交时限后，仍以原ID交由服务端先核对已提交回执",async()=>{
+  const now=Date.now();
+  const nowSpy=vi.spyOn(Date,"now").mockReturnValue(now);
+  try {
+    api.novelImportPreview.mockResolvedValueOnce({...plan,expiresAt:new Date(now+1000).toISOString()});
+    api.novelImportApply.mockRejectedValueOnce(new Error("IPC断开")).mockResolvedValueOnce({
+      planId:"plan",appliedAt:"t",created:1,updated:0,linked:0,skipped:0,conflicts:0,chapters:[],
+    });
+    const hook=renderHook(()=>useNovelSources({open:true,projectId:"p1",archived:false,onNotice:notice}));
+    await waitFor(()=>expect(hook.result.current.files).toHaveLength(3));
+    act(()=>hook.result.current.toggleFile(a));
+    await act(async()=>hook.result.current.buildPlan());
+    await act(async()=>hook.result.current.applyPlan());
+    expect(hook.result.current.planOutcomeUnknown).toBe(true);
+    nowSpy.mockReturnValue(now+60000);
+    await act(async()=>hook.result.current.applyPlan());
+    expect(api.novelImportApply.mock.calls).toEqual([["p1","plan"],["p1","plan"]]);
+    expect(api.novelImportPreview).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.previousOutcomeUnknown).toBe(false);
+  } finally { nowSpy.mockRestore(); }
+});
+
+it("解除登记旧请求在途时防重复，关闭重开后不清除作者新选根",async()=>{
+  const other={...root,id:"r2",folderPath:"D:/另一合成样本"};
+  api.novelSourceRootList.mockResolvedValue({items:[root,other],total:2});
+  const props={open:true,projectId:"p1",archived:false,onNotice:notice};
+  const h=renderHook(options=>useNovelSources(options),{initialProps:props});
+  await waitFor(()=>expect(h.result.current.activeRootId).toBe(root.id));
+  const request=deferred<boolean>();
+  api.novelSourceRootDelete.mockReturnValueOnce(request.promise);
+  act(()=>h.result.current.setRootToDelete(root));
+  let first!:Promise<void>;
+  act(()=>{first=h.result.current.deleteRoot();void h.result.current.deleteRoot();});
+  expect(api.novelSourceRootDelete).toHaveBeenCalledExactlyOnceWith("p1",root.id);
+  expect(h.result.current.deleteRootBusy).toBe(true);
+  h.rerender({...props,open:false});
+  h.rerender(props);
+  await waitFor(()=>expect(h.result.current.loadingFiles).toBe(false));
+  act(()=>h.result.current.setActiveRootId(other.id));
+  api.novelSourceRootList.mockResolvedValue({items:[other],total:1});
+  await act(async()=>{request.resolve(true);await first;});
+  expect(h.result.current.activeRootId).toBe(other.id);
+  expect(h.result.current.deleteRootBusy).toBe(false);
+  expect(h.result.current.rootToDelete).toBeNull();
+  expect(notice).not.toHaveBeenCalled();
+});
+
+it("解除登记未确认成功保留原选择，不宣告已清理",async()=>{
+  api.novelSourceRootDelete.mockResolvedValueOnce(false);
+  const hook=renderHook(()=>useNovelSources({open:true,projectId:"p1",archived:false,onNotice:notice}));
+  await waitFor(()=>expect(hook.result.current.activeRootId).toBe(root.id));
+  act(()=>hook.result.current.setRootToDelete(root));
+  await act(async()=>hook.result.current.deleteRoot());
+  expect(hook.result.current.rootToDelete).toEqual(root);
+  expect(hook.result.current.activeRootId).toBe(root.id);
+  expect(hook.result.current.error).toContain("未确认解除该目录登记");
+  expect(notice).not.toHaveBeenCalled();
 });

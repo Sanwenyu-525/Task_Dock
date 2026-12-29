@@ -31,7 +31,8 @@ export function useNovelSourceFileSelection(projectId: string, rootId: string | 
     if (stateRef.current.scope !== scope) clear();
   }, [clear, scope]);
   const reconcileFiles = useCallback((files: NovelSourceFile[], complete = false) => {
-    if (scopeRef.current.key !== scope) return;
+    if (scopeRef.current.key !== scope) return [];
+    const changed: NovelSourceFile[] = [];
     const latest = new Map(files.map(file => [file.id, file]));
     const current = stateRef.current.scope === scope ? stateRef.current.files : EMPTY_FILES;
     const next = new Map(current);
@@ -40,10 +41,15 @@ export function useNovelSourceFileSelection(projectId: string, rootId: string | 
       if ((!fresh && complete) || (fresh && (fresh.projectId !== projectId || fresh.rootId !== rootId ||
           !canChooseSourceFile(fresh.parseStatus, mode)))) {
         next.delete(id); clearSections(id);
+      } else if (fresh && fresh.contentHash !== old.contentHash) {
+        // Section keys can survive a rewrite. Never reuse the author's old
+        // selection (including explicit full-file consent) on new content.
+        next.delete(id); clearSections(id); changed.push(fresh);
       } else if (fresh) next.set(id, fresh);
       else next.set(id, old);
     }
     replace(next);
+    return changed;
   }, [clearSections, mode, projectId, replace, rootId, scope]);
 
   function toggleFile(file: NovelSourceFile) {
@@ -61,7 +67,14 @@ export function useNovelSourceFileSelection(projectId: string, rootId: string | 
   function selectFile(file: NovelSourceFile) {
     if (file.projectId !== projectId || file.rootId !== rootId || !canChooseSourceFile(file.parseStatus, mode)) return false;
     const current = stateRef.current.scope === scope ? stateRef.current.files : EMPTY_FILES;
-    if (current.has(file.id)) return true;
+    if (current.has(file.id)) {
+      const previous=current.get(file.id)!;
+      if (previous.contentHash!==file.contentHash) clearSections(file.id);
+      if (previous!==file) {
+        const next=new Map(current); next.set(file.id,file); replace(next);
+      }
+      return true;
+    }
     if (current.size >= MAX_SELECTED_SOURCE_FILES) { onError("每批最多选择 200 个文件，请先取消部分已选文件。"); return false; }
     const next = new Map(current);
     next.set(file.id, file);
@@ -138,8 +151,9 @@ export function useNovelSourceFileSelection(projectId: string, rootId: string | 
         [...current.files.keys()].some(id => !captured.files.has(id))) {
       throw new Error("文件选择已变化，请按当前选择重新预览导入。");
     }
-    reconcileFiles(found, true);
-    const available = new Map(found.filter(file => file.projectId === projectId && file.rootId === rootId &&
+    const changed = new Set(reconcileFiles(found, true).map(file => file.id));
+    if (changed.size) onError(`${changed.size} 个已选文件的原文已变化，旧选择已取消；请重新查看后选择。`);
+    const available = new Map(found.filter(file => !changed.has(file.id) && file.projectId === projectId && file.rootId === rootId &&
       canChooseSourceFile(file.parseStatus, mode)).map(file => [file.id, file]));
     return [...captured.files.keys()].flatMap(id => available.has(id) ? [available.get(id)!] : []);
   }

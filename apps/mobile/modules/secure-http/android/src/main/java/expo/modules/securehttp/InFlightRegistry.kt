@@ -11,7 +11,8 @@
 package expo.modules.securehttp
 
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+import java.util.concurrent.ThreadPoolExecutor
 import javax.net.ssl.HttpsURLConnection
 
 internal class InFlightSlot {
@@ -19,10 +20,27 @@ internal class InFlightSlot {
   var cancelled: Boolean = false
 
   @Volatile
-  var future: Future<*>? = null
+  var future: FutureTask<*>? = null
+
+  @Volatile
+  var started: Boolean = false
 
   @Volatile
   var connection: HttpsURLConnection? = null
+
+  /** Cancellation must never prevent the task body/finally from running. */
+  fun cancelWork(executor: ThreadPoolExecutor) {
+    val work = future ?: return
+    if (executor.remove(work)) {
+      // 已从队列取出，没有工作线程能执行此任务；运行已取消分支，仅拒绝 Promise 并清理。
+      work.run()
+    } else if (started) {
+      // Only interrupt a task already inside its body. FutureTask.cancel on a queued/pre-submit
+      // task would skip the body entirely and leak the registry slot and unresolved Promise.
+      work.cancel(true)
+    }
+    // If submission has not happened yet, cancelled remains true; the first body check rejects.
+  }
 }
 
 internal class InFlightRegistry(private val capacity: Int = DEFAULT_CAPACITY) {

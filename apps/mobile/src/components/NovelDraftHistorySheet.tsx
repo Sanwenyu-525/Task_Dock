@@ -2,11 +2,12 @@
 // 纯本机 kv 读写（db/novelDraftHistory），不写 outbox、不进同步；恢复写编辑器草稿与
 // 另存为笔记通过 props 交给接入方（NovelEditorScreen），本组件不改任何 screen。
 //
-// 交互与文案对齐 output/novel-next/mobile-draft-history 原型；390×844 / 375×812 无横向溢出，
+// 交互与文案对齐 prototypes/novel-mobile/features/mobile-draft-history 原型；390×844 / 375×812 无横向溢出，
 // 所有可点区域 ≥44dp，颜色 / 字号 / 圆角全部取自 theme tokens。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   Modal,
   Pressable,
   ScrollView,
@@ -21,6 +22,7 @@ import {
   recordNovelDraftHistoryVersion,
   restoreNovelDraftHistoryVersion,
   saveNovelDraftHistorySettings,
+  type DraftHistoryOriginProof,
 } from "../db/novelDraftHistory";
 import { useWindowInsets } from "../lib/insets";
 import {
@@ -46,11 +48,26 @@ import {
   type NovelDraftHistoryVersion,
 } from "../lib/novelDraftHistory";
 import { useTheme } from "../theme/ThemeProvider";
+import { novelCompanionPalette } from "../theme/novelCompanionPalette";
 import { font, radius, space } from "../theme/tokens";
 
 import { AppIcon } from "./icons/AppIcon";
 
 export type NovelDraftHistoryToastTone = "success" | "error" | "info";
+
+export function draftHistoryProtectionMessage(maxVersions: number): string {
+  return maxVersions < 50
+    ? `旧历史受保护，本次未新增留痕。请在草稿历史的保留设置提高保留上限（当前 ${maxVersions} 版）后重试。`
+    : "旧历史受保护，已达每章 50 版上限，本次未新增留痕。";
+}
+
+export interface NovelDraftHistoryRestoreIntent {
+  projectId: string;
+  chapterId: string;
+  currentTitle: string;
+  currentContent: string;
+  source?: DraftHistoryOriginProof;
+}
 
 export interface NovelDraftHistorySheetProps {
   visible: boolean;
@@ -62,9 +79,11 @@ export interface NovelDraftHistorySheetProps {
   currentContent: string;
   /** 当前草稿最近保存时间（epoch ms）；缺省显示「当前草稿」。 */
   currentSavedAt?: number;
+  /** 编辑器加载时已核实的来源；未知 / 已换配对不得推断。 */
+  source?: DraftHistoryOriginProof;
   onClose: () => void;
   /** 确认恢复：接入方把 title/content 写入编辑器草稿（并持久化编辑草稿）。 */
-  onRestore: (title: string, content: string) => void | Promise<void>;
+  onRestore: (title: string, content: string, intent: NovelDraftHistoryRestoreIntent) => void | Promise<void>;
   /** 另存为笔记：接入方调用现有 createNote 落本地笔记；本组件不改当前草稿。 */
   onSaveAsNote: (title: string, content: string) => void | Promise<void>;
   /** 可选的全局 toast；不传时仅在面板内显示状态行。 */
@@ -98,12 +117,14 @@ export function NovelDraftHistorySheet({
   currentTitle,
   currentContent,
   currentSavedAt,
+  source,
   onClose,
   onRestore,
   onSaveAsNote,
   onToast,
 }: NovelDraftHistorySheetProps) {
-  const { tokens } = useTheme();
+  const { tokens: themeTokens, scheme } = useTheme();
+  const tokens = novelCompanionPalette(scheme, themeTokens);
   const insets = useWindowInsets();
 
   const [loading, setLoading] = useState(false);
@@ -123,6 +144,36 @@ export function NovelDraftHistorySheet({
   });
   const [confirmTarget, setConfirmTarget] = useState<NovelDraftHistoryVersion | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [capacityProblem, setCapacityProblem] = useState<string | null>(null);
+  const [restoreProblem, setRestoreProblem] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const session = useRef({ projectId, chapterId, visible, epoch: 0 });
+  if (session.current.projectId !== projectId || session.current.chapterId !== chapterId || session.current.visible !== visible) {
+    session.current = { projectId, chapterId, visible, epoch: session.current.epoch + 1 };
+  }
+  const currentDraftRef = useRef({ currentTitle, currentContent });
+  currentDraftRef.current = { currentTitle, currentContent };
+  const confirmedRestore = useRef<{
+    epoch: number; target: NovelDraftHistoryVersion; intent: NovelDraftHistoryRestoreIntent; currentSavedAt?: number;
+  } | null>(null);
+  function startBusy() {
+    if (busyRef.current) return false;
+    busyRef.current = true; setBusy(true);
+    return true;
+  }
+  function finishBusy() {
+    busyRef.current = false;
+    if (mountedRef.current) setBusy(false);
+  }
+  function stillOpen(epoch: number) {
+    return mountedRef.current && session.current.visible && session.current.epoch === epoch;
+  }
+  function restoreIntentCurrent(confirmed: NonNullable<typeof confirmedRestore.current>) {
+    return stillOpen(confirmed.epoch) && !confirmed.intent.source?.permit.signal.aborted &&
+      (currentDraftRef.current.currentTitle || "未命名章节") === confirmed.intent.currentTitle &&
+      currentDraftRef.current.currentContent === confirmed.intent.currentContent;
+  }
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -137,7 +188,9 @@ export function NovelDraftHistorySheet({
   );
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
     };
   }, []);
@@ -172,9 +225,33 @@ export function NovelDraftHistorySheet({
     setCompareMode("current");
     setSettingsOpen(false);
     setConfirmTarget(null);
+    confirmedRestore.current = null;
+    setCapacityProblem(null);
+    setRestoreProblem(null);
     setNotice(null);
     void loadHistory();
   }, [visible, projectId, chapterId, loadHistory]);
+
+  // 共享 Android 返回及按钮入口：恢复在途不能退出后继续编辑，再被旧响应覆盖。
+  const handleRequestClose = useCallback(() => {
+    if (busyRef.current) return;
+    if (confirmTarget) { setConfirmTarget(null); confirmedRestore.current = null; return; }
+    if (settingsOpen) { setSettingsOpen(false); return; }
+    if (view === "detail") {
+      setView("list");
+      setSelectedId(null);
+      return;
+    }
+    onClose();
+  }, [view, onClose, confirmTarget, settingsOpen]);
+  useEffect(() => {
+    if (!visible || view !== "detail") return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      handleRequestClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [visible, view, handleRequestClose]);
 
   const currentVersion = useMemo<NovelDraftHistoryVersion>(
     () => ({
@@ -231,18 +308,21 @@ export function NovelDraftHistorySheet({
     restoreValidation.ok;
 
   const openDetail = (id: string) => {
+    if (busyRef.current) return;
+    setRestoreProblem(null);
     setSelectedId(id);
     setCompareMode("current");
     setView("detail");
   };
 
   const handleManualSnapshot = async () => {
-    if (busy) return;
+    if (busyRef.current) return;
     if (!currentContent.trim()) {
       flash("正文为空，暂不生成留痕", "info");
       return;
     }
-    setBusy(true);
+    if (!startBusy()) return;
+    const epoch = session.current.epoch;
     try {
       const result = await recordNovelDraftHistoryVersion({
         projectId,
@@ -251,42 +331,78 @@ export function NovelDraftHistorySheet({
         content: currentContent,
         trigger: "manual",
         settings,
+        source,
       });
+      if (!stillOpen(epoch)) return;
       if (result.added) {
+        setCapacityProblem(null);
         setVersions(result.versions);
         flash("已手动留痕");
       } else if (result.reason === "duplicate") {
+        setCapacityProblem(null);
         flash("内容与最近版本一致，无需重复留痕", "info");
+      } else if (result.reason === "protected_history") {
+        const message = draftHistoryProtectionMessage(result.settings.maxVersions);
+        setCapacityProblem(message);
+        flash(message, "info");
       } else {
         flash("留痕失败，请稍后重试", "error");
       }
     } catch {
-      flash("留痕失败，请稍后重试", "error");
+      if (stillOpen(epoch)) flash("留痕失败，请稍后重试", "error");
     } finally {
-      setBusy(false);
+      finishBusy();
     }
   };
 
+  const openRestoreConfirmation = () => {
+    if (!selectedVersion || !canRestore || busyRef.current) return;
+    confirmedRestore.current = { epoch: session.current.epoch, target: selectedVersion,
+      intent: { projectId, chapterId, currentTitle: currentTitle || "未命名章节", currentContent, source }, currentSavedAt };
+    setRestoreProblem(null);
+    setConfirmTarget(selectedVersion);
+  };
   const handleConfirmRestore = async () => {
-    if (!confirmTarget || busy) return;
-    setBusy(true);
+    const confirmed = confirmedRestore.current;
+    if (!confirmTarget || !confirmed || busyRef.current) return;
+    const changed = () => {
+      if (!stillOpen(confirmed.epoch)) return;
+      const message = "当前草稿、来源或所选版本已变化，未恢复所选版本；请重新核对后再试。";
+      setRestoreProblem(message);
+      setConfirmTarget(null);
+      flash(message, "error");
+    };
+    if (!restoreIntentCurrent(confirmed) || confirmed.target.id !== confirmTarget.id) { changed(); return; }
+    if (!startBusy()) return;
+    const { intent, target } = confirmed;
     try {
       const result = await restoreNovelDraftHistoryVersion({
-        projectId,
-        chapterId,
-        targetId: confirmTarget.id,
-        currentTitle: currentTitle || "未命名章节",
-        currentContent,
-        currentSavedAt,
+        projectId: intent.projectId,
+        chapterId: intent.chapterId,
+        targetId: target.id,
+        expectedTarget: target,
+        currentTitle: intent.currentTitle,
+        currentContent: intent.currentContent,
+        currentSavedAt: confirmed.currentSavedAt,
         settings,
+        source: intent.source,
       });
+      if (!restoreIntentCurrent(confirmed)) { changed(); return; }
       if (!result.ok || !result.target) {
-        flash(result.reason ?? "恢复失败，请稍后重试", "error");
+        const message = result.reason ?? "恢复失败，请稍后重试";
+        setRestoreProblem(message);
+        flash(message, "error");
         setConfirmTarget(null);
         return;
       }
-      await onRestore(result.target.title, result.target.content);
+      // The same version ID must also match the content actually previewed.
+      if (result.target.id !== target.id || result.target.projectId !== intent.projectId ||
+          result.target.chapterId !== intent.chapterId || result.target.title !== target.title ||
+          result.target.content !== target.content || result.target.savedAt !== target.savedAt) { changed(); return; }
+      await onRestore(result.target.title, result.target.content, intent);
+      if (!stillOpen(confirmed.epoch)) return;
       setVersions(result.versions);
+      setRestoreProblem(null);
       setConfirmTarget(null);
       setView("list");
       setSelectedId(null);
@@ -297,15 +413,19 @@ export function NovelDraftHistorySheet({
         "success",
       );
     } catch {
-      flash("恢复失败，请稍后重试", "error");
+      if (stillOpen(confirmed.epoch)) {
+        const message = "恢复未正常完成，请重新核对当前稿与恢复前备份后重试";
+        setRestoreProblem(message);
+        setConfirmTarget(null);
+        flash(message, "error");
+      }
     } finally {
-      setBusy(false);
+      finishBusy();
     }
   };
 
   const handleSaveAsNote = async () => {
-    if (!selectedVersion || busy) return;
-    setBusy(true);
+    if (!selectedVersion || !startBusy()) return;
     const noteTitle = buildDraftHistoryNoteTitle(selectedVersion, currentTitle);
     const noteBody = buildDraftHistoryNoteBody(selectedVersion);
     try {
@@ -314,28 +434,29 @@ export function NovelDraftHistorySheet({
     } catch {
       flash("另存为笔记失败，请稍后重试", "error");
     } finally {
-      setBusy(false);
+      finishBusy();
     }
   };
 
   const openSettings = () => {
+    if (busyRef.current) return;
     setTempSettings({ ...settings });
     setSettingsOpen(true);
   };
 
   const handleSaveSettings = async () => {
-    if (busy) return;
-    setBusy(true);
+    if (!startBusy()) return;
     try {
       const normalized = normalizeDraftHistorySettings(tempSettings);
       const saved = await saveNovelDraftHistorySettings(normalized);
       setSettings(saved);
+      setCapacityProblem(null);
       setSettingsOpen(false);
       flash("保留设置已保存");
     } catch {
       flash("设置保存失败，请稍后重试", "error");
     } finally {
-      setBusy(false);
+      finishBusy();
     }
   };
 
@@ -391,9 +512,9 @@ export function NovelDraftHistorySheet({
             </View>
           )}
           {version.sentTag ? (
-            <View style={[styles.tag, styles.sentTag, { backgroundColor: tokens.okSoft }]}>
+            <View style={[styles.tag, styles.sentTag, { backgroundColor: tokens.okSoft, borderColor: tokens.okBorder }]}>
               <AppIcon name="send" size={11} color={tokens.ok} />
-              <Text style={[styles.tagText, { color: tokens.ok }]}>已发送到电脑</Text>
+              <Text style={[styles.tagText, { color: tokens.ok }]}>已提交发送</Text>
             </View>
           ) : null}
           <Text style={[styles.delta, { color: deltaColor }]}>
@@ -414,7 +535,7 @@ export function NovelDraftHistorySheet({
             <Text style={[styles.openHintText, { color: tokens.accentText }]}>
               查看 / 对比
             </Text>
-            <AppIcon name="back" size={13} color={tokens.accentText} style={styles.openArrow} />
+            <AppIcon name="chevronRight" size={13} color={tokens.accentText} />
           </View>
         </View>
       </Pressable>
@@ -427,7 +548,8 @@ export function NovelDraftHistorySheet({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="关闭本机草稿历史"
-          onPress={onClose}
+          onPress={handleRequestClose}
+          disabled={busy}
           style={styles.navButton}
         >
           <AppIcon name="back" size={20} color={tokens.text} />
@@ -494,6 +616,7 @@ export function NovelDraftHistorySheet({
               <AppIcon name="settings" size={13} color={tokens.accentText} />
             </Pressable>
             <Text style={[styles.policyCap, { color: tokens.muted }]}>{capacityNote}</Text>
+            {capacityProblem ? <Text accessibilityRole="alert" style={[styles.policyCap, { color: tokens.warn }]}>{capacityProblem}</Text> : null}
           </View>
 
           <View style={styles.listBar}>
@@ -555,7 +678,7 @@ export function NovelDraftHistorySheet({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="返回版本列表"
-              onPress={() => setView("list")}
+              onPress={handleRequestClose} disabled={busy}
               style={styles.navButton}
             >
               <AppIcon name="back" size={20} color={tokens.text} />
@@ -568,7 +691,7 @@ export function NovelDraftHistorySheet({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="返回版本列表"
-              onPress={() => setView("list")}
+              onPress={handleRequestClose} disabled={busy}
               style={[styles.retryButton, { borderColor: tokens.cardBorderStrong }]}
             >
               <Text style={[styles.retryText, { color: tokens.accentText }]}>返回列表</Text>
@@ -591,7 +714,7 @@ export function NovelDraftHistorySheet({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="返回版本列表"
-            onPress={() => setView("list")}
+            onPress={handleRequestClose} disabled={busy}
             style={styles.navButton}
           >
             <AppIcon name="back" size={20} color={tokens.text} />
@@ -607,6 +730,11 @@ export function NovelDraftHistorySheet({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
+          {restoreProblem ? (
+            <View accessibilityLabel="恢复失败说明" accessibilityRole="alert" style={[styles.explainBox, { backgroundColor: tokens.track }]}>
+              <Text style={[styles.explainText, { color: tokens.danger }]}>{restoreProblem}</Text>
+            </View>
+          ) : null}
           <View
             style={[styles.segment, { backgroundColor: tokens.track }]}
             accessibilityRole="tablist"
@@ -667,7 +795,7 @@ export function NovelDraftHistorySheet({
               {selectedVersion.sentTag ? (
                 <View style={[styles.tag, { backgroundColor: tokens.okSoft }]}>
                   <AppIcon name="send" size={11} color={tokens.ok} />
-                  <Text style={[styles.tagText, { color: tokens.ok }]}>已发送到电脑</Text>
+                  <Text style={[styles.tagText, { color: tokens.ok }]}>已提交发送</Text>
                 </View>
               ) : null}
             </View>
@@ -809,7 +937,7 @@ export function NovelDraftHistorySheet({
                   ? "恢复此版本"
                   : restoreValidation.reason ?? "无法恢复此版本"
             }
-            onPress={() => canRestore && setConfirmTarget(selectedVersion)}
+            onPress={openRestoreConfirmation}
             disabled={!canRestore || busy}
             style={({ pressed }) => [
               styles.footerButton,
@@ -936,7 +1064,7 @@ export function NovelDraftHistorySheet({
           <View style={[styles.explainBox, { backgroundColor: tokens.track }]}>
             <Text style={[styles.explainText, { color: tokens.textSoft }]}>
               <Text style={{ fontWeight: "700" }}>关闭自动留痕后：</Text>
-              仍会保留手动留痕、发送到电脑前快照与恢复前备份；这些关键版本不受频率开关影响。
+              仍会保留手动留痕、发送到电脑前快照与恢复前备份；这些关键版本不受频率开关影响，但同样遵守保留上限，不能安全保留时不会自动删除旧历史。
             </Text>
           </View>
 
@@ -1061,7 +1189,7 @@ export function NovelDraftHistorySheet({
       animationType="slide"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={handleRequestClose}
     >
       <View style={[styles.root, { backgroundColor: tokens.bg }]}>
         {view === "list" ? renderList() : renderDetail()}
@@ -1172,7 +1300,7 @@ const styles = StyleSheet.create({
   },
   manualText: { fontSize: font.meta, fontWeight: "800" },
 
-  versionList: { gap: space.sm },
+  versionList: { gap: 9 },
   versionCard: {
     borderRadius: radius.card,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1194,7 +1322,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
-  sentTag: { borderWidth: StyleSheet.hairlineWidth, borderColor: "transparent" },
+  sentTag: { borderWidth: 1 },
   tagText: { fontSize: font.label, fontWeight: "800", lineHeight: 16 },
   delta: {
     marginLeft: "auto",
@@ -1221,7 +1349,6 @@ const styles = StyleSheet.create({
     minHeight: 32,
   },
   openHintText: { fontSize: font.label, fontWeight: "800" },
-  openArrow: { transform: [{ rotate: "180deg" }] },
 
   emptyState: { alignItems: "center", paddingVertical: 56, paddingHorizontal: space.xl },
   emptyIcon: {

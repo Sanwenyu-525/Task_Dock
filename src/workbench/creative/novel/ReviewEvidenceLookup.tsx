@@ -37,7 +37,7 @@ export function ReviewEvidenceLookup({ projectId, issue, navigateTo }: {
     if (!chapterId || result === "loading") return;
     setResult("loading");
     try {
-      const { chapter } = await novelChapterGet(chapterId);
+      const { chapter } = await novelChapterGet(chapterId, projectId);
       if (!active.current) return;
       if (chapter.projectId !== projectId || chapter.id !== chapterId || !chapter.contentSha256?.trim()) {
         setResult("error");

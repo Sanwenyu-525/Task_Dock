@@ -148,6 +148,43 @@ pub fn write_generic_table(
     Ok(total)
 }
 
+// Count bytes emitted by the same compact JSON serializer as BundleWriter::line.
+// Stop counting at the single-row limit without allocating an oversized string.
+struct SectionRowBytes {
+    len: usize,
+    limit: usize,
+    exceeded: bool,
+}
+
+impl Write for SectionRowBytes {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let next = self.len.saturating_add(bytes.len());
+        if next > self.limit {
+            self.exceeded = true;
+            return Err(std::io::Error::other("backup section row exceeds byte budget"));
+        }
+        self.len = next;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn section_row_bytes<T: Serialize>(table: &str, row: &T, limit: usize) -> AppResult<usize> {
+    let mut counter = SectionRowBytes { len: 0, limit, exceeded: false };
+    let result = serde_json::to_writer(&mut counter, row);
+    if counter.exceeded {
+        return Err(AppError::Validation(format!(
+            "备份表 {} 的单条记录超过 {} 字节行上限（含 JSON 转义及记录头），不能备份；原有备份未被替换",
+            table, MAX_LINE_BYTES
+        )));
+    }
+    result?;
+    Ok(counter.len)
+}
+
 pub fn write_rows<T, I>(
     writer: &mut BundleWriter,
     table: &str,
@@ -158,11 +195,26 @@ where
     T: Serialize,
     I: Iterator<Item = AppResult<T>>,
 {
+    // Serialized empty array includes [] and section metadata. Each row adds
+    // exactly its compact serialized length plus one comma except the first;
+    // include the terminating newline checked by the reader's hard limit.
+    let overhead = serde_json::to_vec(&Section {
+        record: "section",
+        table,
+        rows: &[] as &[T],
+    })?.len() + 1;
+    let limit = MAX_LINE_BYTES.checked_sub(overhead).ok_or_else(|| {
+        AppError::Validation(format!("备份表 {} 的记录头超过行上限", table))
+    })?;
+    let chunk = chunk.max(1);
     let mut buf: Vec<T> = Vec::with_capacity(chunk);
+    let mut used = 0usize;
     let mut total = 0usize;
     for row in rows {
-        buf.push(row?);
-        if buf.len() >= chunk {
+        let row = row?;
+        let bytes = section_row_bytes(table, &row, limit)?;
+        let combined = used.saturating_add(usize::from(!buf.is_empty())).saturating_add(bytes);
+        if !buf.is_empty() && (buf.len() >= chunk || combined > limit) {
             writer.line(&Section {
                 record: "section",
                 table,
@@ -170,7 +222,10 @@ where
             })?;
             total += buf.len();
             buf.clear();
+            used = 0;
         }
+        used += usize::from(!buf.is_empty()) + bytes;
+        buf.push(row);
     }
     if !buf.is_empty() {
         writer.line(&Section {
@@ -709,5 +764,76 @@ pub fn write_nav_logs(writer: &mut BundleWriter, tx: &Connection, limit: i64) ->
             rows.map(|r| r.map_err(AppError::from)),
             CHUNK_ROWS,
         )
+    }
+}
+
+
+#[cfg(test)]
+mod byte_bounded_section_tests {
+    use super::*;
+
+    struct Scratch(PathBuf);
+    impl Scratch {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!("td-backup-section-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir(&root).unwrap();
+            Self(root)
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn byte_bounded_sections_split_large_escaped_utf8_rows_without_loss() {
+        let scratch = Scratch::new();
+        let path = scratch.0.join("sections.jsonl");
+        let mut writer = BundleWriter::create(&path).unwrap();
+        let text = "汉\r\n\"\\".repeat(720_000);
+        let expected_hash = sha_hex({
+            let mut h = Sha256::new();
+            h.update(text.as_bytes());
+            h
+        });
+        let rows = (0..3).map(|id| Ok(serde_json::json!({"id": id, "content": &text})));
+        assert_eq!(write_rows(&mut writer, "novel_draft_inbox", rows, CHUNK_ROWS).unwrap(), 3);
+        writer.file.flush().unwrap();
+        drop(writer);
+        let mut reader = BufReader::new(File::open(&path).unwrap());
+        let mut line = Vec::new();
+        let mut ids = Vec::new();
+        let mut count = 0;
+        while read_line_limited(&mut reader, MAX_LINE_BYTES, count + 1, &mut line).unwrap() {
+            count += 1;
+            assert!(line.len() <= MAX_LINE_BYTES);
+            let section: serde_json::Value = serde_json::from_slice(&line).unwrap();
+            assert_eq!(section["table"], "novel_draft_inbox");
+            for row in section["rows"].as_array().unwrap() {
+                ids.push(row["id"].as_i64().unwrap());
+                let content = row["content"].as_str().unwrap();
+                let mut h = Sha256::new();
+                h.update(content.as_bytes());
+                assert_eq!(sha_hex(h), expected_hash);
+            }
+        }
+        assert!(count >= 2, "the legal rows must be split by bytes, not rejected as a 500-row section");
+        assert_eq!(ids, vec![0,1,2]);
+    }
+
+    #[test]
+    fn single_oversized_escaped_row_is_explicitly_rejected_before_emission() {
+        let scratch = Scratch::new();
+        let path = scratch.0.join("sections.jsonl");
+        let mut writer = BundleWriter::create(&path).unwrap();
+        // The source BODY is exactly 8 MiB, legal; JSON escaping alone is
+        // 16 MiB, so even a single-row section cannot fit the v1 hard limit.
+        let text = "\"".repeat(8 * 1024 * 1024);
+        let result = write_rows(&mut writer, "novel_draft_inbox",
+            std::iter::once(Ok(serde_json::json!({"content": text}))), CHUNK_ROWS);
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains("novel_draft_inbox") && error.contains("单条记录"));
+        assert_eq!(writer.bytes, 0);
+        writer.abort();
+        assert!(!path.exists());
     }
 }

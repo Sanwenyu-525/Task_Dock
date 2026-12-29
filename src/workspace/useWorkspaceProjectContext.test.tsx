@@ -660,6 +660,47 @@ describe("useWorkspaceProjectContext：布局持久化（P1-02 7.1）", () => {
     expect(saved.activeModule).toBe("settings");
   });
 
+  it("加载期间切换模块后，迟到的实例读取不把已保存模块回滚", async () => {
+    const oldLayout = {
+      version: 1,
+      moduleOrder: ["overview", "items", "links", "settings"],
+      hiddenModules: [],
+      activeModule: "overview",
+    };
+    const initialInst = deferred<{ instance: unknown }>();
+    bridge.workspaceInstanceGet.mockReset();
+    bridge.workspaceInstanceGet
+      .mockImplementationOnce(() => initialInst.promise as never)
+      .mockResolvedValueOnce({ instance: instanceRow("A", JSON.stringify(oldLayout)) } as never);
+    bridge.workspaceInstanceSave.mockImplementation(async (input: {
+      projectId: string;
+      activeModule: string;
+      layoutJson: string;
+    }) => ({
+      instance: { ...instanceRow(input.projectId, input.layoutJson), activeModule: input.activeModule },
+    }) as never);
+
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    let saved: unknown;
+    await act(async () => {
+      saved = await result.current.saveModule("settings");
+      await flush();
+    });
+    expect(saved).toBe("ok");
+    expect(result.current.instance?.layoutJson).toContain('"activeModule":"settings"');
+
+    const b = bucketFor("A");
+    await act(async () => {
+      b.items.resolve({ items: [] });
+      b.links.resolve({ links: [] });
+      initialInst.resolve({ instance: instanceRow("A", JSON.stringify(oldLayout)) });
+      await flush(6);
+    });
+    expect(result.current.status).toBe("ready");
+    expect(result.current.navStatus).toBe("ready");
+    expect(result.current.instance?.layoutJson).toContain('"activeModule":"settings"');
+  });
+
   it("saveLayout 写回排序/显隐；隐藏当前模块时回落到概览", async () => {
     const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
     await act(async () => {

@@ -7,7 +7,26 @@ import sys
 
 SEVERITIES = {'P0', 'P1', 'P2', 'P3'}
 CONFIDENCE = {'CONFIRMED', 'NEEDS_VERIFICATION'}
-TASK_TYPES = {'defect_fix', 'feature_delivery'}
+ALIASES = {'defect_fix': 'bug_fix', 'feature_delivery': 'feature'}
+TASK_TYPES = {
+    'bug_fix': ('缺陷修复', '先复现或用代码证实，再定位根因、最小修复并回归原场景。'),
+    'feature': ('新功能', '按用户旅程实现需求，验证成功和失败路径，保留已有行为。'),
+    'refactor': ('重构', '先建立行为基线，保持对外契约，比较修改前后的结果。'),
+    'ui_polish': ('界面精修', '只调整指定范围，复查相关状态、实际渲染和受影响的周边。'),
+    'audit': ('只读审计', '追踪相关调用与证据，报告影响、置信度和建议。'),
+    'audit_repair': ('审计并修复', '先调查，分批修复已确认缺陷，按原触发条件独立复验后关闭。'),
+    'performance': ('性能诊断', '记录基线、负载、采样窗口、干扰因素与恢复情况，注明结论边界。'),
+    'acceptance': ('验收', '逐项对照预期和实际，按 docs/ACCEPTANCE_ROUTING.md 分环境给出四态结论。'),
+}
+READ_ONLY = {'audit', 'performance', 'acceptance'}
+RISKS = {
+    'ipc': '核对 IPC 参数、权限、返回值和错误契约。',
+    'data': '使用隔离数据验证 SQLite 迁移、持久化、备份与旧数据兼容。',
+    'sync': '验证跨端同步、断线恢复、重复提交与冲突处理。',
+    'native': '按 docs/ACCEPTANCE_ROUTING.md 在独立桌面验证真实窗口，物理操作前确认授权。',
+    'performance': '按相同条件对照资源指标与恢复情况，正式性能结论使用 Release。',
+    'release': '使用绑定 buildId 的 Release 构建核对正式交付行为，报告与集成状态分开。',
+}
 
 
 def require_text(obj: dict, key: str) -> str:
@@ -25,21 +44,29 @@ def require_list(obj: dict, key: str) -> list[str]:
 
 
 def lines(items: list[str]) -> str:
-    return '\n'.join('- ' + x for x in items) or '- （未提供）'
+    return '\n'.join('- ' + x for x in items)
 
 
 def render(data: dict) -> str:
     if not isinstance(data, dict):
         raise ValueError('顶层必须是对象')
     task, context = require_text(data, 'task'), require_text(data, 'context')
-    task_type = data.get('task_type', 'defect_fix')
-    if task_type not in TASK_TYPES:
-        raise ValueError('task_type 仅允许 defect_fix / feature_delivery')
-    scope, out_of_scope = require_list(data, 'scope'), require_list(data, 'out_of_scope')
-    acceptance, constraints = require_list(data, 'acceptance'), require_list(data, 'constraints')
-    found = data.get('findings')
-    if not isinstance(found, list) or not found:
-        raise ValueError('findings 必须为非空数组')
+    supplied = data.get('task_type', 'defect_fix')
+    if not isinstance(supplied, str) or supplied not in (*TASK_TYPES, *ALIASES):
+        raise ValueError('task_type 仅允许 ' + ', '.join([*TASK_TYPES, *ALIASES]))
+    task_type = ALIASES.get(supplied, supplied)
+    title, action = TASK_TYPES[task_type]
+    scope, acceptance = require_list(data, 'scope'), require_list(data, 'acceptance')
+    if not scope or not acceptance:
+        raise ValueError('scope 和 acceptance 均须至少一项')
+    extra = {key: require_list(data, key) if key in data else []
+             for key in ('out_of_scope', 'constraints', 'risks')}
+    unknown = set(extra['risks']) - RISKS.keys()
+    if unknown:
+        raise ValueError('未知风险: ' + ', '.join(sorted(unknown)))
+    found = data.get('findings', [])
+    if not isinstance(found, list) or (task_type == 'bug_fix' and not found):
+        raise ValueError('findings 必须为数组，缺陷修复至少提供一条现象')
     issues = []
     for i, obj in enumerate(found):
         if not isinstance(obj, dict):
@@ -52,49 +79,27 @@ def render(data: dict) -> str:
         if not isinstance(cause, str):
             raise ValueError(f'findings[{i}].suspected_cause 必须是字符串')
         issues.append(f"### {id_} · {severity} · {status}\n- 现象：{observed}\n- 预期：{expected}\n- 证据（须复核）：{evidence}\n- 根因：{cause or '待定位'}（未经过代码复核不可视为定论）")
-    title = '新功能开发任务' if task_type == 'feature_delivery' else '修复任务'
-    return f'''# task_dock｜开发 Agent {title}：{task}
-
-任务类型：{task_type}（feature_delivery 为新功能实现，不得虚构已有缺陷；defect_fix 为缺陷修复）
-
-## 背景与事实等级
-{context}
-
-{chr(10).join(issues)}
-
-## 目标范围
-{lines(scope)}
-
-## 非目标
-{lines(out_of_scope)}
-
-## 开工检查（必须）
-1. 读取正式文档及实际代码/测试；检查 `git status` 与本轮关联 diff，不覆盖其他并行会话改动。
-2. 先复现或证实 findings 中的现象；`NEEDS_VERIFICATION` 不得当已确认缺陷；验证真正根因后再确定修改位置。
-3. 根据本仓库的 IPC、SQLite/备份、Agent pipeline、剪贴板 Win32、窗口/DPI 与事件释放约束，确认相关边界；不要无关重构或引入新依赖。
-
-## 实施要求
-1. 优先复用已有代码/组件/脚本，最小范围处理根因（缺陷修复）或按需求实现（新功能），覆盖异常、取消、并发和生命周期边界；UI/UX 行为与数据安全/兼容、性能与资源释放按本次风险落实。
-2. 严禁擅自执行 `git clean`、`git reset --hard`、清理共享构建缓存、终止他人进程、覆盖用户数据或强制暂存提交。
-3. 根据 `docs/ACCEPTANCE_ROUTING.md` 选择 A–F 验收通道；真实窗口和系统行为不以 mock/CDP 截图替代；物理操作与抢前台要先获授权。
-
-## 专项限制
-{lines(constraints)}
-
-## 验收标准
-{lines(acceptance)}
-
-## 最终交付
-- 结论仅使用：通过 / 部分通过 / 不通过 / 证据不足。
-- 汇报根因确定性、实际修改文件与行为、已执行命令（目录/退出码/时间）及证据位置。
-- 未执行、`ENVIRONMENT BLOCKED`、并行其他任务造成的失败和残余风险必须分开说明。
-- 验收资料仅按需放 `tmp/acceptance/<task-name>/`，正式文档只更新长期有效的已有章节。
-'''
+    sections = [f'# Task Dock · {title} · {task}', f'任务类型：{supplied}', '## 背景\n' + context]
+    if issues:
+        sections.append('## 待复核的观察\n' + '\n'.join(issues))
+        action = '先核实观察，NEEDS_VERIFICATION 仅为线索。' + action
+    limits = extra['constraints'] + [RISKS[key] for key in dict.fromkeys(extra['risks'])]
+    for label, items in [('目标范围', scope), ('非目标', extra['out_of_scope']),
+                         ('约束', limits), ('验收标准', acceptance)]:
+        if items:
+            sections.append(f'## {label}\n' + lines(items))
+    if task_type in READ_ONLY:
+        action = '只读，不修改项目代码或推进集成状态。' + action
+    else:
+        action += '保留已有工作，检查相关差异，验证失败时在范围内修复并复验。'
+    sections.extend(['## 执行\n' + action + '单项受阻时继续独立工作。',
+                     '## 交付\n按验收标准说明实际结果、相关改动或发现、证据、未覆盖项与风险。'])
+    return '\n\n'.join(sections)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--input', type=Path, required=True, help='包含真实或明确待验证 findings 的 JSON')
+    ap.add_argument('--input', type=Path, required=True, help='任务 JSON')
     args = ap.parse_args()
     try:
         data = json.loads(args.input.read_text(encoding='utf-8-sig'))

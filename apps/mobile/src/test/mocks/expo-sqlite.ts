@@ -20,10 +20,11 @@ class HarnessDatabase {
   private txDepth = 0;
   private closed = false;
 
-  constructor() {
-    // 默认 :memory:；仅重启持久化用例通过环境变量显式切到临时文件库。
-    const file = process.env.TASK_DOCK_TEST_DB_FILE?.trim();
-    this.native = new DatabaseSync(file && file.length > 0 ? file : ":memory:");
+  constructor(
+    readonly databasePath: string,
+    readonly options: { useNewConnection?: boolean } = {},
+  ) {
+    this.native = new DatabaseSync(databasePath);
     this.native.exec("PRAGMA foreign_keys = ON");
   }
 
@@ -56,6 +57,9 @@ class HarnessDatabase {
     return stmt.all(...normalize(params)) as T[];
   }
 
+  async withExclusiveTransactionAsync(fn: (tx: HarnessDatabase) => Promise<void>): Promise<void> {
+    await this.withTransactionAsync(() => fn(this));
+  }
   async withTransactionAsync(fn: () => Promise<void>): Promise<void> {
     this.assertOpen();
     // expo-sqlite 的嵌套事务语义：已处于事务内则不再开新事务。
@@ -98,9 +102,22 @@ function normalize(params: unknown[]): SQLInputValue[] {
 }
 
 let instance: HarnessDatabase | null = null;
+let memoryGeneration = 0;
 
-export async function openDatabaseAsync(_name: string): Promise<HarnessDatabase> {
-  // 与 expo-sqlite 一致：closeAsync 之后再次 open 是全新连接（内存库数据不保留）。
-  if (!instance || instance.isClosedForTest()) instance = new HarnessDatabase();
+export async function openDatabaseAsync(_name: string, options: { useNewConnection?: boolean } = {}): Promise<HarnessDatabase> {
+  if (options.useNewConnection) {
+    if (!instance || instance.isClosedForTest()) throw new Error("database is not open");
+    // Opens a distinct SQLite handle on the same backing DB, not a fake nested
+    // transaction nor a second empty memory database.
+    return new HarnessDatabase(instance.databasePath, options);
+  }
+  // Every default open after close gets a fresh in-memory DB. A URI enables
+  // sharing this generation with separate connections while retaining isolation
+  // between tests. File-backed restart tests retain their explicit env path.
+  if (!instance || instance.isClosedForTest()) {
+    const file = process.env.TASK_DOCK_TEST_DB_FILE?.trim();
+    const path = file || `file:taskdock-test-${process.pid}-${++memoryGeneration}?mode=memory&cache=shared`;
+    instance = new HarnessDatabase(path, options);
+  }
   return instance;
 }

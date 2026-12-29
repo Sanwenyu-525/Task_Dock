@@ -158,9 +158,9 @@ export const messages = {
   "notes.category.filterAria": "Filter by note category",
   "notes.category.manageAria": "Manage note categories",
 
-  "notes.tag.maxHint": "Tags (up to {max})",
+  "notes.tag.label": "Tags",
   "notes.tag.maxed": "Tag limit reached",
-  "notes.tag.inputPlaceholder": "Type a tag and press Enter",
+  "notes.tag.inputPlaceholder": "Add tag",
   "notes.tag.addAria": "Add tag",
   "notes.tag.removeAria": "Remove tag {tag}",
   "notes.tag.suggestAria": "Existing tag suggestions",
@@ -178,8 +178,7 @@ export const messages = {
   "notes.source.locateTip": "Locate capture record",
   "notes.source.missingTip": "The source record was deleted; only a weak reference remains",
 
-  "notes.shelf.label": "Shelf links",
-  "notes.shelf.add": "Link item",
+  "notes.shelf.label": "Reference shelf",
   "notes.shelf.missing": "Unavailable",
   "notes.shelf.missingTip": "This shelf item is unavailable; unlink it and choose again",
   "notes.shelf.locateTip": "Locate shelf item",

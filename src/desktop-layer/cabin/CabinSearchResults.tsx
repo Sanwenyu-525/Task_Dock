@@ -30,6 +30,7 @@ import type { useLocale } from "../../hooks/useLocale";
 import { searchResultSubtitle } from "./cabinModel";
 import type { CommandId, SearchRow, SearchSection } from "./cabinSearchModel";
 import CabinResultIcon from "./CabinResultIcon";
+import { desktopFileDisplayName } from "../desktopFileDisplayName";
 
 const COMMAND_ICONS: Record<CommandId, LucideIcon> = {
   "focus-toggle": Timer,
@@ -173,7 +174,7 @@ export default function CabinSearchResults({
               <Icon size={17} />
             </span>
             <span className="dlc-result-text">
-              <b>{row.item.name}</b>
+              <b>{desktopFileDisplayName(row.item)}</b>
               <small>{row.zoneLabel} · {meta}</small>
             </span>
             <span className="dlc-result-cat">{t("desktopLayer.search.sectionFiles")}</span>

@@ -138,6 +138,13 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_mobile_progress",
     "novel_daily_goals",
     "novel_daily_writing",
+    // 手机小说批注待处理收件表（v175）：手机上留下的摘录与想法，快速备份也全量
+    // 保存；无硬外键，恢复顺序排在项目与章节之后。
+    "novel_mobile_intake",
+    // 批注提交的所有权映射（v175）：只对本机回执查询有意义，备份只写空 section。
+    "novel_mobile_submission_owners",
+    "novel_annotations",
+    "novel_annotation_receipts",
     // 小说 B2（v59）：人物档案、人物关系、世界观设定、实体→章节引用。
     "novel_worldview_entries",
     "novel_characters",
@@ -145,6 +152,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_entity_refs",
     // 小说项目级设置（v97）：全书目标字数，属于用户创作目标。
     "novel_project_settings",
+    "novel_creative_rules",
     // 先恢复章节，再恢复企划与大纲节点；大纲父链由延迟外键校验。
     "novel_story_briefs",
     "novel_outline_nodes",
@@ -168,10 +176,15 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_story_thread_links",
     "novel_story_thread_status_history",
     "novel_manuscript_recovery_drafts",
+    "novel_pending_origin",
+    "novel_pending_operations",
     "novel_manuscript_revisions",
     "novel_review_rounds",
     "novel_review_issues",
     "novel_review_issue_history",
+    "novel_material_evidence_reviews",
+    "novel_material_proposal_imports",
+    "novel_material_proposal_reviews",
     // v137：保留交付批次和章节版本清单；外部 TXT 本身不随 SQLite 数据段打包。
     "novel_exports",
     "novel_export_chapters",
@@ -312,6 +325,9 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "agent_resource_revisions",
     "agent_decisions",
     "agent_handoffs",
+    "novel_annotation_revision_requests",
+    "novel_annotation_revision_responses",
+    "novel_annotation_revision_applies",
     "agent_work_reports",
     "agent_activity_logs",
     "agent_sync_events",
@@ -356,6 +372,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "development_lifecycle_import_items",
     "development_feature_reviews",
     "development_item_reviews",
+    "development_schedules",
+    "development_dependencies",
     "development_releases",
     "development_release_events",
     "development_release_retros",
@@ -909,6 +927,19 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["workspace_projects"],
         true
     ),
+    // v175：手机批注待处理收件表与提交所有权映射。收件表是用户内容，全量保存；
+    // 所有权映射绑定本机设备授权，按瞬时表处理（只写空 section）。
+    rule!(
+        "novel_mobile_intake",
+        "core",
+        "all",
+        4496,
+        &["workspace_projects", "novel_chapters"],
+        true
+    ),
+    rule!("novel_mobile_submission_owners", "mobile", "all", 419, &[], true),
+    rule!("novel_annotations", "core", "all", 4497, &["workspace_projects", "novel_chapters"], true),
+    rule!("novel_annotation_receipts", "mobile", "all", 4191, &[], true),
     rule!(
         "workspace_task_links",
         "core",
@@ -1211,6 +1242,13 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["novel_review_issues"],
         true
     ),
+    rule!("novel_material_evidence_reviews", "core", "all", 6791, &["workspace_projects", "novel_manuscript_revisions"], true),
+    rule!("novel_material_proposal_imports", "core", "all", 6796, &["workspace_projects", "novel_manuscript_revisions"], true),
+    rule!("novel_material_proposal_reviews", "core", "all", 6797, &["novel_material_proposal_imports"], true),
+    rule!("novel_creative_rules", "core", "all", 6798, &["workspace_projects"], true),
+    rule!("novel_annotation_revision_requests", "core", "all", 6792, &["workspace_projects", "novel_annotations", "agent_handoffs"], true),
+    rule!("novel_annotation_revision_responses", "cache", "none", 6794, &["workspace_projects"], true),
+    rule!("novel_annotation_revision_applies", "core", "all", 6795, &["workspace_projects", "novel_manuscript_revisions"], true),
     rule!("novel_exports", "core", "all", 1950, &["workspace_projects"], true),
     rule!("novel_export_chapters", "core", "all", 1951, &["novel_exports"], true),
     rule!("novel_candidates", "core", "all", 1952, &[], true),
@@ -1223,6 +1261,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("novel_writing_activity_settings", "core", "all", 1959, &["workspace_projects"], true),
     rule!("novel_writing_activity_events", "core", "all", 1960, &["workspace_projects"], true),
     rule!("novel_writing_activity_cli_requests", "cache", "none", 1961, &["workspace_projects"], true),
+    rule!("novel_pending_origin", "local", "none", 2201, &[], true),
+    rule!("novel_pending_operations", "local", "none", 2202, &["workspace_projects"], true),
     rule!("novel_manuscript_recovery_drafts", "cache", "none", 1969, &["workspace_projects", "novel_chapters"], true),
     rule!("novel_file_research_notes", "core", "all", 1962, &["workspace_projects"], true),
     rule!("novel_continuity_review_links", "core", "all", 1963, &["workspace_projects"], true),
@@ -2073,6 +2113,8 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("development_lifecycle_import_items", "core", "all", 813, &["workspace_projects","collab_issues"], true),
     rule!("development_feature_reviews", "core", "all", 814, &["workspace_projects","planning_features"], true),
     rule!("development_item_reviews", "core", "all", 822, &["workspace_projects","workspace_items"], true),
+    rule!("development_schedules", "core", "all", 823, &["workspace_projects","planning_features","tasks"], true),
+    rule!("development_dependencies", "core", "all", 824, &["development_schedules"], true),
     rule!("development_releases", "core", "all", 815, &["workspace_projects"], true),
     rule!("development_release_events", "core", "all", 816, &["development_releases"], true),
     rule!("development_release_retros", "core", "all", 817, &["development_releases","collab_issues","planning_projects"], true),

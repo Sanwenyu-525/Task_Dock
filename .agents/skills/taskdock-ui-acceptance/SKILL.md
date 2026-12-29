@@ -1,6 +1,6 @@
 ---
 name: taskdock-ui-acceptance
-description: "专项验收 task_dock 的视觉、组件交互与原生窗口行为：用户说胶囊圆角、悬停、拖拽光标卡住、贴边吸附、深浅主题不一致或截图与设计图不一致时使用；按静态视觉、组件交互、桌面原生三层分别取证，不把浏览器截图冒充原生验证。只问业务功能是否实现、数据是否落库或常驻 CPU/内存时不用此 Skill。"
+description: 核对 Task Dock 具体视觉标准、组件交互或原生窗口行为。开放式布局评价、业务持久化与性能诊断另按目标处理。
 ---
 
 # task_dock：UI / 交互专项验收
@@ -10,32 +10,14 @@ description: "专项验收 task_dock 的视觉、组件交互与原生窗口行�
 - 先读 `docs/ACCEPTANCE_ROUTING.md`、`docs/ui-themes/` 相关文档与目标 UI 组件；严格复用语义 Token、现有原语与 overlay stack。
 - 与通用功能验收共享结论分级（P0–P3，四选一），不用把整个 `taskdock-acceptance` 重跑一遍。业务链路与持久化问题可参考 `taskdock-acceptance`。
 
-## 视觉基准检查流程（验收时按顺序执行）
-1. **识别范围**：确定涉及的组件、模块、主题（light/dark/both）与 UI 状态；写进本轮检查表。
-2. **查正式基准**：在 `assets/design-refs/manifest.json` 中按 `component` / `module` / `theme` / `state` 筛选 `status=approved` 的条目。只有这些条目能作为强制视觉基准。
-3. **读图与约束**：打开命中的基准图，同时读 [references/visual-baselines.md](references/visual-baselines.md) 的适用范围、未覆盖场景与对比口径；先跑校验：
-
-   ```bash
-   python .agents/skills/taskdock-ui-acceptance/scripts/verify_design_refs.py --repo . --strict --require-approved
-   ```
-
-4. **查代码与 Token**：核对实际组件实现、`styles-themes.css` / `styles-ui.css` 语义 Token、主题/材质/预设 Dataset；不得只看设计图推断实现。
-5. **选通道**：按 `docs/ACCEPTANCE_ROUTING.md` 选最少充分的 A–F 组合；B 预览只代表 harness，C 只覆盖真实 WebView2 输入，D 只覆盖控件树，E 覆盖原生窗口/合成，F 才覆盖物理手感。
-6. **取真实截图**：必须取当前运行实例的截图；无法取真机证据时明确写 `缺少真机证据` / `ENVIRONMENT BLOCKED`，不得用设计图或旧截图代替本轮结果。
-7. **对比目标图与真实截图**：逐项比较布局、间距、层级、圆角、玻璃材质、边缘、阴影、文字对比度、状态反馈。动态内容（真实任务数、时间、文件名）不同不判失败。
-8. **输出差异**：分别记录“设计偏差”“实现/代码根因”“影响面”“严重度（P0–P3）”“验证通道”；不得把设计偏差直接断言为 CSS/Win32 根因。
-9. **无正式基准**：按 `docs/ui-themes/`、语义 Token、现有组件层与用户当前需求验收，明确写“无经批准的效果图基准”；不得凭空生成目标图或把候选图当标尺。
+按问题选取[视觉基准或拖拽检查](references/visual-checks.md)。仅在核对设计图时查对应正式基准，无匹配时依用户要求和项目规范判断。
+开放式体验评价可参考 UX 审查。复用同版本、同条件且覆盖目标的本轮证据，补齐缺口后结束。
 
 ## 分层验收（按实际风险选层，不跨层外推）
 Windows 原生窗口须按 [验收路由 §5.1](../../../docs/ACCEPTANCE_ROUTING.md#51-隔离实例)在独立桌面启动和取证，包括临时截图脚本；物理交互或当前屏幕合成需要独立测试机或会话。
 - **第一层静态视觉**：排版、字体、间距、对齐、圆角、阴影、图标、文本溢出、深/浅主题、颜色与语义 Token。用 A/B 即可；固定定位遮挡、元素超出容器、原生与自定义样式混用在此层检出。
 - **第二层组件交互**：hover/active/focus/disabled、展开收起、下拉、弹窗/抽屉、键盘导航、Escape、搜索筛选。用 A/C，截图只证明视觉结果。长文案截断、双层玻璃可读性、overlay 层级一次关一层在此层检出。
 - **第三层桌面原生交互**：窗口贴边吸附、悬浮胶囊、拖拽反馈、磁吸、多显示器、DPI、DWM 透明圆角、原生鼠标命中、前台焦点与窗口恢复。用 E/F；C 不能证明 DWM/Win32，B 不能证明原生窗口。
-
-## 拖拽与鼠标状态（专项必查）
-- 分别验证 `cursor: grab`（静止可拖）与 `cursor: grabbing`（拖拽持续中）；只有 CSS 中存在 `grabbing` 不等于已修复，必须走实际指针按下→移动→释放路径。
-- 覆盖指针取消、鼠标移出窗口、原生窗口移动、元素覆盖与命中测试、CSS 继承/覆盖、组件卸载后的状态清理。原生窗口拖动与 WebView 内交互分开取证。
-- 截图不能证明拖拽流畅或光标持续性；动态行为用 C/E/F 的状态断言或连续采样，不用单张截图判通过。
 
 ## 布局与信息密度（按风险核对）
 - 重点面：主面板、工具面板、胶囊、导航栏、微件库、设置、Agent 页面、应用管理、剪贴板、文件暂存与收集箱。
@@ -62,6 +44,6 @@ Windows 原生窗口须按 [验收路由 §5.1](../../../docs/ACCEPTANCE_ROUTING
 - 当前正式基准、候选图与缺失基准：[references/visual-baselines.md](references/visual-baselines.md)。
 - 主题、布局、层级、焦点、磁吸、拖拽状态矩阵：[references/ui-checklist.md](references/ui-checklist.md)。
 - 截图与原生证据的可靠性、轻量化选择：[references/evidence-boundaries.md](references/evidence-boundaries.md)。
-- 报告采用 `taskdock-acceptance` 的结论契约；纯 UI 尽量只保留少量截图与简短报告，证据在 `tmp/acceptance/<task-name>/`，不写入用户敏感内容。
+- 报告按 `docs/ACCEPTANCE_ROUTING.md` 分级；纯 UI 尽量只保留少量截图与简短报告，证据在 `tmp/acceptance/<task-name>/`，不写入用户敏感内容。
 
 - `assets/templates/screenshot-manifest.template.json` 只是空白模板；按任务复制到 `tmp/acceptance/...` 后填写证据路径，不在 Skill 内记录任何一次真实测试结果。

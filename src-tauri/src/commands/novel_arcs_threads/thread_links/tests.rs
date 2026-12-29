@@ -272,3 +272,39 @@ fn real_removal_and_readdition_gets_a_new_id_and_target_deletion_keeps_weak_link
     assert_eq!(retained.len(), 1);
     assert_eq!(retained[0].id, kept_id);
 }
+
+#[test]
+fn retaining_exact_missing_evidence_does_not_block_editing_other_links_or_allow_new_invalid_links() {
+    let (db, project, thread) = setup();
+    let deleted = chapter(&db, &project, "Historical chapter");
+    let current = chapter(&db, &project, "Current chapter");
+    let original = story_thread_links_set_impl(&db, &project, &thread.id,
+        vec![link("setup", &deleted, "historic evidence"), link("evidence", &current, "current note")]).unwrap();
+    let historical = original.iter().find(|row| row.target_id == deleted).unwrap();
+    novel_chapter_delete_impl(&db, &deleted).unwrap();
+    let edited = story_thread_links_set_impl(&db, &project, &thread.id,
+        vec![link("setup", &deleted, "historic evidence"), link("evidence", &current, "updated note"), link("evidence", &current, "updated note")]).unwrap();
+    assert_eq!(edited.len(), 2);
+    let retained = edited.iter().find(|row| row.target_id == deleted).unwrap();
+    assert!(retained.invalid);
+    assert_eq!((retained.id.as_str(), retained.created_at.as_str(), retained.note.as_str()),
+        (historical.id.as_str(), historical.created_at.as_str(), "historic evidence"));
+    assert_eq!(edited.iter().find(|row| row.target_id == current).unwrap().note, "updated note");
+    let snapshot = || serde_json::to_value(story_thread_snapshot_impl(&db, &project).unwrap()).unwrap();
+    let before = snapshot();
+    for invalid in [
+        vec![link("setup", &deleted, "forged historic evidence")],
+        vec![link("evidence", &deleted, "new role on deleted target")],
+        vec![link("setup", &deleted, "historic evidence"), link("evidence", &current, "one"), link("evidence", &current, "two")],
+    ] {
+        assert!(matches!(story_thread_links_set_impl(&db, &project, &thread.id, invalid), Err(AppError::Validation(_))));
+        assert_eq!(snapshot(), before);
+    }
+    // Explicitly removing a stale weak link still works, but the caller cannot
+    // recreate it after removal, even with the old role and exact note.
+    let remaining = story_thread_links_set_impl(&db, &project, &thread.id,
+        vec![link("evidence", &current, "updated note")]).unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert!(story_thread_links_set_impl(&db, &project, &thread.id,
+        vec![link("setup", &deleted, "historic evidence")]).is_err());
+}

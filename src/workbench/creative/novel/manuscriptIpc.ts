@@ -24,11 +24,14 @@ export type ManuscriptActionPreview = {
   target: NovelManuscriptRevision;
   chapter: { id: string; revision: number; historyRevision: number; contentSha256: string };
   previewHash: string;
+  integrityValid?: boolean;
   exportBindings?: ManuscriptExportBinding[];
   betaReadBindings?: ManuscriptBetaReadBinding[];
   impact: {
     canRestore: boolean; canDelete: boolean; reviewReferencesCleared: number; reviewLocationsMayChange: number;
     exportReferencesRetained?: number; betaFeedbackReferences?: number; pendingBetaFeedbackBlocked?: number;
+    annotationApplyProtected?: boolean;
+    mergeHistoryProtected?: boolean; retiredChapter?: boolean; projectReadOnly?: boolean;
   };
 };
 
@@ -91,5 +94,31 @@ export function novelManuscriptRevisionDelete(projectId: string, revisionId: str
     expectedRevision,
     expectedHistoryRevision,
     previewHash,
+  });
+}
+
+export interface RevisionImpactPreview {
+  projectId: string; chapterId: string;
+  from: NovelRevisionDiff["from"]; to: NovelRevisionDiff["to"];
+  changedLines: NovelRevisionDiff["lines"];
+  candidates: Array<{
+    kind: string; entityId: string; title: string; referenceKind: string; referenceId: string; role: string;
+    sourceKind: string; sourceId: string; sourceReferenceId: string;
+    laterChapterId: string | null; laterChapterTitle: string | null; laterReferenceKind: string | null;
+    laterReferenceId: string | null; laterRole: string | null;
+  }>;
+  truncated: boolean; coverage: string; uncertainty: string;
+}
+
+/** Exact persisted endpoints only; the backend calculates the diff itself. */
+export type RevisionImpactBasis = {
+  from: Pick<NovelRevisionDiff["from"], "revisionId" | "contentSha256">;
+  to: Pick<NovelRevisionDiff["to"], "revisionId" | "contentSha256">;
+};
+
+export function novelManuscriptRevisionImpactPreview(projectId: string, chapterId: string, diff: RevisionImpactBasis) {
+  return creativeInvoke<RevisionImpactPreview>("novel_manuscript_revision_impact_preview", {
+    projectId, chapterId, fromRevisionId: diff.from.revisionId, toRevisionId: diff.to.revisionId,
+    expectedFromSha256: diff.from.contentSha256, expectedToSha256: diff.to.contentSha256,
   });
 }

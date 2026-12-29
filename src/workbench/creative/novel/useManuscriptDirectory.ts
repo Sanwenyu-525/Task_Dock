@@ -92,6 +92,9 @@ export function useManuscriptDirectory<V extends DirectoryVolume>(
   const [requestedPage, setPage] = useState(0);
   const appliedSelection = useRef<{ projectId: string; selectedId: string; position: number } | null>(null);
   const page = Math.min(requestedPage, pageCount - 1);
+  // A removed last page also invalidates the stored request, not just its
+  // current display. Otherwise adding chapters later resurrects that page.
+  useEffect(() => { setPage(previous => Math.min(previous, pageCount - 1)); }, [pageCount]);
   const selectedPage = useMemo(() => {
     for (const group of windows) {
       const index = group.rows.findIndex(row => row.id === selectedId);

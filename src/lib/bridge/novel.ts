@@ -29,8 +29,22 @@ export const novelVolumeDelete = (id: string) =>
 export const novelChapterList = (projectId: string, page?: NovelDirectoryPageRequest) =>
   invoke<NovelDirectoryPage<NovelChapterSummary, NovelVolume>>("novel_chapter_list", { projectId, ...page });
 
-export const novelChapterGet = (id: string) =>
-  invoke<{ chapter: NovelChapter }>("novel_chapter_get", { id });
+/** Current editor/reader requests must never silently fall back to retained history. */
+export const novelChapterGet = async (id: string, activeProjectId: string) => {
+  if (!activeProjectId) throw new Error("读取现行章节需要指定作品。");
+  const result = await invoke<{ chapter: NovelChapter; activeProjectId?: string }>(
+    "novel_chapter_get", { id, activeProjectId },
+  );
+  // Tauri dev may update JS while the previous Rust process still accepts the
+  // old unscoped command. Only the new backend can attest live membership.
+  if (result?.activeProjectId !== activeProjectId || result.chapter?.projectId !== activeProjectId ||
+      result.chapter?.id !== id) {
+    throw new Error("后端未确认当前章节及作品归属，无法读取现行正文。请重启或更新应用后重试。");
+  }
+  // Callers receive only a verified current chapter, preserving the bridge's
+  // original DTO shape. Legacy/unverified responses never leave the bridge.
+  return { chapter: result.chapter };
+};
 
 export const novelChapterSave = (input: {
   id?: string | null;
@@ -56,10 +70,11 @@ export const novelChapterSaveContent = (
   content: string,
   expectedSha256?: string | null,
 ) =>
-  invoke<{ chapter: NovelChapterSummary }>("novel_chapter_save_content", {
+  invoke<{ chapter: NovelChapterSummary; dailyGoal?: NovelDailyGoalState }>("novel_chapter_save_content", {
     id,
     content,
     expectedSha256: expectedSha256 ?? null,
+    recordDailyProgress: true,
   });
 
 export const novelChapterDelete = (id: string) =>
@@ -83,6 +98,10 @@ export interface NovelDraftInboxItem {
   sentAt: number;
   resolvedAt: number | null;
   originalExists: boolean;
+  /** Current chapter write eligibility, independent of historical receipt availability. */
+  originalAvailability?: "active" | "retired" | "deleted" | "archived";
+  originalSource?: "current" | "retired" | "archived" | "pre_apply_snapshot" | "unavailable";
+  preApplyRevisionId?: string | null;
   hasConflict: boolean;
   originalUpdatedAt: number | null;
   /** 有手机编辑时上传的基线正文快照（冲突三栏合并的前提） */
@@ -107,6 +126,8 @@ export interface NovelDraftInboxDetail extends NovelDraftInboxItem {
   originalTitle: string;
   originalWordCount: number;
   originalSha256: string | null;
+  /** Exact server revision of the displayed original; older runtimes may omit it. */
+  originalRevision?: string | null;
   /** 手机编辑时上传的基线正文（空串 = 无基线，三栏合并不可用） */
   baseContent?: string;
   baseTitle?: string;
@@ -128,10 +149,13 @@ export const novelDraftInboxList = (projectId?: string | null, includeResolved =
 export const novelDraftInboxGet = (id: string) =>
   invoke<NovelDraftInboxDetail>("novel_draft_inbox_get", { id });
 
-export const novelDraftInboxApply = (id: string, confirmConflict = false) =>
+export const novelDraftInboxApply = (
+  id: string, confirmConflict = false, expectedOriginalRevision?: string | null,
+) =>
   invoke<NovelDraftInboxApplyResult>("novel_draft_inbox_apply", {
     id,
     confirmConflict,
+    expectedOriginalRevision: expectedOriginalRevision ?? null,
   });
 
 export const novelDraftInboxReject = (id: string, reason?: string, note?: string) =>
@@ -142,11 +166,14 @@ export const novelDraftInboxReject = (id: string, reason?: string, note?: string
   });
 
 /** 三栏合并确认后把合并稿写入原稿：记录标记「已套用（合并）」。 */
-export const novelDraftInboxApplyMerged = (id: string, title: string, content: string) =>
+export const novelDraftInboxApplyMerged = (
+  id: string, title: string, content: string, expectedOriginalRevision?: string | null,
+) =>
   invoke<NovelDraftInboxApplyResult>("novel_draft_inbox_apply_merged", {
     id,
     title,
     content,
+    expectedOriginalRevision: expectedOriginalRevision ?? null,
   });
 
 // ── 手机设定快照 / 审校意见（E、G：电脑端只读打包，手机只读 pull） ─────────────
@@ -324,6 +351,8 @@ export interface NovelDailyGoalState {
   achieved: boolean;
   remaining: number | null;
   updatedAt: number | null;
+  /** Snapshot publication is not an acknowledgment from a phone. */
+  snapshotPublication?: "pending" | "published" | "unavailable" | "unknown";
 }
 
 export function novelHandoffGet(projectId: string): Promise<NovelHandoffState> {

@@ -54,6 +54,14 @@ vi.mock("../collab/VisualViewer", () => ({
   },
 }));
 
+vi.mock("../../workbench/creative/development/TaskExecutionButton", () => ({
+  TaskExecutionButton: ({ workspaceProjectId, taskId, readOnly }: { workspaceProjectId: string; taskId: string; readOnly: boolean }) =>
+    <button type="button">执行交接 {workspaceProjectId}/{taskId}/{String(readOnly)}</button>,
+}));
+vi.mock("./ScreenshotIssueFlow", () => ({
+  default: ({ source, onClose }: { source: VisualDocument; onClose: () => void }) =>
+    <><span>待关联截图：{source.id} · {source.revision}</span><button onClick={onClose}>关闭截图反馈</button></>,
+}));
 import VisualWorkbenchPanel from "./VisualWorkbenchPanel";
 import { formatTime, linkStatusLabel } from "./visual-workbench-model";
 
@@ -120,6 +128,42 @@ describe("VisualWorkbenchPanel · 工作空间入口", () => {
     expect(formatTime("")).toBe("—");
     expect(linkStatusLabel("planning_feature", "future_state")).toBe("future_state");
     expect(linkStatusLabel("workspace_item", "todo")).toBe("待办");
+  });
+
+  it("截图已关联任务才提供现有执行交接入口，错误范围不提供入口", async () => {
+    const canvas = { ...doc("D1", "截图标注"), kind: "bug_annotation" as const };
+    bridge.collabVisualScope.mockResolvedValue(scope("B"));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [canvas], total: 1 });
+    bridge.collabVisualWorkspaceGet.mockResolvedValue(canvas);
+    const taskLink: VisualLink = { ...link("L1", "D1"), targetKind: "task", targetId: "T1", relation: "evidence_for",
+      target: { id: "T1", kind: "task", name: "修复问题", status: "pending" } };
+    bridge.collabVisualLinks.mockResolvedValue([taskLink,
+      { ...taskLink, id: "L2", workspaceProjectId: "other", targetId: "T2", target: { ...taskLink.target!, id: "T2" } },
+      { ...taskLink, id: "L3", relation: "related", targetId: "T3", target: { ...taskLink.target!, id: "T3" } }]);
+    render(<VisualWorkbenchPanel workspaceProjectId="A" />);
+    fireEvent.click(await screen.findByRole("button", { name: /截图标注/ }));
+    expect(await screen.findByRole("button", { name: "执行交接 A/T1/false" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /执行交接 .*T[23]/ })).toBeNull();
+  });
+
+  it("截图 Bug 入口先完成编辑保护并读取精确已保存修订", async () => {
+    const canvas = { ...doc("D1", "截图标注"), kind: "bug_annotation" as const };
+    bridge.collabVisualScope.mockResolvedValue(scope("B"));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [canvas], total: 1 });
+    bridge.collabVisualWorkspaceGet.mockResolvedValue(canvas);
+    render(<VisualWorkbenchPanel workspaceProjectId="A" />);
+    fireEvent.click(await screen.findByRole("button", { name: /截图标注/ }));
+    await screen.findByTestId("visual-viewer");
+    const create = await screen.findByRole("button", { name: "新建 Bug 并关联截图" });
+    editorLeaveGuard.mockResolvedValueOnce({ proceed: false });
+    fireEvent.click(create);
+    await waitFor(() => expect(editorLeaveGuard).toHaveBeenCalledWith("保存标注并创建 Bug"));
+    expect(screen.queryByText(/待关联截图/)).toBeNull();
+    editorLeaveGuard.mockResolvedValueOnce({ proceed: true, document: { ...canvas, revision: 4 } });
+    bridge.collabVisualWorkspaceGet.mockResolvedValue({ ...canvas, revision: 4 });
+    const retry = await screen.findByRole("button", { name: "新建 Bug 并关联截图" });
+    fireEvent.click(retry);
+    expect(await screen.findByText("待关联截图：D1 · 4")).toBeTruthy();
   });
 
   it("列表收起时直接打开已有画布，只有一个新建入口", async () => {

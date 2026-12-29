@@ -365,9 +365,15 @@ python .agents/skills/taskdock-acceptance/scripts/validate_evidence.py --repo . 
 
 - 任务级产物统一放 `tmp/acceptance/<task-name>/`（短横线英文，一任务一目录）；调试/实验分别用
   `tmp/debug/<task-name>/`、`tmp/experiments/<task-name>/`；`tmp/` 已被 `.gitignore` 忽略。
-- 任务报告写 `tmp/acceptance/<task-name>/report.md`，须含：范围/依据；问题现象、根因、影响与证据；
+- 局部低风险检查可直接简报环境、结果、关键证据和限制。复杂任务或要求留档时，任务报告写 `tmp/acceptance/<task-name>/report.md`，须含：范围/依据；问题现象、根因、影响与证据；
   修改位置；命令、工作目录、时间、退出码与证据路径；已验/未验及原因；风险与结论。
   证据与分级按本文 §6–8，Dev/Release 结论绑定各自运行版本，不混用。
+
+**报告与集成状态分别记录。** Dev 和 Release 均使用四态展示与对应机器标签，混合任务按版本分开报告。
+Dev 不推进集成状态。Release 仅在获授权且满足 [集成构建条件](INTEGRATION_BUILD.md) 时，针对指定任务及 buildId，
+将已证实通过记为 `pass`、已证实不通过记为 `fail` 并附失败现象。部分通过或证据不足保持原状态，不自动折算。
+单项证据清单中的执行状态仅描述该次观察。
+
 - 长期证据归档到 `docs/screenshots/`、`docs/performance/results/`、`docs/clipboard/evidence/`，
   并更新对应索引；新增文件带日期，不覆盖历史验收资料。
 - 推翻历史结论时保留旧文件，新增带日期的更正记录。

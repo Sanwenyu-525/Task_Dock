@@ -327,6 +327,49 @@ fn development_risk_probe_preserves_sha256_head_on_branch_and_detached() {
 }
 
 #[test]
+fn task_evidence_rejects_mismatched_handoffs_and_acceptance_before_writing() {
+    use task_dock_lib::commands::{dev_workbench as dev, development_workspace as dws};
+    let db = setup();
+    seed(&db);
+    let pack = dev::dev_handoff_save_impl(
+        &db,
+        Some("t1".into()),
+        "预览交接".into(),
+        "核对预览功能".into(),
+        None,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    let save = |task: &str, handoff: bool, record: bool| {
+        dws::dws_task_link_save_impl(
+            &db,
+            "a",
+            Some(task.into()),
+            None,
+            handoff.then(|| pack.id.clone()),
+            None,
+            record.then(|| "manual-record".into()),
+            None,
+        )
+    };
+    for (handoff, record) in [(true, false), (false, true)] {
+        assert!(matches!(
+            save("t2", handoff, record),
+            Err(AppError::NotFound(_))
+        ));
+    }
+    assert!(dws::dws_task_link_list_impl(&db, "a", Some("t2".into()))
+        .unwrap()
+        .is_empty());
+    let link = save("t1", true, true).unwrap();
+    let handoff = dws::dws_task_handoff_impl(&db, "a", "t1").unwrap();
+    assert!(handoff.links.iter().any(|row| row.id == link.id));
+    assert_eq!(handoff.latest_acceptance_verdict.as_deref(), Some("pass"));
+}
+
+#[test]
 fn explicit_build_repo_remains_bound_when_project_default_changes() {
     use std::{fs, path::PathBuf};
     use task_dock_lib::commands::development_workspace::dws_task_link_save_impl;
@@ -690,4 +733,294 @@ fn stale_manifest_requires_refresh_and_published_snapshot_survives_hard_delete()
     let release = releases::read(&db, "a").unwrap().releases.remove(0);
     assert!(release.items[0].trace.iter().any(|r| r.id == "i1"));
     assert!(release.items[2].detail.contains("updated record"));
+}
+
+
+// One isolated UUID attachment directory, no recursive delete. Integration
+// execution must use its dedicated TASK_DOCK_DATA_DIR, as other file fixtures do.
+struct RequiredReleaseEvidenceFixture {
+    directory: std::path::PathBuf,
+    file: std::path::PathBuf,
+}
+impl RequiredReleaseEvidenceFixture {
+    fn new(name: &str, bytes: &[u8]) -> Self {
+        let directory = task_dock_lib::collab::util::collab_evidence_root()
+            .join(format!("taskdock-required-release-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(directory.parent().unwrap()).unwrap();
+        std::fs::create_dir(&directory).unwrap();
+        let file = directory.join(name);
+        std::fs::write(&file, bytes).unwrap();
+        Self { directory, file }
+    }
+
+    fn insert(&self, db: &Db, mime: &str, bytes: &[u8]) {
+        db.with_transaction(|c| {
+            c.execute(
+                "INSERT INTO collab_evidence(id,project_id,workspace_project_id,subject_kind,subject_id,kind,title,path,sha256,size_bytes,mime,created_at)
+                 VALUES('required-release-proof','current','a','issue','i1','log','真实入库验收证据',?1,?2,?3,?4,'2026-12-05')",
+                rusqlite::params![
+                    self.file.to_str().unwrap(),
+                    task_dock_lib::collab::util::sha256_bytes(bytes),
+                    bytes.len() as i64,
+                    mime
+                ],
+            )?;
+            Ok(())
+        }).unwrap();
+    }
+}
+impl Drop for RequiredReleaseEvidenceFixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+        let _ = std::fs::remove_dir(&self.directory);
+    }
+}
+
+fn accept_release_collab(db: &Db) -> String {
+    let mut input = review(db);
+    for row in input["results"].as_array_mut().unwrap() {
+        row["evidenceKind"] = json!("collab");
+        row["evidenceId"] = json!("required-release-proof");
+    }
+    accept(db, input).unwrap()
+}
+
+fn complete_release_feature(db: &Db) {
+    use task_dock_lib::commands::planning::update_feature_impl;
+    let complete = update_feature_impl(
+        db,
+        "f1".into(),
+        serde_json::from_value(json!({"status":"completed","expected_revision":1})).unwrap(),
+    ).unwrap();
+    assert_eq!(complete.status, "completed");
+    let q = quality::read(db, "a", "f1").unwrap();
+    assert!(!q.requires_artifact);
+    assert!(q.history[0].current);
+}
+
+fn completed_release_fixture(db: &Db) {
+    seed(db);
+    db.with_transaction(|c| {
+        c.execute("UPDATE tasks SET status='completed' WHERE id='t1'", [])?;
+        Ok(())
+    }).unwrap();
+}
+
+fn release_write_state(db: &Db, id: &str) -> (String, i64, i64, i64) {
+    db.with_read(|c| Ok(c.query_row(
+        "SELECT status,revision,
+         (SELECT COUNT(*) FROM development_release_events WHERE release_id=?1),
+         (SELECT COUNT(*) FROM development_lifecycle_operations WHERE workspace_project_id='a' AND action='release')
+         FROM development_releases WHERE id=?1 AND workspace_project_id='a'",
+        [id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
+    )?)).unwrap()
+}
+
+fn required_release_proof_scenario(replace: bool) {
+    let db = setup();
+    completed_release_fixture(&db);
+    let bytes = b"actual verified release proof\n";
+    let fixture = RequiredReleaseEvidenceFixture::new("required.md", bytes);
+    fixture.insert(&db, "text/markdown", bytes);
+    let review_id = accept_release_collab(&db);
+    complete_release_feature(&db);
+    assert_eq!(quality::read(&db, "a", "f1").unwrap().history[0].id, review_id);
+    let id = write(&db, "a", draft()).unwrap();
+    let initial = release_write_state(&db, &id);
+    assert_eq!((initial.0.as_str(),initial.1,initial.2), ("draft",1,0));
+
+    if replace {
+        // Same path, exactly equal byte length, different bytes / SHA.
+        std::fs::write(&fixture.file, vec![b'X'; bytes.len()]).unwrap();
+    } else {
+        std::fs::remove_file(&fixture.file).unwrap();
+        let q = quality::read(&db, "a", "f1").unwrap();
+        let required = q.evidence.iter().find(|row| row.id == "required-release-proof").unwrap();
+        assert!(!required.available, "real quality evidence inspection sees the missing file");
+    }
+    let actual = task_dock_lib::development_lifecycle::evidence_detail::read(
+        &db, &serde_json::from_value(json!({"workspaceProjectId":"a","kind":"collab","id":"required-release-proof"})).unwrap()
+    ).unwrap();
+    assert!(!actual.available);
+    if replace {
+        assert!(actual.unavailable_reason.unwrap().contains("SHA-256"));
+    }
+    // RED on old production: database-only availability inside completed release
+    // gate accepts the historical review, despite the real chosen file being unavailable.
+    let original = publish(&id, 1);
+    let rejected = write(&db, "a", original.clone());
+    assert!(matches!(&rejected, Err(AppError::Conflict(_))), "required evidence not usable: {rejected:?}");
+    assert_eq!(release_write_state(&db,&id), initial, "no event, revision or receipt on rejected publication");
+
+    // Restored exact bytes: valid new publication with the original operation key.
+    std::fs::write(&fixture.file, bytes).unwrap();
+    assert_eq!(write(&db,"a",original.clone()).unwrap(), id);
+    let published = release_write_state(&db, &id);
+    assert_eq!((published.0.as_str(),published.1,published.2,published.3),
+        ("published",2,1,initial.3+1));
+
+    // Existing committed fact remains historical, exact replay does not add event
+    // or attempt to "undo" it because the file later disappears.
+    std::fs::remove_file(&fixture.file).unwrap();
+    assert_eq!(write(&db,"a",original).unwrap(), id);
+    assert_eq!(release_write_state(&db,&id), published);
+    let saved = releases::read_page(&db,"a",Some(&id),None).unwrap();
+    assert_eq!(saved.releases[0].status,"published");
+    assert_eq!(saved.releases[0].events.len(),1);
+}
+
+#[test]
+fn completed_release_rejects_missing_required_collab_evidence_then_restores_exact_publication() {
+    required_release_proof_scenario(false);
+}
+
+#[test]
+fn completed_release_rejects_equal_size_replaced_required_collab_evidence() {
+    required_release_proof_scenario(true);
+}
+
+#[test]
+fn completed_release_does_not_require_optional_or_older_collab_evidence() {
+    let db = setup();
+    completed_release_fixture(&db);
+    let bytes = b"older required evidence\n";
+    let fixture = RequiredReleaseEvidenceFixture::new("older.md", bytes);
+    fixture.insert(&db, "text/markdown", bytes);
+    let older = accept_release_collab(&db);
+    let mut latest = review(&db);
+    latest["operationId"] = json!("review-latest-manual");
+    let current = accept(&db, latest).unwrap();
+    assert_ne!(older,current);
+    complete_release_feature(&db);
+    let id = write(&db,"a",draft()).unwrap();
+    std::fs::remove_file(&fixture.file).unwrap();
+    let q = quality::read(&db,"a","f1").unwrap();
+    assert_eq!(q.history[0].id,current);
+    assert!(q.history[0].current);
+    assert!(q.history.iter().any(|review| review.id == older));
+    assert!(q.evidence.iter().any(|row| row.id == "required-release-proof" && !row.available));
+    assert_eq!(write(&db,"a",publish(&id,1)).unwrap(),id);
+    assert_eq!(release_write_state(&db,&id).0,"published");
+}
+
+#[test]
+fn completed_release_verifies_non_previewable_required_attachment_without_rejecting_its_mime() {
+    let db = setup();
+    completed_release_fixture(&db);
+    // Valid empty ZIP EOCD. A zip is whitelisted at attachment import but not
+    // a supported inline preview. Release verifies bytes, not previewability.
+    let bytes = b"PK\x05\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+    // Windows attachment sanitization allows 80 Unicode characters plus
+    // the digest prefix. This filename fits UTF-16 component length, though
+    // its UTF-8 byte count exceeds the artifact-specific 255-byte policy.
+    let name = if cfg!(windows) {
+        format!("abcdef123456-{}.zip", "🧪".repeat(70))
+    } else {
+        "required.zip".to_owned()
+    };
+    let fixture = RequiredReleaseEvidenceFixture::new(&name,bytes);
+    fixture.insert(&db,"application/zip",bytes);
+    let detail = task_dock_lib::development_lifecycle::evidence_detail::read(
+        &db,&serde_json::from_value(json!({"workspaceProjectId":"a","kind":"collab","id":"required-release-proof"})).unwrap()
+    ).unwrap();
+    assert!(!detail.available);
+    assert!(detail.unavailable_reason.unwrap().contains("暂不支持正文预览"));
+    accept_release_collab(&db);
+    complete_release_feature(&db);
+    let id = write(&db,"a",draft()).unwrap();
+    assert_eq!(write(&db,"a",publish(&id,1)).unwrap(),id);
+    assert_eq!(release_write_state(&db,&id).0,"published");
+}
+
+fn feedback_receipt_counts(db: &Db, id: &str) -> (i64, i64, i64, i64) {
+    db.with_read(|conn| Ok(conn.query_row(
+        "SELECT (SELECT revision FROM development_releases WHERE id=?1),
+                (SELECT count(*) FROM development_release_retros WHERE release_id=?1),
+                (SELECT count(*) FROM collab_issues),
+                (SELECT count(*) FROM development_lifecycle_operations)",
+        [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?)).unwrap()
+}
+
+fn read_original_feedback_receipt(
+    db: &Db, actor: &task_dock_lib::collab::actor::Actor, root: &str, original: Value,
+) -> AppResult<Value> {
+    Ok(serde_json::to_value(releases::read_feedback_receipt(
+        db, actor, root, &serde_json::from_value(original).unwrap(),
+    )?)?)
+}
+
+#[test]
+fn release_feedback_receipt_exact_archived_and_deleted_issue_is_read_only() {
+    use task_dock_lib::collab::actor::Actor;
+    let db = setup();
+    seed(&db);
+    accept(&db, review(&db)).unwrap();
+    let id = write(&db, "a", draft()).unwrap();
+    write(&db, "a", publish(&id, 1)).unwrap();
+    let original = feedback(&id, 2);
+    let mut reader = Actor::ui();
+    reader.can_write = false;
+    let initial = feedback_receipt_counts(&db, &id);
+    assert_eq!(read_original_feedback_receipt(&db, &reader, "a", original.clone()).unwrap(), json!({"state":"notObserved"}));
+    assert_eq!(feedback_receipt_counts(&db, &id), initial);
+    let issue = write(&db, "a", original.clone()).unwrap();
+    assert_eq!(write(&db, "a", original.clone()).unwrap(), issue);
+    let saved = feedback_receipt_counts(&db, &id);
+    assert_eq!(saved, (initial.0 + 1, initial.1 + 1, initial.2 + 1, initial.3 + 1));
+    let receipt = json!({"state":"committed","historicalReceipt":{"issueId":issue}});
+    db.with_transaction(|c| {
+        c.execute("UPDATE planning_projects SET archived=1 WHERE id='current'", [])?;
+        c.execute("UPDATE workspace_projects SET status='archived' WHERE id='a'", [])?;
+        Ok(())
+    }).unwrap();
+    assert!(write(&db, "a", original.clone()).is_err());
+    assert_eq!(read_original_feedback_receipt(&db, &reader, "a", original.clone()).unwrap(), receipt);
+    assert_eq!(feedback_receipt_counts(&db, &id), saved);
+    db.with_transaction(|c| Ok(c.execute("DELETE FROM collab_issues WHERE id=?1", [issue.as_str()])?)).unwrap();
+    let after_delete = feedback_receipt_counts(&db, &id);
+    assert_eq!(read_original_feedback_receipt(&db, &reader, "a", original).unwrap(), receipt);
+    assert_eq!(feedback_receipt_counts(&db, &id), after_delete);
+}
+
+#[test]
+fn release_feedback_receipt_actor_scope_digest_and_unseen_revision_are_not_guessed() {
+    use task_dock_lib::collab::actor::Actor;
+    let db = setup();
+    seed(&db);
+    accept(&db, review(&db)).unwrap();
+    let id = write(&db, "a", draft()).unwrap();
+    write(&db, "a", publish(&id, 1)).unwrap();
+    let original = feedback(&id, 2);
+    let actor = Actor::ui();
+    let created = write(&db, "a", original.clone()).unwrap();
+    let stable = feedback_receipt_counts(&db, &id);
+    for (key, value) in [
+        ("expectedRevision", json!(3)), ("releaseId", json!("another")),
+        ("planningProjectId", json!("old")), ("problem", json!("新问题")),
+        ("cause", json!("新原因")), ("issueKind", json!("bug")),
+    ] {
+        let mut changed = original.clone();
+        changed[key] = value;
+        assert!(matches!(read_original_feedback_receipt(&db, &actor, "a", changed), Err(AppError::Conflict(_))));
+    }
+    assert_eq!(read_original_feedback_receipt(&db, &actor, "b", original.clone()).unwrap(), json!({"state":"notObserved"}));
+    let mut denied = actor.clone();
+    denied.can_read = false;
+    assert!(read_original_feedback_receipt(&db, &denied, "a", original.clone()).is_err());
+    assert_eq!(read_original_feedback_receipt(&db, &Actor::system(), "a", original.clone()).unwrap(), json!({"state":"notObserved"}));
+    let mut never_seen = original.clone();
+    never_seen["operationId"] = json!("r21-never-seen");
+    assert_eq!(read_original_feedback_receipt(&db, &actor, "a", never_seen.clone()).unwrap(), json!({"state":"notObserved"}));
+    assert!(matches!(write(&db, "a", never_seen.clone()), Err(AppError::Conflict(_))));
+    assert_eq!(read_original_feedback_receipt(&db, &actor, "a", never_seen).unwrap(), json!({"state":"notObserved"}));
+    assert_eq!(feedback_receipt_counts(&db, &id), stable);
+    // New operation at the current revision is a distinct explicit user
+    // decision, not a text-based deduplication heuristic.
+    let mut explicit = original.clone();
+    explicit["operationId"] = json!("r21-explicit-new-intent");
+    explicit["expectedRevision"] = json!(3);
+    let second = write(&db, "a", explicit.clone()).unwrap();
+    assert_ne!(created, second);
+    assert_eq!(read_original_feedback_receipt(&db, &actor, "a", original).unwrap()["historicalReceipt"]["issueId"], created);
+    assert_eq!(read_original_feedback_receipt(&db, &actor, "a", explicit).unwrap()["historicalReceipt"]["issueId"], second);
 }

@@ -66,6 +66,8 @@ pub(crate) struct ServerCtx {
     pub(crate) db: Arc<Db>,
     pub(crate) state: MobileSyncState,
     pub(crate) request_sem: Arc<Semaphore>,
+    pub(crate) change_notifier: Arc<crate::mobile_sync::change_notifier::ChangeNotifier>,
+    pub(crate) notification_slots: notification_routes::NotificationSlots,
     /// TLS-only 身份：所有连接必须先过这一关，没有明文路径。
     pub(crate) tls: TlsIdentity,
     /// 按设备会话关联的链路 ID：同一设备一次同步周期内的分页 pull / push /
@@ -74,6 +76,8 @@ pub(crate) struct ServerCtx {
     pub(crate) trace_sessions: Arc<Mutex<HashMap<String, String>>>,
     /// 手机投屏状态：仅用于签发票据（帧流在独立端口，见 `mobile_sync::cast`）。
     pub(crate) cast: CastState,
+    /// 手机被控状态：会话请求/票据/取消路由与投屏监听共用（见 `mobile_sync::control`）。
+    pub(crate) control: crate::mobile_sync::control::ControlState,
     /// 远程动作状态：白名单动作的提交与查询（见 `mobile_sync::remote_actions`）。
     pub(crate) actions: crate::mobile_sync::remote_actions::RemoteActions,
 }
@@ -83,6 +87,7 @@ const MAX_TRACE_SESSIONS: usize = 32;
 
 mod auth;
 mod cast_routes;
+mod control_routes;
 mod action_routes;
 mod catalog_routes;
 mod file_handlers;
@@ -95,6 +100,8 @@ mod file_routes;
 ///
 /// 显式传参：返回值随 pull/push 参数与诊断事件携带，跨 `.await` 不依赖线程局部上下文。
 mod http;
+mod novel_receipt_routes;
+mod notification_routes;
 mod pairing;
 mod router;
 mod serve;
@@ -102,11 +109,13 @@ mod sync;
 
 pub use auth::*;
 pub use cast_routes::*;
+pub use control_routes::*;
 pub use action_routes::*;
 pub use catalog_routes::*;
 pub use file_handlers::*;
 pub use file_routes::*;
 pub use http::*;
+pub use novel_receipt_routes::*;
 pub use pairing::*;
 pub use router::*;
 pub use serve::*;

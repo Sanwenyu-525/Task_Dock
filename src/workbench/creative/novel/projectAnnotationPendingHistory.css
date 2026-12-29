@@ -1,0 +1,36 @@
+.novel-rev-pending-history {
+  min-inline-size: 0;
+}
+.novel-rev-pending-history-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  min-inline-size: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.novel-rev-pending-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.novel-rev-pending-history-scroll {
+  block-size: min(34vh, 18rem);
+  overflow: auto;
+  min-inline-size: 0;
+  overscroll-behavior: contain;
+}
+.novel-rev-pending-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.novel-rev-pending-history-list .ui-inline-toggle {
+  inline-size: 100%;
+}

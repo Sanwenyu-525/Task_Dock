@@ -119,12 +119,12 @@ describe("注册表元数据", () => {
     }
   });
 
-  it("小说入口（只读）：默认隐藏、可用、落到 novels 路由，图标为 book-open", () => {
+  it("小说入口（只读）：默认隐藏、可用、落到 novels 路由，图标为 book-text", () => {
     const novel = entryById("novel");
     expect(novel, "小说入口缺失").toBeDefined();
     expect(novel?.label).toBe("小说");
-    expect(novel?.icon).toBe("book-open");
-    expect(ICONS["book-open"], "book-open 不在 iconMap.json").toBeDefined();
+    expect(novel?.icon).toBe("book-text");
+    expect(ICONS["book-text"], "book-text 不在 iconMap.json").toBe("book-text");
     expect(isEntryAvailable(novel)).toBe(true);
     expect(novel?.launch).toEqual({ kind: "route", route: "novels" });
     expect(novel?.defaultVisible).toBe(false);

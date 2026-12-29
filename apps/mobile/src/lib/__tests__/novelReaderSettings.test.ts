@@ -73,3 +73,12 @@ describe("normalizeNovelReaderSettings", () => {
     expect(isDefaultNovelReaderSettings(normalizeNovelReaderSettings({ fontFamily: "kai" }))).toBe(false);
   });
 });
+it("翻页方式持久化规范化，旧设置/未知值默认连续滚动，选择翻页方式后不是默认设置",()=>{
+  expect(normalizeNovelReaderSettings({fontSize:20}).pageMode).toBe("scroll");
+  expect(normalizeNovelReaderSettings({pageMode:"unknown"}).pageMode).toBe("scroll");
+  for(const pageMode of ["slide","instant","curl"]){
+    const normalized=normalizeNovelReaderSettings({pageMode});
+    expect(normalized.pageMode).toBe(pageMode);
+    expect(isDefaultNovelReaderSettings(normalized)).toBe(false);
+  }
+});

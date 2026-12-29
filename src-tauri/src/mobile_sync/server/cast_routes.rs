@@ -34,11 +34,11 @@ pub(crate) async fn handle_cast_ticket(
             "投屏端口不可用（端口号越界）",
         );
     };
-    if ctx.cast.has_session() {
+    if ctx.cast.has_session() || ctx.control.is_busy() {
         return api_error(
             StatusCode::CONFLICT,
             "cast_busy",
-            "已有投屏会话在进行，请先在电脑上停止",
+            "已有投屏或受控会话在进行，请先停止",
         );
     }
     let (ticket, expires_in) = ctx.cast.issue_ticket(&device.id, &device.name);

@@ -47,49 +47,180 @@ const QUIT_VERIFY_TIMEOUT: Duration = Duration::from_millis(3000);
 
 // ── Windows 实现 ────────────────────────────────────────────
 
+// Legacy consumers retain already collected windows even if Win32 interrupts
+// enumeration. A Dock click must instead reject an incomplete snapshot: an
+// empty/partial list is not proof that the target has no running window.
+#[cfg(any(windows, test))]
+struct WindowEnumeration {
+    windows: Vec<WindowInfo>,
+    complete: bool,
+}
+
+#[cfg(any(windows, test))]
+impl WindowEnumeration {
+    fn collect(
+        enumerate: impl FnOnce(&mut Vec<WindowInfo>) -> bool,
+        mut resolve_exe: impl FnMut(u32) -> Option<String>,
+    ) -> Self {
+        let mut windows = Vec::new();
+        let complete = enumerate(&mut windows);
+        for window in &mut windows {
+            window.exe_path = resolve_exe(window.pid);
+        }
+        Self { windows, complete }
+    }
+
+    fn into_legacy(self) -> Vec<WindowInfo> {
+        self.windows
+    }
+
+    fn into_checked(self) -> Result<Vec<WindowInfo>, String> {
+        if self.complete {
+            Ok(self.windows)
+        } else {
+            Err("无法确认当前任务栏窗口列表，未启动新实例".into())
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct NativeCloseIdentity {
+    hwnd: isize,
+    pid: u32,
+    thread: u32,
+    process_created: u64,
+    class_name: String,
+    exe_path: String,
+}
+
+/// One exact native observation kept with the selected row. Never serialized.
+#[derive(Debug, Clone)]
+pub(crate) struct CloseCandidate {
+    pub(crate) window: WindowInfo,
+    identity: NativeCloseIdentity,
+}
+
+impl CloseCandidate {
+    /// Stable, domain-separated digest of the exact native capture. This is an
+    /// identity check, not authentication; callers still enforce webview scope.
+    pub(crate) fn token(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let identity = &self.identity;
+        let mut hash = Sha256::new();
+        hash.update(b"task-dock/framed-window/v1");
+        hash.update((identity.hwnd as i64).to_le_bytes());
+        hash.update(identity.pid.to_le_bytes());
+        hash.update(identity.thread.to_le_bytes());
+        hash.update(identity.process_created.to_le_bytes());
+        for text in [&identity.class_name, &identity.exe_path] {
+            hash.update((text.len() as u64).to_le_bytes());
+            hash.update(text.as_bytes());
+        }
+        format!("{:x}", hash.finalize())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn close_candidate_token_is_stable_and_binds_every_identity_field() {
+    let identity = NativeCloseIdentity { hwnd: 123, pid: 17, thread: 19, process_created: 23,
+        class_name: "Window".into(), exe_path: "app.exe".into() };
+    let row = WindowInfo { hwnd: 123, pid: 17, title: "title".into(),
+        class_name: "Window".into(), is_minimized: false, exe_path: Some("app.exe".into()) };
+    let token = |identity| CloseCandidate { window: row.clone(), identity }.token();
+    let expected = token(identity.clone());
+    assert_eq!(expected.len(), 64);
+    assert_eq!(token(identity.clone()), expected);
+    for changed in [
+        NativeCloseIdentity { hwnd: 124, ..identity.clone() },
+        NativeCloseIdentity { pid: 18, ..identity.clone() },
+        NativeCloseIdentity { thread: 20, ..identity.clone() },
+        NativeCloseIdentity { process_created: 24, ..identity.clone() },
+        NativeCloseIdentity { class_name: "Other".into(), ..identity.clone() },
+        NativeCloseIdentity { exe_path: "other.exe".into(), ..identity.clone() },
+    ] { assert_ne!(token(changed), expected); }
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum CloseObservation { Absent, Unknown, Present { identity: NativeCloseIdentity, visible: bool } }
+
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CloseProgress { Waiting, Closed, Unconfirmed }
+
+#[cfg(any(windows, test))]
+fn begin_close(expected: &NativeCloseIdentity, observation: CloseObservation, post: impl FnOnce() -> bool) -> CloseProgress {
+    if matches!(observation, CloseObservation::Present { identity, visible: true } if identity == *expected)
+        && post()
+    { CloseProgress::Waiting } else { CloseProgress::Unconfirmed }
+}
+
+#[cfg(any(windows, test))]
+fn verify_close(expected: &NativeCloseIdentity, observation: CloseObservation) -> CloseProgress {
+    match observation {
+        CloseObservation::Absent => CloseProgress::Closed,
+        CloseObservation::Present { identity, visible } if identity == *expected => {
+            if visible { CloseProgress::Waiting } else { CloseProgress::Closed }
+        }
+        _ => CloseProgress::Unconfirmed,
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM};
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
     use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,
     };
     use windows_sys::Win32::System::Threading::{
-        AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+        AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess, QueryFullProcessImageNameW,
         PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongW,
         GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
-        IsWindowVisible, SetForegroundWindow, ShowWindowAsync, GWL_EXSTYLE, SW_RESTORE,
+        IsWindowVisible, SetForegroundWindow, ShowWindowAsync, GWL_EXSTYLE, SW_MINIMIZE, SW_RESTORE,
         WS_EX_TOOLWINDOW,
     };
 
+    fn enumerate_snapshot() -> WindowEnumeration {
+        WindowEnumeration::collect(
+            |out| unsafe {
+                let lparam = out as *mut Vec<WindowInfo> as LPARAM;
+                EnumWindows(Some(enum_proc), lparam) != 0
+            },
+            exe_path_of_pid,
+        )
+    }
+
     pub(super) fn enumerate_now() -> Vec<WindowInfo> {
-        let mut out: Vec<WindowInfo> = Vec::new();
-        let lparam = &mut out as *mut Vec<WindowInfo> as LPARAM;
-        unsafe {
-            EnumWindows(Some(enum_proc), lparam);
-            for w in out.iter_mut() {
-                w.exe_path = exe_path_of_pid(w.pid);
-            }
-        }
-        out
+        enumerate_snapshot().into_legacy()
+    }
+
+    pub(super) fn enumerate_checked() -> Result<Vec<WindowInfo>, String> {
+        enumerate_snapshot().into_checked()
     }
 
     unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> i32 {
         let out = &mut *(lparam as *mut Vec<WindowInfo>);
+        if let Some(row) = read_window_row(hwnd) { out.push(row); }
+        1
+    }
+
+    fn read_window_row(hwnd: HWND) -> Option<WindowInfo> {
         unsafe {
             // 只收可见、有标题、非工具窗口的顶层窗口（浏览器的渲染进程不是
             // 顶层窗口，天然不会被当作独立软件）
             if IsWindowVisible(hwnd) == 0 {
-                return 1; // TRUE 继续枚举
+                return None;
             }
             if GetWindowLongW(hwnd, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW as i32) != 0 {
-                return 1;
+                return None;
             }
             // UWP 挂起窗口被系统「隐身」（cloaked），不算可交互窗口
             let mut cloaked: u32 = 0;
@@ -100,33 +231,32 @@ mod imp {
                 std::mem::size_of::<u32>() as u32,
             );
             if hr == 0 && cloaked != 0 {
-                return 1;
+                return None;
             }
             let len = GetWindowTextLengthW(hwnd);
             if len <= 0 {
-                return 1;
+                return None;
             }
             let mut buf = vec![0u16; (len + 1) as usize];
             let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), len + 1);
             let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
             if title.trim().is_empty() {
-                return 1;
+                return None;
             }
             let mut cls = [0u16; 64];
             let cn = GetClassNameW(hwnd, cls.as_mut_ptr(), 64);
             let class_name = String::from_utf16_lossy(&cls[..cn.max(0) as usize]);
             let mut pid: u32 = 0;
             GetWindowThreadProcessId(hwnd, &mut pid);
-            out.push(WindowInfo {
+            Some(WindowInfo {
                 hwnd: hwnd as isize,
                 pid,
                 title,
                 class_name,
                 is_minimized: IsIconic(hwnd) != 0,
                 exe_path: None,
-            });
+            })
         }
-        1
     }
 
     pub(super) fn exe_path_of_pid(pid: u32) -> Option<String> {
@@ -311,8 +441,11 @@ mod imp {
     /// AttachThreadInput 不注入任何按键。目标窗口可能属于另一个线程（窗口创建在
     /// 消息循环线程），只挂调用线程并不能把前台资格传给目标线程，必须同时挂过去。
     pub(super) fn force_foreground(h: HWND) -> bool {
+        force_foreground_checked(h, || true)
+    }
+    fn force_foreground_checked(h: HWND, valid: impl Fn() -> bool) -> bool {
         unsafe {
-            if IsWindow(h) == 0 {
+            if IsWindow(h) == 0 || !valid() {
                 return false;
             }
             let fg = GetForegroundWindow();
@@ -337,8 +470,10 @@ mod imp {
             {
                 attached_target = AttachThreadInput(target_thread, fg_thread, 1) != 0;
             }
-            BringWindowToTop(h);
-            let ok = SetForegroundWindow(h);
+            let ok = if valid() {
+                BringWindowToTop(h);
+                if valid() { SetForegroundWindow(h) } else { 0 }
+            } else { 0 };
             if attached_target {
                 AttachThreadInput(target_thread, fg_thread, 0);
             }
@@ -436,48 +571,224 @@ mod imp {
         }
     }
 
-    pub(super) fn close_windows_impl(windows: &[WindowInfo]) -> Vec<CloseWindowOutcome> {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            IsWindowVisible, PostMessageW, WM_CLOSE,
-        };
-        let mut posted: Vec<isize> = Vec::new();
-        for w in windows {
-            let h = w.hwnd as HWND;
-            unsafe {
-                // 动作前重新核对句柄（枚举到执行之间窗口可能已被用户关掉）
-                if IsWindow(h) == 0 {
-                    continue;
+    fn focus_window_guarded(hwnd: isize, valid: impl Fn() -> bool) -> Result<FocusOutcome, FocusError> {
+        let h = hwnd as HWND;
+        if !valid() { return Err(FocusError::WindowVanished); }
+        unsafe {
+            if IsIconic(h) != 0 {
+                if !valid() { return Err(FocusError::WindowVanished); }
+                if ShowWindowAsync(h, SW_RESTORE) == 0 { return Err(FocusError::RestoreFailed); }
+                let deadline = Instant::now() + RESTORE_TIMEOUT;
+                while Instant::now() < deadline {
+                    if !valid() { return Err(FocusError::WindowVanished); }
+                    if IsIconic(h) == 0 { break; }
+                    std::thread::sleep(Duration::from_millis(100));
                 }
-                PostMessageW(h, WM_CLOSE, 0, 0);
+                if !valid() { return Err(FocusError::WindowVanished); }
+                if IsIconic(h) != 0 { return Err(FocusError::RestoreFailed); }
             }
-            posted.push(w.hwnd);
+            if !valid() { return Err(FocusError::WindowVanished); }
+            if SetForegroundWindow(h) == 0 && !force_foreground_checked(h, &valid) {
+                return Err(FocusError::ForegroundDenied);
+            }
+            let deadline = Instant::now() + FOCUS_VERIFY_TIMEOUT;
+            loop {
+                if !valid() { return Err(FocusError::WindowVanished); }
+                if GetForegroundWindow() == h { return Ok(FocusOutcome::Confirmed); }
+                if Instant::now() >= deadline { return Ok(FocusOutcome::Unverified); }
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
-        // 有界轮询核实：WM_CLOSE 异步，应用可能在弹保存确认；超时后仍在的
-        // 窗口如实标 closed=false，不重试不强杀。
-        //
-        // 「关闭成功」有两类结果：句柄消失（普通窗口），或窗口从可见变为不可见
-        // （托盘驻留类应用把「关闭」实现为隐藏到托盘，句柄仍然存在）。后者在
-        // 用户视角窗口已经关闭；只按 IsWindow 判存活会把成功的关闭误报成
-        // 「还有窗口未关闭」，并把「运行中」快捷区一直留在「有窗口」状态。
+    }
+
+    // A fresh WindowInfo is held only for this one action. Recheck native PID,
+    // class, and exact image identity at each action/readback boundary, not a
+    // cached HWND or a UI active flag. HWND reuse cannot be made atomic by
+    // Win32 path/handle inspection alone; mismatch remains a failed operation.
+    fn dock_identity_matches(expected: &WindowInfo) -> bool {
+        let h = expected.hwnd as HWND;
+        if expected.pid == 0 || expected.pid == std::process::id()
+            || expected.class_name.is_empty()
+        {
+            return false;
+        }
+        let Some(exe) = expected.exe_path.as_deref().filter(|exe| !exe.is_empty()) else {
+            return false;
+        };
+        unsafe {
+            if IsWindow(h) == 0 || IsWindowVisible(h) == 0 {
+                return false;
+            }
+            let mut pid = 0u32;
+            if GetWindowThreadProcessId(h, &mut pid) == 0 || pid != expected.pid {
+                return false;
+            }
+            let mut class = [0u16; 64];
+            let length = GetClassNameW(h, class.as_mut_ptr(), class.len() as i32);
+            if length <= 0 || String::from_utf16_lossy(&class[..length as usize]) != expected.class_name {
+                return false;
+            }
+            if exe_path_of_pid(pid).as_deref() != Some(exe) {
+                return false;
+            }
+            let mut final_pid = 0u32;
+            GetWindowThreadProcessId(h, &mut final_pid) != 0 && final_pid == expected.pid
+        }
+    }
+
+    pub(super) fn dock_window_click_impl(
+        expected: &WindowInfo,
+        may_minimize: bool,
+    ) -> Result<DockWindowAction, String> {
+        dock_window_click_guarded(expected, may_minimize, || dock_identity_matches(expected))
+    }
+
+    pub(super) fn qualified_dock_window_click_impl(
+        candidate: &CloseCandidate,
+        may_minimize: bool,
+    ) -> Result<DockWindowAction, String> {
+        dock_window_click_guarded(&candidate.window, may_minimize, || {
+            matches!(observe_close_window(candidate.identity.hwnd),
+                CloseObservation::Present { identity, visible: true } if identity == candidate.identity)
+        })
+    }
+
+    fn dock_window_click_guarded(
+        expected: &WindowInfo,
+        may_minimize: bool,
+        valid: impl Fn() -> bool,
+    ) -> Result<DockWindowAction, String> {
+        let h = expected.hwnd as HWND;
+        if !valid() {
+            return Err("应用窗口身份已变化或无法确认".into());
+        }
+        unsafe {
+            if dock_should_minimize(may_minimize, GetForegroundWindow() == h, IsIconic(h) != 0) {
+                if !valid() || GetForegroundWindow() != h {
+                    return Err("当前前台窗口已变化，未请求最小化".into());
+                }
+                if ShowWindowAsync(h, SW_MINIMIZE) == 0 {
+                    return Err("系统拒绝最小化请求".into());
+                }
+                let deadline = Instant::now() + RESTORE_TIMEOUT;
+                loop {
+                    if !valid() {
+                        return Err("已请求最小化，但窗口身份变化，无法确认".into());
+                    }
+                    if IsIconic(h) != 0 {
+                        return Ok(DockWindowAction::Minimized);
+                    }
+                    if Instant::now() >= deadline {
+                        return Err("已请求最小化，但未确认窗口已最小化".into());
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+        }
+        match focus_window_guarded(expected.hwnd, valid) {
+            Ok(FocusOutcome::Confirmed) => Ok(DockWindowAction::Focused),
+            Ok(FocusOutcome::Unverified) => Err("已请求切换窗口，但未确认前台状态".into()),
+            Err(error) => Err(error.reason_cn().into()),
+        }
+    }
+
+    fn observe_close_window(value: isize) -> CloseObservation {
+        let hwnd = value as HWND;
+        unsafe {
+            if IsWindow(hwnd) == 0 { return CloseObservation::Absent; }
+            let mut pid = 0;
+            let thread = GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == 0 || thread == 0 { return CloseObservation::Unknown; }
+            let mut class = [0u16; 256];
+            let length = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
+            if length <= 0 || length as usize >= class.len() - 1 { return CloseObservation::Unknown; }
+            let class_name = String::from_utf16_lossy(&class[..length as usize]);
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() { return CloseObservation::Unknown; }
+            let mut created: FILETIME = std::mem::zeroed();
+            let mut exited: FILETIME = std::mem::zeroed();
+            let mut kernel: FILETIME = std::mem::zeroed();
+            let mut user: FILETIME = std::mem::zeroed();
+            let time_ok = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+            let mut path = [0u16; 1024];
+            let mut size = path.len() as u32;
+            let path_ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, path.as_mut_ptr(), &mut size) != 0;
+            let process_created = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+            let visible = IsWindowVisible(hwnd) != 0;
+            let mut final_class = [0u16; 256];
+            let final_len = GetClassNameW(hwnd, final_class.as_mut_ptr(), final_class.len() as i32);
+            let mut final_pid = 0;
+            let final_thread = GetWindowThreadProcessId(hwnd, &mut final_pid);
+            CloseHandle(process);
+            if !time_ok || !path_ok || process_created == 0 || size == 0 || size as usize > path.len()
+                || final_pid != pid || final_thread != thread || final_len != length
+                || class[..length as usize] != final_class[..length as usize]
+            { return CloseObservation::Unknown; }
+            CloseObservation::Present {
+                identity: NativeCloseIdentity { hwnd: value, pid, thread, process_created, class_name,
+                    exe_path: String::from_utf16_lossy(&path[..size as usize]).to_ascii_lowercase() },
+                visible,
+            }
+        }
+    }
+
+    pub(super) fn qualify_visible_window(value: isize) -> Option<CloseCandidate> {
+        let hwnd = value as HWND;
+        if unsafe { IsWindowVisible(hwnd) } == 0 { return None; }
+        let CloseObservation::Present { identity, visible: true } = observe_close_window(value)
+        else { return None; };
+        if identity.pid == std::process::id() { return None; }
+        let mut window = read_window_row(hwnd)?;
+        if window.pid != identity.pid || window.class_name != identity.class_name { return None; }
+        if !matches!(observe_close_window(value),
+            CloseObservation::Present { identity: current, visible: true } if current == identity) { return None; }
+        window.exe_path = Some(identity.exe_path.clone());
+        Some(CloseCandidate { window, identity })
+    }
+
+    pub(super) fn enumerate_close_candidates() -> Result<Vec<CloseCandidate>, String> {
+        unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> i32 {
+            let out = &mut *(lparam as *mut Vec<CloseCandidate>);
+            // Capture owner before reading row and recheck afterward, before any target selector.
+            if let Some(candidate) = qualify_visible_window(hwnd as isize) { out.push(candidate); }
+            1
+        }
+        let mut out = Vec::new();
+        let complete = unsafe { EnumWindows(Some(collect), (&mut out as *mut Vec<CloseCandidate>) as LPARAM) != 0 };
+        if complete { Ok(out) } else { Err("无法核验当前窗口列表，未请求关闭".into()) }
+    }
+
+    #[cfg(test)]
+    pub(super) fn qualify_close_test_window(mut window: WindowInfo) -> Option<CloseCandidate> {
+        let CloseObservation::Present { identity, visible: true } = observe_close_window(window.hwnd) else { return None; };
+        if identity.pid != window.pid { return None; }
+        window.class_name = identity.class_name.clone();
+        window.exe_path = Some(identity.exe_path.clone());
+        Some(CloseCandidate { window, identity })
+    }
+
+    pub(super) fn close_windows_impl(windows: &[CloseCandidate]) -> Vec<CloseWindowOutcome> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+        let mut progress: Vec<_> = windows.iter().map(|candidate| {
+            let identity = &candidate.identity;
+            begin_close(identity, observe_close_window(identity.hwnd),
+                || unsafe { PostMessageW(identity.hwnd as HWND, WM_CLOSE, 0, 0) != 0 })
+        }).collect();
         let deadline = Instant::now() + CLOSE_VERIFY_TIMEOUT;
         loop {
-            posted.retain(|&h| unsafe {
-                IsWindow(h as HWND) != 0 && IsWindowVisible(h as HWND) != 0
-            });
-            if posted.is_empty() || Instant::now() >= deadline {
-                break;
+            for (candidate, state) in windows.iter().zip(progress.iter_mut()) {
+                if *state == CloseProgress::Waiting {
+                    *state = verify_close(&candidate.identity, observe_close_window(candidate.identity.hwnd));
+                }
             }
+            if !progress.contains(&CloseProgress::Waiting) || Instant::now() >= deadline { break; }
             std::thread::sleep(Duration::from_millis(100));
         }
-        let still: HashSet<isize> = posted.into_iter().collect();
-        windows
-            .iter()
-            .map(|w| CloseWindowOutcome {
-                hwnd: w.hwnd,
-                title: w.title.clone(),
-                closed: !still.contains(&w.hwnd),
-            })
-            .collect()
+        windows.iter().zip(progress).map(|(candidate, state)| CloseWindowOutcome {
+            hwnd: candidate.window.hwnd,
+            title: candidate.window.title.clone(),
+            closed: state == CloseProgress::Closed,
+        }).collect()
     }
 
     pub(super) fn kill_processes_impl(pids: &[u32]) -> Vec<KillProcessOutcome> {
@@ -741,6 +1052,12 @@ mod imp {
     pub(super) fn enumerate_now() -> Vec<WindowInfo> {
         Vec::new()
     }
+    pub(super) fn enumerate_checked() -> Result<Vec<WindowInfo>, String> {
+        Err("当前平台不支持任务栏窗口切换".into())
+    }
+    pub(super) fn dock_window_click_impl(_expected: &WindowInfo, _may_minimize: bool) -> Result<DockWindowAction, String> {
+        Err("当前平台不支持任务栏窗口切换".into())
+    }
     pub(super) fn exe_path_of_pid(_pid: u32) -> Option<String> {
         None
     }
@@ -764,7 +1081,12 @@ mod imp {
     pub(super) fn activate_without_flash_impl(_hwnd: isize) -> bool {
         false
     }
-    pub(super) fn close_windows_impl(_windows: &[WindowInfo]) -> Vec<CloseWindowOutcome> {
+    pub(super) fn qualify_visible_window(_value: isize) -> Option<CloseCandidate> { None }
+    pub(super) fn qualified_dock_window_click_impl(_candidate: &CloseCandidate, _may_minimize: bool) -> Result<DockWindowAction, String> {
+        Err("当前平台不支持任务栏窗口切换".into())
+    }
+    pub(super) fn enumerate_close_candidates() -> Result<Vec<CloseCandidate>, String> { Ok(Vec::new()) }
+    pub(super) fn close_windows_impl(_windows: &[CloseCandidate]) -> Vec<CloseWindowOutcome> {
         Vec::new()
     }
     pub(super) fn kill_processes_impl(pids: &[u32]) -> Vec<KillProcessOutcome> {
@@ -802,7 +1124,7 @@ mod imp {
 }
 
 use imp::{
-    aumid_of_pid, close_windows_impl, descendant_pids, enumerate_now, exe_path_of_pid,
+    aumid_of_pid, close_windows_impl, enumerate_close_candidates, descendant_pids, dock_window_click_impl, qualified_dock_window_click_impl, qualify_visible_window, enumerate_checked, enumerate_now, exe_path_of_pid,
     focus_window_impl, identity_has_window_impl, identity_pids, kill_processes_impl,
     pids_with_descendants_impl, post_quit_threads_impl, request_processes_quit_impl,
     threads_of_pids_impl, wait_processes_exit_impl,

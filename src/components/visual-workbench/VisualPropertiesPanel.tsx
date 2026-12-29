@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight, ExternalLink, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Dialog, Select, StatusBadge } from "../ui";
 import VisualTemplateOriginDetails from "./VisualTemplateOriginDetails";
+import { TaskExecutionButton } from "../../workbench/creative/development/TaskExecutionButton";
+import { ScreenshotTaskEvidenceButton } from "./ScreenshotTaskEvidence";
+import ScreenshotEvidenceReceiptButton from "./ScreenshotEvidenceReceipt";
 import { collabVisualLinkTargets, type VisualDocument, type VisualLink, type VisualLinkTarget } from "../../lib/collab";
 import { errorMessage } from "../../lib/errors";
 import {
@@ -35,6 +38,7 @@ export interface VisualPropertiesPanelProps {
   onAddLink: () => void;
   onRemoveLink: (id: string) => void;
   onCollapse: () => void;
+  onCreateScreenshotIssue?: () => void;
   onOpenLinkTarget?: (target: VisualLinkTarget, signal: AbortSignal) => boolean | Promise<boolean>;
 }
 
@@ -53,6 +57,7 @@ export default function VisualPropertiesPanel({
   onAddLink,
   onRemoveLink,
   onCollapse,
+  onCreateScreenshotIssue,
   onOpenLinkTarget,
 }: VisualPropertiesPanelProps) {
   const [targetDetail, setTargetDetail] = useState<VisualLinkTarget | null>(null);
@@ -146,11 +151,22 @@ export default function VisualPropertiesPanel({
             <strong>业务关联</strong>
             <span className="vwb-muted">{links.length}</span>
           </div>
+          {selected.kind === "bug_annotation" && !archived && onCreateScreenshotIssue && (
+            <div className="vwb-link-form">
+              <button type="button" className="btn small" disabled={linksBusy}
+                onClick={onCreateScreenshotIssue}>新建 Bug 并关联截图</button>
+              <p className="vwb-muted">先完成标注保存，再查重创建 Bug；已有 Bug 或任务可在下方关联，选择「证据」。不会自动派发任务。</p>
+            </div>
+          )}
           {links.length ? (
             <ul className="vwb-link-list">
-              {links.map((link) => (
-                <li key={link.id} className="vwb-link">
-                  <span className="vwb-link-main">
+              {links.map((link) => {
+                const scopedEvidence = selected.kind === "bug_annotation" && link.relation === "evidence_for"
+                  && link.documentId === selected.id && link.workspaceProjectId === workspaceProjectId
+                  && link.target?.kind === link.targetKind && link.target.id === link.targetId;
+                const scopedTask = scopedEvidence && link.targetKind === "task";
+                return <li key={link.id} className="vwb-link">
+                  <div className="vwb-link-main">
                     <strong>{link.target?.name ?? "目标不可用"}</strong>
                     <span className="vwb-link-target">
                       {LINK_KIND_LABEL[link.targetKind]}{link.target?.status ? ` · ${linkStatusLabel(link.targetKind, link.target.status)}` : ""}
@@ -158,7 +174,9 @@ export default function VisualPropertiesPanel({
                     <span className="vwb-muted">
                       {RELATION_LABEL[link.relation] ?? link.relation}
                     </span>
-                  </span>
+                    {scopedTask && link.target && <TaskExecutionButton workspaceProjectId={workspaceProjectId} taskId={link.targetId}
+                      title={link.target.name} readOnly={archived || selected.status === "archived"} disabled={linksBusy} />}
+                  </div>
                   {link.target ? (
                     <button type="button" className="btn ghost small" onClick={() => {
                       closeTarget();
@@ -178,8 +196,18 @@ export default function VisualPropertiesPanel({
                       <Trash2 size={13} />
                     </button>
                   ) : null}
-                </li>
-              ))}
+                  {scopedEvidence && <div className="vwb-link-evidence">
+                    <ScreenshotEvidenceReceiptButton workspaceProjectId={workspaceProjectId}
+                      planningProjectId={selected.projectId} documentId={selected.id}
+                      linkId={link.id} targetKind={link.targetKind} targetId={link.targetId} disabled={linksBusy}
+                      readOnly={archived || selected.status === "archived"} />
+                  </div>}
+                  {scopedTask && <div className="vwb-link-evidence">
+                    <ScreenshotTaskEvidenceButton key={JSON.stringify([selected.id, workspaceProjectId, link.targetId])}
+                      workspaceProjectId={workspaceProjectId} taskId={link.targetId} disabled={linksBusy} />
+                  </div>}
+                </li>;
+              })}
             </ul>
           ) : (
             <div className="vwb-muted">还没有业务关联。</div>

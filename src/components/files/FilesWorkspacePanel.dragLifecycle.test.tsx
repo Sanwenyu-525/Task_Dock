@@ -1751,6 +1751,290 @@ describe("双剪贴板互通（FW-FILE-005）", () => {
     await waitFor(() => expect(getFwClipboard()).toBeNull());
   });
 
+  it("剪切载荷一次性：首个move提交回包在途，重复Ctrl+V不能再次派发", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    let release!: (value: ReturnType<typeof jobSnapshot>) => void;
+    const held = new Promise<ReturnType<typeof jobSnapshot>>(resolve => { release = resolve; });
+    bridgeMocks.fsMoveJobStart.mockReturnValue(held);
+    await pasteInPane2();
+    const cohort = getFwClipboard()?.paths;
+    try {
+      await act(async () => { fireEvent.keyDown(window, { key: "v", ctrlKey: true }); });
+      await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalledTimes(2));
+      expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+      expect(bridgeMocks.fsMoveJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], DST]);
+      expect(getFwClipboard()?.paths).toBe(cohort);
+    } finally {
+      await act(async () => { release(jobSnapshot("move")); });
+    }
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("剪切载荷一次性：move已经接受但逐项报告未回，重复Ctrl+V和菜单粘贴均不能重发", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    let release!: (value: typeof report) => void;
+    bridgeMocks.fsJobReport.mockReturnValue(new Promise(resolve => { release = resolve; }));
+    await pasteInPane2();
+    await waitFor(() => expect(bridgeMocks.fsJobReport).toHaveBeenCalledTimes(1));
+    try {
+      await act(async () => {
+        fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+        window.dispatchEvent(new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: SYS_FOLDER } }));
+      });
+      await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalledTimes(3));
+      expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+      expect(bridgeMocks.fsMoveJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], DST]);
+      expect(getFwClipboard()?.paths).toEqual([SOURCE_FILE]);
+    } finally {
+      await act(async () => { release(report); });
+    }
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("剪切载荷一次性：未知提交结果阻止原批次再粘贴，明确重新剪切是新动作", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    bridgeMocks.fsMoveJobStart.mockRejectedValueOnce(new Error("transport timeout"));
+    await pasteInPane2();
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("fw.queue.outcomeUnconfirmedReason"));
+    expect(getFwClipboard()?.paths).toEqual([SOURCE_FILE]);
+    await act(async () => { fireEvent.keyDown(window, { key: "v", ctrlKey: true }); });
+    expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+    expect(useUiStore.getState().toast?.message).toBe("fw.paste.cutUnconfirmed");
+    // 核对后由用户明确重新选择/剪切，不能用旧批次假装重试。
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-1"));
+    await cutSelection([SOURCE_FILE]);
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("剪切载荷一次性：终态报告不可读时不能再移动同一批次", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    bridgeMocks.fsJobReport.mockRejectedValueOnce(new Error("report gone"));
+    await pasteInPane2();
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("fw.queue.reportUnavailable"));
+    await act(async () => { fireEvent.keyDown(window, { key: "v", ctrlKey: true }); });
+    expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+    expect(getFwClipboard()?.paths).toEqual([SOURCE_FILE]);
+    expect(useUiStore.getState().toast?.message).toBe("fw.paste.cutUnconfirmed");
+  });
+
+  it("剪切载荷一次性：部分落盘移除明确ok项，但剩余partial旧载荷不直接重放", async () => {
+    await setupPanel();
+    const second = SOURCE_FILE.replace("a.txt", "b.txt");
+    await cutSelection([SOURCE_FILE, second]);
+    bridgeMocks.fsMoveJobStart.mockResolvedValueOnce({
+      ...jobSnapshot("move"), status: "partial", total: 2, done: 2, ok: 1, partial: 1,
+    });
+    bridgeMocks.fsJobReport.mockResolvedValueOnce({
+      ...report, attempted: 2, ok: 1, partial: 1,
+      entries: [...report.entries, { source: second, target: DST + "/" + "b.txt",
+        status: "partial", reason: "已复制但未删源", code: "FS_OP_IO" }],
+    });
+    await pasteInPane2();
+    await waitFor(() => expect(getFwClipboard()?.paths).toEqual([second]));
+    await act(async () => { fireEvent.keyDown(window, { key: "v", ctrlKey: true }); });
+    expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+    expect(getFwClipboard()?.paths).toEqual([second]);
+    expect(useUiStore.getState().toast?.message).toBe("fw.paste.cutUnconfirmed");
+  });
+
+  it("剪切载荷一次性：明确队列拒绝未入队、真实失败报告都允许原批次再次处理", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    bridgeMocks.fsMoveJobStart.mockRejectedValueOnce({
+      code: "VALIDATION_ERROR", category: "validation", severity: "warning", retryable: true,
+      message: "文件操作任务过多（排队上限 32），请等待已有任务完成",
+    });
+    await pasteInPane2();
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("文件操作任务过多（排队上限 32），请等待已有任务完成"));
+    bridgeMocks.fsMoveJobStart.mockResolvedValueOnce({
+      ...jobSnapshot("move"), status: "failed", done: 1, ok: 0, failed: 1,
+    });
+    bridgeMocks.fsJobReport.mockResolvedValueOnce({
+      ...report, ok: 0, failed: 1,
+      entries: [{ source: SOURCE_FILE, target: null, status: "failed", reason: "目标不可访问", code: "FS_OP_ACCESS_DENIED" }],
+    });
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("fw.report.partialMove"));
+    expect(getFwClipboard()?.paths).toEqual([SOURCE_FILE]);
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("剪切载荷一次性：取消冲突确认不入队，再粘贴同一批次可正常确认", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[], includeTransferIdentity?: boolean) =>
+      paths.map(path => ({ path, exists: true, kind: "file", modifiedMs: 1, size: 1,
+        ...(includeTransferIdentity ? { transferDecisionVersion: 1, transferIdentity: "1:2:3:4" } : {}) })));
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await screen.findByRole("dialog", { name: "fw.conflict.aria" });
+    expectNoFileIpc();
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "fw.conflict.aria" })).toBeNull());
+    expectNoFileIpc();
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await screen.findByRole("dialog", { name: "fw.conflict.aria" });
+    fireEvent.click(screen.getByRole("button", { name: "fw.conflict.confirm" }));
+    await waitFor(() => expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("剪切载荷一次性：取消递归预演不入队，原批次允许再次预演", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[], includeTransferIdentity?: boolean) =>
+      paths.map(path => ({ path, exists: !includeTransferIdentity, kind: "dir", modifiedMs: 1, size: null })));
+    bridgeMocks.fsPreviewOperation.mockResolvedValue({ ...operationPreview(1000), effect: "move" });
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeNull());
+    expectNoFileIpc();
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.fsPreviewOperation).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeNull());
+    expectNoFileIpc();
+  });
+
+  it("剪切载荷一次性：旧预检在途切换目标目录，新操作可执行且迟到旧请求不能抢占", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    let release!: (value: { path: string; exists: boolean; kind: string; modifiedMs: number; size: number }[]) => void;
+    bridgeMocks.fsStat.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.fsStat).toHaveBeenCalledTimes(1));
+    try {
+      act(() => { expect(useFilesWorkspaceStore.getState().openInPane("pane-2", SYS_FOLDER, "replace")).toBe(true); });
+      fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+      await waitFor(() => expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsMoveJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], SYS_FOLDER]);
+    } finally {
+      await act(async () => { release([{ path: SOURCE_FILE, exists: true, kind: "file", modifiedMs: 1, size: 1 }]); });
+    }
+    expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("剪切载荷一次性：普通copy不共享剪切锁，明确的两次复制各自派发", async () => {
+    await setupPanel();
+    await copySelection([SOURCE_FILE]);
+    let release!: (value: ReturnType<typeof jobSnapshot>) => void;
+    bridgeMocks.fsCopyJobStart.mockReturnValue(new Promise(resolve => { release = resolve; }));
+    await pasteInPane2();
+    try {
+      fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+      await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(2));
+      expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+      expect(getFwClipboard()?.mode).toBe("copy");
+    } finally {
+      await act(async () => { release(jobSnapshot("copy")); });
+    }
+  });
+
+  it("剪切载荷一次性：两次剪贴板读取逆序返回也保留先发Ctrl+V的原目标", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    let releaseFirst!: (value: null) => void, releaseSecond!: (value: null) => void;
+    bridgeMocks.clipboardReadFilesForPaste
+      .mockReturnValueOnce(new Promise(resolve => { releaseFirst = resolve; }))
+      .mockReturnValueOnce(new Promise(resolve => { releaseSecond = resolve; }));
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalledTimes(1));
+    act(() => window.dispatchEvent(new CustomEvent(FW_EVENT.transferTo, { detail: { targetDir: SYS_FOLDER } })));
+    await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalledTimes(2));
+    try {
+      await act(async () => { releaseSecond(null); });
+      expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => { releaseFirst(null); });
+    }
+    await waitFor(() => expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsMoveJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], DST]);
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("剪切载荷一次性：真实取消且逐项回执证明无已处理条目，允许原批次重新粘贴", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    bridgeMocks.fsMoveJobStart.mockResolvedValueOnce({
+      ...jobSnapshot("move"), status: "cancelled", done: 0, ok: 0, cancelRequested: true,
+    });
+    bridgeMocks.fsJobReport.mockResolvedValueOnce({ ...report, attempted: 0, ok: 0, entries: [] });
+    await pasteInPane2();
+    await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("fw.queue.cancelledResult"));
+    expect(getFwClipboard()?.paths).toEqual([SOURCE_FILE]);
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("剪切载荷一次性：旧cut在途时系统新文件仍独立复制且不清旧/新剪切板", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    let release!: (value: typeof report) => void;
+    bridgeMocks.fsJobReport.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+    await pasteInPane2();
+    await waitFor(() => expect(bridgeMocks.fsJobReport).toHaveBeenCalledTimes(1));
+    const cohort = getFwClipboard()?.paths;
+    try {
+      bridgeMocks.clipboardReadFilesForPaste.mockResolvedValue({ sequence: 9, files: [SYS_FILE] });
+      fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+      await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+      expect(bridgeMocks.fsCopyJobStart.mock.calls[0].slice(0, 2)).toEqual([[SYS_FILE], DST]);
+      expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+      expect(getFwClipboard()?.paths).toBe(cohort);
+    } finally {
+      await act(async () => { release(report); });
+    }
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("剪切载荷一次性：晚到系统序列号只补记同一批次，已接受move仍不能重发", async () => {
+    await setupPanel();
+    let stamp!: (value: number) => void;
+    bridgeMocks.clipboardSequenceNow.mockReturnValueOnce(new Promise(resolve => { stamp = resolve; }));
+    await cutSelection([SOURCE_FILE]);
+    const first = getFwClipboard();
+    expect(first?.sysSeqAtSet).toBeUndefined();
+    expect(bridgeMocks.clipboardSequenceNow).toHaveBeenCalledTimes(1);
+
+    let finish!: (value: typeof report) => void;
+    bridgeMocks.fsJobReport.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    try {
+      await pasteInPane2();
+      await waitFor(() => expect(bridgeMocks.fsJobReport).toHaveBeenCalledTimes(1));
+      await act(async () => { stamp(42); });
+      const stamped = getFwClipboard();
+      expect(stamped).not.toBe(first);
+      expect(stamped?.paths).toBe(first?.paths);
+      expect(stamped?.sysSeqAtSet).toBe(42);
+      expect(stamped?.mode).toBe("cut");
+
+      await act(async () => { fireEvent.keyDown(window, { key: "v", ctrlKey: true }); });
+      await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalledTimes(2));
+      expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+      expect(bridgeMocks.fsMoveJobStart.mock.calls[0].slice(0, 2)).toEqual([[SOURCE_FILE], DST]);
+      expect(getFwClipboard()).toBe(stamped);
+    } finally {
+      await act(async () => { stamp(42); finish(report); });
+    }
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
   it("③ 智能剪贴板「复制为文件」→ Ctrl+V：系统文件按复制粘贴，内部剪贴板不受影响", async () => {
     await setupPanel();
     vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({

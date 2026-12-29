@@ -4,11 +4,11 @@
 //! - `novel_mobile_companion_get`：读取最近一次推送快照（无则实时预览）；
 //! - `novel_mobile_companion_push`：构建整包 payload 落 `novel_mobile_snapshots`，
 //!   并写 `sync_changes('novel_companion')` 供手机 pull；
-//! - `novel_mobile_review_resolve`：手机草稿复核通过后把审校意见置 fixed、
-//!   写状态历史，并立即重推快照；
+//! - `novel_mobile_review_resolve`：旧客户端兼容入口，缺少修订证据时明确拒绝；
+//!   不修改小说状态、历史或快照；
 //! - `novel_review_issue_mobile_drafts`：查询关联某条审校意见的手机草稿。
 //!
-//! 本模块不修改任何小说业务表（审校状态流转除外）；手机端对
+//! 本模块不修改任何小说业务表；手机端对
 //! `novel_companion` 只有 pull 权限。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -23,6 +23,9 @@ use crate::error::{AppError, AppResult};
 use crate::commands::novel_handoff::{daily_goal_snapshot, handoff_snapshot};
 use crate::mobile_sync::sync::iso_to_ms;
 use crate::util::time::now_ms;
+
+mod review_publication;
+pub(crate) use review_publication::{review_snapshot_publication, try_refresh_published_review_snapshot};
 
 /// 与手机端 `COMPANION_KINDS` 对齐的地点判定关键词（小写包含匹配）。
 const LOCATION_KEYWORDS: &[&str] = &["地点", "位置", "场所", "location", "place"];
@@ -92,6 +95,7 @@ fn split_aliases(raw: &str) -> Vec<String> {
 }
 
 fn sorted_chapter_ids(ids: &mut Vec<String>, order: &HashMap<String, i64>) {
+    ids.retain(|id| order.contains_key(id));
     ids.sort_by_key(|id| order.get(id).copied().unwrap_or(i64::MAX));
     ids.dedup();
 }
@@ -179,16 +183,18 @@ fn collect_data(
     project_id: &str,
     aliases_as_array: bool,
 ) -> AppResult<CompanionData> {
-    // 章节：同时保存排序、正文（paragraphIndex 计算）。
+    // 活动目录只含可进入的章节；历史正文单独保留供旧审校定位。
     let mut chapters: Vec<Value> = Vec::new();
     let mut chapter_order: HashMap<String, i64> = HashMap::new();
     let mut chapter_content: HashMap<String, String> = HashMap::new();
     {
         let mut stmt = conn.prepare(
-            "SELECT id, title, sort_order, content
-               FROM novel_chapters
-              WHERE project_id = ?1
-              ORDER BY sort_order ASC, created_at ASC, id ASC",
+            "SELECT c.id, c.title, c.sort_order, c.content,
+                    EXISTS(SELECT 1 FROM novel_active_chapters a
+                            WHERE a.id=c.id AND a.project_id=c.project_id)
+               FROM novel_chapters c
+              WHERE c.project_id = ?1
+              ORDER BY c.sort_order ASC, c.created_at ASC, c.id ASC",
         )?;
         let rows = stmt.query_map(params![project_id], |row| {
             Ok((
@@ -196,12 +202,16 @@ fn collect_data(
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, String>(3)?,
+                row.get::<_, bool>(4)?,
             ))
         })?;
         for item in rows {
-            let (id, title, sort_order, content) = item?;
-            chapter_order.insert(id.clone(), sort_order);
+            let (id, title, sort_order, content, active) = item?;
             chapter_content.insert(id.clone(), content);
+            if !active {
+                continue;
+            }
+            chapter_order.insert(id.clone(), sort_order);
             chapters.push(json!({
                 "id": id,
                 "title": title,
@@ -852,8 +862,20 @@ fn write_snapshot(
         "handoff": data.handoff,
         "dailyGoal": data.daily_goal,
     });
-    let payload_text = serde_json::to_string(&payload)?;
+    persist_snapshot_payload(conn, project_id, &payload, generated_at, &updated_at)?;
+    Ok((generated_at, changes))
+}
 
+/// The single local publication sink for both explicit full snapshots and
+/// restricted refreshes of an already published review row.
+fn persist_snapshot_payload(
+    conn: &Connection,
+    project_id: &str,
+    payload: &Value,
+    generated_at: i64,
+    updated_at: &str,
+) -> AppResult<()> {
+    let payload_text = serde_json::to_string(payload)?;
     conn.execute(
         "INSERT INTO novel_mobile_snapshots
            (project_id, payload, generated_at, updated_at)
@@ -869,8 +891,7 @@ fn write_snapshot(
          VALUES ('novel_companion', ?1, 0, ?2)",
         params![project_id, updated_at],
     )?;
-
-    Ok((generated_at, changes))
+    Ok(())
 }
 
 pub fn get_impl(db: &Db, project_id: &str) -> AppResult<Value> {
@@ -942,25 +963,32 @@ pub fn push_impl(db: &Db, project_id: &str) -> AppResult<Value> {
     if project_id.is_empty() {
         return Err(AppError::Validation("projectId 不能为空".into()));
     }
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id)?;
-        let data = collect_data(conn, project_id, true)?;
-        let (generated_at, changes) = write_snapshot(conn, project_id, &data)?;
-        Ok(json!({
-            "generatedAt": generated_at,
-            "pushedAt": generated_at,
-            "counts": data.counts,
-            "changes": changes,
-        }))
-    })
+    db.with_transaction(|conn| push_snapshot_in_conn(conn, project_id))
 }
 
-/// 手机端草稿复核通过：置 fixed、写状态历史，并立即重推快照。
+/// Publish through the caller's transaction, without a second connection or commit.
+pub(crate) fn push_snapshot_in_conn(conn: &Connection, project_id: &str) -> AppResult<Value> {
+    ensure_novel_project(conn, project_id)?;
+    let data = collect_data(conn, project_id, true)?;
+    let (generated_at, changes) = write_snapshot(conn, project_id, &data)?;
+    Ok(json!({
+        "generatedAt": generated_at,
+        "pushedAt": generated_at,
+        "counts": data.counts,
+        "changes": changes,
+    }))
+}
+
+/// Compatibility entry for older desktop clients. A v1 draft links issue IDs
+/// but does not prove the current issue revision, adoption, before/after text,
+/// or an author's review of that exact evidence. It must never mark an issue
+/// fixed; use the shared revision/manual-review workflow (or an explicitly
+/// labelled ordinary manual status decision) instead.
 pub fn review_resolve_impl(
     db: &Db,
     project_id: &str,
     issue_id: &str,
-    note: Option<&str>,
+    _note: Option<&str>,
 ) -> AppResult<Value> {
     let project_id = project_id.trim();
     let issue_id = issue_id.trim();
@@ -970,59 +998,21 @@ pub fn review_resolve_impl(
     if issue_id.is_empty() {
         return Err(AppError::Validation("issueId 不能为空".into()));
     }
-    let reason = note
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .unwrap_or("手机修改草稿复核通过并关闭")
-        .to_string();
-
-    db.with_transaction(|conn| {
+    db.with_read(|conn| {
+        // Preserve the established project-scoped lookup and meaningful error
+        // for an absent issue, while making the legacy operation read-only.
         ensure_novel_project(conn, project_id)?;
-        let (from_status, title) = conn
-            .query_row(
-                "SELECT status, title
-                   FROM novel_review_issues
-                  WHERE id = ?1 AND project_id = ?2",
-                params![issue_id, project_id],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-            )
-            .optional()?
-            .ok_or_else(|| AppError::NotFound("审校意见不存在".into()))?;
-
-        if from_status != "fixed" {
-            let now_iso = crate::agents::now_iso();
-            conn.execute(
-                "UPDATE novel_review_issues
-                    SET status = 'fixed', updated_at = ?1
-                  WHERE id = ?2 AND project_id = ?3",
-                params![now_iso, issue_id, project_id],
-            )?;
-            conn.execute(
-                "INSERT INTO novel_review_issue_history
-                   (id, project_id, issue_id, from_status, to_status, reason, changed_at)
-                 VALUES (?1, ?2, ?3, ?4, 'fixed', ?5, ?6)",
-                params![
-                    uuid::Uuid::new_v4().to_string(),
-                    project_id,
-                    issue_id,
-                    from_status,
-                    reason,
-                    now_iso,
-                ],
-            )?;
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM novel_review_issues WHERE id=?1 AND project_id=?2)",
+            params![issue_id, project_id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err(AppError::NotFound("审校意见不存在".into()));
         }
-
-        // 立即重推：快照变化说明会包含“审校意见已解决”。
-        let data = collect_data(conn, project_id, true)?;
-        let (pushed_at, changes) = write_snapshot(conn, project_id, &data)?;
-
-        Ok(json!({
-            "issueId": issue_id,
-            "status": "fixed",
-            "pushedAt": pushed_at,
-            "changes": changes,
-            "issueTitle": title,
-        }))
+        Err(AppError::Conflict(
+            "旧手机草稿复核入口缺少修订与版本证据。请在审校问题中使用「修订与人工复核」；仅手工标记不等于人工复核。".into(),
+        ))
     })
 }
 

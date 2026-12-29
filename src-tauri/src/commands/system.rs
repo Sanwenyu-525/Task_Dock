@@ -101,6 +101,13 @@ pub fn app_exit_ack(request_id: u64, ok: bool) -> bool {
     crate::complete_exit_handshake(request_id, ok)
 }
 
+/// 退出握手超时后的前端存活探测回执：证明工作台页面 JS 仍在响应
+/// （见 `lib.rs::workbench_frontend_alive`）。页面已不在可用状态时不会有人回执。
+#[tauri::command]
+pub fn app_exit_probe_ack(seq: u64) {
+    crate::complete_exit_probe(seq);
+}
+
 /// 显示模式对应的窗口尺寸。
 fn mode_size(mode: &str) -> (f64, f64) {
     match mode {

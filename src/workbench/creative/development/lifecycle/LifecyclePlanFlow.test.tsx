@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Issue, Plan } from "../../../../lib/collab";
@@ -11,9 +11,10 @@ vi.mock("../../../../lib/bridge", async (original) => ({
 }));
 
 const api = vi.hoisted(() => ({ queryLifecycleItems: vi.fn(), queryLifecycleObject: vi.fn(), createLifecyclePlan: vi.fn(),
-  writeLifecycleIssue: vi.fn(), writeLifecyclePlan: vi.fn(), collabIssueGet: vi.fn(), collabPlanGet: vi.fn(), queryLifecycleReleases: vi.fn() }));
+  writeLifecycleIssue: vi.fn(), writeLifecyclePlan: vi.fn(), collabIssueGet: vi.fn(), collabPlanGet: vi.fn(), queryLifecycleReleases: vi.fn(), writeLifecycleRelease: vi.fn() }));
 vi.mock("../../../../lib/developmentLifecycleDelivery", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycleDelivery")>(), queryLifecycleReleases: api.queryLifecycleReleases,
+  writeLifecycleRelease: api.writeLifecycleRelease,
 }));
 vi.mock("../../../../lib/developmentLifecycle", async (original) => ({
   ...await original<typeof import("../../../../lib/developmentLifecycle")>(), ...api,
@@ -47,6 +48,101 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("输入到方案和验证的可达路径", () => {
+  it.each(["重新核对成功", "重新核对失败"] as const)("真实研发管理一级Tab往返保留版本未保存草稿：%s", async (outcome) => {
+    const user = userEvent.setup();
+    const release = lifecycleRelease();
+    const snapshot = { releases: [release], deliverables: [], builds: [], truncated: false, readOnly: false, nextBeforeId: null };
+    let finish!: (value: typeof snapshot) => void;
+    let fail!: (error: Error) => void;
+    const pending = new Promise<typeof snapshot>((resolve, reject) => { finish = resolve; fail = reject; });
+    let probeCount = 0;
+    api.queryLifecycleReleases.mockImplementation(() => ++probeCount === 2 ? pending : Promise.resolve(snapshot));
+    api.queryLifecycleItems.mockResolvedValue(lifecyclePage([lifecycleItem("feature", "feature-a", "预览功能")]));
+    const project: WorkspaceProject = {
+      id: "root-a", name: "研发项目", kind: "development", status: "active", rootPath: "", rootExists: false,
+      devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 0, taskLinkCount: 0,
+      createdAt: FIXTURE_TIME, updatedAt: FIXTURE_TIME,
+    };
+    const view = render(<ProjectManagementPanel project={project} archived={false} onNotice={vi.fn()} />);
+    try {
+      await user.click(screen.getByRole("tab", { name: "版本与发布" }));
+      await user.click(await screen.findByRole("button", { name: release.version }));
+      const edit = screen.getByRole("button", { name: "维护版本草稿" });
+      await waitFor(() => expect(edit).toHaveProperty("disabled", false));
+      await user.click(edit);
+      const version = screen.getByRole("textbox", { name: "版本号" });
+      const notes = screen.getByRole("textbox", { name: "变更说明" });
+      await user.clear(version); await user.type(version, "0.6.1-未保存");
+      await user.clear(notes); await user.type(notes, "切走前手工填写的说明");
+      expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", false);
+      // 一级Tab实际驱动 visited group 的隐藏/再激活；不直接改 ReleasesView.revision。
+      await user.click(screen.getByRole("tab", { name: "工作项" }));
+      expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true");
+      expect(screen.queryByRole("textbox", { name: "版本号" })).toBeNull();
+      await user.click(screen.getByRole("tab", { name: "版本与发布" }));
+      await waitFor(() => expect(api.queryLifecycleReleases).toHaveBeenCalledTimes(2));
+      if (outcome === "重新核对失败") await act(async () => { fail(new Error("版本库暂不可用")); await pending.catch(() => undefined); });
+      expect(screen.getByRole("textbox", { name: "版本号" })).toHaveProperty("value", "0.6.1-未保存");
+      expect(screen.getByRole("textbox", { name: "变更说明" })).toHaveProperty("value", "切走前手工填写的说明");
+      expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", true);
+      expect(api.writeLifecycleRelease).not.toHaveBeenCalled();
+      if (outcome === "重新核对成功") await act(async () => { finish(snapshot); await pending; });
+      else await user.click(within(screen.getByRole("region", { name: "编辑版本清单" })).getByRole("button", { name: "重试读取版本" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", false));
+      expect(screen.getByRole("textbox", { name: "版本号" })).toHaveProperty("value", "0.6.1-未保存");
+      expect(screen.getByRole("textbox", { name: "变更说明" })).toHaveProperty("value", "切走前手工填写的说明");
+    } finally {
+      view.unmount();
+      finish(snapshot);
+    }
+  });
+
+  it.each(["revision", "published", "readOnly"] as const)("版本草稿返回时按最新%s门禁禁止旧修订/权限写入", async (change) => {
+    const user = userEvent.setup();
+    const release = lifecycleRelease();
+    const original = { releases: [release], deliverables: [], builds: [], truncated: false, readOnly: false, nextBeforeId: null };
+    const latest = { ...release, revision: release.revision + 1,
+      status: change === "published" ? "published" as const : release.status };
+    const refreshed = { ...original, releases: [latest], readOnly: change === "readOnly" };
+    let probes = 0;
+    api.queryLifecycleReleases.mockImplementation(async () => ++probes === 1 ? original : refreshed);
+    api.queryLifecycleItems.mockResolvedValue(lifecyclePage([lifecycleItem("feature", "feature-a", "预览功能")]));
+    api.writeLifecycleRelease.mockResolvedValue(release.id);
+    const project: WorkspaceProject = { id: "root-a", name: "研发项目", kind: "development", status: "active", rootPath: "", rootExists: false,
+      devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 0, taskLinkCount: 0,
+      createdAt: FIXTURE_TIME, updatedAt: FIXTURE_TIME };
+    const view = render(<ProjectManagementPanel project={project} archived={false} onNotice={vi.fn()} />);
+    await user.click(screen.getByRole("tab", { name: "版本与发布" }));
+    await user.click(await screen.findByRole("button", { name: release.version }));
+    const edit = screen.getByRole("button", { name: "维护版本草稿" });
+    await waitFor(() => expect(edit).toHaveProperty("disabled", false));
+    await user.click(edit);
+    const version = screen.getByRole("textbox", { name: "版本号" });
+    await user.clear(version); await user.type(version, "0.6.1-核对版本");
+    await user.click(screen.getByRole("tab", { name: "工作项" }));
+    await user.click(screen.getByRole("tab", { name: "版本与发布" }));
+    await waitFor(() => expect(api.queryLifecycleReleases).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("textbox", { name: "版本号" })).toHaveProperty("value", "0.6.1-核对版本");
+    expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("button", { name: "保存版本清单" }));
+    expect(api.writeLifecycleRelease).not.toHaveBeenCalled();
+    if (change === "revision") {
+      await user.click(await screen.findByRole("button", { name: "读取最新版本并保留草稿" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "保存版本清单" })).toHaveProperty("disabled", false));
+      await user.click(screen.getByRole("button", { name: "保存版本清单" }));
+      expect(api.writeLifecycleRelease).toHaveBeenCalledWith("root-a", expect.objectContaining({ releaseId: release.id,
+        expectedRevision: latest.revision, version: "0.6.1-核对版本" }));
+    } else if (change === "published") {
+      expect(screen.getByText(/版本已不再是草稿/)).toBeTruthy();
+    } else {
+      expect(screen.getByRole("textbox", { name: "版本号" })).toHaveProperty("disabled", true);
+    }
+    // 同一版本 ID 可存在于另一 scope 的测试夹具；真实 ProjectManagementPanel 不能带过去旧输入。
+    api.queryLifecycleItems.mockImplementation(async ({ workspaceProjectId }) => ({ ...lifecyclePage([]), workspaceProjectId, plans: [] }));
+    view.rerender(<ProjectManagementPanel project={{ ...project, id: "root-b", name: "另一项目" }} archived={false} onNotice={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "工作项" }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.queryByRole("textbox", { name: "版本号" })).toBeNull();
+  });
   it("技术债也可添加独立验证记录，按来源 revision 写入并保留普通需求字段", async () => {
     const user = userEvent.setup(); const source = { ...lifecycleItem(), displayKind: "tech_debt", title: "技术债清理",
       actions: [{ id: "attachEvidence", enabled: true }] };
@@ -152,5 +248,43 @@ describe("输入到方案和验证的可达路径", () => {
     expect(screen.queryByRole("heading", { name: "0.1.0 · 草稿" })).toBeNull();
     expect(api.queryLifecycleReleases.mock.calls.some(([root, options]) => root === "root-b" && options?.releaseId)).toBe(false);
     expect(localStorage.getItem("task-dock:lifecycle:root-b:managementView")).toBeNull();
+  });
+
+  it("外部通用版本入口的新请求不会继承上一次精确来源版本及返回句柄", async () => {
+    const user = userEvent.setup(); const source = { ...lifecycleItem(), title: "旧版本回流需求" };
+    api.queryLifecycleItems.mockResolvedValue(lifecyclePage([source]));
+    api.queryLifecycleObject.mockResolvedValue({ item: source, description: "真实回流说明", relations: [], relationsTruncated: false,
+      origin: { kind: "release", releaseId: "old-release", version: "0.1.0", problem: "导航待改进", cause: "操作反馈不明显", action: "改善提示" } });
+    const old = { ...lifecycleRelease(), id: "old-release", version: "0.1.0" };
+    const latest = { ...lifecycleRelease(), id: "latest-release", version: "1.0.0" };
+    api.queryLifecycleReleases.mockImplementation(async (_root, options) => ({
+      releases: options?.releaseId === old.id ? [old] : [latest], deliverables: [], builds: [], readOnly: false, truncated: false, nextBeforeId: null,
+    }));
+    const project: WorkspaceProject = {
+      id: "root-a", name: "研发项目", kind: "development", status: "active", rootPath: "", rootExists: false,
+      devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 0, taskLinkCount: 0,
+      createdAt: FIXTURE_TIME, updatedAt: FIXTURE_TIME,
+    };
+    const notice = vi.fn(); const pref = "task-dock:lifecycle:root-a:managementView";
+    localStorage.setItem(pref, "workItems");
+    const view = render(<ProjectManagementPanel project={project} archived={false} onNotice={notice} />);
+    await user.click(await screen.findByRole("button", { name: "展开详情：旧版本回流需求" }));
+    await user.click(await within(screen.getByRole("region", { name: "行内工作项详情" })).findByRole("button", { name: "打开完整详情" }));
+    const detail = await screen.findByRole("dialog", { name: "旧版本回流需求" });
+    await user.click(within(detail).getByRole("button", { name: "查看来源版本" }));
+    await screen.findByRole("heading", { name: "0.1.0 · 草稿" });
+    expect(screen.getByRole("button", { name: "返回来源需求" })).toBeTruthy();
+    expect(localStorage.getItem(pref)).toBe("workItems");
+
+    // 用户随后从概览打开通用版本管理，而不是再次请求这个旧版本。
+    view.rerender(<ProjectManagementPanel project={project} archived={false} onNotice={notice}
+      viewRequest={{ projectId: project.id, token: 101, view: "releases" }} />);
+    await screen.findByRole("button", { name: "1.0.0" });
+    expect(screen.queryByRole("heading", { name: "0.1.0 · 草稿" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "返回来源需求" })).toBeNull();
+    expect(api.queryLifecycleReleases).toHaveBeenLastCalledWith("root-a", { beforeId: undefined });
+    expect(localStorage.getItem(pref)).toBe("workItems");
+    await user.click(screen.getByRole("tab", { name: "版本与发布" }));
+    expect(localStorage.getItem(pref)).toBe("releases");
   });
 });

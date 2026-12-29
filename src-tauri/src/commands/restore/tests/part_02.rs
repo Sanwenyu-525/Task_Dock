@@ -387,3 +387,87 @@ fn old_bundle_preserves_clipboard_and_links() {
     // 旧备份没有资产，不应因缺少 clipboard 目录而失败
     assert!(!root.join("clipboard/images/i1.png").exists());
 }
+
+#[test]
+fn novel_inbox_preview_revision_cannot_cross_restore_epoch_even_for_identical_rows() {
+    use crate::commands::{novel_draft_inbox as inbox, project_workspace as workspace};
+    let root = temp_dir("novel-preview-epoch-target");
+    let db = make_target_db();
+    let project = workspace::workspace_project_save_impl(
+        &db,
+        None,
+        "恢复后旧确认".into(),
+        "novel".into(),
+        None,
+        None,
+        None,
+    )
+    .unwrap()
+    .id;
+    let chapter =
+        workspace::novel_chapter_save_impl(&db, None, project.clone(), None, "章".into(), None)
+            .unwrap()
+            .id;
+    workspace::novel_chapter_save_content_impl(&db, &chapter, "原稿".into()).unwrap();
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO novel_draft_inbox
+             (id,project_id,chapter_id,title,content,draft_saved_at,sent_at,created_at)
+             VALUES ('draft-epoch',?1,?2,'手机标题','手机稿',100,100,100)",
+            rusqlite::params![project, chapter],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let old = inbox::detail_impl(&db, "draft-epoch").unwrap();
+    let bundle = root.join("same-data.json");
+    backup::write_bundle(
+        &db,
+        BackupSources {
+            archive_dir: None,
+            clipboard_dir: None,
+            shelf_dir: None,
+            data_dir: None,
+        },
+        &bundle,
+        BackupKind::Full,
+    )
+    .unwrap();
+
+    // Successful restore of exactly the same original must not revive a pre-restore UI token.
+    restore_bundle(&root, &db, &bundle, &restore_opts(Default::default())).unwrap();
+    let fresh = inbox::detail_impl(&db, "draft-epoch").unwrap();
+    assert_ne!(old.original_revision, fresh.original_revision);
+    assert_eq!(old.original_content, fresh.original_content);
+    assert!(inbox::apply_impl(&db, "draft-epoch", true, old.original_revision.as_deref()).is_err());
+
+    // DB committed then a simulated I/O failure: rollback itself is another data epoch.
+    let failed = restore_bundle(
+        &root,
+        &db,
+        &bundle,
+        &restore_opts(RestoreFaults {
+            fail_after_db_commit: true,
+            ..Default::default()
+        }),
+    );
+    assert!(failed.is_err());
+    assert_eq!(read_journal_state(&root), Some(RestoreState::RolledBack));
+    let after = inbox::detail_impl(&db, "draft-epoch").unwrap();
+    assert_ne!(fresh.original_revision, after.original_revision);
+    assert_eq!(after.original_content, "原稿");
+    assert_eq!(after.item.status, "pending");
+    assert!(inbox::apply_merged_impl(
+        &db,
+        "draft-epoch",
+        "旧预览",
+        "旧正文",
+        fresh.original_revision.as_deref()
+    )
+    .is_err());
+    inbox::apply_impl(&db, "draft-epoch", true, after.original_revision.as_deref()).unwrap();
+    assert_eq!(
+        inbox::detail_impl(&db, "draft-epoch").unwrap().item.status,
+        "applied"
+    );
+}

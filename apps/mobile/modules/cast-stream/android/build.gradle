@@ -16,3 +16,9 @@ android {
     versionName "0.1.0"
   }
 }
+
+dependencies {
+  // 3B 受控模式：会话门禁与输入授权共用进程内单例（docs/mobile/22-android-remote-control.md）。
+  implementation project(':local-auth')
+  implementation project(':input-control')
+}

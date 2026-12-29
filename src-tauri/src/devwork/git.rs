@@ -121,35 +121,39 @@ fn run_git_read(
     exact: bool,
 ) -> Result<GitRead, GitReadError> {
     let mut cmd = crate::winproc::hidden(program);
+    // Every explicit repository read must honor -C, even when launched from
+    // another Git context. Keep normal Git config files, proxy/auth settings and
+    // discovery ceilings; command-local repo/index/config overrides are not the
+    // authority for this application's registered directory.
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+    ] {
+        cmd.env_remove(key);
+    }
+    cmd.env("GIT_OPTIONAL_LOCKS", "0");
+    // Do not let local status/probe commands run a configured fsmonitor hook.
+    cmd.args([
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "submodule.recurse=false",
+    ]);
     if exact {
-        // Automatic inspection must not use inherited repository overrides or
-        // invoke a configured fsmonitor hook or refresh the index on disk.
-        for key in [
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_COMMON_DIR",
-            "GIT_INDEX_FILE",
-            "GIT_OBJECT_DIRECTORY",
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-            "GIT_CEILING_DIRECTORIES",
-            "GIT_CONFIG_COUNT",
-            "GIT_CONFIG_PARAMETERS",
-        ] {
-            cmd.env_remove(key);
-        }
-        cmd.env("GIT_OPTIONAL_LOCKS", "0");
+        // Exact root verification uses its own directory boundary check.
+        cmd.env_remove("GIT_CEILING_DIRECTORIES");
         if args.first() == Some(&"--no-replace-objects") {
             cmd.env_remove("GIT_NAMESPACE")
                 .env_remove("GIT_SHALLOW_FILE")
                 .env_remove("GIT_REPLACE_REF_BASE")
                 .env("GIT_GRAFT_FILE", "/dev/null");
         }
-        cmd.args([
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "submodule.recurse=false",
-        ]);
     }
     cmd.args(["-C", root_path]);
     cmd.args(args);
@@ -249,22 +253,16 @@ fn run_command(cmd: &mut Command, cap: usize) -> Result<GitRead, GitReadError> {
 /// 半截路径当成真实文件名。
 pub fn parse_status_z(bytes: &[u8]) -> (Vec<GitStatusEntry>, bool) {
     let mut out = Vec::new();
-    if bytes.is_empty() {
-        return (out, false);
-    }
-    let tail_partial = bytes.last().copied() != Some(0);
-    let mut iter = bytes.split(|b| *b == 0).peekable();
-    while let Some(chunk) = iter.next() {
-        if chunk.is_empty() {
-            continue;
-        }
-        // `XY <path>` 至少 4 字节：状态 2 字节 + 1 个空格 + 至少 1 字节路径。
+    let mut fields = bytes.split_inclusive(|b| *b == 0);
+    while let Some(field) = fields.next() {
+        // A NUL terminator is the only proof that this field survived the stdout cap.
+        let Some(chunk) = field.strip_suffix(b"\0") else {
+            return (out, true);
+        };
         if chunk.len() < 4 {
             continue;
         }
-        let status = String::from_utf8_lossy(&chunk[..2]).to_string();
-        // git 保证第 3 字节是空格；异常时按无分隔处理，绝不 trim_start 掉路径
-        // 自身合法的前导空格。
+        let status = &chunk[..2];
         let path_bytes = if chunk[2] == b' ' {
             &chunk[3..]
         } else {
@@ -273,21 +271,26 @@ pub fn parse_status_z(bytes: &[u8]) -> (Vec<GitStatusEntry>, bool) {
         if path_bytes.is_empty() {
             continue;
         }
-        let is_rename = status.starts_with('R') || status.starts_with('C');
-        let orig_path = if is_rename {
-            iter.next()
-                .filter(|c| !c.is_empty())
-                .map(|c| String::from_utf8_lossy(c).to_string())
+        // X describes the index, Y the worktree. R/C in either column consumes two paths.
+        let orig_path = if status.iter().any(|ch| matches!(ch, b'R' | b'C')) {
+            let Some(original) = fields
+                .next()
+                .and_then(|part| part.strip_suffix(b"\0"))
+                .filter(|part| !part.is_empty())
+            else {
+                return (out, true);
+            };
+            Some(String::from_utf8_lossy(original).into_owned())
         } else {
             None
         };
         out.push(GitStatusEntry {
-            status,
-            path: String::from_utf8_lossy(path_bytes).to_string(),
+            status: String::from_utf8_lossy(status).into_owned(),
+            path: String::from_utf8_lossy(path_bytes).into_owned(),
             orig_path,
         });
     }
-    (out, tail_partial)
+    (out, false)
 }
 
 /// 只读读取一个仓库的 porcelain 状态（`-z -uall`）。
@@ -307,6 +310,51 @@ pub fn status_entries(
     let truncated = read.truncated || tail_partial || over_cap;
     entries.truncate(entry_cap);
     Ok(GitStatusSnapshot { entries, truncated })
+}
+
+/// Resolve only configured shared paths hidden by a collapsed untracked directory.
+/// Do not expand the full tree or count these details as extra status records.
+pub(crate) fn untracked_at_paths(
+    root: &str,
+    paths: &[&str],
+) -> Result<(Vec<String>, bool), GitReadError> {
+    if paths.is_empty() {
+        return Ok((Vec::new(), false));
+    }
+    let literals: Vec<_> = paths
+        .iter()
+        .map(|p| format!(":(top,icase,literal){p}"))
+        .collect();
+    let mut args = vec![
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "--directory",
+        "--no-empty-directory",
+        "--full-name",
+        "-z",
+        "--",
+    ];
+    args.extend(literals.iter().map(String::as_str));
+    let read = run_git_read("git", root, &args, true)?;
+    if !read.success {
+        return Err(GitReadError::CommandFailed);
+    }
+    let complete = read
+        .stdout
+        .iter()
+        .rposition(|b| *b == 0)
+        .map(|end| &read.stdout[..end]);
+    let files = complete
+        .into_iter()
+        .flat_map(|head| head.split(|b| *b == 0))
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .collect();
+    Ok((
+        files,
+        read.truncated || read.stdout.last().is_some_and(|b| *b != 0),
+    ))
 }
 
 /// stdout 按行取出并 UTF-8 lossy 解码（仅用于非 `-z` 输出，如 worktree list）。
@@ -348,16 +396,34 @@ pub struct DevGitProbe {
 
 /// 只读探测一个目录的 git 状态。永不 panic：任何一步失败都降级为对应字段为空。
 pub fn probe(root_path: &str) -> DevGitInfo {
-    probe_core(root_path, "git", DIRTY_LINE_CAP, false, false).info
+    probe_core(root_path, "git", DIRTY_LINE_CAP, false, false, false).info
 }
 
 /// 探测并同时返回改动条目（`-uall` 展开未跟踪目录）。条目数上限由调用方给定。
 pub fn probe_detailed(root_path: &str, entry_cap: usize) -> DevGitProbe {
-    probe_core(root_path, "git", entry_cap, true, false)
+    probe_core(root_path, "git", entry_cap, true, false, true)
+}
+
+/// 风险探测用的快速详探测：未跟踪目录折叠为一个条目（`--untracked-files=normal`）。
+///
+/// 大仓库里 `-uall` 会把整个未跟踪目录树逐文件列出，输出可达数十 MB，既容易
+/// 触发单步超时导致改动清单丢失，也会拖慢概览。目录条目仍能表示「这里有未跟踪
+/// 改动」，重叠判定按目录前缀匹配（见 `path_overlaps`）。
+pub fn probe_detailed_fast(root_path: &str, entry_cap: usize) -> DevGitProbe {
+    probe_core(root_path, "git", entry_cap, true, false, false)
 }
 
 /// Probe only this explicitly configured Git worktree root. Never adopt its parent repo.
 pub fn probe_detailed_exact(root_path: &str, entry_cap: usize) -> Option<DevGitProbe> {
+    probe_exact_with(root_path, entry_cap, true)
+}
+
+/// 与 `probe_detailed_fast` 同口径的精确根目录探测。
+pub fn probe_detailed_exact_fast(root_path: &str, entry_cap: usize) -> Option<DevGitProbe> {
+    probe_exact_with(root_path, entry_cap, false)
+}
+
+fn probe_exact_with(root_path: &str, entry_cap: usize, all_untracked: bool) -> Option<DevGitProbe> {
     let path = std::path::Path::new(root_path);
     if !path.is_absolute() || !path.is_dir() {
         return None;
@@ -366,7 +432,7 @@ pub fn probe_detailed_exact(root_path: &str, entry_cap: usize) -> Option<DevGitP
     if !marker.is_dir() && !marker.is_file() {
         return None;
     }
-    let probe = probe_core(root_path, "git", entry_cap, true, true);
+    let probe = probe_core(root_path, "git", entry_cap, true, true, all_untracked);
     (probe.info.status != DevGitStatus::NotARepo).then_some(probe)
 }
 
@@ -385,7 +451,7 @@ pub fn probe_detailed_exact(root_path: &str, entry_cap: usize) -> Option<DevGitP
 ///   单步超时」形态由 `run_command` 的 Timeout 分支覆盖，不属本缝范围。
 pub fn probe_with_program(root_path: &str, git_program: Option<&str>) -> DevGitInfo {
     let program = git_program.unwrap_or("git");
-    probe_core(root_path, program, DIRTY_LINE_CAP, false, false).info
+    probe_core(root_path, program, DIRTY_LINE_CAP, false, false, false).info
 }
 
 /// 探测主体：`expand_untracked=true` 时额外返回逐文件改动条目。
@@ -402,6 +468,7 @@ fn probe_core(
     entry_cap: usize,
     expand_untracked: bool,
     exact: bool,
+    all_untracked: bool,
 ) -> DevGitProbe {
     let probed_at = chrono::Utc::now().to_rfc3339();
     let missing = DevGitInfo {
@@ -536,15 +603,17 @@ fn probe_core(
 
     // ⑤ 改动条目：`-z` 输出（NUL 分隔、无引号转义），一次读取同时得到计数与清单。
     let status_args: &[&str] = if exact {
-        &[
-            "status",
-            "--porcelain",
-            "-z",
-            "-uall",
-            "--ignore-submodules=dirty",
-        ]
+        if all_untracked {
+            &["status", "--porcelain", "-z", "-uall", "--ignore-submodules=dirty"]
+        } else {
+            &["status", "--porcelain", "-z", "--untracked-files=normal", "--ignore-submodules=dirty"]
+        }
     } else if expand_untracked {
-        &["status", "--porcelain", "-z", "-uall"]
+        if all_untracked {
+            &["status", "--porcelain", "-z", "-uall"]
+        } else {
+            &["status", "--porcelain", "-z", "--untracked-files=normal"]
+        }
     } else {
         &["status", "--porcelain", "-z"]
     };
@@ -868,7 +937,36 @@ mod tests {
         let cut = "A  partial-long-name.txt".as_bytes();
         let (entries, tail) = parse_status_z(&cut[..12]);
         assert!(tail, "不以 NUL 结尾的输出必须标记半截");
-        assert!(entries.is_empty() || entries.len() == 1);
+        assert!(entries.is_empty(), "半截文件名不能出现在改动列表");
+    }
+
+    #[test]
+    fn parses_worktree_renames_and_both_copy_columns_as_single_records() {
+        // git status --porcelain=v1 -z with an intent-to-add destination emits Y=R.
+        let raw = b" R replacement.txt\0original.txt\0C  copy.txt\0source.txt\0 C copy2\0source2\0?? untouched.md\0";
+        let (entries, truncated) = parse_status_z(raw);
+        assert!(!truncated);
+        assert_eq!(entries.len(), 4);
+        assert_eq!(entries[0].status, " R");
+        assert_eq!(entries[0].path, "replacement.txt");
+        assert_eq!(entries[0].orig_path.as_deref(), Some("original.txt"));
+        assert_eq!(entries[1].orig_path.as_deref(), Some("source.txt"));
+        assert_eq!(entries[2].orig_path.as_deref(), Some("source2"));
+        assert_eq!(entries[3].path, "untouched.md");
+    }
+
+    #[test]
+    fn missing_or_partial_original_drops_only_the_incomplete_change() {
+        for bytes in [
+            &b" M good\0R  new\0"[..],
+            &b" M good\0R  new\0old_part"[..],
+            &b" M good\0?? half"[..],
+        ] {
+            let (entries, truncated) = parse_status_z(bytes);
+            assert!(truncated);
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].path, "good");
+        }
     }
 
     /// 真实仓库：特殊路径（前导空格 / Unicode / 空格 / 重命名）全部按原文解析。
@@ -963,6 +1061,34 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 快速详探测把未跟踪目录折叠为一条目录记录，避免大仓库 `-uall` 输出爆炸。
+    #[test]
+    fn probe_detailed_fast_collapses_untracked_directory() {
+        if !require_git() {
+            return;
+        }
+        let dir = temp_sub("detail-fast");
+        init_repo_with_commit(&dir);
+        std::fs::write(dir.join("README.md"), "modified\n").expect("改文件");
+        std::fs::create_dir_all(dir.join("newdir")).expect("建目录");
+        std::fs::write(dir.join("newdir").join("a.txt"), "new\n").expect("写新文件");
+
+        let detailed = probe_detailed_fast(dir.to_str().unwrap(), 50);
+        assert_eq!(detailed.info.status, DevGitStatus::Ok);
+        assert!(detailed.status_error.is_none());
+        let entries = detailed.status_entries.expect("快速模式同样给出条目");
+        assert!(
+            entries.iter().any(|e| e.path == "newdir/"),
+            "未跟踪目录应折叠为一条目录记录：{entries:?}"
+        );
+        assert!(
+            !entries.iter().any(|e| e.path == "newdir/a.txt"),
+            "快速模式不应逐文件展开未跟踪目录：{entries:?}"
+        );
+        assert_eq!(detailed.info.dirty_count, Some(entries.len() as i64));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// probe 入口端到端：git 可执行文件缺失时整体降级 git_unavailable，
     /// 所有探测字段为空、probed_at 始终有值；全程只读、不 panic。
     /// 本测试不依赖 git 是否安装（缺失形态本来就是被测对象）。
@@ -984,5 +1110,124 @@ mod tests {
         let via_none = probe_with_program(dir.to_str().unwrap(), None);
         assert_eq!(via_none.status, DevGitStatus::NotARepo);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn registered_git_probe_ignores_child_environment_repository_overrides() {
+        const CHILD_ROOT: &str = "TD_TEST_GIT_REPO_SCOPE_CHILD";
+        if let Some(root) = std::env::var_os(CHILD_ROOT) {
+            let dir = PathBuf::from(root);
+            let root = dir.to_string_lossy();
+            let normal = probe_detailed_fast(&root, 50);
+            assert_eq!(normal.info.status, DevGitStatus::Ok);
+            assert_eq!(normal.info.branch.as_deref(), Some("alpha"));
+            let entries = normal.status_entries.unwrap();
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].path, "A.txt");
+            assert_eq!(normal.info.dirty_count, Some(1));
+            // The exact read remains independently rooted and unaffected.
+            let exact = probe_detailed_exact_fast(&root, 50).unwrap();
+            assert_eq!(exact.info.branch.as_deref(), Some("alpha"));
+            assert_eq!(exact.status_entries.unwrap()[0].path, "A.txt");
+            // Verify the read-only command option directly, without configuring a hook.
+            let monitor =
+                run_git_read("git", &root, &["config", "--get", "core.fsmonitor"], false).unwrap();
+            assert!(monitor.success);
+            assert_eq!(String::from_utf8_lossy(&monitor.stdout).trim(), "false");
+            // Normal -C discovery still honors the intentionally inherited ceiling.
+            assert_eq!(
+                probe_detailed_fast(&dir.join("plain").to_string_lossy(), 50)
+                    .info
+                    .status,
+                DevGitStatus::NotARepo
+            );
+            return;
+        }
+
+        if !require_git() {
+            return;
+        }
+        let fixture = |label: &str, branch: &str, filename: &str| {
+            let dir = temp_sub(label);
+            // Never inherit repository redirects for *fixture* writes either.
+            let run = |args: &[&str]| {
+                let mut cmd = Command::new("git");
+                cmd.arg("-C")
+                    .arg(&dir)
+                    .args(args)
+                    .env("GIT_AUTHOR_NAME", "test")
+                    .env("GIT_AUTHOR_EMAIL", "test@example.com")
+                    .env("GIT_COMMITTER_NAME", "test")
+                    .env("GIT_COMMITTER_EMAIL", "test@example.com");
+                for key in [
+                    "GIT_DIR",
+                    "GIT_WORK_TREE",
+                    "GIT_COMMON_DIR",
+                    "GIT_INDEX_FILE",
+                    "GIT_OBJECT_DIRECTORY",
+                    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                    "GIT_CONFIG_COUNT",
+                    "GIT_CONFIG_PARAMETERS",
+                ] {
+                    cmd.env_remove(key);
+                }
+                let output = cmd.output().unwrap();
+                assert!(
+                    output.status.success(),
+                    "{args:?}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            };
+            run(&["init", "-q", "-b", branch]);
+            std::fs::write(dir.join(filename), "initial").unwrap();
+            run(&["add", "."]);
+            run(&["commit", "-q", "-m", "synthetic scope fixture"]);
+            std::fs::write(dir.join(filename), "modified").unwrap();
+            dir
+        };
+        let a = fixture("scope-a", "alpha", "A.txt");
+        let b = fixture("scope-b", "beta", "B.txt");
+        std::fs::create_dir(a.join("plain")).unwrap();
+        for mode in ["direct", "config"] {
+            let mut child = Command::new(std::env::current_exe().unwrap());
+            child.args([
+                "--exact",
+                "devwork::git::tests::registered_git_probe_ignores_child_environment_repository_overrides",
+                "--test-threads=1",
+                "--nocapture",
+            ]).env(CHILD_ROOT, &a).env("GIT_CEILING_DIRECTORIES", &a);
+            for key in [
+                "GIT_DIR",
+                "GIT_WORK_TREE",
+                "GIT_COMMON_DIR",
+                "GIT_INDEX_FILE",
+                "GIT_OBJECT_DIRECTORY",
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                "GIT_CONFIG_COUNT",
+                "GIT_CONFIG_PARAMETERS",
+            ] {
+                child.env_remove(key);
+            }
+            if mode == "direct" {
+                child
+                    .env("GIT_DIR", b.join(".git"))
+                    .env("GIT_WORK_TREE", &b)
+                    .env("GIT_INDEX_FILE", b.join(".git/index"));
+            } else {
+                child
+                    .env("GIT_CONFIG_COUNT", "1")
+                    .env("GIT_CONFIG_KEY_0", "core.worktree")
+                    .env("GIT_CONFIG_VALUE_0", &b);
+            }
+            let output = child.output().unwrap();
+            assert!(
+                output.status.success(),
+                "isolated child {mode}: {}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&b);
     }
 }

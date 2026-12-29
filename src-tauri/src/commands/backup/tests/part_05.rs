@@ -449,3 +449,39 @@ struct ScaleSeed {
     archive_names: Vec<String>,
     settings: Vec<(String, serde_json::Value)>,
 }
+
+#[test]
+fn desktop_layout_paths_excluded_from_full_quick_and_target_raw_kept() {
+    const ZONES: &str = "desktop_layer_zone_overrides";
+    const ORDER: &str = "desktop_layer_item_order";
+    let source = memdb();
+    seed_minimal(&source);
+    source.set_setting(ZONES, json!({"version":2,"zones":{"C:/source/private-file.txt":"docs"},"custom_partitions":[]})).unwrap();
+    source.set_setting(ORDER, json!({"version":1,"order":["C:/source/private-file.txt"]})).unwrap();
+    source.set_setting("theme", json!("light")).unwrap();
+
+    for kind in [BackupKind::Full, BackupKind::Quick] {
+        let (bundle, read, root) = write_then_read(&source, kind);
+        assert!(read.data["settings"].get(ZONES).is_none());
+        assert!(read.data["settings"].get(ORDER).is_none());
+        assert_eq!(read.data["settings"]["theme"], "light");
+        let content = std::fs::read_to_string(&bundle).unwrap();
+        assert!(!content.contains("private-file.txt"));
+
+        let target = memdb();
+        let zones = r#" { "version": 1, "zones": {"C:/target/local.txt":"inbox"} } "#;
+        let order = r#" { "version": 1, "order": ["C:/target/local.txt"] } "#;
+        target.with_conn(|conn| {
+            for (key, raw) in [(ZONES, zones), (ORDER, order)] {
+                conn.execute("INSERT INTO application_settings (key,value,updated_at) VALUES (?1,?2,?3)",
+                    params![key, raw, now_iso()])?;
+            }
+            Ok(())
+        }).unwrap();
+        import_read(&target, &read).unwrap();
+        assert_eq!(target.get_setting_raw(ZONES).unwrap().as_deref(), Some(zones));
+        assert_eq!(target.get_setting_raw(ORDER).unwrap().as_deref(), Some(order));
+        assert_eq!(target.get_setting_raw("theme").unwrap().as_deref(), Some("\"light\""));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

@@ -39,6 +39,7 @@ import {
   type BrowserBounds,
   type BrowserContextMenuActionPayload,
   type BrowserDownloadRecord,
+  type BrowserExternalOpenPayload,
   type BrowserFindDirection,
   type BrowserHistoryEntry,
   type BrowserPageBlankPayload,
@@ -137,6 +138,13 @@ const muteChains = new Map<string, Promise<void>>();
 let searchEngineSeq = 0;
 /** 搜索引擎设置写入串行队列：保证后端最终落盘的是最后一次选择。 */
 let searchEngineWriteQueue: Promise<void> = Promise.resolve();
+
+/** 后台预热代次：每次启动/停止预热都会递增，旧循环在下一个检查点退出。 */
+let prewarmEpoch = 0;
+/** 单次预热最多预建的后台标签数（控制内存与主线程创建开销）。 */
+const MAX_PREWARM_TABS = 6;
+/** 相邻两个后台标签创建之间的让出间隔（ms），避免连续占用主线程造成界面卡顿。 */
+const PREWARM_GAP_MS = 180;
 
 /** 清除指定标签页面上的查找高亮（best-effort，失败静默忽略）。 */
 function clearFindHighlight(tabId: string | null | undefined): void {
@@ -302,6 +310,8 @@ interface BrowserStoreState {
   refreshHistory: () => Promise<void>;
   clearHistory: () => Promise<void>;
   setNotice: (message: string | null) => void;
+  /** 后端把 Google 账号登录导航整体转交系统浏览器后的事件：提示用户去系统浏览器完成登录。 */
+  applyExternalOpen: (payload: BrowserExternalOpenPayload) => void;
   /** 请求 BrowserToolbar 聚焦地址栏并全选（递增 `focusAddressRequest`）。 */
   requestAddressFocus: () => void;
   /** 打开当前活动标签的 DevTools（WebView2 无关闭 API，只负责打开；工具栏按钮与快捷键共用）。 */
@@ -327,6 +337,11 @@ interface BrowserStoreState {
   /** 恢复最近关闭的网页标签（v19，Ctrl+Shift+T / 标签菜单）：返回新标签 id，栈为空返回 null。 */
   reopenClosedTab: () => string | null;
   moveTab: (sourceId: string, targetId: string) => void;
+  /**
+   * 拖拽中按扁平数组下标实时换位（仅标签栏指针手势使用）：
+   * 调用方负责同组/散标签边界校验；与 `moveTab` 一样不改变活动标签。
+   */
+  moveTabAtIndex: (sourceId: string, index: number) => void;
   /** 用指定标签创建新标签组（v24）；成功返回组 id，标签不存在或组数已达上限返回 null。 */
   createTabGroup: (tabId: string) => string | null;
   /** 把标签加入指定组（移入该组连续块末尾）；组不存在时忽略。 */
@@ -367,6 +382,13 @@ interface BrowserStoreState {
   setActiveBounds: (bounds: BrowserBounds) => Promise<void>;
   /** 隐藏全部原生子 WebView；`suspend` 为真时同时请求后端挂起（离开模块/窗口不可见）释放内存。 */
   hideNative: (suspend?: boolean) => Promise<void>;
+  /**
+   * 恢复会话后在后台按「离活动标签由近到远」预建隐藏标签页（上限 MAX_PREWARM_TABS），
+   * 让首次切到恢复标签时不必再等 WebView2 冷创建（实测 0.7–1.3s/个）。
+   */
+  prewarmRestoredTabs: (bounds: BrowserBounds) => Promise<void>;
+  /** 停止进行中的后台预热（离开浏览器模块 / 被弹层遮挡时调用）。 */
+  stopPrewarm: () => void;
 }
 
 const INITIAL_STATE = {
@@ -692,6 +714,18 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   },
 
   setNotice: (message) => set({ notice: message }),
+
+  applyExternalOpen: (payload) => {
+    if (payload.reason === "google-signin") {
+      set({
+        notice: t(
+          payload.opened
+            ? "browser.googleSigninExternal"
+            : "browser.googleSigninExternalFailed",
+        ),
+      });
+    }
+  },
 
   requestAddressFocus: () =>
     set((state) => ({ focusAddressRequest: state.focusAddressRequest + 1 })),
@@ -1105,6 +1139,19 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     const [moved] = next.splice(from, 1);
     if (!moved) return;
     next.splice(to, 0, moved);
+    set({ tabs: next });
+    scheduleSessionSave();
+  },
+
+  moveTabAtIndex: (sourceId, index) => {
+    const state = get();
+    const from = state.tabs.findIndex((tab) => tab.id === sourceId);
+    if (from < 0) return;
+    const next = state.tabs.slice();
+    const [moved] = next.splice(from, 1);
+    if (!moved) return;
+    const clamped = Math.max(0, Math.min(index, next.length));
+    next.splice(clamped, 0, moved);
     set({ tabs: next });
     scheduleSessionSave();
   },
@@ -1540,6 +1587,76 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     }
   },
 
+  prewarmRestoredTabs: async (bounds) => {
+    // 每次调用开启新代次：旧循环在下一个检查点退出，避免离开模块后仍继续创建隐藏 WebView。
+    prewarmEpoch += 1;
+    const epoch = prewarmEpoch;
+    const initial = get();
+    const activeIndex = initial.tabs.findIndex((tab) => tab.id === initial.activeId);
+    const pending = initial.tabs
+      .map((tab, index) => ({ tab, index }))
+      .filter(({ tab }) => Boolean(tab.url) && !tab.hasWebview)
+      .sort(
+        (a, b) =>
+          Math.abs(a.index - activeIndex) - Math.abs(b.index - activeIndex) || a.index - b.index,
+      )
+      .slice(0, MAX_PREWARM_TABS);
+    for (let i = 0; i < pending.length; i += 1) {
+      if (epoch !== prewarmEpoch) return;
+      const candidateId = pending[i].tab.id;
+      const live = get();
+      const tab = live.tabs.find((item) => item.id === candidateId);
+      if (!tab || !tab.url || tab.hasWebview || live.activeId === tab.id || openingIds.has(tab.id)) {
+        continue;
+      }
+      openingIds.add(tab.id);
+      try {
+        const info = await browserOpenTab({ tabId: tab.id, url: tab.url, bounds, active: false });
+        const latest = get();
+        if (epoch !== prewarmEpoch || !latest.tabs.some((item) => item.id === tab.id)) {
+          // 预热已停止（离开模块/被弹层遮挡）或标签已关闭：回收刚创建的隐藏 WebView，并让页面重新同步。
+          void browserCloseTab(tab.id).catch(() => undefined);
+          set({ resyncToken: get().resyncToken + 1 });
+          if (epoch !== prewarmEpoch) return;
+          continue;
+        }
+        set({
+          tabs: patchTab(latest.tabs, tab.id, {
+            hasWebview: true,
+            loading: info.loading,
+            url: info.url || tab.url,
+            title:
+              latest.tabs.find((item) => item.id === tab.id)?.title ||
+              info.title ||
+              hostHintOf(tab.url),
+            canGoBack: info.canGoBack,
+            canGoForward: info.canGoForward,
+          }),
+        });
+        // 恢复标签可能带非默认缩放：预建的隐藏 WebView 同步应用。
+        const openedZoom = get().tabs.find((item) => item.id === tab.id)?.zoom ?? 1;
+        if (openedZoom !== 1) {
+          try {
+            await browserSetZoom(tab.id, openedZoom);
+          } catch {
+            // 缩放失败不影响浏览
+          }
+        }
+      } catch {
+        // 预建失败保持 hasWebview=false：用户点开该标签时由 ensureActiveNative 重试并提示
+      } finally {
+        openingIds.delete(tab.id);
+      }
+      if (i < pending.length - 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, PREWARM_GAP_MS));
+      }
+    }
+  },
+
+  stopPrewarm: () => {
+    prewarmEpoch += 1;
+  },
+
   setActiveBounds: async (bounds) => {
     const active = activeTabOf(get());
     if (!active?.hasWebview) return;
@@ -1604,6 +1721,7 @@ export function __resetBrowserStoreForTests(): void {
   muteTarget.clear();
   muteChains.clear();
   searchEngineSeq = 0;
+  prewarmEpoch = 0;
   searchEngineWriteQueue = Promise.resolve();
   initStarted = false;
   tabSeq = 0;

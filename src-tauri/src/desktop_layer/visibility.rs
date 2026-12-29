@@ -38,8 +38,8 @@ fn publish(app: &tauri::AppHandle, desktop_foreground: bool) {
 
 #[cfg(windows)]
 mod imp {
+    use std::cell::RefCell;
     use std::sync::mpsc;
-    use std::sync::Mutex;
     use std::thread::JoinHandle;
     use std::time::Duration;
 
@@ -57,8 +57,30 @@ mod imp {
 
     const MSG_VISIBILITY: u32 = 0x8001;
 
-    static GATE: Mutex<VisibilityGate> = Mutex::new(VisibilityGate { current: None });
-    static APP: Mutex<Option<AppHandle>> = Mutex::new(None);
+    // OUTOFCONTEXT 回调在安装钩子的线程上执行，不跨 watcher 代际。
+    thread_local! {
+        static GATE: RefCell<VisibilityGate> = RefCell::new(VisibilityGate::default());
+    }
+
+    fn wait_for_startup(
+        rx: mpsc::Receiver<Result<u32, String>>,
+        join: JoinHandle<()>,
+        timeout: Duration,
+    ) -> Result<(u32, JoinHandle<()>), String> {
+        match rx.recv_timeout(timeout) {
+            Ok(Ok(thread_id)) => Ok((thread_id, join)),
+            Ok(Err(error)) => {
+                let _ = join.join();
+                Err(error)
+            }
+            Err(_) => {
+                // 超时不无界 join；关闭同步握手，迟到线程自行卸钩。
+                drop(rx);
+                drop(join);
+                Err("前台监听线程启动超时".into())
+            }
+        }
+    }
 
     pub struct ForegroundWatcher {
         thread_id: u32,
@@ -67,25 +89,16 @@ mod imp {
 
     impl ForegroundWatcher {
         pub fn start(app: AppHandle) -> Result<Self, String> {
-            let (tx, rx) = mpsc::channel::<Result<u32, String>>();
+            let (tx, rx) = mpsc::sync_channel::<Result<u32, String>>(0);
             let join = std::thread::Builder::new()
                 .name("taskdock-layer-visibility".into())
                 .spawn(move || watcher_thread(app, tx))
                 .map_err(|error| format!("启动前台监听线程失败：{error}"))?;
-            match rx.recv_timeout(Duration::from_secs(4)) {
-                Ok(Ok(thread_id)) => Ok(ForegroundWatcher {
-                    thread_id,
-                    join: Some(join),
-                }),
-                Ok(Err(error)) => {
-                    let _ = join.join();
-                    Err(error)
-                }
-                Err(_) => {
-                    let _ = join.join();
-                    Err("前台监听线程启动超时".into())
-                }
-            }
+            let (thread_id, join) = wait_for_startup(rx, join, Duration::from_secs(4))?;
+            Ok(ForegroundWatcher {
+                thread_id,
+                join: Some(join),
+            })
         }
 
         pub fn stop(mut self) {
@@ -119,13 +132,32 @@ mod imp {
         _: u32,
     ) -> () {
         let value = root_is_desktop(GetForegroundWindow());
-        let changed = GATE.lock().ok().and_then(|mut gate| gate.next(value));
+        let changed = GATE.with(|gate| gate.borrow_mut().next(value));
         if let Some(value) = changed {
             let _ = PostThreadMessageW(GetCurrentThreadId(), MSG_VISIBILITY, value as usize, 0);
         }
     }
 
-    fn watcher_thread(app: AppHandle, tx: mpsc::Sender<Result<u32, String>>) {
+    #[cfg(test)]
+    #[test]
+    fn late_startup_ack_is_rejected_after_timeout_without_waiting_for_worker() {
+        let (tx, rx) = mpsc::sync_channel(0);
+        let (release, wait) = mpsc::channel();
+        let (completed, result) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            if wait.recv_timeout(Duration::from_secs(2)).is_err() {
+                return;
+            }
+            completed.send(tx.send(Ok(123)).is_err()).unwrap();
+        });
+        // Worker blocked until after wait_for_startup returns; a join here would deadlock.
+        let failure = wait_for_startup(rx, worker, Duration::ZERO);
+        assert!(failure.is_err());
+        release.send(()).unwrap();
+        assert!(result.recv_timeout(Duration::from_secs(1)).unwrap());
+    }
+
+    fn watcher_thread(app: AppHandle, tx: mpsc::SyncSender<Result<u32, String>>) {
         unsafe {
             let hook = SetWinEventHook(
                 EVENT_SYSTEM_FOREGROUND,
@@ -141,24 +173,22 @@ mod imp {
                 let _ = tx.send(Err(format!("安装前台事件钩子失败：{error}")));
                 return;
             }
-            if let Ok(mut guard) = APP.lock() {
-                *guard = Some(app.clone());
-            }
             // 先建好本线程的消息队列再报告就绪，否则之后投递的退出消息会丢，线程停不下来。
             let mut msg = MSG::default();
             PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
-            let _ = tx.send(Ok(GetCurrentThreadId()));
+            if tx.send(Ok(GetCurrentThreadId())).is_err() {
+                UnhookWindowsHookEx(hook);
+                return;
+            }
             // 初值不走钩子回调：先发布一次当前状态，页面据此决定是否运行定时器。
             let initial = root_is_desktop(GetForegroundWindow());
-            GATE.lock().ok().and_then(|mut gate| gate.next(initial));
+            GATE.with(|gate| gate.borrow_mut().next(initial));
             publish(&app, initial);
 
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 if msg.hwnd.is_null() && msg.message == MSG_VISIBILITY {
                     let value = msg.wParam != 0;
-                    if let Some(app) = APP.lock().ok().and_then(|guard| guard.clone()) {
-                        publish(&app, value);
-                    }
+                    publish(&app, value);
                     continue;
                 }
                 TranslateMessage(&msg);

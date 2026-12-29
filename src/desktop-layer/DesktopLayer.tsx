@@ -28,6 +28,7 @@ import {
   desktopLayerSetTakeOverIcons,
   type CabinAgendaTask,
   type DesktopLayerScene,
+  type DesktopPartitionId,
 } from "../lib/bridge/desktopLayer";
 import { desktopLayerDrawerHide, desktopLayerDrawerShow } from "../lib/bridge/desktopLayerDrawer";
 import { toggleTask } from "../lib/bridge/tasks";
@@ -44,13 +45,11 @@ import { useLayerMetrics } from "./useLayerMetrics";
 import { useLayerRail } from "./useLayerRail";
 import { useLayerTidy } from "./useLayerTidy";
 import { useLayerWheelScroll } from "./layerWheelScroll";
-import { visibleCabinZones } from "./cabin/cabinModel";
+import { partitionLabel, visiblePartitions } from "./partitionCatalog";
 import { useMinuteClock } from "./useMinuteClock";
 import type { DragState } from "./iconSurfaceModel";
 import {
   LAYER_SCENES,
-  LAYER_ZONES,
-  type LayerZone,
 } from "./layerModel";
 
 /** 胶囊与屏幕边缘的基础留白（CSS px），叠在工作区留白之上。 */
@@ -69,15 +68,6 @@ const SCENE_META: Record<
   focus: { icon: Timer, key: "desktopLayer.scene.focus" },
 };
 
-const ZONE_LABEL_KEY: Record<
-  LayerZone,
-  "desktopLayer.cabin.zone.dev" | "desktopLayer.cabin.zone.docs" | "desktopLayer.cabin.zone.apps" | "desktopLayer.cabin.zone.inbox"
-> = {
-  dev: "desktopLayer.cabin.zone.dev",
-  docs: "desktopLayer.cabin.zone.docs",
-  apps: "desktopLayer.cabin.zone.apps",
-  inbox: "desktopLayer.cabin.zone.inbox",
-};
 
 export default function DesktopLayer() {
   const { t, locale } = useLocale();
@@ -90,6 +80,7 @@ export default function DesktopLayer() {
   const icons = useDesktopLayerIcons(iconsVisible && layer.desktopForeground);
   const railRef = useRef<HTMLElement>(null);
   const [railWidth, setRailWidth] = useState(0);
+  const [collapsedPartitions, setCollapsedPartitions] = useState<ReadonlySet<string>>(() => new Set());
   // 壁纸层窗口的滚轮由插件以脚本 WheelEvent 派发，不触发浏览器默认滚动，由滚动桥手动滚动。
   useLayerWheelScroll();
 
@@ -116,7 +107,7 @@ export default function DesktopLayer() {
   // 顶部「一键整理」：只在默认态可见（非开舱 / 非专注 / 非隐身）时读取并允许确认整理。
   const tidy = useLayerTidy({
     enabled: active && !layer.cabinOpen && layer.scene !== "focus",
-    onFilesChanged: rail.reload,
+    onFilesChanged: () => { rail.reload(); icons.reload(); },
     t,
   });
   const agenda = useLayerAgenda(active, refreshSignal);
@@ -174,7 +165,7 @@ export default function DesktopLayer() {
     }
   }
 
-  function openZone(zone: LayerZone) {
+  function openZone(zone: DesktopPartitionId) {
     drawerHover.cancel();
     void openCabin(false, { zone });
   }
@@ -310,6 +301,12 @@ export default function DesktopLayer() {
           onFiles={icons.applyFiles}
           refreshKey={icons.refreshKey}
           onDragChange={setIconDrag}
+          collapsedByScene={collapsedPartitions}
+          onTogglePartition={key => setCollapsedPartitions(current => {
+            const next = new Set(current);
+            if (next.has(key)) next.delete(key); else next.add(key);
+            return next;
+          })}
         />
       ) : null}
       {layer.hidden ? (
@@ -326,7 +323,7 @@ export default function DesktopLayer() {
       ) : (
         <div className="dl-chrome" data-testid="desktop-layer-chrome">
           <nav className="dl-rail" ref={railRef} aria-label={t("desktopLayer.cabin.zones")}>
-            {LAYER_ZONES.filter((zone) => visibleCabinZones(layer.scene).includes(zone)).map((zone) => (
+            {visiblePartitions(layer.scene, rail.catalog.entries).map((entry) => { const zone = entry.key; return (
               <button
                 key={zone}
                 type="button"
@@ -339,7 +336,7 @@ export default function DesktopLayer() {
                     ? true
                     : undefined
                 }
-                title={t(ZONE_LABEL_KEY[zone])}
+                title={partitionLabel(entry, t)}
                 {...drawerHover.handlers(zone)}
                 onClick={() => {
                   drawerHover.cancel();
@@ -347,10 +344,10 @@ export default function DesktopLayer() {
                 }}
               >
                 <Folder size={13} aria-hidden="true" />
-                <span className="dl-rail-name">{t(ZONE_LABEL_KEY[zone])}</span>
-                <span className="dl-rail-count">{rail.counts[zone]}</span>
+                <span className="dl-rail-name">{partitionLabel(entry, t)}</span>
+                <span className="dl-rail-count">{rail.counts[zone] ?? 0}</span>
               </button>
-            ))}
+            ); })}
             <span className="dl-rail-sep" aria-hidden="true" />
             <button
               type="button"

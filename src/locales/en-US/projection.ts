@@ -188,6 +188,7 @@ export const messages = {
   "virtualDisplay.app.unfavorite": "Remove from favorites",
   "virtualDisplay.app.browseAll": "Browse all apps ({count})",
   "virtualDisplay.app.collapseAll": "Collapse all apps",
+  "virtualDisplay.app.loadMore": "Load more ({count} left)",
   "virtualDisplay.app.loading": "Loading app list…",
   "virtualDisplay.app.empty": "No matching apps",
   "virtualDisplay.app.emptyHint": "Try an app name or package, or refresh the list.",

@@ -50,10 +50,10 @@
 
 | | Dev 功能验收 | Release 正式验收 |
 |---|---|---|
-| 清单落点 | `tmp/acceptance/<task-name>/evidence.json` | `<构建目录>/acceptance/<任务>.json` |
+| 清单落点 | `tmp/acceptance/<task-name>/evidence.json` | 同左。正式登记产生的 `<构建目录>/acceptance/<任务>.json` 单独保存，勿用清单覆盖 |
 | 绑定构建版本 | **不绑定**（也不伪造 `buildId`） | 绑定真实 `buildId` |
-| 报告结论用语 | 「Dev 功能验收通过 / 部分通过 / 不通过 / 证据不足」 | 「验收通过 / 验收失败」 |
-| 是否推进集成状态机 | **否**（不改 `verifying` / `accept-passed` / `accept-failed`） | 是 |
+| 报告结论用语 | 「Dev 功能验收通过 / 部分通过 / 不通过 / 证据不足」 | 「Release 正式验收通过 / 部分通过 / 不通过 / 证据不足」 |
+| 是否推进集成状态机 | **否**（不改 `verifying` / `accept-passed` / `accept-failed`） | 仅获授权且符合登记条件时。部分通过或证据不足保持原状态 |
 | 必写的边界 | 安装/升级/卸载、生产资源加载、正式性能 | 该构建未覆盖的部分 |
 
 Dev 验收的每一条 PASS 都应能回答：**在哪个代码快照（Git HEAD + dirty 状态）、哪个运行模式

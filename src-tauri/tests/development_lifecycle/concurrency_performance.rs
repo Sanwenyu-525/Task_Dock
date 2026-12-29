@@ -100,6 +100,43 @@ fn plan_archive_committed_before_waiting_relation_write_is_observed() {
     archive_holds_write_lock_first("UPDATE planning_projects SET archived=1 WHERE id='current'");
 }
 
+#[test]
+fn concurrent_create_linked_feature_same_operation_across_connections_commits_once() {
+    let directory = TestDirectory::new();
+    let first_db = Arc::new(directory.db());
+    seed_lifecycle_fixture(&first_db);
+    let second_db = Arc::new(directory.db());
+    let journal: String = first_db
+        .with_read(|conn| Ok(conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?))
+        .unwrap();
+    assert_eq!(journal.to_ascii_lowercase(), "wal");
+
+    let before = super::linked_feature_effect_counts(&first_db);
+    let start = Arc::new(std::sync::Barrier::new(3));
+    let first_start = start.clone();
+    let second_start = start.clone();
+    let first = first_db.clone();
+    let second = second_db.clone();
+    let first_call = std::thread::spawn(move || {
+        let request = super::linked_feature_request("concurrent-unknown");
+        first_start.wait();
+        links::create_feature(&first, &Actor::ui(), &request)
+    });
+    let second_call = std::thread::spawn(move || {
+        let request = super::linked_feature_request("concurrent-unknown");
+        second_start.wait();
+        links::create_feature(&second, &Actor::ui(), &request)
+    });
+    start.wait();
+    let first_result = first_call.join().unwrap().unwrap();
+    let second_result = second_call.join().unwrap().unwrap();
+    assert_ne!(first_result.replayed, second_result.replayed);
+    assert_eq!(first_result.feature_id, second_result.feature_id);
+    assert_eq!(first_result.link.id, second_result.link.id);
+    assert_eq!(super::linked_feature_effect_counts(&first_db), before.map(|n| n + 1));
+    assert_eq!(super::linked_feature_effect_counts(&second_db), before.map(|n| n + 1));
+}
+
 fn measured(name: &str, samples: usize, mut run: impl FnMut()) {
     for _ in 0..5 {
         run();

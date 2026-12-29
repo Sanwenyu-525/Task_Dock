@@ -296,6 +296,14 @@ pub fn review_issue_save_in_conn(
         actor,
     )?;
     touch_review_round(conn, project_id, &saved.round_id, actor)?;
+    if before.as_ref().is_some_and(|old| old.status != saved.status) {
+        // Ordinary manual status decisions keep their existing history and
+        // verification semantics. Refresh only the already published issue's
+        // state, using the same scoped publication savepoint as real review.
+        crate::commands::novel_mobile_companion::try_refresh_published_review_snapshot(
+            conn, project_id, &saved, &saved.status, &saved.updated_at,
+        )?;
+    }
     read_review_issue_in_conn(conn, project_id, &saved_id, true)
 }
 

@@ -308,7 +308,8 @@ describe("PlanningWorkspace 精确定位意图（roadmapFocus）", () => {
     act(() => useUiStore.getState().requestRoadmapFocus({ projectId: "root-a", featureId: "f-old", planId: inactive.id }));
     expect(await screen.findByText("历史功能")).toBeTruthy();
     expect(usePlanningStore.getState().loadedForPlan).toBe(inactive.id);
-    expect(screen.getByText("归档只读")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "历史功能 详情" }).textContent).toContain("归档只读");
+    expect((screen.getByLabelText("修改 历史功能 的开发状态") as HTMLButtonElement).disabled).toBe(true);
     expect((await bridge.projectHubGetProject("root-a")).planId).toBe("p1");
   });
 

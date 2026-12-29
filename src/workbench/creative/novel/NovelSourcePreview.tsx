@@ -22,6 +22,8 @@ const SPLIT_LABEL: Record<string, string> = {
 export interface NovelSourcePreviewProps {
   preview: NovelSourceFilePreview | null;
   busy: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   /** 当前预览文件是否已勾选导入；未勾选时分节复选框只读。 */
   fileSelected: boolean;
   archived: boolean;
@@ -36,6 +38,8 @@ export interface NovelSourcePreviewProps {
 export function NovelSourcePreview({
   preview,
   busy,
+  error = null,
+  onRetry,
   fileSelected,
   archived,
   kindBusy,
@@ -60,6 +64,11 @@ export function NovelSourcePreview({
       {busy ? (
         <div className="novel-sources-placeholder">
           <Spinner size={14} /> 正在严格解码并切分…
+        </div>
+      ) : error ? (
+        <div className="novel-sources-placeholder">
+          <p role="alert">{error}</p>
+          {onRetry && <button type="button" className="ws-btn ws-btn-quiet" onClick={onRetry}>重新读取预览</button>}
         </div>
       ) : !preview ? (
         <EmptyState

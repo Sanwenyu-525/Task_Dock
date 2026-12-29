@@ -6,6 +6,28 @@
 
 export type ReadingWidth = "comfort" | "wide";
 
+export const READING_WIDTH_STORAGE_KEY = "taskdock.novel.manuscript.readingWidth";
+
+/** 读取上次选择的阅读宽度；无记录或非法值时返回 null，由调用方回退默认档。 */
+export function readReadingWidth(): ReadingWidth | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(READING_WIDTH_STORAGE_KEY);
+    return raw === "comfort" || raw === "wide" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeReadingWidth(value: ReadingWidth): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(READING_WIDTH_STORAGE_KEY, value);
+  } catch {
+    // 宽度记忆失败不阻断切换；当前会话仍使用已选档位。
+  }
+}
+
 export interface ReadingWidthPreset {
   label: string;
   /** 目标行宽（px）：舒适 736（约 46 汉字/行），宽屏 928（约 58 汉字/行）。 */

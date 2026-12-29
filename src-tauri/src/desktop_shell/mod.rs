@@ -20,6 +20,7 @@ pub mod bluetooth;
 pub mod controls;
 pub mod geolocation;
 pub mod geometry;
+mod dock_frame_model;
 pub mod hook;
 pub mod identity;
 pub mod ime;
@@ -34,7 +35,9 @@ pub mod native;
 pub mod notification_monitor;
 pub mod notification_tracker;
 pub mod notifications;
+mod panel_session;
 pub mod pinyin_keys;
+pub mod pin_order;
 pub mod preview;
 pub mod probe;
 pub mod radios;
@@ -48,6 +51,7 @@ mod snapshot;
 pub mod taskbar_pins;
 pub mod taskview;
 pub mod tray_items;
+pub mod tray_tip;
 pub mod watchdog;
 pub mod weather;
 pub mod wifi;
@@ -55,15 +59,16 @@ pub mod windows;
 pub mod winrt;
 
 pub use menu::{
-    close_menu, close_panel, on_menu_blur, open_menu, open_menu_from, open_panel, open_panel_from,
-    set_dock_metrics, set_dock_pop_open, set_flyout_metrics, set_island_metrics, set_menu_height,
+    close_menu, close_menu_expected, close_panel, on_menu_blur, open_menu, open_menu_from,
+    open_panel, open_panel_from, set_dock_metrics, set_dock_pop_open, set_flyout_metrics, set_island_metrics, set_menu_height,
     toggle_panel, toggle_panel_from, PanelKind,
 };
 pub use snapshot::{status, DesktopShellStatus};
 
 use std::path::{Path, PathBuf};
 use std::process::Child;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -94,6 +99,8 @@ struct ShellState {
     original_work_area: Option<RectPx>,
     menu_open: bool,
     panel_opened_at: Option<Instant>,
+    /// 共享浮层进程内不可回绕的转移序号；活跃时同时为会话令牌。
+    panel_transition_seq: u64,
     /// 当前共享浮层面板（menu / quick / cal / tray / bt / sysmon / weather）。
     panel: Option<PanelKind>,
     /// 共享浮层锚定的显示器（物理矩形与缩放；None 使用主屏）。
@@ -106,7 +113,9 @@ struct ShellState {
     last_error: Option<String>,
     crash_recovered: bool,
     appbar_registered: bool,
-    dock_pill: (f64, f64),
+    dock_frame: dock_frame_model::FrameState,
+    // Outer None = no notice this window lifecycle. Some(None) = known unavailable.
+    last_dock_budget_notice: Option<Option<f64>>,
     /// Dock 弹层窗口（溢出菜单等）当前是否可交互（打开弹层）；自动隐藏期间据此保持任务栏可见。
     dock_pop_open: bool,
     weather_size: (f64, f64),
@@ -120,34 +129,42 @@ struct ShellState {
     secondary: Vec<secondary::SecondarySetup>,
 }
 
-static STATE: Mutex<ShellState> = Mutex::new(ShellState {
-    enabled: false,
-    desired: false,
-    appbar: None,
-    hook: None,
-    watchdog: None,
-    taskbar_was_visible: true,
-    original_work_area: None,
-    menu_open: false,
-    panel_opened_at: None,
-    panel: None,
-    flyout_monitor: None,
-    panel_size: geometry::QUICK_PANEL_SIZE,
-    hook_active: false,
-    win_key_enabled: true,
-    last_error: None,
-    crash_recovered: false,
-    appbar_registered: false,
-    dock_pill: (560.0, geometry::DOCK_HEIGHT),
-    dock_pop_open: false,
-    weather_size: (geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT),
-    tray_size: (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT),
-    menu_height_css: 380.0,
-    panel_return_hwnd: 0,
-    native_preview: false,
-    auto_hide: false,
-    secondary: Vec::new(),
-});
+impl ShellState {
+    const fn initial() -> Self {
+        Self {
+            enabled: false,
+            desired: false,
+            appbar: None,
+            hook: None,
+            watchdog: None,
+            taskbar_was_visible: true,
+            original_work_area: None,
+            menu_open: false,
+            panel_opened_at: None,
+            panel_transition_seq: 0,
+            panel: None,
+            flyout_monitor: None,
+            panel_size: geometry::QUICK_PANEL_SIZE,
+            hook_active: false,
+            win_key_enabled: true,
+            last_error: None,
+            crash_recovered: false,
+            appbar_registered: false,
+            dock_frame: dock_frame_model::FrameState::new((560.0, geometry::DOCK_HEIGHT)),
+            last_dock_budget_notice: None,
+            dock_pop_open: false,
+            weather_size: (geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT),
+            tray_size: (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT),
+            menu_height_css: 380.0,
+            panel_return_hwnd: 0,
+            native_preview: false,
+            auto_hide: false,
+            secondary: Vec::new(),
+        }
+    }
+}
+
+static STATE: Mutex<ShellState> = Mutex::new(ShellState::initial());
 
 fn lock_state() -> MutexGuard<'static, ShellState> {
     STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -236,28 +253,48 @@ fn persist_desired(app: &AppHandle, enabled: bool) {
 
 // ── 启停事务 ────────────────────────────────────────────────
 
-fn start_hook_locked(app: &AppHandle, state: &mut ShellState) {
-    if state.hook.is_some() {
-        state.hook_active = true;
-        return;
-    }
-    match KeyHook::start(app.clone()) {
-        Ok(hook) => {
-            state.hook = Some(hook);
-            state.hook_active = true;
-        }
-        Err(error) => {
-            tracing::warn!("桌面壳层键盘钩子未启用（按钮唤起仍可用）: {error}");
-            state.hook_active = false;
-        }
+// 只在阻塞 worker 中执行实际原生窗口操作；请求方等待而不是占用 UI 主线程。
+// guard 随 worker 移动：IPC 调用未来被取消也不会提前释放实际运行中的转换。
+fn transition_gate() -> &'static Arc<tokio::sync::Mutex<()>> {
+    static GATE: OnceLock<Arc<tokio::sync::Mutex<()>>> = OnceLock::new();
+    GATE.get_or_init(|| Arc::new(tokio::sync::Mutex::new(())))
+}
+
+async fn transition_with_gate<T: Send + 'static>(
+    gate: Arc<tokio::sync::Mutex<()>>,
+    body: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let guard = gate.lock_owned().await;
+    tokio::task::spawn_blocking(move || {
+        let _guard = guard;
+        body()
+    })
+    .await
+    .map_err(|error| format!("桌面壳层状态转换失败：{error}"))
+}
+
+pub(crate) async fn run_transition<T: Send + 'static>(
+    body: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    transition_with_gate(transition_gate().clone(), body).await
+}
+
+static RESTORE_QUEUED: AtomicBool = AtomicBool::new(false);
+struct RestoreQueuedGuard;
+impl Drop for RestoreQueuedGuard {
+    fn drop(&mut self) {
+        RESTORE_QUEUED.store(false, Ordering::Release);
     }
 }
 
-fn stop_hook_locked(state: &mut ShellState) {
-    if let Some(hook) = state.hook.take() {
-        hook.stop();
+// Marks a failed enable attempt inactive even when it returns early.
+struct DockFrameEnableGuard(bool);
+impl Drop for DockFrameEnableGuard {
+    fn drop(&mut self) {
+        if !self.0 {
+            lock_state().dock_frame.stop();
+        }
     }
-    state.hook_active = false;
 }
 
 fn enable_inner(app: &AppHandle, win_key_enabled: bool, db: Arc<Db>) -> Result<(), String> {
@@ -277,6 +314,15 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool, db: Arc<Db>) -> Result<(
     windows::destroy_shell_windows(app);
     taskview::reset_open();
 
+    // Reset once, BEFORE hidden webviews can report their first measurement.
+    {
+        let mut state = lock_state();
+        state.dock_frame.begin();
+        state.last_dock_budget_notice = None;
+        state.weather_size = (geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT);
+        state.tray_size = (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
+    }
+    let mut frame_lifecycle = DockFrameEnableGuard(false);
     // 1) 创建两个隐藏窗口
     if let Err(error) = windows::create_shell_windows(app) {
         windows::destroy_shell_windows(app);
@@ -369,29 +415,21 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool, db: Arc<Db>) -> Result<(
         state.watchdog = watchdog_child;
         state.taskbar_was_visible = prev_visible;
         state.original_work_area = Some(original_work_area);
-        state.menu_open = false;
-        state.panel_opened_at = None;
-        state.panel = None;
+        state.invalidate_panel();
         state.win_key_enabled = win_key_enabled;
         state.last_error = None;
-        state.dock_pill = (560.0, geometry::DOCK_HEIGHT);
+        // The hidden webviews may already have reported their natural sizes.
+        // Do not reset those values as part of committing the enabled state.
         state.dock_pop_open = false;
-        state.weather_size = (geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT);
-        state.tray_size = (geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
         state.menu_height_css = 380.0;
         state.native_preview = false;
         state.auto_hide = autohide::read_setting(&*db);
-        state.flyout_monitor = None;
         state.secondary = secondary_setups;
     }
-    windows::apply_dock_frame(app, 560.0, geometry::DOCK_HEIGHT);
-    windows::apply_dock_pop_frame(app, 560.0);
-    windows::apply_weather_frame(app, geometry::WEATHER_WIDTH, geometry::WEATHER_HEIGHT);
-    windows::apply_tray_frame(app, geometry::TRAY_WIDTH, geometry::DOCK_HEIGHT);
-    for label in [windows::WEATHER_LABEL, windows::DOCK_LABEL, windows::TRAY_LABEL, windows::DOCKPOP_LABEL] {
-        if let Some(window) = app.get_webview_window(label) {
-            let _ = window.show();
-        }
+    windows::refresh_primary_frames(app);
+    windows::show_primary_islands(app);
+    if let Some(window) = app.get_webview_window(windows::DOCKPOP_LABEL) {
+        let _ = window.show();
     }
     // 自动隐藏开启时启动底部热区/离开延迟协调（未开启保持现状）。
     autohide::start_if_enabled(app);
@@ -403,29 +441,31 @@ fn enable_inner(app: &AppHandle, win_key_enabled: bool, db: Arc<Db>) -> Result<(
     secondary_watch::start(app);
     // 通知监控：基线后的新增系统通知 / Task Dock 通知进入横幅队列。
     notification_monitor::start(app, db);
+    frame_lifecycle.0 = true;
     Ok(())
 }
 
 /// 关闭壳层运行态（不写设置；`emergency=true` 时无条件显示任务栏）。
 fn disable_inner(app: &AppHandle, emergency: bool) {
-    let (hook, host, mut watchdog, prev_visible, original_work_area) = {
+    let mut tooltip_transition = tray_tip::begin_transition();
+    let (hook, host, mut watchdog, prev_visible, original_work_area, closed_panel) = {
         let mut state = lock_state();
         let prev_visible = state.taskbar_was_visible;
         let hook = state.hook.take();
         let host = state.appbar.take();
         let watchdog = state.watchdog.take();
         let original_work_area = state.original_work_area.take();
+        tooltip_transition.invalidate();
         state.enabled = false;
+        state.dock_frame.stop();
         state.hook_active = false;
-        state.menu_open = false;
-        state.panel_opened_at = None;
-        state.panel = None;
-        state.flyout_monitor = None;
+        let closed_panel = state.invalidate_panel();
         state.appbar_registered = false;
         state.native_preview = false;
         state.dock_pop_open = false;
-        (hook, host, watchdog, prev_visible, original_work_area)
+        (hook, host, watchdog, prev_visible, original_work_area, closed_panel)
     };
+    tooltip_transition.finish(app);
     // 先停止副屏协调线程（若正在协调会等其结束），避免后续清理与自动重建并发。
     secondary_watch::stop_watcher();
     notification_monitor::stop();
@@ -456,14 +496,7 @@ fn disable_inner(app: &AppHandle, emergency: bool) {
     taskview::reset_open();
     // 先销毁覆盖副屏条带的窗口，再清空原生副屏任务栏的隐去区域，避免原生任务栏闪现在窗口下方。
     secondary::restore_native(&secondary_setups);
-    let _ = app.emit(
-        "desktop-shell://panel",
-        serde_json::json!({ "panel": null, "open": false, "reason": "disable", "focusSearch": false }),
-    );
-    let _ = app.emit(
-        "desktop-shell://menu-visibility",
-        serde_json::json!({ "open": false, "reason": "disable" }),
-    );
+    menu::emit_disabled_panel_state(app, closed_panel.stamp);
 }
 
 /// 启用 / 关闭桌面壳层（设置页唯一写入口）。
@@ -472,6 +505,12 @@ pub async fn set_enabled(
     db: Arc<Db>,
     enabled: bool,
 ) -> AppResult<DesktopShellStatus> {
+    run_transition(move || set_enabled_inner(app, db, enabled))
+        .await
+        .map_err(AppError::Unavailable)?
+}
+
+fn set_enabled_inner(app: AppHandle, db: Arc<Db>, enabled: bool) -> AppResult<DesktopShellStatus> {
     if enabled {
         let win_key_enabled = Settings::load(&db)
             .map(|settings| settings.desktop_shell_win_key)
@@ -499,23 +538,45 @@ pub async fn set_enabled(
 }
 
 /// 应急恢复：立即恢复原生任务栏并停用壳层（不依赖设置存储是否可用）。
-pub fn restore_native(app: &AppHandle) -> DesktopShellStatus {
-    disable_inner(app, true);
-    persist_desired(app, false);
-    status(app)
+pub async fn restore_native(app: &AppHandle) -> AppResult<DesktopShellStatus> {
+    let app = app.clone();
+    run_transition(move || {
+        disable_inner(&app, true);
+        persist_desired(&app, false);
+        status(&app)
+    })
+    .await
+    .map_err(AppError::Unavailable)
 }
 
 // ── 应用启动 ────────────────────────────────────────────────
 
-/// 启动一个应用目标：复用统一导航路由器（真实启动），收起菜单并通知刷新最近使用。
+/// 启动应用复用真实导航路由；只在原共享浮层会话成功且仍有效时自动收起。
 pub async fn launch_target(
     app: AppHandle,
     db: Arc<Db>,
     target_id: String,
+    caller_label: &str,
+    expected_panel_session: Option<String>,
+    dock_click: Option<running_apps::DockClickIntent>,
 ) -> AppResult<NavigationResult> {
+    let origin =
+        lock_state().capture_launch_session(caller_label, expected_panel_session.as_deref());
     let app_for_nav = app.clone();
     let target_for_task = target_id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        // Only Dock/overflow icon clicks carry this intent. Retain the permit
+        // through idle launch; a failed existing-window action cannot launch.
+        let _dock_permit = if let Some(intent) = dock_click.as_ref() {
+            let permit = match running_apps::claim_dock_click() {
+                Ok(permit) => permit,
+                Err(reason) => return NavigationResult::failure(&target_for_task, "taskbar_click", reason),
+            };
+            if let Some(result) = running_apps::dock_click_for_target(&db, &target_for_task, intent) {
+                return result;
+            }
+            Some(permit)
+        } else { None };
         // Windows 任务栏固定项未匹配到应用库目标时，target_id 带 `winpin:` 前缀：
         // 按快捷方式 key 打开任务栏固定目录内真实存在的 .lnk（不执行任意路径）。
         if let Some(key) = taskbar_pins::pin_key_from_target_id(&target_for_task) {
@@ -573,46 +634,111 @@ pub async fn launch_target(
     })
     .await
     .map_err(|error| AppError::Agent(format!("桌面壳层启动任务失败：{error}")))?;
-    let _ = close_menu(&app, "launch");
+    if let Some(session) = panel_session::launch_completion_session(result.success, origin) {
+        let _ = menu::close_panel_for_session(&app, "launch", session);
+    }
     let _ = app.emit("desktop-shell://apps-changed", serde_json::json!({}));
     Ok(result)
 }
 
 // ── 键盘钩子动作 / 设置联动 ─────────────────────────────────
 
-/// 钩子线程投递的动作在钩子线程消息循环中执行。
+/// 钩子线程仅派发动作，不执行需要停止/等待钩子本身的业务。
 pub fn on_hook_action(app: &AppHandle, action: HookAction) {
     match action {
         HookAction::ToggleMenu => {
-            let enabled = lock_state().enabled;
-            if !enabled {
-                return;
-            }
-            if lock_state().menu_open {
-                let _ = close_menu(app, "win-key");
-            } else {
-                let _ = open_menu(app, true, "win-key");
-            }
+            let app_for_menu = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let (enabled, menu_open) = {
+                    let state = lock_state();
+                    (state.enabled, state.menu_open)
+                };
+                if !enabled {
+                    return;
+                }
+                if menu_open {
+                    let _ = close_menu(&app_for_menu, "win-key");
+                } else {
+                    let _ = open_menu(&app_for_menu, true, "win-key");
+                }
+            });
         }
         HookAction::RestoreNative => {
-            tracing::info!("桌面壳层：Ctrl+Win+T 触发恢复原生任务栏");
-            restore_native(app);
+            if RESTORE_QUEUED.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let queued = RestoreQueuedGuard;
+            let app = app.clone();
+            let _ = tauri::async_runtime::spawn(async move {
+                let _queued = queued;
+                tracing::info!("桌面壳层：Ctrl+Win+T 触发恢复原生任务栏");
+                if let Err(error) = restore_native(&app).await {
+                    tracing::warn!("应急恢复原生任务栏失败：{error}");
+                }
+            });
         }
     }
 }
 
-/// 设置 `desktop_shell_win_key` 变化时启停钩子（未启用壳层时只更新状态字段）。
+/// 设置保存入口为同步命令；排队更新实时钩子，避免在 UI 线程持 STATE 等钩子。
 pub fn apply_win_key_setting(app: AppHandle, enabled: bool) {
-    let mut state = lock_state();
-    state.win_key_enabled = enabled;
-    if !state.enabled {
-        return;
-    }
-    if enabled {
-        start_hook_locked(&app, &mut state);
-    } else {
-        stop_hook_locked(&mut state);
-    }
+    let _ = tauri::async_runtime::spawn(async move {
+        if let Err(error) = run_transition(move || {
+            // 读已落库的最新值，避免较早提交但迟到执行的请求覆盖新偏好。
+            let enabled = app
+                .try_state::<Arc<Db>>()
+                .and_then(|db| Settings::load(&db).ok())
+                .map(|settings| settings.desktop_shell_win_key)
+                .unwrap_or(enabled);
+            let (stop, start) = {
+                let mut state = lock_state();
+                state.win_key_enabled = enabled;
+                if !state.enabled {
+                    (None, false)
+                } else if enabled {
+                    (None, state.hook.is_none())
+                } else {
+                    state.hook_active = false;
+                    (state.hook.take(), false)
+                }
+            };
+            if let Some(hook) = stop {
+                hook.stop();
+            }
+            if start {
+                match KeyHook::start(app.clone()) {
+                    Ok(hook) => {
+                        let mut state = lock_state();
+                        if state.enabled && state.win_key_enabled && state.hook.is_none() {
+                            state.hook = Some(hook);
+                            state.hook_active = true;
+                        } else {
+                            drop(state);
+                            hook.stop();
+                        }
+                    }
+                    Err(error) => {
+                        lock_state().hook_active = false;
+                        tracing::warn!("桌面壳层键盘钩子未启用：{error}");
+                    }
+                }
+            }
+            let effective = {
+                let state = lock_state();
+                !state.enabled || state.hook_active == state.win_key_enabled
+            };
+            let _ = app.emit(
+                "desktop-shell://status-changed",
+                serde_json::json!({
+                    "reason": "win-key-setting", "ok": effective,
+                }),
+            );
+        })
+        .await
+        {
+            tracing::warn!("更新键盘钩子设置失败：{error}");
+        }
+    });
 }
 
 // ── 启动对账 / 退出清理 ─────────────────────────────────────
@@ -654,7 +780,17 @@ pub fn reconcile_on_startup(app: &AppHandle, db: &Db, data_dir: &Path) -> bool {
 
 /// 启动后自动恢复用户期望的壳层（失败只记录，不影响应用启动）。
 pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
-    if !native::supported() {
+    if let Err(error) = run_transition(move || auto_enable_inner(app, db)).await {
+        tracing::warn!("桌面壳层自动启用失败：{error}");
+    }
+}
+
+fn auto_enable_inner(app: AppHandle, db: Arc<Db>) {
+    if !native::supported()
+        || !Settings::load(&db)
+            .map(|s| s.desktop_shell_enabled)
+            .unwrap_or(false)
+    {
         return;
     }
     if lock_state().enabled {
@@ -676,6 +812,7 @@ pub async fn auto_enable(app: AppHandle, db: Arc<Db>) {
 
 /// 进程退出清理：恢复任务栏、移除 AppBar、停止钩子/看护、销毁窗口；保留设置期望值。
 pub fn shutdown_on_exit(app: &AppHandle) {
+    let mut tooltip_transition = tray_tip::begin_transition();
     let (hook, host, mut watchdog, was_enabled, prev_visible, original_work_area) = {
         let mut state = lock_state();
         let was_enabled = state.enabled;
@@ -684,17 +821,17 @@ pub fn shutdown_on_exit(app: &AppHandle) {
         let host = state.appbar.take();
         let watchdog = state.watchdog.take();
         let original_work_area = state.original_work_area.take();
+        tooltip_transition.invalidate();
         state.enabled = false;
+        state.dock_frame.stop();
         state.hook_active = false;
-        state.menu_open = false;
-        state.panel_opened_at = None;
-        state.panel = None;
-        state.flyout_monitor = None;
+        state.invalidate_panel();
         state.appbar_registered = false;
         state.native_preview = false;
         state.dock_pop_open = false;
         (hook, host, watchdog, was_enabled, prev_visible, original_work_area)
     };
+    tooltip_transition.finish(app);
     secondary_watch::stop_watcher();
     notification_monitor::stop();
     autohide::stop_and_show(app);
@@ -733,4 +870,42 @@ pub fn primary_monitor_rect(app: &AppHandle) -> Option<(RectPx, f64)> {
 /// v3 宿主自愈判断：原生预览期间不隐藏任务栏，只保持工作区收缩。
 pub fn native_preview_active() -> bool {
     lock_state().native_preview
+}
+
+#[cfg(test)]
+mod transition_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn native_action_worker_is_not_calling_event_thread() {
+        let gate = Arc::new(tokio::sync::Mutex::new(()));
+        let caller = std::thread::current().id();
+        let worker = transition_with_gate(gate, || std::thread::current().id())
+            .await
+            .unwrap();
+        assert_ne!(caller, worker);
+    }
+
+    #[tokio::test]
+    async fn dropping_waiter_does_not_release_running_transition() {
+        let gate = Arc::new(tokio::sync::Mutex::new(()));
+        let (entered, wait_entered) = tokio::sync::oneshot::channel();
+        let (release, wait_release) = std::sync::mpsc::channel();
+        let task = tokio::spawn(transition_with_gate(gate.clone(), move || {
+            entered.send(()).unwrap();
+            // 回归失败时也不能留下永久阻塞的测试线程。
+            let _ = wait_release.recv_timeout(std::time::Duration::from_secs(3));
+        }));
+        tokio::time::timeout(std::time::Duration::from_secs(1), wait_entered)
+            .await
+            .unwrap()
+            .unwrap();
+        task.abort();
+        let _ = task.await;
+        assert!(gate.clone().try_lock_owned().is_err());
+        release.send(()).unwrap();
+        let _after = tokio::time::timeout(std::time::Duration::from_secs(1), gate.lock_owned())
+            .await
+            .unwrap();
+    }
 }

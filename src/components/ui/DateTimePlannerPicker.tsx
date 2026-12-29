@@ -8,7 +8,7 @@ import { useRef } from "react";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import Popover from "./Popover";
 import CalendarGrid from "./CalendarGrid";
-import { DateTimeTrigger, useDateTimeVariantState } from "./dateTimeVariantShared";
+import { DateTimeTrigger, useDateTimeVariantState, usePanelInitialFocus } from "./dateTimeVariantShared";
 import { pad, shiftDay, shiftMonth, todayIsoDate, type LocalDateParts } from "../../lib/datetime";
 import type { LocaleCode } from "../../i18n";
 import { useLocale } from "../../hooks/useLocale";
@@ -69,8 +69,10 @@ export default function DateTimePlannerPicker({
 }: DateTimePlannerPickerProps) {
   const { t, locale } = useLocale();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const state = useDateTimeVariantState({ value, onChange, onClear });
   const { open, setOpen, parts, viewYM, focusIso, setFocusIso } = state;
+  usePanelInitialFocus(open, panelRef, focusIso);
   const [firstYear, firstMonth] = viewYM.split("-").map(Number) as [number, number];
   const secondYM = shiftMonth(viewYM, 1);
   const [secondYear, secondMonth] = secondYM.split("-").map(Number) as [number, number];
@@ -138,7 +140,7 @@ export default function DateTimePlannerPicker({
         role="dialog"
         ariaLabel={ariaLabel ?? t("dateTime.pickerAria")}
       >
-        <div className="ui-dtplan">
+        <div className="ui-dtplan" ref={panelRef}>
           <div className="ui-dtplan-grid">
             <div className="ui-dtplan-main">
               <div className="ui-dtplan-head">

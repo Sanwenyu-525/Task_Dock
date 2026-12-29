@@ -74,7 +74,7 @@ export function NovelDailyGoalDialog({
       .filter(Boolean)
       .map(Number)
       .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6);
-    setRestDays(parsedDays.length > 0 ? parsedDays : [0]);
+    setRestDays(parsedDays); // [] is an explicit saved value, including when the target is disabled.
     setValidationError(null);
   }, [open, initialTarget, restDaysKey]);
 

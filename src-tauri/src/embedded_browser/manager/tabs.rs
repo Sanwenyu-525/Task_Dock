@@ -36,6 +36,13 @@ pub async fn create_tab(
     let app_load = app.clone();
     let tab_load = tab_id.clone();
 
+    // Google 账号登录在嵌入式 WebView 中会被 Google 拒绝（disallowed_useragent）：取消应用内导航，
+    // 交给系统默认浏览器打开并通知前端提示用户。弹窗（window.open）同样处理。
+    let app_navigation = app.clone();
+    let tab_navigation = tab_id.clone();
+    let app_popup = app.clone();
+    let tab_popup = tab_id.clone();
+
     let builder: WebviewBuilder<Wry> = WebviewBuilder::new(
         label.clone(),
         WebviewUrl::External(parsed),
@@ -43,12 +50,24 @@ pub async fn create_tab(
     .devtools(true)
     .focused(false)
     .initialization_script(new_tab_bridge_script())
-    .on_navigation(|target| {
-        target.scheme() == NEW_TAB_SCHEME || is_allowed_navigation(target.as_str())
+    .on_navigation(move |target| {
+        if target.scheme() == NEW_TAB_SCHEME {
+            return true;
+        }
+        if is_google_account_signin(target) {
+            open_external_url(&app_navigation, &tab_navigation, target.as_str(), "google-signin");
+            return false;
+        }
+        is_allowed_navigation(target.as_str())
     })
     .on_new_window(move |target, _features| {
         // 非 http(s)/about:blank 不放行；about:blank 由分流规则归入真实弹窗。
         if !is_allowed_navigation(target.as_str()) {
+            return NewWindowResponse::Deny;
+        }
+        if is_google_account_signin(&target) {
+            // Google 账号登录弹窗在 WebView2 里无法完成：交给系统默认浏览器，不打开应用内弹窗。
+            open_external_url(&app_popup, &tab_popup, target.as_str(), "google-signin");
             return NewWindowResponse::Deny;
         }
         if classify_new_window(&target) == NewWindowTarget::Popup {
@@ -134,6 +153,9 @@ pub async fn create_tab(
                 let title_for_history = state_load.title_of(&tab_load);
                 let url_for_history = url_now.clone();
                 schedule_blank_check(app_load.clone(), tab_load.clone(), url_now);
+                // 后台标签（预热的恢复标签、加载中切走的标签）加载完成后重新登记延迟挂起：
+                // 加载期间 WebView2 会拒绝 TrySuspend，加载完成后才挂起成功并释放渲染进程内存。
+                schedule_suspend(&app_load, &state_load, &tab_load);
                 let _ = tauri::async_runtime::spawn_blocking(move || {
                     bump_use_for_url(&app_for_task, &url_for_history);
                     record_history_for_url(&app_for_task, &url_for_history, &title_for_history);

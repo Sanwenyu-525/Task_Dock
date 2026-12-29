@@ -254,3 +254,5 @@ fn find_by_rule<'a>(
 
 mod part_01;
 mod part_02;
+
+mod scope_projection;

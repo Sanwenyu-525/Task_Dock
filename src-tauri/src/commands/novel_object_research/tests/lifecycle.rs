@@ -167,3 +167,70 @@ fn archived_reads_survive_and_only_project_deletion_cascades_history() {
     .unwrap();
     assert_eq!(notes::get(&db, &note.id).unwrap(), note);
 }
+
+#[test]
+fn scene_research_follows_actual_active_scene_and_not_raw_retired_parent(){
+    use chapters::chapter_merge::{NovelChapterMergeInput,novel_chapter_merge_preview_impl,novel_chapter_merge_apply_impl};
+    let (db,project_id,chapter,note,link)=fixture();
+    let save=|request:&str|save_object_research_with_request_impl(&db,&project_id,"scene",TARGET,source(&note,&link),Some(request));
+    let initial=save("scene-original-request").unwrap();
+    let target=chapters::novel_chapter_save_impl(&db,None,project_id.clone(),None,"保留章".into(),None).unwrap().id;
+    chapters::novel_chapter_save_content_impl(&db,&target,"保留正文".into()).unwrap();
+    chapters::novel_chapter_save_content_impl(&db,&chapter,"来源正文".into()).unwrap();
+    let input=NovelChapterMergeInput{target_chapter_id:target.clone(),source_chapter_id:chapter.clone()};
+    let preview=novel_chapter_merge_preview_impl(&db,&project_id,input.clone()).unwrap();
+    novel_chapter_merge_apply_impl(&db,&project_id,input,&preview.preview_hash).unwrap();
+    db.with_read(|conn|{
+        let parent:String=conn.query_row("SELECT chapter_id FROM novel_scene_plans WHERE id=?1",[TARGET],|r|r.get(0))?;
+        assert_eq!(parent,target);Ok(())
+    }).unwrap();
+    // Real merge moves the current scene itself; research still points to the
+    // same exact stable scene identity. No research history is rewritten.
+    assert!(history(&db,&project_id,Some("scene"),Some(TARGET))[0].target_available);
+    assert_eq!(save("scene-original-request").unwrap().id,initial.id);
+    assert!(save("scene-valid-after-merge").is_ok());
+    // Simulate an old inconsistent scene parent whose historical chapter row
+    // still exists and satisfies the raw foreign key, but is not in the catalog.
+    db.with_transaction(|conn|{
+        conn.execute("UPDATE novel_scene_plans SET chapter_id=?1 WHERE id=?2 AND project_id=?3",
+            params![chapter,TARGET,project_id])?;Ok(())
+    }).unwrap();
+    let rows=history(&db,&project_id,Some("scene"),Some(TARGET));
+    assert_eq!(rows.len(),2);
+    assert!(rows.iter().all(|r|!r.target_available&&r.source_available&&r.target_id==TARGET));
+    let replay=save("scene-original-request").unwrap();
+    assert_eq!(replay.id,initial.id);
+    assert_eq!(replay.target_title,initial.target_title);
+    assert!(!replay.target_available);
+    assert!(matches!(save("scene-new-on-retired-parent"),Err(AppError::Conflict(_))));
+    assert!(save_object_research_impl(&db,&project_id,"scene",TARGET,source(&note,&link)).is_err());
+    assert_eq!(history(&db,&project_id,Some("scene"),Some(TARGET)).len(),2);
+    assert!(save_object_research_impl(&db,&project_id,"worldview",TARGET,source(&note,&link)).unwrap().target_available);
+}
+
+#[test]
+fn scene_research_current_location_requires_same_project_volume_but_other_targets_work(){
+    let (db,project_id,chapter,note,link)=fixture();
+    let own=chapters::novel_volume_save_impl(&db,None,project_id.clone(),"本卷".into(),None).unwrap().id;
+    let foreign=project(&db);
+    let outside=chapters::novel_volume_save_impl(&db,None,foreign.clone(),"他卷".into(),None).unwrap().id;
+    db.with_transaction(|conn|{
+        conn.execute("UPDATE novel_chapters SET volume_id=?1 WHERE id=?2",params![own,chapter])?;Ok(())
+    }).unwrap();
+    let save=|request:&str|save_object_research_with_request_impl(&db,&project_id,"scene",TARGET,source(&note,&link),Some(request));
+    let initial=save("scene-volume").unwrap();
+    assert!(initial.target_available);
+    db.with_transaction(|conn|{
+        conn.execute("UPDATE novel_chapters SET volume_id=?1 WHERE id=?2",params![outside,chapter])?;Ok(())
+    }).unwrap();
+    assert!(!history(&db,&project_id,Some("scene"),Some(TARGET))[0].target_available);
+    assert!(!save("scene-volume").unwrap().target_available);
+    assert!(save("new-scene-with-foreign-volume").is_err());
+    assert!(history(&db,&foreign,None,None).is_empty());
+    assert!(record(&db,&project_id,"timeline_event",&note,&link).target_available);
+    db.with_transaction(|conn|{
+        conn.execute("UPDATE novel_chapters SET volume_id=?1 WHERE id=?2",params![own,chapter])?;Ok(())
+    }).unwrap();
+    assert!(save("scene-volume").unwrap().target_available);
+    assert!(save("new-scene-after-volume-repair").is_ok());
+}

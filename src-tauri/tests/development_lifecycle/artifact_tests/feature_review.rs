@@ -288,3 +288,106 @@ fn replaced_bytes_and_changed_report_invalidate_live_evidence_but_allow_receipt_
 
 #[path = "feature_review/release_artifact.rs"]
 mod release_artifact;
+
+#[test]
+fn local_vitest_failure_bug_retest_and_acceptance_are_bound_to_the_same_file() {
+    use task_dock_lib::development_lifecycle::artifact_tests::{failure_bugs, runner};
+    let f = fixture();
+    let root = f
+        .repo
+        .ledger()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    fs::create_dir_all(root.join("node_modules/vitest")).unwrap();
+    fs::create_dir_all(root.join("src")).unwrap();
+    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("node_modules/vitest/vitest.mjs");
+    assert!(cli.is_file(), "需要项目已安装的 Vitest");
+    fs::write(
+        root.join("node_modules/vitest/vitest.mjs"),
+        format!(
+            "import {{pathToFileURL}} from 'node:url'; await import(pathToFileURL({}).href);",
+            json!(cli)
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("vitest.config.mjs"),
+        "export default { test: { globals: true } };",
+    )
+    .unwrap();
+    let suite = root.join("src/artifact.test.ts");
+    let arrange = |expected: &str| {
+        fs::write(&suite,format!(
+        "import {{readFileSync}} from 'node:fs'; test('smoke launch',()=>expect(readFileSync(process.env.TASKDOCK_ARTIFACT_PATH,'utf8')).toBe('{}'));",expected)).unwrap()
+    };
+    arrange("wrong");
+    let req = |op: &str, previous: Option<&str>| runner::Request {
+        target: f.selection.target.clone(),
+        operation_id: op.into(),
+        previous_id: previous.map(str::to_owned),
+    };
+    let first = req("local-failure", None);
+    assert!(runner::execute(&f.db, &first, |_| false).is_err());
+    let failed = runner::execute(&f.db, &first, |_| true).unwrap();
+    assert_eq!(failed.snapshot.report.verdict, "fail");
+    assert_eq!(failed.snapshot.report.failed, 1);
+    assert_eq!(
+        runner::execute(&f.db, &first, |_| panic!("重复运行"))
+            .unwrap()
+            .operation_id,
+        "local-failure"
+    );
+    f.sql("INSERT INTO collab_issues(id,project_id,kind,title,status,created_at,updated_at) VALUES('regression','current','bug','启动错误','open','now','now')");
+    let failure = failure_bugs::FailureRef {
+        workspace_project_id: "a".into(),
+        run_id: failed.operation_id.clone(),
+        assertion_name: failed.snapshot.report.assertions[0].name.clone(),
+    };
+    failure_bugs::link(
+        &f.db,
+        &failure_bugs::LinkRequest {
+            failure,
+            planning_project_id: "current".into(),
+            bug_id: "regression".into(),
+            expected_revision: 1,
+            operation_id: "link-local".into(),
+            confirmed: true,
+        },
+    )
+    .unwrap();
+    assert!(accept(&f.db, input(&f, &view(&f)["artifactRuns"][0])).is_err());
+    arrange("binary");
+    let passed =
+        runner::execute(&f.db, &req("local-retest", Some("local-failure")), |_| true).unwrap();
+    assert_eq!(passed.retest_of.as_deref(), Some("local-failure"));
+    assert_eq!(passed.snapshot.report.verdict, "pass");
+    let run = view(&f)["artifactRuns"][0].clone();
+    let mut form = input(&f, &run);
+    for row in form["results"].as_array_mut().unwrap() {
+        row["assertionName"] = json!(passed.snapshot.report.assertions[0].name);
+    }
+    accept(&f.db, form).unwrap();
+    assert_eq!(view(&f)["history"][0]["current"], true);
+    arrange("wrong");
+    runner::execute(&f.db, &req("regressed", Some("local-retest")), |_| true).unwrap();
+    assert_eq!(view(&f)["history"][0]["current"], false);
+    assert!(accept(&f.db, input(&f, &run)).is_err());
+    let page = super::read(&f.db, &f.selection.target).unwrap();
+    assert_eq!(page.history.len(), 3);
+    assert_eq!(
+        page.failure_bug_counts
+            .iter()
+            .find(|c| c.run_id == "local-failure")
+            .unwrap()
+            .count,
+        1
+    );
+    f.sql("UPDATE workspace_projects SET status='archived' WHERE id='a'");
+    assert!(runner::execute(&f.db, &req("archived", Some("regressed")), |_| panic!()).is_err());
+}

@@ -101,3 +101,20 @@ it.each([null, "c100"])("清空查询但选章不可见时回到首屏，不展�
   expect(result.current.pageGroups[0].rows).toHaveLength(0);
   expect(collapsed.has("v")).toBe(true);
 });
+
+it("目录删除导致当前页不存在时，后续新增不会跳回已经离开的旧页", () => {
+  const volume = { id:"v", projectId:"p", title:"第一卷", sortOrder:0, createdAt:"t", updatedAt:"t" };
+  const chapters = Array.from({ length:401 }, (_, index) => ({
+    ...volume, id:`c${index}`, volumeId:"v", wordCount:1, title:`第 ${index+1} 章`, sortOrder:index,
+  }));
+  const collapsed = new Set<string>();
+  const { result, rerender } = renderHook((rows: typeof chapters) =>
+    useManuscriptDirectory("p",[volume],rows,"c0","",collapsed), { initialProps: chapters });
+  act(() => result.current.setPage(4));
+  expect(result.current.page).toBe(4);
+  rerender(chapters.slice(0,120));
+  expect(result.current.page).toBe(1);
+  rerender(chapters);
+  expect(result.current.page).toBe(1);
+  expect(result.current.pageGroups.flatMap(group => group.rows).some(row => row.id === "c400")).toBe(false);
+});

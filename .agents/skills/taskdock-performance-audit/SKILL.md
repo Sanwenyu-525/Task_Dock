@@ -1,6 +1,6 @@
 ---
 name: taskdock-performance-audit
-description: "专项审计 task_dock 常驻性能与资源生命周期：用户说内存越来越高、隐藏页面后 CPU 仍高、Agent 消息积压、越来越卡或卡死时使用；先做静态生命周期检查与低侵入采样，不默认运行高成本压测。"
+description: 诊断 Task Dock 资源增长、卡顿与生命周期。按指标选择采样深度，普通功能验收无需压测。
 ---
 
 # task_dock：性能、背压与资源生命周期审计
@@ -10,9 +10,15 @@ description: "专项审计 task_dock 常驻性能与资源生命周期：用户�
 - 权威规则：`docs/PERFORMANCE_ARCHITECTURE.md`、`docs/PERFORMANCE_TESTING.md`、`docs/ACCEPTANCE_ROUTING.md`；具体代码比历史指标优先。
 - 不能凭单次峰值断言泄漏，也不能凭短测无增长断言“没有泄漏”。并行开发造成的编译/资源峰值需要隔离归因。
 
+## 按目标选择深度
+
+L1 静态检查用于定位风险，L2 短采样验证可复现症状，L3 同条件前后对照验证优化，L4 长跑检查持续负载与恢复，L5 正式性能基线需要 Release。按需组合，正式长跑同时满足 L4 和 L5。
+先写明指标、负载、采样窗口和成功判据。Windows 原生采样按[验收路由](../../../docs/ACCEPTANCE_ROUTING.md)隔离桌面，记录真实构建与干扰源。
+达到预定窗口并能回答目标问题后结束。结果不稳时报告波动范围、限制与未验项，缺少同条件对照不宣称优化生效。
+
 ## 工作流
 1. 读取 `git status`、用户症状、历史记录和当前目标代码；选择 [references/audit-map.md](references/audit-map.md) 中**相关**路径，避免无目标全库重扫。
-2. 先静态验证有界队列、过载与关键状态保留、同步阻塞、锁顺序、取消/超时、前端订阅释放、剪贴板图片缓存及后台退出回收；假设与事实分开。重点核对隐藏/折叠后的生命周期（见下）。
+2. 按症状选查有界队列、过载与关键状态保留、同步阻塞、锁顺序、取消/超时、前端订阅释放、剪贴板图片缓存及后台退出回收；假设与事实分开。重点核对隐藏/折叠后的生命周期（见下）。
 3. 若有权限做定量测试，先按 [references/experiment-protocol.md](references/experiment-protocol.md) 建立空闲基线、受控负载、恢复、退出阶段与条件；创建隔离数据目录，检查构建/进程归属。
 4. 优先使用既有 `scripts/perf/memory-probe.mjs`、`sampler.ps1`、`ingest-load.mjs`、`analyze-memory.py`，**阅读脚本参数与副作用后才执行**。不要盲目执行 `gate-*` 或长时间 suite。并行开发诊断先只读观察 `scripts/watch-dev-processes.ps1` 的 scope/candidate 输出，不直接用 `-AutoStop`；构建缓存只用 `scripts/build-guard.mjs report` 做报告，回收必须登记且默认 dry-run。
 5. 如果已有 CSV 且明确列名，可用 `scripts/summarize_csv.py` 计算 p50、p95、最大值和首末差值；需指出其只是**描述统计，不是内存泄漏判定**，也不声称性能提升。

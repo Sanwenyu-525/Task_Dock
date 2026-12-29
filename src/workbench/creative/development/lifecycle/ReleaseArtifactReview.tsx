@@ -15,7 +15,8 @@ function checkReview(data: LifecycleQuality, featureId: string): ReleaseReview |
   if (!latest.current) return `最新人工验收已过期。${latest.staleReason || ""}`;
   const artifact = latest.artifact;
   if (!artifact) return "最新人工验收未关联制品。";
-  if (!data.requiresArtifact || latest.featureRevision !== data.revision || latest.criteriaVersion !== data.criteriaVersion
+  // current 由后端校验完成回执。纯完成操作会增加一次修订，原验收保持不变。
+  if (!data.requiresArtifact || ![data.revision, data.revision - 1].includes(latest.featureRevision) || latest.criteriaVersion !== data.criteriaVersion
     || latest.codeSnapshot !== artifact.commit) return "功能修订、验收标准或代码提交与验收记录不一致。";
   if (artifact.verdict !== "pass") return "最新人工验收的测试报告未通过或不完整。";
   const criteria = data.criteria.split("\n").map(line => line.trim()).filter(Boolean);

@@ -47,6 +47,7 @@ import {
 } from "../../lib/bridge";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
+import { resetMobileSyncSnapshotCache } from "../mobile/useMobileSyncCore";
 
 const statusMock = vi.mocked(mobileSyncStatus);
 const filesMock = vi.mocked(mobileFileList);
@@ -57,6 +58,7 @@ const importMock = vi.mocked(mobileFileImportShelf);
 beforeEach(() => {
   setWindowHostRole("workbench");
   openShelfItem.mockClear();
+  resetMobileSyncSnapshotCache();
 });
 
 afterEach(() => {
@@ -301,6 +303,121 @@ describe("MobileSyncSection 布局结构", () => {
       expect(container.querySelector(".mobile-sync-workspace")).toBeTruthy(),
     );
     expect(container.querySelectorAll(".setting-row").length).toBeGreaterThan(0);
+  });
+
+  it("分区动作并入标题行：配对、发送文件、打开接收文件夹各只出现一次", async () => {
+    statusMock.mockResolvedValue(status());
+    const { container } = render(<MobileSyncSection />);
+    const devicesCard = await waitFor(() => {
+      const el = container.querySelector(".mobile-sync-workspace__devices");
+      expect(el).toBeTruthy();
+      return el as HTMLElement;
+    });
+    const filesCard = container.querySelector(".mobile-sync-workspace__files") as HTMLElement;
+
+    expect(within(devicesCard).getAllByRole("button", { name: "配对新设备" })).toHaveLength(1);
+    expect(container.querySelector(".mobile-file-toolbar")).toBeNull();
+    expect(within(filesCard).queryByText("文件互传")).toBeNull();
+    expect(within(filesCard).getByRole("button", { name: /发送文件/ })).toBeTruthy();
+    expect(within(filesCard).getByRole("button", { name: /打开接收文件夹/ })).toBeTruthy();
+  });
+
+  it("局域网地址整条可点击复制并显示完整 URL；详情空态只留一句提示", async () => {
+    statusMock.mockResolvedValue(status());
+    const { container } = render(<MobileSyncSection />);
+    const bar = await waitFor(() => {
+      const el = container.querySelector(".mobile-sync-address-bar");
+      expect(el).toBeTruthy();
+      return el as HTMLButtonElement;
+    });
+    expect(bar.textContent).toContain("http://192.168.1.20:47822");
+    expect(bar.getAttribute("aria-label")).toContain("http://192.168.1.20:47822");
+    expect(container.querySelector(".mobile-sync-address-row")).toBeNull();
+    expect(screen.getByText("选择一条传输记录查看详情")).toBeTruthy();
+    expect(screen.queryByText(/这里不预填文件信息/)).toBeNull();
+  });
+
+  it("选中传输记录后工作区带 has-selection，收起后回到未选中态", async () => {
+    const user = userEvent.setup();
+    statusMock.mockResolvedValue(status());
+    filesMock.mockResolvedValue([file({ shelf_item_id: null })]);
+    const { container } = render(<MobileSyncSection />);
+    const item = await screen.findByRole("button", { name: /查看 照片.jpg/ });
+
+    await user.click(item);
+    expect(
+      container.querySelector(".mobile-sync-workspace")?.classList.contains("has-selection"),
+    ).toBe(true);
+    expect(container.querySelector(".mobile-inspector-card")?.textContent).toContain("照片.jpg");
+
+    await user.click(screen.getByRole("button", { name: "收起" }));
+    expect(
+      container.querySelector(".mobile-sync-workspace")?.classList.contains("has-selection"),
+    ).toBe(false);
+  });
+});
+
+// 加载时不闪假空态、不整体跳动：首次进入用同尺寸骨架占位，重新挂载走快照缓存。
+describe("MobileSyncSection 加载占位与快照缓存", () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      settings: {
+        mode: "full",
+        theme: "light",
+        visual_preset: "dream-gradient",
+        mobile_sync_enabled: true,
+        mobile_sync_port: 47822,
+      } as never,
+    });
+    statusMock.mockReset();
+    filesMock.mockReset();
+    filesMock.mockResolvedValue([]);
+    groupsMock.mockReset();
+    groupsMock.mockResolvedValue([]);
+    thumbMock.mockReset();
+    thumbMock.mockResolvedValue(null);
+    importMock.mockReset();
+    useGlobalSearchStore.setState({ pendingLocate: null });
+  });
+
+  it("首次加载渲染同尺寸骨架，不先画「地址未知 / 还没有已配对设备」再跳成真实内容", async () => {
+    let resolveStatus: (value: MobileSyncStatus) => void = () => {};
+    statusMock.mockReturnValue(new Promise<MobileSyncStatus>((resolve) => { resolveStatus = resolve; }));
+    filesMock.mockReturnValue(new Promise<MobileFile[]>(() => {}));
+    const { container } = render(<MobileSyncSection />);
+
+    expect(container.querySelector(".mobile-sync-address-skeleton")).toBeTruthy();
+    expect(container.querySelector(".mobile-sync-skeleton-row")).toBeTruthy();
+    expect(container.querySelector(".mobile-sync-device-skeleton")).toBeTruthy();
+    expect(screen.queryByText("未检测到局域网 IPv4 地址")).toBeNull();
+    expect(screen.queryByText("还没有已配对设备")).toBeNull();
+    expect(container.querySelector(".mobile-sync-devices-slot")).toBeTruthy();
+
+    resolveStatus(status({ devices: [device({ name: "Pixel 9" })] }));
+    expect(await screen.findByText("Pixel 9")).toBeTruthy();
+    expect(container.querySelector(".mobile-sync-address-skeleton")).toBeNull();
+    expect(container.querySelector(".mobile-sync-device-skeleton")).toBeNull();
+  });
+
+  it("卸载后重新挂载先用上次快照渲染，不再闪回加载骨架", async () => {
+    statusMock.mockResolvedValue(status({ devices: [device({ name: "Pixel 9" })] }));
+    filesMock.mockResolvedValue([file({ name: "合同.pdf" })]);
+    const first = render(<MobileSyncSection />);
+    expect(await screen.findByText("合同.pdf")).toBeTruthy();
+    first.unmount();
+
+    // 重新挂载时后端变慢（请求未返回），快照仍应同步渲染真实内容。
+    statusMock.mockReset();
+    filesMock.mockReset();
+    statusMock.mockReturnValue(new Promise<MobileSyncStatus>(() => {}));
+    filesMock.mockReturnValue(new Promise<MobileFile[]>(() => {}));
+    const { container } = render(<MobileSyncSection />);
+
+    expect(container.querySelector(".mobile-sync-address-skeleton")).toBeNull();
+    expect(container.querySelector(".mobile-sync-device-skeleton")).toBeNull();
+    expect(screen.getByText("Pixel 9")).toBeTruthy();
+    expect(screen.getByText("合同.pdf")).toBeTruthy();
+    expect(screen.queryByText(/正在读取传输记录/)).toBeNull();
   });
 });
 

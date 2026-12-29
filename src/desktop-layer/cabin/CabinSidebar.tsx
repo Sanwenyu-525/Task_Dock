@@ -1,10 +1,12 @@
 //! 桌面舱左栏：四个桌面文件分区（视图归类）+ 暂存托盘入口；支持拖拽文件到分区归类。
 
-import { AppWindow, FileText, FolderKanban, Inbox, Wand2, type LucideIcon } from "lucide-react";
+import { AppWindow, FileText, FolderKanban, Inbox, Settings2, Wand2, type LucideIcon } from "lucide-react";
 import type { useLocale } from "../../hooks/useLocale";
-import { CABIN_ZONES, visibleCabinZones, type CabinZone } from "./cabinModel";
+import type { CabinZone } from "./cabinModel";
+import type { DesktopBuiltinZone } from "../../lib/bridge/desktopLayer";
+import { BUILTIN_PARTITIONS, partitionLabel, visiblePartitions, type PartitionEntry } from "../partitionCatalog";
 
-const ZONE_ICONS: Record<CabinZone, LucideIcon> = {
+const ZONE_ICONS: Record<DesktopBuiltinZone, LucideIcon> = {
   dev: FolderKanban,
   docs: FileText,
   apps: AppWindow,
@@ -13,6 +15,9 @@ const ZONE_ICONS: Record<CabinZone, LucideIcon> = {
 
 interface Props {
   counts: Record<CabinZone, number>;
+  catalog?: readonly PartitionEntry[];
+  canManage?: boolean;
+  onManage?: () => void;
   activeZone: CabinZone | null;
   /** 当前桌面场景：按原型隐藏该场景不包含的分区。 */
   scene: string;
@@ -32,6 +37,9 @@ interface Props {
 
 export default function CabinSidebar({
   counts,
+  catalog = BUILTIN_PARTITIONS,
+  canManage,
+  onManage,
   activeZone,
   scene,
   shelfTotal,
@@ -44,11 +52,18 @@ export default function CabinSidebar({
   onOpenShelf,
   onTidy,
 }: Props) {
-  const visible = visibleCabinZones(scene);
-  const zones = CABIN_ZONES.filter((zone) => visible.includes(zone.key));
+  const zones = visiblePartitions(scene, catalog);
   return (
     <aside className="dlc-side" aria-label={t("desktopLayer.cabin.zones")}>
-      <div className="dlc-side-title">{t("desktopLayer.cabin.zones")}</div>
+      <div className="dlc-side-title-row">
+        <div className="dlc-side-title">{t("desktopLayer.cabin.zones")}</div>
+        {canManage && scene !== "focus" ? (
+          <button type="button" className="dlc-partition-manage" onClick={onManage} aria-label={t("desktopLayer.partition.manage")}>
+            <Settings2 size={13} aria-hidden="true" />
+            <span>{t("desktopLayer.partition.manage")}</span>
+          </button>
+        ) : null}
+      </div>
       <div className="dlc-zone-list">
         {zones.length === 0 ? (
           <div className="dlc-side-empty" data-testid="desktop-layer-cabin-side-empty">
@@ -57,7 +72,7 @@ export default function CabinSidebar({
           </div>
         ) : null}
         {zones.map((zone) => {
-          const Icon = ZONE_ICONS[zone.key];
+          const Icon = zone.kind === "builtin" ? ZONE_ICONS[zone.key] : FolderKanban;
           const active = zone.key === activeZone;
           const over = zone.key === dragOverZone;
           return (
@@ -74,7 +89,7 @@ export default function CabinSidebar({
               <span className="dlc-zone-icon" aria-hidden="true">
                 <Icon size={16} />
               </span>
-              <span className="dlc-zone-name">{t(zone.labelKey)}</span>
+              <span className="dlc-zone-name">{partitionLabel(zone, t)}</span>
               <span className="dlc-zone-count">{counts[zone.key]}</span>
             </button>
           );

@@ -1622,6 +1622,9 @@ pub fn run() {
             commands::mobile_sync::mobile_sync_revoke_device,
             commands::mobile_sync::mobile_cast_status,
             commands::mobile_sync::mobile_cast_stop,
+            commands::mobile_sync::mobile_control_status,
+            commands::mobile_sync::mobile_control_send,
+            commands::mobile_sync::mobile_control_stop,
             // 手机文件互传（v1；文件本体在 data_dir/mobile_files）
             commands::mobile_sync::mobile_file_list,
             commands::mobile_sync::mobile_file_offer,
@@ -1693,6 +1696,7 @@ pub fn run() {
             commands::system::quit_app,
             commands::system::request_main_window_close,
             commands::system::app_exit_ack,
+            commands::system::app_exit_probe_ack,
             commands::system::set_autostart,
             commands::system::apply_mode,
             commands::system::set_hotkeys_enabled,
@@ -1835,6 +1839,8 @@ pub fn run() {
             commands::planning::planning_update_project_and_plan,
             commands::planning::planning_archive_project,
             commands::planning::planning_delete_project,
+            commands::planning::planning_preview_plan_delete,
+            commands::planning::planning_delete_plan_checked,
             commands::planning::planning_reorder_projects,
             commands::planning::planning_list_features,
             commands::planning::planning_list_feature_agent_links,
@@ -2375,6 +2381,32 @@ pub fn run() {
             commands::novel_draft_inbox::novel_draft_inbox_apply,
             commands::novel_draft_inbox::novel_draft_inbox_apply_merged,
             commands::novel_draft_inbox::novel_draft_inbox_reject,
+            // 手机批注收件箱（v175，手机 novel_mobile_intake 同步；收入资料 / 忽略 / 恢复待处理）
+            commands::novel_mobile_intake::novel_mobile_intake_list,
+            commands::novel_mobile_intake::novel_mobile_intake_get,
+            commands::novel_mobile_intake::novel_mobile_intake_process,
+            commands::novel_mobile_intake::novel_mobile_intake_process_batch,
+            commands::novel_annotations::novel_annotation_list,
+            commands::novel_annotations::novel_annotation_write,
+            commands::novel_annotations::novel_annotation_kind_version,
+            commands::novel_annotation_revision::novel_annotation_revision_evidence,
+            commands::novel_annotation_revision::novel_annotation_revision_proposal_preview,
+            commands::novel_annotation_revision_request::novel_annotation_revision_agents,
+            commands::novel_annotation_revision_request::novel_annotation_revision_request,
+            commands::novel_annotation_revision_request::novel_annotation_revision_request_receipt,
+            commands::novel_pending_operations::novel_pending_list,
+            commands::novel_pending_operations::novel_pending_prepare,
+            commands::novel_pending_operations::novel_pending_retain,
+            commands::novel_pending_operations::novel_pending_resolve,
+            commands::novel_pending_operations::project_annotation::novel_pending_annotation_history,
+            commands::novel_annotation_revision_response::novel_annotation_revision_response_list,
+            commands::novel_annotation_revision_response::novel_annotation_revision_response_preview,
+            commands::novel_annotation_revision_response::novel_annotation_revision_history_list,
+            commands::novel_annotation_revision_response::novel_annotation_revision_history_detail,
+            commands::novel_annotation_revision_apply::novel_annotation_revision_apply_preview,
+            commands::novel_annotation_revision_apply::novel_annotation_revision_apply,
+            commands::novel_annotation_revision_apply::novel_annotation_revision_apply_receipt,
+            commands::novel_annotation_revision_apply::novel_annotation_revision_adoption_list,
             commands::novel_mobile_companion::novel_mobile_companion_get,
             commands::novel_mobile_companion::novel_mobile_companion_push,
             commands::novel_mobile_companion::novel_mobile_review_resolve,
@@ -2410,6 +2442,8 @@ pub fn run() {
             commands::novel_workspace::novel_entity_ref_reorder,
             commands::novel_workspace::novel_entity_ref_delete,
             commands::novel_workspace::novel_overview_stats,
+            commands::novel_creative_rules::novel_creative_rules_get,
+            commands::novel_creative_rules::novel_creative_rules_save,
             commands::novel_workspace::novel_project_goal_save,
             // 小说企划：故事企划、摘录来源、大纲和剧情线。
             commands::novel_story_planning::novel_story_planning_snapshot,
@@ -2459,6 +2493,15 @@ pub fn run() {
             commands::novel_revisions::novel_manuscript_revision_get,
             commands::novel_revisions::novel_manuscript_revision_create,
             commands::novel_revisions::novel_manuscript_revision_diff,
+            commands::novel_revisions::novel_manuscript_revision_impact_preview,
+            commands::novel_revisions::material_evidence::novel_material_milestones,
+            commands::novel_revisions::material_evidence::novel_material_evidence_preview,
+            commands::novel_material_reviews::novel_material_review_record,
+            commands::novel_material_reviews::novel_material_review_history,
+            commands::novel_material_proposals::novel_material_proposal_package,
+            commands::novel_material_proposals::novel_material_proposal_import,
+            commands::novel_material_proposals::novel_material_proposal_review,
+            commands::novel_material_proposals::novel_material_proposal_history,
             commands::novel_revisions::novel_manuscript_revision_restore,
             commands::novel_revisions::novel_manuscript_revision_delete,
             commands::novel_revisions::novel_review_snapshot,
@@ -2540,13 +2583,19 @@ pub fn run() {
             development_lifecycle::links::development_lifecycle_link,
             development_lifecycle::feature_task::development_lifecycle_feature_task,
             development_lifecycle::feature_task_create::development_lifecycle_create_feature_task,
+            development_lifecycle::feature_task_create::development_lifecycle_create_feature_task_receipt,
             development_lifecycle::task_execution::development_lifecycle_task_execution,
             development_lifecycle::task_execution::development_lifecycle_write_task_execution,
+            development_lifecycle::task_execution::development_lifecycle_task_execution_receipt,
             development_lifecycle::task_execution::git_review::development_lifecycle_git_reviews,
             development_lifecycle::task_execution::git_review::development_lifecycle_preview_git_review,
             development_lifecycle::task_execution::git_review::development_lifecycle_confirm_git_review,
+            development_lifecycle::task_execution::git_review::decision::development_code_review,
+            development_lifecycle::task_execution::git_review::decision::development_code_decide,
             development_lifecycle::feature_design::development_lifecycle_feature_designs,
             development_lifecycle::feature_design::development_lifecycle_feature_design_write,
+            development_lifecycle::feature_design::review::development_design_review,
+            development_lifecycle::feature_design::review::development_design_review_write,
             development_lifecycle::links::development_lifecycle_unlink,
             development_lifecycle::links::development_lifecycle_links,
             development_lifecycle::links::development_lifecycle_item_links,
@@ -2555,20 +2604,40 @@ pub fn run() {
             development_lifecycle::capability_issue::development_lifecycle_capability_issue_preview,
             development_lifecycle::capability_issue::development_lifecycle_capability_issue_create,
             development_lifecycle::links::development_lifecycle_create_feature,
+            development_lifecycle::links::development_lifecycle_create_feature_receipt,
             development_lifecycle::graph::development_lifecycle_graph,
             development_lifecycle::import::development_lifecycle_import_preview,
             development_lifecycle::import::development_lifecycle_import_commit,
             development_lifecycle::quality_queue::development_lifecycle_quality_queue,
             development_lifecycle::roadmap::development_lifecycle_roadmap,
+            development_lifecycle::roadmap::development_lifecycle_schedule_save,
+            development_lifecycle::roadmap::impact::development_schedule_impact,
+            development_lifecycle::issue_pool::development_issue_pool,
+            development_lifecycle::issue_pool::development_issue_pool_save,
+            development_lifecycle::issue_pool::followup::development_pool_batch,
+            development_lifecycle::issue_pool::followup::development_issue_history,
+            development_lifecycle::issue_work::development_issue_work,
+            development_lifecycle::issue_work::development_issue_execute,
+            development_lifecycle::requirement_close::development_requirement_close_check,
             development_lifecycle::quality::development_lifecycle_quality,
             development_lifecycle::build_reviews::development_lifecycle_build_reviews,
             development_lifecycle::evidence_detail::development_lifecycle_evidence,
+            development_lifecycle::evidence::development_lifecycle_task_evidence,
+            development_lifecycle::evidence_detail::comparison::development_lifecycle_screenshot_comparison,
+            development_lifecycle::evidence_detail::comparison::manual_attach::development_lifecycle_attach_repair_screenshot,
             development_lifecycle::quality::development_lifecycle_accept,
             development_lifecycle::item_quality::development_lifecycle_item_quality,
             development_lifecycle::item_quality::development_lifecycle_accept_item,
             development_lifecycle::releases::development_lifecycle_releases,
             development_lifecycle::release_candidates::development_lifecycle_release_candidates,
             development_lifecycle::releases::development_lifecycle_write_release,
+            development_lifecycle::releases::development_lifecycle_release_feedback_receipt,
+            development_lifecycle::releases::local::development_local_channel,
+            development_lifecycle::releases::local::development_local_delivery,
+            development_lifecycle::releases::local::remote::development_remote_channel,
+            development_lifecycle::releases::local::remote::development_remote_delivery,
+            development_lifecycle::releases::monitor::development_release_monitor,
+            development_lifecycle::releases::monitor::development_monitor_action,
             commands::development_lifecycle_actions::development_lifecycle_preview_issue,
             commands::development_lifecycle_actions::development_lifecycle_create_issue,
             commands::development_lifecycle_actions::development_lifecycle_write_issue,
@@ -2580,9 +2649,11 @@ pub fn run() {
             commands::development_workspace::dws_task_handoff,
             commands::development_workspace::dws_build_trace,
             commands::development_workspace::dws_build_commit,
+            commands::development_workspace::build_run::dws_build_run,
             development_lifecycle::artifact_tests::development_artifact_tests,
             development_lifecycle::artifact_tests::development_artifact_test_preview,
             development_lifecycle::artifact_tests::development_artifact_test_confirm,
+            development_lifecycle::artifact_tests::runner::development_artifact_test_run,
             development_lifecycle::artifact_tests::failure_bugs::development_failure_bugs,
             development_lifecycle::artifact_tests::failure_bugs::development_bug_failures,
             development_lifecycle::artifact_tests::failure_bugs::development_failure_bug_link,
@@ -2599,6 +2670,7 @@ pub fn run() {
             project_workspace_window::workbench_ui_ready,
             // 关闭链路诊断：前端阶段写进终端 tracing（白名单 + 字段清洗）
             project_workspace_window::workbench_close_trace,
+            project_workspace_window::workbench_close_probe_ack,
             project_workspace_window::project_workspace_open_dev_workbench,
             project_workspace_window::project_workspace_open_dev_workbench_ack,
             // Android 投屏（ADB + scrcpy）：设备/应用枚举、双模式会话托管、窗口定位与截屏
@@ -2702,6 +2774,7 @@ pub fn run() {
             collab::commands::collab_visual_links,
             collab::commands::collab_visual_link_targets,
             collab::commands::collab_visual_link_add,
+            collab::commands::collab_visual_evidence_receipt,
             collab::commands::collab_visual_link_remove,
             collab::commands::collab_visual_asset_import,
             collab::commands::collab_visual_workspace_import_image,
@@ -2776,6 +2849,7 @@ pub fn run() {
             desktop_layer::commands::desktop_drawer::desktop_layer_drawer_show, desktop_layer::commands::desktop_drawer::desktop_layer_drawer_hide, desktop_layer::commands::desktop_drawer::desktop_layer_drawer_state,
             desktop_layer::commands::desktop_layer_desktop_files,
             desktop_layer::commands::desktop_layer_zone_overrides_replace,
+            desktop_layer::commands::desktop_layer_partition_mutate,
             desktop_layer::commands::desktop_layer_item_order_replace,
             desktop_layer::commands::desktop_view::desktop_layer_view_prefs_set,
             desktop_layer::commands::desktop_view::desktop_layer_touch_desktop_watch,
@@ -2802,6 +2876,7 @@ pub fn run() {
             commands::desktop_shell::desktop_shell_ime_state, commands::desktop_shell::desktop_shell_set_ime_layout,
             commands::desktop_shell::desktop_shell_set_ime_conversion,
             commands::desktop_shell::desktop_shell_bluetooth_list,
+            commands::desktop_shell::desktop_shell_bluetooth_active,
             commands::desktop_shell::desktop_shell_bluetooth_pair,
             commands::desktop_shell::desktop_shell_bluetooth_set_connected,
             commands::desktop_shell::desktop_shell_bluetooth_unpair,
@@ -2814,6 +2889,7 @@ pub fn run() {
             commands::desktop_shell::desktop_shell_close_menu, commands::desktop_shell::desktop_shell_open_panel,
             commands::desktop_shell::desktop_shell_set_dock_metrics,
             commands::desktop_shell::desktop_shell_set_dock_pop_interactive,
+            commands::desktop_shell::desktop_shell_tray_tooltip,
             commands::desktop_shell::desktop_shell_set_island_metrics,
             commands::desktop_shell::desktop_shell_set_secondary_stage,
             commands::desktop_shell::desktop_shell_set_menu_height,
@@ -2916,6 +2992,41 @@ pub fn complete_exit_handshake(request_id: u64, ok: bool) -> bool {
     EXIT_HANDSHAKE.complete(request_id, ok)
 }
 
+/// 退出握手超时后的前端存活探测（见 `workbench_frontend_alive`）：
+/// 序号只增，回执由工作台页面注入的脚本调用 `app_exit_probe_ack(seq)` 完成。
+static EXIT_PROBE_SEQ: AtomicU64 = AtomicU64::new(0);
+static EXIT_PROBE_ACK: AtomicU64 = AtomicU64::new(0);
+const EXIT_PROBE_TIMEOUT_MS: u64 = 800;
+
+/// 记录退出探测回执（递增序号；旧回执不会让后续探测误判存活）。
+pub fn complete_exit_probe(seq: u64) {
+    EXIT_PROBE_ACK.fetch_max(seq, Ordering::SeqCst);
+}
+
+/// 探测工作台页面 JS 是否还能响应：`eval` 注入一次性脚本，由页面回调
+/// `app_exit_probe_ack`。页面已不在应用内（dev server 退出后刷新到错误页）或
+/// WebView 崩溃/卡死时不会回执；此时没有任何可保存的内存正文。
+async fn workbench_frontend_alive(win: &tauri::WebviewWindow) -> bool {
+    let seq = EXIT_PROBE_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    let script = format!(
+        "window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke('app_exit_probe_ack', {{ seq: {seq} }}).catch(function () {{}})"
+    );
+    if win.eval(script).is_err() {
+        return false;
+    }
+    let deadline =
+        tokio::time::Instant::now() + std::time::Duration::from_millis(EXIT_PROBE_TIMEOUT_MS);
+    loop {
+        if EXIT_PROBE_ACK.load(Ordering::SeqCst) >= seq {
+            return true;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 /// 退出前通知工作台落正文，并在有界时间内等待回执。
 ///
 /// 工作台窗口不存在时立即通过；存在但没有正文模块时前端快速回执 true。
@@ -2965,6 +3076,20 @@ async fn flush_workbench_before_exit(app: &AppHandle) -> Result<(), String> {
                 timeout_ms = EXIT_HANDSHAKE_TIMEOUT_MS,
                 "APP_EXIT_HANDSHAKE_TIMEOUT"
             );
+            // 前端已不可用（dev server 退出后页面刷新到错误页、WebView 崩溃/卡死）时
+            // 没有任何可保存的内存正文：此时再取消退出，用户将只能结束进程。
+            // 探测仍有响应则维持原语义（保存卡住 → 取消退出、保留数据）。
+            let alive = match app.get_webview_window(project_workspace_window::WINDOW_LABEL) {
+                Some(win) => workbench_frontend_alive(&win).await,
+                None => false,
+            };
+            if !alive {
+                tracing::warn!(
+                    request_id,
+                    "APP_EXIT_HANDSHAKE_SKIPPED reason=frontend_unresponsive"
+                );
+                return Ok(());
+            }
             Err("工作台正文保存回执超时（5 秒），退出已取消".into())
         }
     }

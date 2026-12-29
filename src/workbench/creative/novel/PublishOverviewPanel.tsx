@@ -242,7 +242,7 @@ export function PublishOverviewPanel({
       setBodyError(null);
       setBody(null);
       try {
-        const result = await novelChapterGet(chapterId);
+        const result = await novelChapterGet(chapterId, projectId);
         if (!mountedRef.current || seq !== bodySeqRef.current) return;
         setBody(result.chapter.content ?? "");
       } catch (error) {

@@ -1,12 +1,18 @@
 // 配对新设备：应用内扫码（expo-camera）+ 手动地址/配对码，真实调用桌面端 /v1/pair。
 //
 // 状态机：scan → confirm（仅扫码有指纹可确认）→ pairing → success。
+// 布局：扫码态下取景不是滚动页里的一张小卡，而是占满 AppBar 以下的整块区域
+// （从屏幕底部往上约 90% 高度），取景窗与扫描线居中，提示与入口收进底部面板；
+// 手动输入 / 确认指纹 / 配对成功沿用滚动卡片布局。
 // 安全边界：
-// - 相机权限只在用户点「允许使用相机」后申请，不在页面挂载时自动弹；
+// - 相机权限：未授权进入扫码态时自动弹系统权限询问弹窗（每次进入扫码只自动问一次，
+//   用户拒绝后可点面板按钮继续弹系统询问，不把用户往系统设置赶）；只有系统已标记「不再询问」
+//   （canAskAgain=false，系统不再弹授权窗）时，面板主操作改为「手动输入配对码」，
+//   「去系统设置」仅作兜底；主动点回扫码分段时用应用自己的 PermissionSheet 说明，不再用原生 Alert；
 // - 配对码与令牌不写日志；令牌只进 SecureStore（db/syncConnection）；
 // - 扫码成功后立即卸载相机（避免持续取帧），返回扫码时再重新挂载；
 // - 失败按桌面端稳定错误码给可操作文案，不把 HTTP 细节糊到用户脸上。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -19,6 +25,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 
@@ -26,6 +33,7 @@ import { AppBar } from "../components/AppBar";
 import { Badge } from "../components/Badge";
 import { GlassCard } from "../components/GlassCard";
 import { AppIcon } from "../components/icons/AppIcon";
+import { PermissionSheet } from "../components/PermissionSheet";
 import { PressableScale } from "../components/PressableScale";
 import { useToast } from "../feedback/ToastProvider";
 import { loadConnection, loadOrCreateDeviceUid, saveConnection } from "../db/syncConnection";
@@ -52,6 +60,7 @@ import {
   useLinkState,
 } from "../lib/sync/linkState";
 import { consumePendingPairing, subscribePendingPairing } from "../lib/sync/pendingPairing";
+import { probeConnectionAfterPairing } from "../lib/sync/postPairProbe";
 import { useTheme } from "../theme/ThemeProvider";
 import { useReduceMotion } from "../theme/MotionProvider";
 import { font, radius, space } from "../theme/tokens";
@@ -87,10 +96,14 @@ export function PairingScreen({ nav }: { nav: Nav }) {
   const { tokens } = useTheme();
   const insets = useWindowInsets();
   const reduceMotion = useReduceMotion();
-  /** 与同步页/文件互传共享：配对成功只改「授权」，不伪造「在线」 */
+  /** 与同步页/文件互传共享：配对成功先改「授权」，再由一次真实 /v1/ping 推进「连接」 */
   const link = useLinkState();
   const [permission, requestPermission] = useCameraPermissions();
   const [manual, setManual] = useState(false);
+  /** 相机权限被系统永久关闭时，用户仍主动点「扫描二维码」才弹的应用内兜底弹层 */
+  const [cameraHelpOpen, setCameraHelpOpen] = useState(false);
+  /** requestPermission 明确返回 canAskAgain=false 时本地兜底，不依赖 hook 状态刷新时序 */
+  const [permanentlyDenied, setPermanentlyDenied] = useState(false);
   const [target, setTarget] = useState<PairingTarget | null>(null);
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
@@ -102,6 +115,15 @@ export function PairingScreen({ nav }: { nav: Nav }) {
   const scanProgress = useRef(new Animated.Value(0.5)).current;
 
   const keyboardHeight = useKeyboardHeight(manual && !target && !success);
+  /** 扫码态：AppBar 以下整块区域都是取景（从屏幕底部往上约占 90%）；确认/成功/手动输入走滚动页 */
+  const scanning = !success && !target && !manual;
+  /** 相机被系统永久关闭（不再询问）：面板主操作改走手动输入，系统设置仅作兜底文字链 */
+  const cameraDeniedForever =
+    !permission?.granted && (permanentlyDenied || permission?.canAskAgain === false);
+  const { width: windowWidth } = useWindowDimensions();
+  // 取景窗为居中正方形：窄屏也不超出左右安全边距
+  const scanSize = Math.max(196, Math.min(Math.round(windowWidth * 0.66), 264));
+  const scanRange = Math.max(40, Math.round(scanSize / 2 - 18));
 
   // 扫描线只在相机真正取景时往返；减少动态或未授权时停在正中（不消耗帧）。
   useEffect(() => {
@@ -133,10 +155,14 @@ export function PairingScreen({ nav }: { nav: Nav }) {
     };
   }, [permission?.granted, reduceMotion, scanProgress]);
 
-  const scanTranslateY = scanProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-52, 52],
-  });
+  const scanTranslateY = useMemo(
+    () =>
+      scanProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-scanRange, scanRange],
+      }),
+    [scanProgress, scanRange],
+  );
 
   const { showToast } = useToast();
 
@@ -224,6 +250,8 @@ export function PairingScreen({ nav }: { nav: Nav }) {
           pairedAt: result.pairedAt,
         },
       });
+      // 取回带 pairingId 的落库连接，供配对成功后的首次连通性探测核对身份。
+      const savedConnection = await loadConnection().catch(() => null);
       setSuccess({
         serverName: result.serverName || candidate.serverName || addressInfo.host,
         tlsFingerprint,
@@ -232,8 +260,9 @@ export function PairingScreen({ nav }: { nav: Nav }) {
       });
       setTarget(null);
       setCode("");
-      // 授权=已配对；连接保持「未检测」——配对成功不代表电脑此刻在线。
+      // 授权=已配对；连接状态先回「未检测」，随后由真实 /v1/ping 探测推进到在线或离线。
       reportLinkPaired();
+      if (savedConnection) void probeConnectionAfterPairing(savedConnection);
       // 配对结果采集：只记结果与设备 ID，绝不记配对码。
       safeLog.info("pairing", "配对成功", { deviceId: result.deviceId });
     } catch (reason) {
@@ -257,7 +286,7 @@ export function PairingScreen({ nav }: { nav: Nav }) {
   const submitManual = useCallback(() => {
     const addressInfo = normalizeDesktopAddress(address);
     if (!addressInfo) {
-      setError("地址格式不正确：请输入桌面端显示的 IP 或 IP:端口");
+      setError("请输入 IP 或 IP:端口");
       return;
     }
     if (!/^\d{6}$/.test(code)) {
@@ -279,16 +308,71 @@ export function PairingScreen({ nav }: { nav: Nav }) {
     });
   }, [address, code, runPair]);
 
+  /** 改用不依赖相机的手动输入：扫码权限被系统永久关闭时，这是最方便的第一选择 */
+  const goManualInput = useCallback(() => {
+    setCameraHelpOpen(false);
+    setManual(true);
+    setError(null);
+  }, []);
+
+  const fallbackToSettings = useCallback(() => {
+    setCameraHelpOpen(false);
+    void Linking.openSettings();
+  }, []);
+
+  // 进入扫码态且还没有相机权限：自动弹出系统权限询问弹窗（每次进入扫码只自动问一次，
+  // 用户拒绝后可点面板按钮再次弹系统询问）。系统已标记「不再询问」时不自动弹任何弹窗，
+  // 由面板直接给出手动输入主操作 + 去设置兜底文字链。
+  const autoAskedCamera = useRef(false);
+  useEffect(() => {
+    if (!scanning) {
+      autoAskedCamera.current = false;
+      return;
+    }
+    if (!permission || permission.granted) return;
+    if (autoAskedCamera.current) return;
+    autoAskedCamera.current = true;
+    if (permission.canAskAgain) {
+      void requestPermission()
+        .then((result) => {
+          if (!result.granted && result.canAskAgain === false) {
+            setPermanentlyDenied(true);
+            showToast("相机权限已关闭，可改用手动输入", "warn");
+          }
+        })
+        .catch((reason: unknown) => {
+          showToast(`相机权限申请失败：${describeError(reason)}`, "danger");
+        });
+    }
+  }, [permission, requestPermission, scanning, showToast]);
+
+  // 授权恢复后清掉本地永久拒绝标记（例如用户去系统设置打开相机后返回）
+  useEffect(() => {
+    if (permission?.granted) setPermanentlyDenied(false);
+  }, [permission?.granted]);
+
   const askCamera = useCallback(async () => {
     try {
       const result = await requestPermission();
       if (!result.granted) {
-        showToast("未授予相机权限，可改用手动输入", "danger");
+        if (result.canAskAgain === false) {
+          setPermanentlyDenied(true);
+          setCameraHelpOpen(true);
+        } else {
+          showToast("未授予相机权限，再点一次可重新授权", "warn");
+        }
       }
     } catch (reason) {
       showToast(`相机权限申请失败：${describeError(reason)}`, "danger");
     }
   }, [requestPermission, showToast]);
+
+  /** 从手动输入切回扫码：权限已被系统关闭时，用应用内兜底弹层说明原因并给出手动输入主操作 */
+  const switchToScan = useCallback(() => {
+    setManual(false);
+    setError(null);
+    if (cameraDeniedForever) setCameraHelpOpen(true);
+  }, [cameraDeniedForever]);
 
   const gotoScan = useCallback(() => {
     setManual(false);
@@ -297,6 +381,39 @@ export function PairingScreen({ nav }: { nav: Nav }) {
   }, []);
 
   const stepIndex = success ? 2 : target ? 1 : 0;
+
+  // 「扫描二维码 / 手动输入」分段：扫码态浮在取景顶部，手动输入态在表单上方，同一份控件复用。
+  const segmentControl = (
+    <View style={[styles.segment, { backgroundColor: tokens.bgAccent }]}>
+      <PressableScale
+        onPress={switchToScan}
+        accessibilityLabel="扫描二维码"
+        accessibilityRole="tab"
+        accessibilityState={{ selected: !manual }}
+        style={styles.segmentItem}
+        contentStyle={[styles.segmentItemInner, !manual && { backgroundColor: tokens.card }]}
+      >
+        <Text style={[styles.segmentText, { color: !manual ? tokens.text : tokens.muted }]}>
+          扫描二维码
+        </Text>
+      </PressableScale>
+      <PressableScale
+        onPress={() => {
+          setManual(true);
+          setError(null);
+        }}
+        accessibilityLabel="手动输入"
+        accessibilityRole="tab"
+        accessibilityState={{ selected: manual }}
+        style={styles.segmentItem}
+        contentStyle={[styles.segmentItemInner, manual && { backgroundColor: tokens.card }]}
+      >
+        <Text style={[styles.segmentText, { color: manual ? tokens.text : tokens.muted }]}>
+          手动输入
+        </Text>
+      </PressableScale>
+    </View>
+  );
 
   return (
     <View style={styles.container}>
@@ -321,50 +438,119 @@ export function PairingScreen({ nav }: { nav: Nav }) {
         onBack={nav.back}
       />
 
+      {scanning ? (
+        <View style={[styles.scanStage, { backgroundColor: tokens.ink }]}>
+          {permission?.granted ? (
+            <CameraView
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+              onBarcodeScanned={handleBarcode}
+              accessibilityLabel="二维码扫描取景框"
+            />
+          ) : null}
+
+          <View style={styles.scanOverlay} pointerEvents="box-none">
+            <View style={styles.scanTop}>{segmentControl}</View>
+
+            <View style={styles.scanCenter} pointerEvents="none">
+              <View
+                style={[
+                  styles.scanWindow,
+                  { width: scanSize, height: scanSize, borderColor: tokens.inkBorder },
+                ]}
+              >
+                {(["topLeft", "topRight", "bottomLeft", "bottomRight"] as const).map((corner) => (
+                  <View key={corner} style={[styles.bracket, styles[corner]]}>
+                    <View style={[styles.bracketH, { backgroundColor: tokens.accent }]} />
+                    <View style={[styles.bracketV, { backgroundColor: tokens.accent }]} />
+                  </View>
+                ))}
+                {/* 取景窗是恒暗底（ink）或实时相机画面：accentSoft 叠在 ink 上只有约
+                    1.1:1（浅色）/ 1.3:1（深色），线稿几乎不可见。改用 accent 后对 ink
+                    浅色 3.31:1、深色 8.27:1，满足非文字图形 3:1，也与四角括号同色。 */}
+                <Animated.View
+                  style={[
+                    styles.scanLine,
+                    {
+                      width: scanSize - 44,
+                      backgroundColor: tokens.accent,
+                      transform: [{ translateY: scanTranslateY }],
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.scanPanel,
+                {
+                  backgroundColor: tokens.card,
+                  borderColor: tokens.cardBorder,
+                  paddingBottom: space.md + insets.bottom,
+                },
+              ]}
+            >
+              {!permission?.granted ? (
+                <View style={styles.scanPrompt}>
+                  <Text style={[styles.cameraPromptText, { color: tokens.textSoft }]}>
+                    {cameraDeniedForever
+                      ? "相机权限已被系统关闭，可改用手动输入。"
+                      : "允许相机权限后即可扫码。"}
+                  </Text>
+                  <PressableScale
+                    onPress={cameraDeniedForever ? goManualInput : () => void askCamera()}
+                    accessibilityLabel={cameraDeniedForever ? "手动输入配对码" : "允许使用相机"}
+                    contentStyle={[styles.cameraButton, { backgroundColor: tokens.accentFill }]}
+                  >
+                    <Text style={[styles.cameraButtonText, { color: tokens.onAccent }]}>
+                      {cameraDeniedForever ? "手动输入配对码" : "允许使用相机"}
+                    </Text>
+                  </PressableScale>
+                  {cameraDeniedForever ? (
+                    <PressableScale
+                      onPress={fallbackToSettings}
+                      accessibilityLabel="去系统设置开启相机"
+                      contentStyle={styles.cameraSettingsLink}
+                    >
+                      <Text style={[styles.cameraSettingsText, { color: tokens.muted }]}>
+                        去系统设置开启相机
+                      </Text>
+                    </PressableScale>
+                  ) : null}
+                </View>
+              ) : null}
+              <View style={styles.scanMeta}>
+                <Text style={[styles.scanHint, { color: tokens.textSoft }]}>
+                  将桌面端二维码放入框内
+                </Text>
+                <Text style={[styles.scanNote, { color: tokens.muted }]}>
+                  配对码 120 秒内有效 · 仅限局域网
+                </Text>
+              </View>
+              <PressableScale
+                onPress={() => nav.push("hub_pairing")}
+                accessibilityLabel="打开 Personal Hub 配对"
+                contentStyle={styles.scanHubLink}
+              >
+                <Text style={[styles.scanHubLinkText, { color: tokens.accentText }]}>
+                  Personal Hub 配对
+                </Text>
+                <AppIcon name="chevronRight" size={14} color={tokens.accentText} />
+              </PressableScale>
+            </View>
+          </View>
+        </View>
+      ) : (
       <ScrollView
         contentContainerStyle={{ paddingBottom: 40 + keyboardHeight + insets.bottom }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
         <Text style={[styles.intro, { color: tokens.textSoft }]}>
-          与桌面端 Task Dock 在同一 Wi-Fi 下建立连接。桌面端是配对发起方，手机端只接受授权。
+          与桌面端连接在同一 Wi-Fi。
         </Text>
-
-        {/* Personal Hub 是独立链路（基线 §6.2）：扫码只提交申请，必须由电脑本机批准。
-            与上面的局域网同步配对互不影响，不合并状态机。 */}
-        <GlassCard style={styles.hubCard} level="primary">
-          <Text style={[styles.hubTitle, { color: tokens.text }]}>Personal Hub</Text>
-          <Text style={[styles.hubText, { color: tokens.textSoft }]}>
-            扫描电脑端 Personal Hub 二维码，把这台手机加入你的电脑。提交后必须在电脑上确认，
-            不会授予远控能力。
-          </Text>
-          <PressableScale
-            onPress={() => nav.push("hub_pairing")}
-            accessibilityLabel="打开 Personal Hub 配对"
-            contentStyle={[styles.hubAction, { backgroundColor: tokens.accentFill }]}
-          >
-            <Text style={[styles.hubActionText, { color: tokens.onAccent }]}>
-              打开 Personal Hub 配对
-            </Text>
-          </PressableScale>
-        </GlassCard>
-
-        {link.loaded && link.authorization !== "unpaired" ? (
-          <View style={[styles.linkBar, { borderColor: tokens.separator }]}>
-            <Text style={[styles.linkText, { color: tokens.textSoft }]}>
-              本机当前：配对授权「{AUTHORIZATION_LABEL[link.authorization]}」· 当前连接「
-              {CONNECTION_LABEL[link.connection]}」
-            </Text>
-            {link.lastError ? (
-              <Text style={[styles.linkText, { color: tokens.warn }]} numberOfLines={3}>
-                上次失败：{link.lastError}
-              </Text>
-            ) : null}
-            <Text style={[styles.linkText, { color: tokens.muted }]}>
-              已配对只代表授权有效；电脑关机或不在同一局域网时会显示为离线，无需重新配对。
-            </Text>
-          </View>
-        ) : null}
 
         <GlassCard style={styles.steps}>
           <View style={styles.stepsBody}>
@@ -450,10 +636,7 @@ export function PairingScreen({ nav }: { nav: Nav }) {
             </View>
             <Text style={[styles.successTitle, { color: tokens.text }]}>配对成功</Text>
             <Text style={[styles.successText, { color: tokens.textSoft }]}>
-              「{success.serverName}」已授权，令牌已保存到本机安全存储。
-              {"\n"}
-              配对成功不代表电脑一直在线：若之后显示离线，先确认电脑已启动并处于同一局域网。
-              可在「同步」页点「重新检测连接」确认当前连接状态。
+              「{success.serverName}」已配对。
             </Text>
             <View style={[styles.metaRow, { alignItems: "flex-start" }]}>
               <Text style={[styles.metaLabel, { color: tokens.muted }]}>TLS 指纹</Text>
@@ -466,9 +649,7 @@ export function PairingScreen({ nav }: { nav: Nav }) {
             </View>
             {success.tofu ? (
               <Text style={[styles.successWarn, { color: tokens.warn }]}>
-                手动输入没有预置指纹，本次为「首用信任」：已把连接观察到的指纹钉住，后续同步会校验它。
-                为排除首次连接被中间人替换，请核对上面的指纹与桌面端「手机互传」页显示的一致；
-                不一致请解除配对并改用二维码配对。
+                首次连接已固定指纹，请核对一致；不一致请解除配对并改用扫码。
               </Text>
             ) : null}
             <PressableScale
@@ -519,8 +700,8 @@ export function PairingScreen({ nav }: { nav: Nav }) {
             ) : null}
             <Text style={[styles.confirmHint, { color: tokens.muted }]}>
               {target.tlsFingerprint
-                ? "连接将端到端加密，并固定桌面端证书指纹；请核对设备指纹与桌面端弹层一致。"
-                : "连接将端到端加密（TLS）。手动输入暂无证书指纹可核对，建议优先使用扫码配对。"}
+                ? "端到端加密；请核对设备指纹。"
+                : "端到端加密；手动输入无法核对指纹，建议扫码。"}
             </Text>
             {error ? (
               <Text accessibilityRole="alert" style={[styles.errorText, { color: tokens.danger }]}>
@@ -554,38 +735,7 @@ export function PairingScreen({ nav }: { nav: Nav }) {
           </GlassCard>
         ) : (
           <>
-            <View style={[styles.segment, { backgroundColor: tokens.bgAccent }]}>
-              <PressableScale
-                onPress={() => {
-                  setManual(false);
-                  setError(null);
-                }}
-                accessibilityLabel="扫描二维码"
-                accessibilityRole="tab"
-                accessibilityState={{ selected: !manual }}
-                style={styles.segmentItem}
-                contentStyle={[styles.segmentItemInner, !manual && { backgroundColor: tokens.card }]}
-              >
-                <Text style={[styles.segmentText, { color: !manual ? tokens.text : tokens.muted }]}>
-                  扫描二维码
-                </Text>
-              </PressableScale>
-              <PressableScale
-                onPress={() => {
-                  setManual(true);
-                  setError(null);
-                }}
-                accessibilityLabel="手动输入"
-                accessibilityRole="tab"
-                accessibilityState={{ selected: manual }}
-                style={styles.segmentItem}
-                contentStyle={[styles.segmentItemInner, manual && { backgroundColor: tokens.card }]}
-              >
-                <Text style={[styles.segmentText, { color: manual ? tokens.text : tokens.muted }]}>
-                  手动输入
-                </Text>
-              </PressableScale>
-            </View>
+            {segmentControl}
 
             {manual ? (
               <GlassCard style={styles.formCard}>
@@ -618,7 +768,7 @@ export function PairingScreen({ nav }: { nav: Nav }) {
                   onChangeText={(text) => setCode(normalizePairingCode(text))}
                   keyboardType="number-pad"
                   maxLength={6}
-                  placeholder="桌面端「配对新设备」弹层显示"
+                  placeholder="桌面端显示的 6 位码"
                   placeholderTextColor={tokens.faint}
                   underlineColorAndroid="transparent"
                   editable={!busy}
@@ -656,70 +806,45 @@ export function PairingScreen({ nav }: { nav: Nav }) {
                   )}
                 </PressableScale>
               </GlassCard>
-            ) : (
-              <GlassCard style={styles.finderCard}>
-                <View style={[styles.finder, { backgroundColor: tokens.ink }]}>
-                  {permission?.granted ? (
-                    <CameraView
-                      style={StyleSheet.absoluteFill}
-                      facing="back"
-                      barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                      onBarcodeScanned={handleBarcode}
-                      accessibilityLabel="二维码扫描取景框"
-                    />
-                  ) : null}
-                  {(["topLeft", "topRight", "bottomLeft", "bottomRight"] as const).map((corner) => (
-                    <View key={corner} pointerEvents="none" style={[styles.bracket, styles[corner]]}>
-                      <View style={[styles.bracketH, { backgroundColor: tokens.accent }]} />
-                      <View style={[styles.bracketV, { backgroundColor: tokens.accent }]} />
-                    </View>
-                  ))}
-                  {/* 取景框是恒暗底（ink）或实时相机画面：accentSoft 叠在 ink 上只有约
-                      1.1:1（浅色）/ 1.3:1（深色），线稿几乎不可见。改用 accent 后对 ink
-                      浅色 3.31:1、深色 8.27:1，满足非文字图形 3:1，也与四角括号同色。 */}
-                  <View pointerEvents="none" style={[styles.reticle, { borderColor: tokens.accent }]}>
-                    <Animated.View
-                      style={[
-                        styles.scanLine,
-                        {
-                          backgroundColor: tokens.accent,
-                          transform: [{ translateY: scanTranslateY }],
-                        },
-                      ]}
-                    />
-                  </View>
-                  {!permission?.granted ? (
-                    <View style={styles.cameraPrompt} pointerEvents="box-none">
-                      <Text style={[styles.cameraPromptText, { color: tokens.inkText }]}>
-                        {permission?.canAskAgain === false
-                          ? "相机权限已被拒绝，请在系统设置中允许，或改用手动输入。"
-                          : "授予相机权限后，将桌面端二维码放入框内即可配对。"}
-                      </Text>
-                      <PressableScale
-                        onPress={() =>
-                          permission?.canAskAgain === false
-                            ? void Linking.openSettings()
-                            : void askCamera()
-                        }
-                        accessibilityLabel={
-                          permission?.canAskAgain === false ? "打开系统设置" : "允许使用相机"
-                        }
-                        contentStyle={[styles.cameraButton, { backgroundColor: tokens.accentFill }]}
-                      >
-                        <Text style={[styles.cameraButtonText, { color: tokens.onAccent }]}>
-                          {permission?.canAskAgain === false ? "打开系统设置" : "允许使用相机"}
-                        </Text>
-                      </PressableScale>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={[styles.finderHint, { color: tokens.textSoft }]}>
-                  将桌面端显示的二维码放入框内；配对码 120 秒内有效。
-                </Text>
-              </GlassCard>
-            )}
+            ) : null}
           </>
         )}
+
+        {/* 与主操作卡片下方依次放：本机配对状态、Personal Hub 入口、安全说明与桌面端路径 */}
+        {link.loaded && link.authorization !== "unpaired" ? (
+          <View style={[styles.linkBar, { borderColor: tokens.separator }]}>
+            <Text style={[styles.linkText, { color: tokens.textSoft }]}>
+              本机当前：授权「{AUTHORIZATION_LABEL[link.authorization]}」· 连接「
+              {CONNECTION_LABEL[link.connection]}」
+            </Text>
+            {link.lastError ? (
+              <Text style={[styles.linkText, { color: tokens.warn }]} numberOfLines={3}>
+                上次失败：{link.lastError}
+              </Text>
+            ) : null}
+            <Text style={[styles.linkText, { color: tokens.muted }]}>
+              电脑离线时无需重新配对。
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Personal Hub 是独立链路（基线 §6.2）：扫码只提交申请，必须由电脑本机批准。
+            与上面的局域网同步配对互不影响，不合并状态机。 */}
+        <GlassCard style={styles.hubCard} level="primary">
+          <Text style={[styles.hubTitle, { color: tokens.text }]}>Personal Hub</Text>
+          <Text style={[styles.hubText, { color: tokens.textSoft }]}>
+            扫描二维码加入电脑，需在电脑确认。
+          </Text>
+          <PressableScale
+            onPress={() => nav.push("hub_pairing")}
+            accessibilityLabel="打开 Personal Hub 配对"
+            contentStyle={[styles.hubAction, { backgroundColor: tokens.accentFill }]}
+          >
+            <Text style={[styles.hubActionText, { color: tokens.onAccent }]}>
+              打开 Personal Hub 配对
+            </Text>
+          </PressableScale>
+        </GlassCard>
 
         <GlassCard style={styles.noteCard}>
           <View style={styles.noteRow}>
@@ -728,15 +853,28 @@ export function PairingScreen({ nav }: { nav: Nav }) {
               <View style={[styles.shieldTip, { backgroundColor: tokens.ok }]} />
             </View>
             <Text style={[styles.noteText, { color: tokens.textSoft }]}>
-              仅在局域网内配对；令牌保存在系统安全存储，桌面端只保存哈希。剪贴板与文件路径永不同步。
+              仅限局域网；令牌存于本机，不同步剪贴板与文件路径。
             </Text>
           </View>
         </GlassCard>
 
         <Text style={[styles.footer, { color: tokens.faint }]}>
-          桌面端路径：左侧导航「手机互传」或标题栏手机图标
+          桌面端入口：「手机互传」
         </Text>
       </ScrollView>
+      )}
+
+      <PermissionSheet
+        visible={cameraHelpOpen}
+        title="相机权限已关闭"
+        message="系统不再弹出相机授权询问。"
+        primaryLabel="手动输入配对码"
+        onPrimary={goManualInput}
+        fallbackLabel="去系统设置开启相机"
+        onFallback={fallbackToSettings}
+        onRequestClose={() => setCameraHelpOpen(false)}
+        accessibilityLabel="相机权限兜底选项"
+      />
     </View>
   );
 }
@@ -873,27 +1011,56 @@ const styles = StyleSheet.create({
     fontSize: font.body,
     fontWeight: "600",
   },
-  finderCard: {
-    marginHorizontal: space.lg,
-    marginTop: space.md,
-    padding: space.sm,
+  // ── 扫码态：取景占满 AppBar 以下整块区域（从屏幕底部往上约 90% 高度），取景窗居中 ──
+  scanStage: { flex: 1, overflow: "hidden" },
+  scanOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
   },
-  finder: {
-    height: 250,
+  scanTop: { alignItems: "stretch" },
+  scanCenter: { flex: 1, alignItems: "center", justifyContent: "center" },
+  scanWindow: {
     borderRadius: radius.control,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
   },
+  scanLine: {
+    height: 2,
+    borderRadius: 1,
+  },
+  scanPanel: {
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space.lg,
+    paddingTop: space.md,
+    gap: space.xs,
+  },
+  scanPrompt: { alignItems: "center", gap: space.sm, paddingBottom: space.xs },
+  scanMeta: { minHeight: 54, justifyContent: "center", gap: space.xs },
+  scanHint: { fontSize: font.meta, lineHeight: 18, textAlign: "center" },
+  scanNote: { fontSize: font.label, lineHeight: 16, textAlign: "center" },
+  scanHubLink: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  scanHubLinkText: { fontSize: font.body, fontWeight: "600" },
   bracket: {
     position: "absolute",
     width: 22,
     height: 22,
   },
-  topLeft: { left: 14, top: 14 },
-  topRight: { right: 14, top: 14, transform: [{ scaleX: -1 }] },
-  bottomLeft: { left: 14, bottom: 14, transform: [{ scaleY: -1 }] },
-  bottomRight: { right: 14, bottom: 14, transform: [{ scaleX: -1 }, { scaleY: -1 }] },
+  topLeft: { left: 0, top: 0 },
+  topRight: { right: 0, top: 0, transform: [{ scaleX: -1 }] },
+  bottomLeft: { left: 0, bottom: 0, transform: [{ scaleY: -1 }] },
+  bottomRight: { right: 0, bottom: 0, transform: [{ scaleX: -1 }, { scaleY: -1 }] },
   bracketH: {
     position: "absolute",
     left: 0,
@@ -909,28 +1076,6 @@ const styles = StyleSheet.create({
     width: 2.5,
     height: 22,
     borderRadius: 2,
-  },
-  reticle: {
-    width: 132,
-    height: 132,
-    borderRadius: radius.control,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scanLine: {
-    width: 96,
-    height: 2,
-    borderRadius: 1,
-  },
-  cameraPrompt: {
-    position: "absolute",
-    left: space.lg,
-    right: space.lg,
-    bottom: space.lg,
-    alignItems: "center",
-    gap: space.sm,
   },
   cameraPromptText: {
     fontSize: font.meta,
@@ -948,11 +1093,16 @@ const styles = StyleSheet.create({
     fontSize: font.body,
     fontWeight: "600",
   },
-  finderHint: {
-    fontSize: font.meta,
-    lineHeight: 18,
+  cameraSettingsLink: {
+    minHeight: 44,
     paddingHorizontal: space.sm,
-    paddingTop: space.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cameraSettingsText: {
+    fontSize: font.meta,
+    fontWeight: "600",
+    textDecorationLine: "underline",
   },
   formCard: {
     marginHorizontal: space.lg,

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReviewIssueMobileDrafts } from "./ReviewIssueMobileDrafts";
 import type { NovelReviewMobileDraft } from "../../../lib/bridge";
@@ -64,62 +64,74 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-it("展示关联手机草稿，确认后调用 resolve 并通知父级刷新", async () => {
-  const onResolved = vi.fn();
-  const onNotice = vi.fn();
-  render(
-    <ReviewIssueMobileDrafts
-      projectId="p1"
-      issue={issue()}
-      onNotice={onNotice}
-      onResolved={onResolved}
-    />,
-  );
-
-  expect(await screen.findByText("手机修改草稿 · 待复核")).toBeTruthy();
+it("展示实际关联手机草稿和待接收状态，不提供旧无证据关闭动作", async () => {
+  render(<ReviewIssueMobileDrafts projectId="p1" issue={issue()} />);
+  expect(await screen.findByRole("region", { name: "关联手机草稿" })).toBeTruthy();
   expect(await screen.findByText("第一章 修改稿")).toBeTruthy();
+  expect(screen.getByText("待接收")).toBeTruthy();
   expect(screen.getByText(/980 字/)).toBeTruthy();
   expect(screen.getByText(/已关联当前意见/)).toBeTruthy();
-
-  fireEvent.click(screen.getByRole("button", { name: /复核通过并关闭/ }));
-  const confirm = await screen.findByRole("dialog", { name: "复核通过并关闭这条意见？" });
-  fireEvent.click(within(confirm).getByRole("button", { name: "确认关闭" }));
-
-  await waitFor(() => expect(resolveMock).toHaveBeenCalledWith("p1", "i1", undefined));
-  expect(onResolved).toHaveBeenCalledTimes(1);
-  expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("已关闭"));
-});
-
-it("已修复问题显示已解决且关闭按钮禁用", async () => {
-  draftsMock.mockResolvedValue([]);
-  render(<ReviewIssueMobileDrafts projectId="p1" issue={issue("fixed")} />);
-
-  expect(await screen.findByText(/该问题已复核关闭/)).toBeTruthy();
-  const button = screen.getByRole("button", { name: "复核通过并关闭" }) as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
+  expect(screen.getByText(/使用下方「修订与人工复核」核对实际正文版本/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /复核通过并关闭|确认关闭/ })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(resolveMock).not.toHaveBeenCalled();
 });
 
-it("草稿为空时给出说明，不显示关闭确认", async () => {
+it("已套用或合并草稿以及已修复状态不是人工复核通过证明", async () => {
+  draftsMock.mockResolvedValue([{ ...draft(), status: "applied", merged: true }]);
+  render(<ReviewIssueMobileDrafts projectId="p1" issue={issue("fixed")} />);
+  expect(await screen.findByText("已套用")).toBeTruthy();
+  expect(screen.getByText("草稿已合并")).toBeTruthy();
+  expect(screen.getByText(/问题状态：已修复/)).toBeTruthy();
+  expect(screen.getByText(/不能替代人工复核凭证/)).toBeTruthy();
+  expect(screen.queryByText(/该问题已复核关闭/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /复核通过并关闭/ })).toBeNull();
+  expect(resolveMock).not.toHaveBeenCalled();
+});
+
+it("草稿为空时明确展示真实空态，仍不提供关闭操作", async () => {
   draftsMock.mockResolvedValue([]);
   render(<ReviewIssueMobileDrafts projectId="p1" issue={issue()} />);
-
   expect(await screen.findByText(/还没有手机回传草稿/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: /复核通过并关闭/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /复核通过并关闭/ })).toBeNull();
+  expect(resolveMock).not.toHaveBeenCalled();
 });
 
 it("草稿读取失败可重试", async () => {
   draftsMock.mockRejectedValueOnce(new Error("boom"));
   render(<ReviewIssueMobileDrafts projectId="p1" issue={issue()} />);
-
   expect(await screen.findByText(/关联草稿读取失败/)).toBeTruthy();
   draftsMock.mockResolvedValueOnce([draft()]);
   fireEvent.click(screen.getByRole("button", { name: "重试" }));
   expect(await screen.findByText("第一章 修改稿")).toBeTruthy();
+  expect(resolveMock).not.toHaveBeenCalled();
 });
 
-it("归档项目禁用复核按钮", async () => {
+it("归档可看历史，不提供复核关闭按钮", async () => {
   render(<ReviewIssueMobileDrafts projectId="p1" issue={issue()} archived />);
-  const button = (await screen.findByRole("button", { name: /复核通过并关闭/ })) as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
+  expect(await screen.findByText(/项目已归档/)).toBeTruthy();
+  expect(await screen.findByText("第一章 修改稿")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /复核通过并关闭/ })).toBeNull();
+  expect(resolveMock).not.toHaveBeenCalled();
+});
+
+it("切换审校问题后旧草稿结果不可覆盖当前问题或形成错误关联", async () => {
+  let resolve!: (rows: NovelReviewMobileDraft[]) => void;
+  draftsMock.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  const { rerender } = render(<ReviewIssueMobileDrafts projectId="p1" issue={issue()} />);
+  draftsMock.mockResolvedValueOnce([{ ...draft(), id: "new-draft", proposedTitle: "新问题草稿", reviewIssueIds: ["i2"] }]);
+  rerender(<ReviewIssueMobileDrafts projectId="p1" issue={{ ...issue(), id: "i2" }} />);
+  await screen.findByText("新问题草稿");
+  await act(async () => resolve([draft()]));
+  expect(screen.queryByText("第一章 修改稿")).toBeNull();
+  expect(resolveMock).not.toHaveBeenCalled();
+});
+
+it("错误归属的非空草稿列表不是无草稿或可复核证据", async () => {
+  draftsMock.mockResolvedValue([{ ...draft(), reviewIssueIds: ["elsewhere"] }]);
+  render(<ReviewIssueMobileDrafts projectId="p1" issue={issue()} />);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("草稿来源与当前意见不一致"));
+  expect(screen.queryByText("第一章 修改稿")).toBeNull();
+  expect(screen.queryByText(/还没有手机回传草稿/)).toBeNull();
+  expect(resolveMock).not.toHaveBeenCalled();
 });

@@ -214,6 +214,76 @@ pub fn clear_in_conn(
     Ok(())
 }
 
+fn expected_body_hash(raw: &str) -> AppResult<String> {
+    if raw.len() != 64 || !raw.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(AppError::Validation(
+            "缺少有效的正文及恢复副本校验值，未清理恢复稿".into(),
+        ));
+    }
+    Ok(raw.to_ascii_lowercase())
+}
+
+fn saved_body_conflict() -> AppError {
+    AppError::Conflict(
+        "content_conflict: 当前正式稿或恢复副本已变化，原恢复稿仍保留，请重新审阅".into(),
+    )
+}
+
+/// 必须由调用方持有 SQLite IMMEDIATE 写事务。只自动清理仍与实际权威正文
+/// 逐字相同的同一份恢复副本；哈希缓存、另一次只读预览都不能替代这里的校验。
+pub fn clear_saved_in_conn(
+    conn: &Connection,
+    project: &str,
+    chapter: &str,
+    id: &str,
+    expected_sequence: i64,
+    expected_formal_sha256: &str,
+    expected_recovery_sha256: &str,
+) -> AppResult<()> {
+    ensure_scope(conn, project, chapter, true)?;
+    workspace::chapter_merge::ensure_active_chapter_in_conn(conn, project, chapter)?;
+    let formal_hash = expected_body_hash(expected_formal_sha256)?;
+    let recovery_hash = expected_body_hash(expected_recovery_sha256)?;
+    if formal_hash != recovery_hash {
+        return Err(saved_body_conflict());
+    }
+    let (sequence, cleared, stored_recovery_hash, recovery_content): (i64, bool, String, String) =
+        conn.query_row(
+            "SELECT sequence,cleared,content_sha256,content
+             FROM novel_manuscript_recovery_drafts
+             WHERE id=?1 AND project_id=?2 AND chapter_id=?3",
+            params![id, project, chapter],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()?
+        .ok_or_else(missing)?;
+    if sequence != expected_sequence {
+        return Err(stale());
+    }
+    if !stored_recovery_hash.eq_ignore_ascii_case(&recovery_hash) {
+        return Err(saved_body_conflict());
+    }
+    // A replay of the already-cleared exact version does not destroy any
+    // further data, does not update its tombstone, and cannot clear newer seq.
+    if cleared {
+        return Ok(());
+    }
+    if workspace::content_sha256(&recovery_content) != recovery_hash {
+        return Err(saved_body_conflict());
+    }
+    let formal = workspace::read_chapter_in_project(conn, project, chapter)?;
+    let actual_formal_hash = workspace::content_sha256(&formal.content);
+    // Legacy NULL hashes are calculated by read_chapter_in_project; a stale
+    // non-null hash is not accepted in place of the actual manuscript body.
+    if actual_formal_hash != formal_hash
+        || formal.summary.content_sha256.as_deref() != Some(actual_formal_hash.as_str())
+        || formal.content != recovery_content
+    {
+        return Err(saved_body_conflict());
+    }
+    clear_in_conn(conn, project, chapter, id, expected_sequence)
+}
+
 /// 仅回收本进程明确释放的水位；其他进程的会话不在本机注册表里，不能反推其失活。
 pub(super) fn prune_cleared_in_conn(conn: &Connection, released_ids: &[String]) -> AppResult<()> {
     for id in released_ids {

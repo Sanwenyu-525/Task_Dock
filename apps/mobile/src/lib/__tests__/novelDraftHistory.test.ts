@@ -358,6 +358,10 @@ describe("策略摘要与体积", () => {
     const on = draftHistoryCapacityNote({ autoIntervalMin: 5, maxVersions: 10 });
     expect(on).toContain("每 5 分钟");
     expect(on).toContain("最多保留 10 个版本");
+    expect(note).toContain("仅裁剪已核实同源的最旧版本");
+    expect(note).toContain("未核实的旧历史保留");
+    expect(on).toContain("旧历史不自动认领或清除");
+    expect(on).toContain("尚未达到50版可提高上限后重试");
   });
 });
 

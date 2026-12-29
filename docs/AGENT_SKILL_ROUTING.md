@@ -6,6 +6,9 @@
 
 项目 Skill 随仓库保存在 `.agents/skills/`。个人安装的 Skill 可能因设备而异。
 
+按目标选择。直接改文案等简单任务可直接完成。体验评价关注用户旅程，UI 验收核对指定标准，功能验收跟踪业务结果。同版本、条件与范围相符的本轮证据可复用。只生成提示词与实施修改分开处理。
+产品能力规划可单独参考[能力分析](../.agents/skills/taskdock-audit-repair/references/capabilities.md)。维护指令时可用[回归案例](../.agents/tests/cases.md)复查。
+
 ## 2. 任务示例
 
 | 开发任务 | 可选 Skill 与用途 |

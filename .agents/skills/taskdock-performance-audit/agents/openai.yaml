@@ -1,4 +1,4 @@
 interface:
   display_name: "Task Dock 性能审计"
   short_description: "审计常驻资源与生命周期"
-  default_prompt: "使用 $taskdock-performance-audit 审计当前 task_dock 常驻性能问题，先静态检查与低侵入采样，不默认高成本压测；仅问功能实现则转用 taskdock-acceptance。"
+  default_prompt: "使用 $taskdock-performance-audit 按症状选择静态检查或低侵入采样，说明对照条件和结论边界。"

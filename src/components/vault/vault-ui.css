@@ -226,6 +226,16 @@
   cursor: pointer;
 }
 
+.vault-tabs.ui-horizontal-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vault-tabs.ui-horizontal-tabs .ui-horizontal-tab-label {
+  margin-block: calc(-1 * var(--space-1-5));
+}
+
 .vault-tabs[data-tab-appearance="segmented"] button.active {
   background: var(--color-bg-surface);
   color: var(--color-text-primary);

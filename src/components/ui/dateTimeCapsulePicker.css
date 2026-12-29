@@ -10,7 +10,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
+  /* 弹层外壳还有 4px 内边距 + 1px 边框（overlay.css .ui-popover）：窄窗里只按
+     100vw - 24px 定宽会多出 2px 溢出外壳，再用 max-width: 100% 收进外壳内容宽。 */
   width: min(316px, calc(100vw - 24px));
+  max-width: 100%;
   min-width: 0;
   padding: var(--space-3) var(--space-3) var(--space-2-5);
   color: var(--menu-text);

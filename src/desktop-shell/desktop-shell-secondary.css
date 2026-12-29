@@ -1,8 +1,9 @@
 /* 副屏任务栏窗口：整宽贴底玻璃任务栏（Windows 副屏预留条带高度内自适应）。 */
 
-html,
-body,
-#root {
+/* 所有入口共用打包 CSS；根布局只能影响副屏任务栏自身。 */
+html.ds2-window,
+html.ds2-window body,
+html.ds2-window #root {
   width: 100%;
   height: 100%;
   margin: 0;
@@ -90,15 +91,20 @@ html[data-theme="light"] .ds2-bar {
 .ds2-btn {
   width: 34px;
   height: 34px;
+  color: var(--ds-ink-2);
   flex: 0 0 auto;
 }
 
 .ds2-btn:hover,
 .ds2-search:hover,
 .ds2-clock:hover,
-.ds2-app:hover {
+.ds2-app:hover,
+.ds2-btn.is-lit,
+.ds2-clock.is-lit,
+.ds2-search.is-lit {
   background: var(--ds-hover, rgba(126, 152, 255, 0.16));
   border-color: var(--ds-line, rgba(255, 255, 255, 0.1));
+  color: var(--ds-ink);
 }
 
 .ds2-btn:active,
@@ -122,7 +128,9 @@ html[data-theme="light"] .ds2-bar {
   background: var(--ds-accent-soft, rgba(124, 140, 255, 0.18));
 }
 
+.ds2-start:hover,
 .ds2-start.is-active {
+  color: var(--ds-accent, #8b96ff);
   background: var(--ds-hover-strong, rgba(126, 152, 255, 0.24));
   border-color: var(--ds-accent-ring, rgba(124, 140, 255, 0.45));
 }
@@ -140,6 +148,8 @@ html[data-theme="light"] .ds2-bar {
   opacity: 0.88;
   flex: 0 1 auto;
 }
+
+.ds2-search.is-lit { opacity: 1; }
 
 .ds2-search span {
   overflow: hidden;
@@ -183,6 +193,10 @@ html[data-theme="light"] .ds2-bar {
 .ds2-app.is-active {
   background: var(--ds-hover, rgba(126, 152, 255, 0.16));
   border-color: var(--ds-line, rgba(255, 255, 255, 0.12));
+}
+
+.ds2-app.is-active:hover {
+  background: var(--ds-hover-strong, rgba(126, 152, 255, 0.24));
 }
 
 .ds2-run-dot {

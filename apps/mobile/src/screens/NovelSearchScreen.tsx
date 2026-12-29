@@ -24,6 +24,7 @@ import {
   searchNovels,
   type NovelProject,
 } from "../db/novels";
+import { connectionSignal, withLocalConnectionQueue } from "../db/syncConnection";
 import { describeError } from "../lib/errors";
 import { useWindowInsets } from "../lib/insets";
 import {
@@ -42,6 +43,8 @@ export interface NovelSearchSnapshot {
   query: string;
   scope: string;
   scrollY: number;
+  /** 内存路由快照所属的配对代际；不落库，缺失视为未核实。 */
+  sourceSignal?: AbortSignal;
 }
 
 const SEARCH_DEBOUNCE_MS = 180;
@@ -59,40 +62,90 @@ function tagPalette(tokens: Palette, tag: string): { bg: string; fg: string } {
   return { bg: tokens.accentWash, fg: tokens.accentText };
 }
 
-export function NovelSearchScreen({
-  initialScopeProjectId,
-  version = 0,
-  nav,
-  onBack,
-  restoredState = null,
-  onPersistState,
-}: {
+interface NovelSearchScreenProps {
   initialScopeProjectId?: string;
   version?: number;
   nav: Nav;
   onBack?: () => void;
   restoredState?: NovelSearchSnapshot | null;
   onPersistState?: (snapshot: NovelSearchSnapshot) => void;
-}) {
+}
+
+function isCurrentSearchSource(signal: AbortSignal): boolean {
+  return !signal.aborted && signal === connectionSignal();
+}
+
+/** 一次搜索会话只属于一个来源。换配对既能拒绝旧路由快照，也能重置当前仍在显示的搜索页。 */
+export function NovelSearchScreen(props: NovelSearchScreenProps) {
+  const [owner, setOwner] = useState(() => ({ signal: connectionSignal(), revision: 0 }));
+  const source = owner.signal;
+  useEffect(() => {
+    const invalidate = () => {
+      if (isCurrentSearchSource(source)) return;
+      setOwner((current) =>
+        current.signal === source
+          ? { signal: connectionSignal(), revision: current.revision + 1 }
+          : current,
+      );
+    };
+    source.addEventListener("abort", invalidate, { once: true });
+    invalidate(); // 覆盖首次 render 到订阅之间发生的配对变更。
+    return () => source.removeEventListener("abort", invalidate);
+  }, [source]);
+
+  const candidate = owner.revision === 0 ? props.restoredState : null;
+  const restored =
+    candidate?.sourceSignal === source && isCurrentSearchSource(source)
+      ? candidate
+      : null;
+  // 旧路由的 initialScopeProjectId 也来自原连接；即使 B 恰有同 ID，也不可继续套用。
+  const freshSource = owner.revision !== 0 || (!!candidate && !restored) || !isCurrentSearchSource(source);
+  return (
+    <NovelSearchSourceView
+      key={owner.revision}
+      {...props}
+      sourceSignal={source}
+      restoredState={restored}
+      initialScopeProjectId={freshSource ? undefined : props.initialScopeProjectId}
+    />
+  );
+}
+
+function NovelSearchSourceView({
+  initialScopeProjectId,
+  version = 0,
+  nav,
+  onBack,
+  restoredState = null,
+  onPersistState,
+  sourceSignal,
+}: NovelSearchScreenProps & { sourceSignal: AbortSignal }) {
   const { tokens } = useTheme();
   const insets = useWindowInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const scrollYRef = useRef(restoredState?.scrollY ?? 0);
-  const pendingScrollRef = useRef<number | null>(restoredState?.scrollY ?? null);
+  const initialScrollY=Number.isFinite(restoredState?.scrollY)?Math.max(0,restoredState!.scrollY):0;
+  const scrollYRef = useRef(initialScrollY);
+  const pendingScrollRef = useRef<number | null>(restoredState?initialScrollY:null);
+  const viewportHeightRef=useRef(0);
+  const contentHeightRef=useRef(0);
+  const contentOwnerRef=useRef<NovelSearchResult|null>(null);
   const persistRef = useRef(onPersistState);
   persistRef.current = onPersistState;
   const snapshotRef = useRef<NovelSearchSnapshot>({
     query: restoredState?.query ?? "",
     scope: restoredState?.scope ?? (initialScopeProjectId || "all"),
-    scrollY: restoredState?.scrollY ?? 0,
+    scrollY: initialScrollY,
+    sourceSignal,
   });
 
   const [query, setQuery] = useState(snapshotRef.current.query);
   const [scope, setScope] = useState(snapshotRef.current.scope);
+  const scopeRef=useRef(scope);scopeRef.current=scope;
   const [projects, setProjects] = useState<NovelProject[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   const [booting, setBooting] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [catalogRetry,setCatalogRetry]=useState(0);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const [resultState, setResultState] = useState<{
@@ -102,7 +155,8 @@ export function NovelSearchScreen({
   } | null>(null);
 
   const activeQuery = normalizeNovelQuery(query);
-  snapshotRef.current = { query, scope, scrollY: scrollYRef.current };
+  // 固定捕获本子视图拥有的 signal，禁止将旧查询在重新 render 时重新标为新来源。
+  snapshotRef.current = { query, scope, scrollY: scrollYRef.current, sourceSignal };
 
   // 离开页面（被阅读页 / 目录页盖住）时把当前搜索状态交给 App 的路由缓存。
   useEffect(
@@ -117,31 +171,43 @@ export function NovelSearchScreen({
     let cancelled = false;
     void (async () => {
       try {
-        const [list, storedHistory] = await Promise.all([
-          listNovelProjects(),
-          getNovelSearchHistory(),
+        // Catalog reads already own the non-reentrant pairing queue in the
+        // database repository. Only the independent history read needs the
+        // outer guard; awaiting both within that guard self-deadlocks.
+        const [list,storedHistory]=await Promise.all([
+          listNovelProjects(sourceSignal),
+          withLocalConnectionQueue(async()=>{
+            if(cancelled || !isCurrentSearchSource(sourceSignal))return null;
+            return getNovelSearchHistory();
+          }),
         ]);
-        if (cancelled) return;
+        if (!storedHistory || cancelled || !isCurrentSearchSource(sourceSignal)) return;
         setProjects(list);
         setHistory(storedHistory);
         setLoadError(null);
-        setScope((previous) =>
-          previous === "all" || list.some((project) => project.id === previous) ? previous : "all",
-        );
+        if(scopeRef.current!=="all" && !list.some(project=>project.id===scopeRef.current)){
+          // The old project's result position is not an all-books position.
+          pendingScrollRef.current=null;
+          scrollYRef.current=0;
+          scrollRef.current?.scrollTo({y:0,animated:false});
+          setScope("all");
+        }
       } catch (error) {
-        if (!cancelled) setLoadError(`读取搜索范围失败：${describeError(error)}`);
+        if (!cancelled && isCurrentSearchSource(sourceSignal)) {
+          setLoadError(`读取搜索范围失败：${describeError(error)}`);
+        }
       } finally {
-        if (!cancelled) setBooting(false);
+        if (!cancelled && isCurrentSearchSource(sourceSignal)) setBooting(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [version, sourceSignal,catalogRetry]);
 
   // 输入 / 范围 / 同步版本变化后做一次本地查询；旧请求与防抖计时器都取消，避免旧结果覆盖新结果。
   useEffect(() => {
-    if (booting) return;
+    if (booting || !isCurrentSearchSource(sourceSignal)) return;
     if (!activeQuery) {
       setSearchError(null);
       setResultState(null);
@@ -151,24 +217,31 @@ export function NovelSearchScreen({
     const requestScope = scope === "all" ? null : scope;
     setSearchError(null);
     const timer = setTimeout(() => {
-      void searchNovels(activeQuery, { scopeProjectId: requestScope })
+      if (cancelled || !isCurrentSearchSource(sourceSignal)) return;
+      // DB 接收本次源信号并负责队列及只读快照；前端不再套连接队列，避免重入互锁。
+      void searchNovels(activeQuery, { scopeProjectId: requestScope, signal: sourceSignal })
         .then((data) => {
-          if (cancelled) return;
+          if (cancelled || !isCurrentSearchSource(sourceSignal)) return;
           setResultState({ query: activeQuery, scope, data });
         })
         .catch((error) => {
-          if (cancelled) return;
+          if (cancelled || !isCurrentSearchSource(sourceSignal)) return;
           setSearchError(describeError(error));
         });
     }, SEARCH_DEBOUNCE_MS);
-    return () => {
+    const cancel = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activeQuery, scope, version, booting, retryNonce]);
+    sourceSignal.addEventListener("abort", cancel, { once: true });
+    return () => {
+      cancel();
+      sourceSignal.removeEventListener("abort", cancel);
+    };
+  }, [activeQuery, scope, version, booting, retryNonce, sourceSignal]);
 
   const currentResult =
-    resultState && resultState.query === activeQuery && resultState.scope === scope
+    isCurrentSearchSource(sourceSignal) && resultState && resultState.query === activeQuery && resultState.scope === scope
       ? resultState.data
       : null;
   const scopeProject =
@@ -187,44 +260,58 @@ export function NovelSearchScreen({
 
   const handleQueryChange = useCallback(
     (text: string) => {
+      if (!isCurrentSearchSource(sourceSignal)) return;
       resetScroll();
       setQuery(text);
     },
-    [resetScroll],
+    [resetScroll, sourceSignal],
   );
 
   const applyQuery = useCallback(
     (nextQuery: string) => {
+      if (!isCurrentSearchSource(sourceSignal)) return;
       resetScroll();
       setQuery(nextQuery);
     },
-    [resetScroll],
+    [resetScroll, sourceSignal],
   );
 
   const changeScope = useCallback(
     (nextScope: string) => {
+      if (!isCurrentSearchSource(sourceSignal)) return;
       if (nextScope !== "all" && !projects.some((project) => project.id === nextScope)) return;
       resetScroll();
       setScope(nextScope);
     },
-    [projects, resetScroll],
+    [projects, resetScroll, sourceSignal],
   );
 
   const rememberSearch = useCallback((value: string) => {
-    void addNovelSearchHistory(value)
-      .then((next) => setHistory(next))
+    if (!isCurrentSearchSource(sourceSignal)) return;
+    void addNovelSearchHistory(value,sourceSignal)
+      .then((next) => {
+        if (isCurrentSearchSource(sourceSignal)) setHistory(next);
+      })
       .catch(() => undefined);
-  }, []);
+  }, [sourceSignal]);
 
   const handleClearHistory = useCallback(() => {
-    void clearNovelSearchHistory()
-      .then(() => setHistory([]))
-      .catch((error) => setLoadError(`清空最近搜索失败：${describeError(error)}`));
-  }, []);
+    if (!isCurrentSearchSource(sourceSignal)) return;
+    void clearNovelSearchHistory(sourceSignal)
+      .then(() => {
+        if (isCurrentSearchSource(sourceSignal)) setHistory([]);
+      })
+      .catch((error) => {
+        if (isCurrentSearchSource(sourceSignal)) {
+          setLoadError(`清空最近搜索失败：${describeError(error)}`);
+        }
+      });
+  }, [sourceSignal]);
 
   const handleOpenRow = useCallback(
     (row: NovelSearchRow) => {
-      if (!activeQuery) return;
+      // 旧来源的可见行即使在换配对后的短暂退场期被点击，也不能跳到 B 同 ID 的章节。
+      if (!activeQuery || !isCurrentSearchSource(sourceSignal)) return;
       rememberSearch(activeQuery);
       if (row.kind === "chapter" && row.chapterId) {
         nav.push("novel_reader", undefined, undefined, undefined, {
@@ -237,22 +324,33 @@ export function NovelSearchScreen({
       }
       nav.push("novels", undefined, undefined, undefined, { projectId: row.projectId });
     },
-    [activeQuery, nav, rememberSearch],
+    [activeQuery, nav, rememberSearch, sourceSignal],
   );
 
   const handleScroll = useCallback((y: number) => {
-    scrollYRef.current = y;
-    snapshotRef.current = { ...snapshotRef.current, scrollY: y };
-  }, []);
+    // Native placeholder layouts routinely emit y=0 before the restored
+    // search result exists. Do not destroy the saved route offset with them.
+    if (!isCurrentSearchSource(sourceSignal) || pendingScrollRef.current!==null || !Number.isFinite(y)) return;
+    scrollYRef.current = Math.max(0,y);
+    snapshotRef.current = { ...snapshotRef.current, scrollY: scrollYRef.current };
+  }, [sourceSignal]);
 
-  const handleContentSizeChange = useCallback(() => {
-    const pending = pendingScrollRef.current;
-    if (pending == null) return;
-    // 非空查询要等结果真正渲染完再恢复，避免在加载态就把滚动位置消耗掉。
-    if (activeQuery && !currentResult) return;
-    pendingScrollRef.current = null;
-    scrollRef.current?.scrollTo({ y: Math.max(0, pending), animated: false });
-  }, [activeQuery, currentResult]);
+  const restorePendingScroll=useCallback(()=>{
+    if(!isCurrentSearchSource(sourceSignal) || booting || (activeQuery&&(!currentResult || contentOwnerRef.current!==currentResult)))return;
+    const pending=pendingScrollRef.current;
+    const viewport=viewportHeightRef.current,contentHeight=contentHeightRef.current;
+    if(pending===null || !scrollRef.current || !(viewport>0) || !(contentHeight>0))return;
+    const target=Math.max(0,Math.min(pending,Math.max(0,contentHeight-viewport)));
+    pendingScrollRef.current=null;
+    scrollYRef.current=target;
+    snapshotRef.current={...snapshotRef.current,scrollY:target};
+    scrollRef.current.scrollTo({y:target,animated:false});
+  },[activeQuery,currentResult,sourceSignal,booting]);
+  const handleContentSizeChange=useCallback((_width:number,height:number)=>{
+    contentHeightRef.current=height;
+    contentOwnerRef.current=currentResult;
+    restorePendingScroll();
+  },[restorePendingScroll,currentResult]);
 
   const renderQuickChip = (
     label: string,
@@ -545,6 +643,8 @@ export function NovelSearchScreen({
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
           onScroll={(event) => handleScroll(event.nativeEvent.contentOffset.y)}
+          onScrollBeginDrag={()=>{pendingScrollRef.current=null;}}
+          onLayout={event=>{viewportHeightRef.current=event.nativeEvent.layout.height;restorePendingScroll();}}
           scrollEventThrottle={32}
           onContentSizeChange={handleContentSizeChange}
         >
@@ -574,7 +674,9 @@ export function NovelSearchScreen({
           </ScrollView>
 
           {loadError ? (
-            <Text style={[styles.loadError, { color: tokens.danger }]}>{loadError}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="重新读取搜索范围" onPress={()=>setCatalogRetry(value=>value+1)}>
+              <Text style={[styles.loadError, { color: tokens.danger }]}>{loadError} · 点击重试</Text>
+            </Pressable>
           ) : null}
 
           {renderBody()}

@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import { WorkspaceState } from "../../../components/ui";
 import { ARC_NODE_KIND_LABELS, ARC_STATUS_LABELS, type NovelCharacterArc, type NovelCharacterArcNode } from "./arcsThreads";
 import type { ChapterOption } from "./chapterLabels";
+import type { NovelScenePlan } from "./timelineScene";
 import type { ArcNodeNavigation } from "./useArcNodeNavigation";
 
 /** 成长轨迹主体：成长阶段（起点 / 转折 / 终点）+ 关键事件时间线。 */
@@ -10,6 +11,9 @@ export function ArcJourneyBody({
   arc,
   nodes,
   chapterOptions,
+  chapterCatalogReady,
+  scenes,
+  sceneCatalogReady,
   navigation,
   archived,
   onAddNode,
@@ -19,6 +23,9 @@ export function ArcJourneyBody({
   arc: NovelCharacterArc;
   nodes: NovelCharacterArcNode[];
   chapterOptions: ChapterOption[];
+  chapterCatalogReady: boolean;
+  scenes: NovelScenePlan[];
+  sceneCatalogReady: boolean;
   navigation: ArcNodeNavigation;
   archived: boolean;
   onAddNode: () => void;
@@ -81,14 +88,20 @@ export function ArcJourneyBody({
         <ol className="novel-arc-timeline" aria-label="弧光关键事件时间线">
           {nodes.map((node, index) => {
             const volumeChapter = node.chapterId ? labels.get(node.chapterId) : undefined;
-            const chapter = volumeChapter || node.chapterTitle;
-            const openChapter = node.chapterId && chapter ? navigation.open : undefined;
+            const chapter = volumeChapter || node.chapterTitle || node.chapterId;
+            // 历史名称不是活动章节证明；只在目录已核验且存在精确ID时提供正文入口。
+            const openChapter = chapterCatalogReady && node.chapterId && volumeChapter ? navigation.open : undefined;
             const isLocated = located?.origin.nodeId === node.id && located.origin.fromChapterId === node.chapterId;
+            const scene = node.sceneId ? scenes.find(row => row.id === node.sceneId) : null;
+            const sceneIssue = !node.sceneId ? null : !sceneCatalogReady || !chapterCatalogReady
+              ? "场景位置待核验" : !scene || !labels.has(scene.chapterId)
+                ? "原场景或所属章节已不可用" : node.chapterId && scene.chapterId !== node.chapterId
+                  ? "原场景与所记章节不一致" : null;
             const refs = [
               !openChapter && chapter ? `章节 · ${chapter}` : null,
-              node.sceneTitle ? `场景 · ${node.sceneTitle}` : null,
-              node.timelineEventTitle ? `事件 · ${node.timelineEventTitle}` : null,
-              node.outlineNodeTitle ? `大纲 · ${node.outlineNodeTitle}` : null,
+              node.sceneTitle || node.sceneId ? `场景 · ${node.sceneTitle || node.sceneId}` : null,
+              node.timelineEventTitle || node.timelineEventId ? `事件 · ${node.timelineEventTitle || node.timelineEventId}` : null,
+              node.outlineNodeTitle || node.outlineNodeId ? `大纲 · ${node.outlineNodeTitle || node.outlineNodeId}` : null,
             ].filter((item): item is string => Boolean(item));
             return (
               <li className="novel-arc-timeline-item" key={node.id} data-arc-node-id={node.id}
@@ -135,6 +148,10 @@ export function ArcJourneyBody({
                         {ref}
                       </span>
                     ))}
+                    {node.chapterId && (!chapterCatalogReady || !volumeChapter) && <span className="novel-meta">
+                      {chapterCatalogReady ? "原章节已不可用" : "章节位置待核验"}
+                    </span>}
+                    {sceneIssue && <span className="novel-meta">{sceneIssue}</span>}
                     {!openChapter && refs.length === 0 && <span className="novel-meta">未关联位置</span>}
                   </div>
                 </div>

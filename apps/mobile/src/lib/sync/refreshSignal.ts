@@ -1,7 +1,7 @@
 // 同步结果 → 页面是否需要重查。
 //
-// 为什么单独成模块：这是纯判定，可被单测直接覆盖；App.tsx 只负责把结论变成
-// 一次版本号自增，不在渲染层重复写条件。
+// 所有模式的实际落库变化（成功或失败前已提交）均通过此信号通知。
+// App 只负责版本号自增；数据变化不能冒充同步成功或触发附件传输。
 import type { SyncLastResult } from "../../db/sync";
 
 /**
@@ -22,4 +22,32 @@ export function syncChangedLocalData(result: SyncLastResult): boolean {
     result.deferred > 0 ||
     result.conflicts > 0
   );
+}
+
+// A committed-data signal, not a successful-round signal. The scheduler
+// retains its independent completion lifecycle for other consumers.
+type Listener = () => void;
+const listeners = new Set<Listener>();
+let revision = 0;
+
+/** Snapshot of committed sync invalidations, including changes before a UI subscribes. */
+export function getSyncDataRevision(): number { return revision; }
+
+export function subscribeSyncDataChanged(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function notifySyncDataChanged(result: SyncLastResult, visibleMetadataChanged=false): void {
+  // A confirmed capability change can affect local delivery labels without
+  // claiming that any new content was applied or that transport completed.
+  if (!visibleMetadataChanged && !syncChangedLocalData(result)) return;
+  notifySyncVisibleMetadataChanged();
+}
+
+export function notifySyncVisibleMetadataChanged():void {
+  revision += 1;
+  for (const listener of listeners) {
+    try { listener(); } catch { /* A refresh failure cannot undo a SQLite commit. */ }
+  }
 }

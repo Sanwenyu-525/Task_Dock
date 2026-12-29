@@ -617,8 +617,10 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
                   disabled
                   className="planning-view-tab"
                 >
-                  <Icon size={13} aria-hidden="true" />
-                  {tab.label}
+                  <span className="ui-horizontal-tab-label">
+                    <Icon size={13} aria-hidden="true" />
+                    {tab.label}
+                  </span>
                 </button>
               );
             })}
@@ -669,8 +671,10 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
                 className={`planning-view-tab ${view === tab.key ? "is-active" : ""}`}
                 onClick={() => switchView(tab.key)}
               >
-                <Icon size={13} aria-hidden="true" />
-                {tab.label}
+                <span className="ui-horizontal-tab-label">
+                  <Icon size={13} aria-hidden="true" />
+                  {tab.label}
+                </span>
               </button>
             );
           })}

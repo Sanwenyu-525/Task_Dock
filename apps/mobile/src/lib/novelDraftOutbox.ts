@@ -8,6 +8,8 @@
 
 import { DRAFT_CONTENT_MAX, DRAFT_TITLE_MAX, normalizeNovelDraftContent, type NovelEditDraft } from "./novelEditDrafts";
 
+import { validNovelDraftDestination } from "./sync/novelDraftDestination";
+
 export const DRAFT_OUTBOX_STATUS_PENDING = "pending" as const;
 
 export interface NovelDraftOutboxRecord {
@@ -22,6 +24,10 @@ export interface NovelDraftOutboxRecord {
   /** 发送时间（epoch ms）；同章重复发送递增保证区分 */
   sentAt: number;
   status: typeof DRAFT_OUTBOX_STATUS_PENDING;
+  /** 本机发送授权身份；旧记录无此字段，不允许自动补投。 */
+  destination?: string;
+  /** 曾换授权或解除配对，旧记录保留但不得再次自动认领。 */
+  held?: true;
   /** 手机编辑时的原稿正文基线（仅用于桌面端冲突三栏合并；旧记录缺省为空串） */
   baseContent: string;
   /** 本章草稿关联的电脑端审校意见 id（手机审改回传；无关联为空数组） */
@@ -100,6 +106,10 @@ function normalizeRecord(
     status: DRAFT_OUTBOX_STATUS_PENDING,
     baseContent,
     reviewIssueIds: normalizeReviewIssueIds(record.reviewIssueIds),
+    ...(record.held === true ? { held: true as const } : {}),
+    ...(validNovelDraftDestination(record.destination)
+      ? { destination: validNovelDraftDestination(record.destination)! }
+      : {}),
   };
 }
 
@@ -158,6 +168,7 @@ export function upsertNovelDraftOutboxRecord(
     sentAt?: unknown;
     baseContent?: unknown;
     reviewIssueIds?: unknown;
+    destination?: unknown;
   },
 ): NovelDraftOutboxMap | null {
   const projectId = String(input.projectId ?? "");
@@ -202,6 +213,9 @@ export function upsertNovelDraftOutboxRecord(
     status: DRAFT_OUTBOX_STATUS_PENDING,
     baseContent,
     reviewIssueIds,
+    ...(validNovelDraftDestination(input.destination)
+      ? { destination: validNovelDraftDestination(input.destination)! }
+      : {}),
   };
   next[projectId] = book;
   return next;

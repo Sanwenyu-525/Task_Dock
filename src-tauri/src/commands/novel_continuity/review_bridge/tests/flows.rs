@@ -148,3 +148,39 @@ fn later_evidence_replacement_and_chapter_deletion_keep_the_conversion_snapshot(
     assert!(issue.revision_id.is_none());
     assert!(source.issue_available);
 }
+
+
+#[test]
+fn restoration_generation_invalidates_unexecuted_review_confirmation_without_losing_history() {
+    use crate::commands::backup::{NOVEL_PREVIEW_EPOCH_KEY,RESTORE_COMMIT_KEY};
+    let f=Fixture::new();
+    let old=f.preview();assert!(old.can_convert);
+    f.db.with_transaction(|conn| {
+        conn.execute("INSERT INTO application_settings(key,value,updated_at) VALUES(?1,?2,'t')
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![NOVEL_PREVIEW_EPOCH_KEY,serde_json::to_string("identical-restored")?])?;
+        Ok(())
+    }).unwrap();
+    let fresh=f.preview();
+    assert_eq!(fresh.finding.revision,old.finding.revision);
+    assert_eq!(fresh.review_round.revision,old.review_round.revision);
+    assert_ne!(fresh.preview_hash,old.preview_hash);
+    assert!(f.convert(input(&old)).unwrap_err().to_string().contains("重新预览"));
+    assert_eq!(f.count("novel_review_issues"),0);assert_eq!(f.count("novel_manuscript_revisions"),0);
+    f.db.with_transaction(|conn| {
+        conn.execute("INSERT INTO application_settings(key,value,updated_at) VALUES(?1,'invalid','t')",[RESTORE_COMMIT_KEY])?;
+        Ok(())
+    }).unwrap();
+    assert!(review_bridge_preview_impl(&f.db,&f.project,&f.finding,&f.round).is_err());
+    assert!(f.convert(input(&fresh)).is_err());
+    assert_eq!(f.count("novel_continuity_review_links"),0);
+    f.db.with_transaction(|conn| { conn.execute("DELETE FROM application_settings WHERE key=?1",[RESTORE_COMMIT_KEY])?;Ok(()) }).unwrap();
+    let result=f.convert(f.input()).unwrap();assert!(result.created);
+    let history=serde_json::to_value(f.source(&result.issue_id).snapshot).unwrap();
+    // 损坏恢复代次不得执行转换入口（包括旧回执重放），已提交来源仍可独立读取。
+    f.db.with_transaction(|conn| {
+        conn.execute("UPDATE application_settings SET value='invalid' WHERE key=?1",[NOVEL_PREVIEW_EPOCH_KEY])?;Ok(())
+    }).unwrap();
+    assert!(f.convert(input(&fresh)).is_err());
+    assert_eq!(f.count("novel_review_issues"),1);
+    assert_eq!(serde_json::to_value(f.source(&result.issue_id).snapshot).unwrap(),history);
+}

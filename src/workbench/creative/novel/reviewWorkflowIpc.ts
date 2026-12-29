@@ -5,6 +5,8 @@ export type ReviewWorkflowAction = "start" | "manual_review" | "reopen";
 export type ReviewWorkflowKind = "revision_started" | "manual_review_passed" | "manual_review_failed" | "reopened";
 export type ReviewWorkflowOutcome = "passed" | "failed";
 export type ReviewVerificationState = "unreviewed" | "in_progress" | "failed" | "passed" | "stale" | "manual_fixed";
+/** 本地同步日志中的快照发布状态，不表示远端设备已读取。 */
+export type ReviewSnapshotPublication = "not_published" | "paused" | "pending" | "published" | "unavailable";
 export type ReviewWorkflowEvidence = {
   chapterId: string;
   chapterTitle: string;
@@ -42,9 +44,16 @@ export type ReviewWorkflowContext = {
   after: ReviewWorkflowEvidence | null;
   outcome: ReviewWorkflowOutcome | null;
   continuityObservation?: ReviewWorkflowContinuityObservation | null;
+  // Returned by the current Rust workflow. Legacy records without these fields
+  // remain readable, but cannot settle an unacknowledged author submission.
+  issueRevisionAfter?: number;
+  requestActor?: string;
+  requestId?: string;
 };
 export type ReviewWorkflowEntry = {
   id: string;
+  projectId?: string;
+  issueId?: string;
   kind: ReviewWorkflowKind;
   fromStatus: ReviewIssueStatus;
   toStatus: ReviewIssueStatus;
@@ -63,6 +72,8 @@ export type ReviewWorkflowSnapshot = {
   currentCycleNo: number;
   activeCycleNo: number | null;
   verificationState: ReviewVerificationState;
+  // 老宿主未返回时，不推断其同步状态。
+  snapshotPublication?: ReviewSnapshotPublication;
   assigneeLabel: string | null;
   currentEvidence: ReviewWorkflowCurrentEvidence | null;
   entries: ReviewWorkflowEntry[];

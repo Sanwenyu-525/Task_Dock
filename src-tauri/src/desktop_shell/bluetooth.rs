@@ -181,6 +181,167 @@ pub fn sort_and_dedupe(items: Vec<BluetoothDeviceItem>) -> Vec<BluetoothDeviceIt
     merged
 }
 
+// Active connections are a separate read model from nearby and paired devices.
+// Only the OS Connected selector supplies an active observation; pairing, PnP
+// presence, battery properties and accepted connection requests cannot supply it.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BluetoothActiveCoverage {
+    Complete,
+    Partial,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct BluetoothActiveDevice {
+    pub id: String,
+    pub name: String,
+    pub transport: String,
+    pub connected: bool,
+    pub battery: Option<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct BluetoothActiveSnapshot {
+    pub coverage: BluetoothActiveCoverage,
+    pub devices: Vec<BluetoothActiveDevice>,
+    pub message: Option<String>,
+}
+
+#[derive(Default)]
+struct ActiveTransportRead {
+    available: bool,
+    complete: bool,
+    devices: Vec<BluetoothActiveDevice>,
+}
+
+fn pnp_bluetooth_identity(instance_id: &str) -> Option<(String, String)> {
+    let mut parts = instance_id.split('\\');
+    let transport = match parts.next()?.to_ascii_uppercase().as_str() {
+        "BTHENUM" => "classic",
+        "BTHLE" => "ble",
+        _ => return None,
+    };
+    let device = parts.next()?.to_ascii_lowercase();
+    let address = device.strip_prefix("dev_")?;
+    // Only the exact remote-device node, never a service or interface node.
+    // Unknown PnP id schemes simply have no battery data.
+    if address.len() != 12 || !address.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || parts.next()?.is_empty() || parts.next().is_some() {
+        return None;
+    }
+    Some((transport.into(), address.into()))
+}
+
+fn active_identity(device: &BluetoothActiveDevice) -> Option<(String, String)> {
+    let id = device.id.to_ascii_lowercase();
+    let expected = match device.transport.as_str() {
+        "classic" => "bluetooth#bluetooth",
+        "ble" => "bluetoothle#bluetoothle",
+        _ => return None,
+    };
+    if !id.starts_with(expected) { return None; }
+    Some((device.transport.clone(), device_address_hex(&id)?))
+}
+
+fn assemble_active_snapshot(
+    classic: ActiveTransportRead,
+    ble: ActiveTransportRead,
+    battery_readings: &[(String, u8)],
+) -> BluetoothActiveSnapshot {
+    let mut devices: Vec<BluetoothActiveDevice> = Vec::new();
+    let available = classic.available as usize + ble.available as usize;
+    let complete = classic.available && classic.complete && ble.available && ble.complete;
+    for read in [classic, ble] {
+        if !read.available { continue; }
+        for mut device in read.devices {
+            if !device.connected || device.id.trim().is_empty() { continue; }
+            device.name = normalize_device_name(&device.name).unwrap_or_else(|| "未命名蓝牙设备".into());
+            device.battery = None;
+            if !devices.iter().any(|seen| seen.transport == device.transport && seen.id.eq_ignore_ascii_case(&device.id)) {
+                devices.push(device);
+            }
+        }
+    }
+    let identities = devices.iter().map(active_identity).collect::<Vec<_>>();
+    let battery_identities = battery_readings.iter().filter_map(|(id, level)| {
+        if *level > 100 { return None; }
+        Some((pnp_bluetooth_identity(id)?, *level))
+    }).collect::<Vec<_>>();
+    for (device, identity) in devices.iter_mut().zip(&identities) {
+        let Some(identity) = identity else { continue; };
+        if identities.iter().filter(|value| value.as_ref() == Some(identity)).count() != 1 {
+            continue; // Ambiguous endpoints cannot safely share a battery value.
+        }
+        let mut levels = battery_identities.iter().filter(|(candidate, _)| candidate == identity).map(|(_, level)| *level);
+        if let Some(first) = levels.next() {
+            if levels.all(|level| level == first) {
+                device.battery = Some(first);
+            }
+        }
+    }
+    devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())
+        .then_with(|| a.transport.cmp(&b.transport)).then_with(|| a.id.cmp(&b.id)));
+    let (coverage, message) = if complete {
+        (BluetoothActiveCoverage::Complete, None)
+    } else if available > 0 {
+        (BluetoothActiveCoverage::Partial, Some("部分蓝牙连接状态无法核实，仅显示已确认连接的设备".into()))
+    } else {
+        (BluetoothActiveCoverage::Unavailable, Some("无法读取蓝牙连接状态，请稍后重试或打开系统蓝牙设置".into()))
+    };
+    BluetoothActiveSnapshot { coverage, devices, message }
+}
+
+#[cfg(windows)]
+fn active_transport_read(
+    selector: windows::core::Result<windows::core::HSTRING>,
+    transport: &str,
+) -> ActiveTransportRead {
+    use windows::Devices::Enumeration::DeviceInformation;
+    let list = match selector
+        .and_then(|selector| DeviceInformation::FindAllAsyncAqsFilter(&selector))
+        .and_then(|operation| operation.join()) {
+        Ok(list) => list,
+        Err(_) => return ActiveTransportRead::default(),
+    };
+    let Ok(size) = list.Size() else { return ActiveTransportRead::default(); };
+    let mut result = ActiveTransportRead { available: true, complete: true, devices: Vec::new() };
+    for index in 0..size {
+        let Ok(info) = list.GetAt(index) else { result.complete = false; continue; };
+        let id = info.Id().map(|id| id.to_string_lossy()).unwrap_or_default();
+        if id.trim().is_empty() { result.complete = false; continue; }
+        let name = info.Name().map(|name| name.to_string_lossy()).unwrap_or_default();
+        // The freshly resolved Connected selector is the fact; do not initiate
+        // per-device connections or a nearby inquiry to obtain the information.
+        result.devices.push(BluetoothActiveDevice {
+            id, name, transport: transport.into(), connected: true, battery: None,
+        });
+    }
+    result
+}
+
+/// Read-only actual connection snapshot. Also covers BLE and connected endpoints
+/// without battery metadata or pairing. Windows ConnectionStatus has no Connecting value.
+pub fn active_snapshot() -> BluetoothActiveSnapshot {
+    #[cfg(windows)]
+    {
+        use windows::Devices::Bluetooth::{BluetoothConnectionStatus, BluetoothDevice, BluetoothLEDevice};
+        super::winrt::ensure_com();
+        let classic = active_transport_read(BluetoothDevice::GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus::Connected), "classic");
+        let ble = active_transport_read(BluetoothLEDevice::GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus::Connected), "ble");
+        let battery_readings = if classic.devices.is_empty() && ble.devices.is_empty() {
+            Vec::new()
+        } else {
+            super::metrics::bluetooth_battery_identities()
+        };
+        assemble_active_snapshot(classic, ble, &battery_readings)
+    }
+    #[cfg(not(windows))]
+    {
+        assemble_active_snapshot(ActiveTransportRead::default(), ActiveTransportRead::default(), &[])
+    }
+}
+
 /// 纯函数：把 `DevicePairingResultStatus` 的数值状态映射为中文结果（ok, message）。
 pub fn pair_status_message(code: i32) -> BluetoothActionResult {
     let (ok, message) = match code {
@@ -807,6 +968,79 @@ mod tests {
             can_connect: false,
             transport: "classic".into(),
         }
+    }
+
+    fn active(id: &str, name: &str, transport: &str, connected: bool) -> BluetoothActiveDevice {
+        BluetoothActiveDevice { id:id.into(), name:name.into(), transport:transport.into(), connected, battery: Some(77) }
+    }
+
+    fn read(devices: Vec<BluetoothActiveDevice>) -> ActiveTransportRead {
+        ActiveTransportRead { available:true, complete:true, devices }
+    }
+
+    #[test]
+    fn active_snapshot_requires_actual_connected_observation_not_pair_or_battery_presence() {
+        let snapshot = assemble_active_snapshot(
+            read(vec![active("connected-classic","鼠标","classic",true), active("disconnected","旧耳机","classic",false)]),
+            read(vec![active("connected-ble","无电量手环","ble",true)]),
+            &[(r"BTHENUM\DEV_0123456789AB\NODE".into(),33)],
+        );
+        assert_eq!(snapshot.coverage,BluetoothActiveCoverage::Complete);
+        assert_eq!(snapshot.devices.len(),2);
+        assert!(snapshot.devices.iter().all(|row|row.connected && row.battery.is_none()));
+        assert!(snapshot.devices.iter().any(|row|row.id=="connected-ble"));
+        assert!(!snapshot.devices.iter().any(|row|row.id=="disconnected"));
+    }
+
+    #[test]
+    fn active_snapshot_distinguishes_same_names_and_only_deduplicates_exact_endpoint() {
+        let a = "Bluetooth#Bluetooth00:00:00:00:00:00-01:23:45:67:89:ab";
+        let b = "Bluetooth#Bluetooth00:00:00:00:00:00-01:23:45:67:89:ac";
+        let c = "BluetoothLE#BluetoothLE00:00:00:00:00:00-01:23:45:67:89:ab";
+        let result = assemble_active_snapshot(
+            read(vec![active(a,"同名设备","classic",true),active(&a.to_ascii_uppercase(),"同名设备","classic",true),active(b,"同名设备","classic",true)]),
+            read(vec![active(c,"同名设备","ble",true)]),
+            &[(r"BTHENUM\DEV_0123456789AB\NODE".into(),0),(r"BTHLE\DEV_0123456789AB\NODE".into(),91)],
+        );
+        assert_eq!(result.devices.len(),3);
+        assert_eq!(result.devices.iter().find(|row|row.id==a).unwrap().battery,Some(0));
+        assert_eq!(result.devices.iter().find(|row|row.id==b).unwrap().battery,None);
+        assert_eq!(result.devices.iter().find(|row|row.id==c).unwrap().battery,Some(91));
+    }
+
+    #[test]
+    fn active_snapshot_ambiguous_battery_or_unknown_identity_never_borrows_another_level() {
+        let a = "Bluetooth#Bluetooth00:00:00:00:00:00-01:23:45:67:89:ab";
+        let second_adapter = "Bluetooth#Bluetooth00:00:00:00:00:01-01:23:45:67:89:ab";
+        let b = "Bluetooth#Bluetooth00:00:00:00:00:00-01:23:45:67:89:ac";
+        let result = assemble_active_snapshot(
+            read(vec![active(a,"A","classic",true),active(second_adapter,"A","classic",true),active(b,"B","classic",true)]),
+            read(vec![]),
+            &[(r"BTHENUM\DEV_0123456789AB\NODE".into(),55),(r"BTHENUM\DEV_0123456789AC\NODE".into(),75),(r"BTHENUM\DEV_0123456789AC\OTHER".into(),44)],
+        );
+        assert_eq!(result.devices.len(),3);
+        assert!(result.devices.iter().all(|device|device.battery.is_none()));
+        assert!(pnp_bluetooth_identity(r"BTHENUM\SERVICE_DEV_0123456789AB\NODE").is_none());
+        assert!(pnp_bluetooth_identity(r"BTHLEDEVICE\DEV_0123456789AB\NODE").is_none());
+        assert!(pnp_bluetooth_identity(r"BTHLE\DEV_0123456789AB_suffix\NODE").is_none());
+    }
+
+    #[test]
+    fn active_snapshot_partial_and_failed_reads_are_not_an_empty_complete_or_stale_connection() {
+        let stale = active("stale","Stale","classic",true);
+        let failed = ActiveTransportRead { available:false, complete:false, devices:vec![stale.clone()] };
+        let partial = assemble_active_snapshot(failed,read(vec![active("ble","Current","ble",true)]),&[]);
+        assert_eq!(partial.coverage,BluetoothActiveCoverage::Partial);
+        assert_eq!(partial.devices.len(),1);
+        assert_eq!(partial.devices[0].id,"ble");
+        assert!(partial.message.is_some());
+        let unavailable = assemble_active_snapshot(ActiveTransportRead { available:false,complete:false,devices:vec![stale] },ActiveTransportRead::default(),&[]);
+        assert_eq!(unavailable.coverage,BluetoothActiveCoverage::Unavailable);
+        assert!(unavailable.devices.is_empty());
+        assert!(unavailable.message.is_some());
+        let empty = assemble_active_snapshot(read(vec![]),read(vec![]),&[]);
+        assert_eq!(empty.coverage,BluetoothActiveCoverage::Complete);
+        assert!(empty.devices.is_empty() && empty.message.is_none());
     }
 
     #[test]

@@ -16,7 +16,8 @@ import ShellContextMenu from "./ShellContextMenu";
 import { useActivePanel } from "./useActivePanel";
 import { useGlassSpotlight } from "./useGlassSpotlight";
 import { IslandGlass } from "./IslandGlass";
-import { useIslandTooltip, islandTipStyle } from "./useIslandTooltip";
+import { useIslandTooltip } from "./useIslandTooltip";
+import { usePublishTrayTooltip, useTrayTooltipSnapshot } from "./trayTooltipTransport";
 import { useShellBackdrop, useShellMetrics } from "./useShellMetrics";
 import { useShellTheme } from "./useShellTheme";
 import { useTrayIslandContextMenu } from "./useTrayIslandContextMenu";
@@ -124,15 +125,12 @@ export default function TrayIsland() {
   const battery = metrics?.battery ?? null;
   const unread = metrics?.unread_notifications ?? 0;
 
-  const tooltip = useIslandTooltip({ scopeRef: pillRef, stageRef });
-
   const {
     ctxRef,
     ctxSpec,
     ctxStyle,
     stageStyle,
     pillSize,
-    stageW,
     openContext,
     handleCtxSelect,
     clearCtxCloseTimer,
@@ -144,10 +142,14 @@ export default function TrayIsland() {
     metrics,
     refresh,
     measureDeps: [metrics?.battery?.percent, btPercent, disk?.percent, memoryPercent],
-    tipExtra: { w: tooltip.extraW, h: tooltip.extraH },
   });
 
-  const tipStyle = islandTipStyle(tooltip.tip, tooltip.size, pillSize.w > 0 ? stageW : 0);
+  const tipSnapshot = useTrayTooltipSnapshot("source");
+  const tooltip = useIslandTooltip({
+    scopeRef: pillRef, stageRef, paused: !tipSnapshot.active || ctxSpec !== null,
+    resetKey: tipSnapshot.epoch,
+  });
+  usePublishTrayTooltip(tipSnapshot, tooltip.tip, pillSize.w);
 
   const toggle = useCallback((panel: DesktopShellPanelName) => {
     void desktopShellTogglePanel(panel).catch(() => {});
@@ -236,13 +238,13 @@ export default function TrayIsland() {
           <button
             type="button"
             className="ds-island-btn ds-tray-btn ds-battery-btn"
-            aria-label={`电池 ${batteryPercentLabel(battery.percent)}`}
-            data-tip={battery.charging ? "电池充电中" : "电池"}
+            aria-label={`电池 ${batteryPercentLabel(battery.percent)}${battery.charging === true ? " · 充电中" : battery.on_ac ? " · 接通电源" : " · 电池供电"}`}
+            data-tip={battery.charging === true ? "电池充电中" : battery.on_ac ? "电池已接通电源" : "电池"}
             aria-expanded={isActive("quick")}
             onClick={() => toggle("quick")}
             onContextMenu={(event) => openContext("battery", event)}
           >
-            <ShellIcon name="battery" />
+            <ShellIcon name={battery.charging === true ? "batteryCharging" : "battery"} />
             <span>{batteryPercentLabel(battery.percent)}</span>
           </button>
         ) : null}
@@ -346,11 +348,6 @@ export default function TrayIsland() {
             onPointerEnter={clearCtxCloseTimer}
             onPointerLeave={scheduleCtxClose}
           />
-        ) : null}
-        {tooltip.tip ? (
-          <div ref={tooltip.tipRef} className="ds-island-tip" role="tooltip" style={tipStyle}>
-            {tooltip.tip.text}
-          </div>
         ) : null}
       </div>
     </div>

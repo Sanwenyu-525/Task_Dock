@@ -163,6 +163,19 @@
   font-weight: var(--font-weight-medium, 500);
 }
 
+.novel-thread-history ul {
+  max-block-size: min(18rem, 48vh);
+  overflow-y: auto;
+}
+
+.novel-thread-history-record {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
 .novel-thread-history li {
   display: flex;
   gap: var(--space-2);

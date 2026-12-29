@@ -83,6 +83,7 @@ pub fn review_workflow_snapshot_in_conn(
     } else {
         "unreviewed"
     };
+    let snapshot_publication = crate::commands::novel_mobile_companion::review_snapshot_publication(conn, project, &issue);
     Ok(ReviewWorkflowSnapshot {
         project_id: project.into(),
         issue_id: issue.id,
@@ -91,6 +92,7 @@ pub fn review_workflow_snapshot_in_conn(
         current_cycle_no,
         active_cycle_no,
         verification_state: verification_state.into(),
+        snapshot_publication,
         assignee_label: latest.and_then(|row| row.context.assignee_label.clone()),
         current_evidence,
         entries,

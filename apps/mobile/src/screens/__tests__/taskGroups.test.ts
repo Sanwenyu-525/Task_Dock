@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Priority, Task } from "../../domain/types";
-import { buildTaskSections, flattenSections } from "../taskGroups";
+import { buildTaskSections, flattenSections, pendingTaskGroupTitle } from "../taskGroups";
 
 const NOW = new Date(2026, 10, 14, 10, 30, 0).getTime();
 const START = new Date(2026, 10, 14, 0, 0, 0).getTime();
@@ -54,5 +54,24 @@ describe("flattenSections", () => {
     expect(rows[0]).toMatchObject({ type: "section" });
     expect(rows.some((row) => row.type === "task" && row.task.id.startsWith("today"))).toBe(false);
     expect(rows.filter((row) => row.type === "task")).toHaveLength(2);
+  });
+});
+
+describe("pendingTaskGroupTitle", () => {
+  const HOUR = 3_600_000;
+
+  it("没有截止时间的新任务落在「无日期」分组", () => {
+    expect(pendingTaskGroupTitle(null, NOW)).toBe("无日期");
+  });
+
+  it("今天到期与已逾期都归入「今天」分组", () => {
+    expect(pendingTaskGroupTitle(START + 12 * HOUR, NOW)).toBe("今天");
+    expect(pendingTaskGroupTitle(START - HOUR, NOW)).toBe("今天");
+  });
+
+  it("本周内到期归入「本周」，更晚归入「以后」", () => {
+    // NOW 是周六：本周截止到下周一 00:00（START + 2 天）
+    expect(pendingTaskGroupTitle(START + 24 * HOUR + 9 * HOUR, NOW)).toBe("本周");
+    expect(pendingTaskGroupTitle(START + 3 * 24 * HOUR, NOW)).toBe("以后");
   });
 });

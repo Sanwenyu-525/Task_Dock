@@ -1,0 +1,20 @@
+.dwl-pool-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(154px, 100%), 1fr));
+  gap: var(--space-3);
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+}
+.dwl-pool-filters label { display: grid; gap: var(--space-1); min-width: 0; }
+.dwl-pool-filters :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.dwl-pool-late { color: var(--color-danger, #bd442c); }

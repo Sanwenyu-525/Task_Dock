@@ -173,3 +173,85 @@ export function rawRangeToDisplay(
     end: rawOffsetToDisplay(end, rawLen, prefixLength),
   };
 }
+
+/** Selection boundaries are UTF-16 positions into the exact rendered paragraph.
+ * Native ICU is authoritative on Android; this protects the optional legacy
+ * approximation and accessibility one-character adjustment from broken scalars. */
+export function paragraphGraphemeBoundaries(text:string):number[]{
+  const Ctor=(Intl as unknown as {Segmenter?:new(locale?:string,options?:{granularity:"grapheme"})=>{segment(input:string):Iterable<{index:number}>}}).Segmenter;
+  if(Ctor){
+    try{return [...new Ctor(undefined,{granularity:"grapheme"}).segment(text)].map(item=>item.index).concat(text.length)}catch{/* old runtime */}
+  }
+  const result=[0];
+  let offset=0,previous="",regionalCount=0;
+  for(const character of text){
+    const cp=character.codePointAt(0)!;
+    const regional=cp>=0x1f1e6 && cp<=0x1f1ff;
+    const extend=/\p{Mark}/u.test(character) || cp===0x200d || cp===0xfe0f || cp===0xfe0e ||
+      (cp>=0x1f3fb && cp<=0x1f3ff) || (cp>=0xe0020 && cp<=0xe007f) || (previous==="\r"&&character==="\n");
+    if(offset>0 && !extend && previous!=="\u200d" && !(regional && regionalCount%2===1))result.push(offset);
+    regionalCount=regional?regionalCount+1:0;
+    previous=character;offset+=character.length;
+  }
+  if(result.at(-1)!==text.length)result.push(text.length);
+  return result;
+}
+export function snapParagraphOffset(text:string,offset:number):number{
+  const bounded=Math.max(0,Math.min(text.length,Math.round(Number(offset)||0)));
+  const boundaries=paragraphGraphemeBoundaries(text);
+  let previous=0;
+  for(const next of boundaries){if(next>=bounded)return bounded-previous<=next-bounded?previous:next;previous=next;}
+  return text.length;
+}
+export interface ChapterSelectionPoint {paraIndex:number;offset:number}
+export interface ChapterSelectionRange {start:ChapterSelectionPoint;end:ChapterSelectionPoint}
+const orderPoint=(a:ChapterSelectionPoint,b:ChapterSelectionPoint)=>a.paraIndex-b.paraIndex || a.offset-b.offset;
+export function chapterSelectionRange(paragraphs:readonly string[],a:ChapterSelectionPoint,b:ChapterSelectionPoint):ChapterSelectionRange|null{
+  if(!Number.isSafeInteger(a.paraIndex)||!Number.isSafeInteger(b.paraIndex)||a.paraIndex<0||b.paraIndex<0||
+    a.paraIndex>=paragraphs.length||b.paraIndex>=paragraphs.length)return null;
+  let start={paraIndex:a.paraIndex,offset:snapParagraphOffset(paragraphs[a.paraIndex],a.offset)};
+  let end={paraIndex:b.paraIndex,offset:snapParagraphOffset(paragraphs[b.paraIndex],b.offset)};
+  if(orderPoint(start,end)>0)[start,end]=[end,start];
+  if(orderPoint(start,end)===0)return null;
+  return {start,end};
+}
+export function selectionRangeForParagraph(range:ChapterSelectionRange,index:number,text:string):{start:number;end:number}|null{
+  if(index<range.start.paraIndex||index>range.end.paraIndex)return null;
+  const start=index===range.start.paraIndex?range.start.offset:0;
+  const end=index===range.end.paraIndex?range.end.offset:text.length;
+  return end>start?{start,end}:null;
+}
+/** Verify sequential displayed slices in the original chapter before copying.
+ * No join/newline invention: preserve exact CRLF, blank lines and inter-paragraph indentation. */
+export function exactChapterSelectionText(content:string,paragraphs:readonly string[],range:ChapterSelectionRange):string|null{
+  const clean=chapterSelectionRange(paragraphs,range.start,range.end);
+  if(!clean || orderPoint(clean.start,range.start)!==0 || orderPoint(clean.end,range.end)!==0)return null;
+  const positions:number[]=[];
+  let cursor=0;
+  for(const text of paragraphs){
+    const at=content.indexOf(text,cursor);
+    if(at<0 || /\S/.test(content.slice(cursor,at)))return null;
+    positions.push(at);cursor=at+text.length;
+  }
+  if(/\S/.test(content.slice(cursor)))return null;
+  return content.slice(positions[range.start.paraIndex]+range.start.offset,positions[range.end.paraIndex]+range.end.offset);
+}
+
+
+/** Accessibility adjustment by one grapheme; crossing a paragraph boundary
+ * preserves the separator in exactChapterSelectionText. */
+export function moveChapterSelectionPoint(paragraphs:readonly string[],point:ChapterSelectionPoint,delta:number):ChapterSelectionPoint|null{
+  const text=paragraphs[point.paraIndex];if(text===undefined)return null;
+  const boundaries=paragraphGraphemeBoundaries(text),offset=snapParagraphOffset(text,point.offset);
+  const at=boundaries.indexOf(offset),direction=delta<0?-1:1;
+  if(at+direction>=0 && at+direction<boundaries.length)return {paraIndex:point.paraIndex,offset:boundaries[at+direction]};
+  const next=point.paraIndex+direction;
+  return next>=0 && next<paragraphs.length ? {paraIndex:next,offset:direction<0?paragraphs[next].length:0}:null;
+}
+export function selectionEdgeScrollStep(y:number,viewport:{top:number;height:number},offset:number,contentHeight:number):number{
+  if(![y,viewport.top,viewport.height,offset,contentHeight].every(Number.isFinite)||viewport.height<=0)return offset;
+  const edge=Math.min(44,viewport.height/3);
+  const delta=y<viewport.top+edge?-Math.min(32,(viewport.top+edge-y)*0.5):
+    y>viewport.top+viewport.height-edge?Math.min(32,(y-(viewport.top+viewport.height-edge))*0.5):0;
+  return Math.max(0,Math.min(Math.max(0,contentHeight-viewport.height),offset+delta));
+}

@@ -175,3 +175,61 @@ it("关闭搜索或切书会中止尚未完成的正文打开请求", async () =
   expect(navigate).not.toHaveBeenCalled();
   expect(onClose).not.toHaveBeenCalled();
 });
+
+it("已明确失效的分页游标不能重复发送，保留旧结果，重新搜索成功后才能续页", async () => {
+  api.invoke.mockResolvedValueOnce(searchPage({hits:[searchHit],hasMore:true,nextCursor:"cursor-old"}))
+    .mockRejectedValueOnce(new Error("搜索正文或资料已经变化，请重新搜索"))
+    .mockRejectedValueOnce(new Error("暂时读取失败"))
+    .mockResolvedValueOnce(searchPage({hits:[searchHit],hasMore:true,nextCursor:"cursor-new"}))
+    .mockResolvedValueOnce(searchPage({hits:[searchNoteHit]}));
+  setup(); submit();
+  fireEvent.click(await screen.findByRole("button",{name:"加载更多结果"}));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("status").textContent).toContain("旧分页已失效");
+  expect(screen.getByRole("button",{name:`定位正文 ${searchHit.title}`})).toBeTruthy();
+  const more = screen.getByRole("button",{name:"加载更多结果"}) as HTMLButtonElement;
+  expect(more.disabled).toBe(true);
+  fireEvent.click(more);
+  expect(api.invoke).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button",{name:"重新搜索"}));
+  expect((await screen.findByRole("alert")).textContent).toContain("暂时读取失败");
+  expect(screen.queryByRole("button",{name:"加载更多结果"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"重新搜索"}));
+  const next = await screen.findByRole("button",{name:"加载更多结果"}) as HTMLButtonElement;
+  expect(next.disabled).toBe(false);
+  fireEvent.click(next);
+  await screen.findByText(/找到 2 处命中/);
+  expect(api.invoke).toHaveBeenLastCalledWith("novel_text_search",expect.objectContaining({cursor:"cursor-new"}));
+});
+
+it("续页中的临时错误保留重试能力，不能把确认过的截断警告洗掉", async () => {
+  api.invoke.mockResolvedValueOnce(searchPage({hits:[searchHit],hasMore:true,nextCursor:"cursor",truncated:true,warning:"单份原文最多显示 200 处命中"}))
+    .mockRejectedValueOnce(new Error("暂时读取失败"))
+    .mockResolvedValueOnce(searchPage({hits:[searchNoteHit],truncated:false,warning:null}));
+  setup(); submit();
+  fireEvent.click(await screen.findByRole("button",{name:"加载更多结果"}));
+  await screen.findByRole("alert");
+  const retry = screen.getByRole("button",{name:"加载更多结果"}) as HTMLButtonElement;
+  expect(retry.disabled).toBe(false);
+  fireEvent.click(retry);
+  await screen.findByText(/找到 2 处命中/);
+  expect(screen.getByText("单份原文最多显示 200 处命中")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("返回旧搜索结果时携带已失效分页状态，不复活相同游标", async () => {
+  api.invoke.mockResolvedValueOnce(searchPage({hits:[searchHit],hasMore:true,nextCursor:"cursor-old"}))
+    .mockRejectedValueOnce(new Error("全文搜索分页标记失效，请重新搜索"));
+  const onLocated = vi.fn();
+  const {rerender} = setup({onLocated});
+  submit();
+  fireEvent.click(await screen.findByRole("button",{name:"加载更多结果"}));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button",{name:`定位正文 ${searchHit.title}`}));
+  await act(async () => { await Promise.resolve(); });
+  expect(onLocated).toHaveBeenCalledWith(expect.objectContaining({cursorInvalid:true}));
+  rerender(<NovelTextSearchDialog open={false} projectId="book" onClose={vi.fn()} />);
+  rerender(<NovelTextSearchDialog open projectId="book" onClose={vi.fn()} resume={onLocated.mock.calls[0][0]} />);
+  expect((screen.getByRole("button",{name:"加载更多结果"}) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole("status").textContent).toContain("旧分页已失效");
+});

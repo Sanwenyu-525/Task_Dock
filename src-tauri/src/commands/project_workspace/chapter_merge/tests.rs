@@ -3,6 +3,7 @@ use serde_json::json;
 
 mod associations;
 mod current_links;
+mod mobile_receipts;
 mod protection;
 
 fn fixture(target_body: &str, source_body: &str) -> (Db, String, NovelChapterMergeInput) {
@@ -200,3 +201,5 @@ fn validates_scope_archived_projects_and_combined_body_limit() {
     workspace_project_set_status_impl(&db, &project, "archived".into()).unwrap();
     assert!(novel_chapter_merge_preview_impl(&db, &project, input).is_err());
 }
+
+mod merged_sync;

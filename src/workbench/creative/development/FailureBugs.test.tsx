@@ -90,6 +90,7 @@ describe("失败用例关联 Bug", () => {
     expect(query).toHaveBeenLastCalledWith("development_lifecycle_items", { request: expect.objectContaining({
       workspaceProjectId: "root-a", planScope: "project", planningProjectId: "plan-a", typeFilter: "bug", query: "乱码",
     }) });
+    expect(document.querySelectorAll(".ui-dialog-mask")).toHaveLength(1);
     expect(screen.getByRole("dialog", { name: "确认关联 Bug" }).textContent).toContain(other.title);
     fireEvent.click(button("取消"));
     expect(invoke.mock.calls).toEqual([["development_failure_bugs", { failure }]]);

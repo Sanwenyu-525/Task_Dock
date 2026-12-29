@@ -834,3 +834,28 @@ fn novel_workspace_project_roundtrips_in_full_and_quick_backup() {
         std::fs::remove_dir_all(dir).ok();
     }
 }
+
+
+#[test]
+fn novel_author_creative_rules_roundtrip_full_and_quick_without_canon_changes() {
+    use crate::commands::{novel_creative_rules::{read_in_conn,save_impl,CreativeRuleDraft,CreativeRuleCategory,CreativeRulesSaveInput},
+        project_workspace::workspace_project_save_impl};
+    let db=memdb();
+    let project=workspace_project_save_impl(&db,None,"synthetic author writing rules".into(),"novel".into(),None,None,None).unwrap();
+    let doc=db.with_read(|c|read_in_conn(c,&project.id)).unwrap();
+    let rule=CreativeRuleDraft{id:uuid::Uuid::new_v4().to_string(),category:CreativeRuleCategory::Authority,
+        title:"创作依据".into(),body:"正文事实优先，只核对已明确的事实。".into(),enabled:true,sort_order:0};
+    let saved=save_impl(&db,CreativeRulesSaveInput{project_id:project.id.clone(),expected_revision:doc.revision,
+        expected_version_token:doc.version_token,rules:vec![rule.clone()]}).unwrap();
+    for kind in [BackupKind::Full,BackupKind::Quick] {
+        let (_,read,dir)=write_then_read(&db,kind);
+        assert_eq!(spilled_rows(&read,"novel_creative_rules").len(),1);
+        let dst=memdb();import_read(&dst,&read).unwrap();
+        let restored=dst.with_read(|c|read_in_conn(c,&project.id)).unwrap();
+        assert_eq!(restored.revision,saved.revision);assert_eq!(restored.rules.len(),1);
+        assert_eq!(restored.rules[0].draft,rule);assert_eq!(restored.effective_markdown,saved.effective_markdown);
+        assert_ne!(restored.version_token,saved.version_token,"restore must invalidate a pre-restore author editor token");
+        assert_eq!(dst.with_read(|c|Ok(c.query_row("SELECT COUNT(*) FROM novel_story_briefs",[],|r|r.get::<_,i64>(0))?)).unwrap(),0);
+        std::fs::remove_dir_all(dir).ok();
+    }
+}

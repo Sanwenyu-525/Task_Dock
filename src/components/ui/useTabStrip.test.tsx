@@ -21,7 +21,7 @@ afterEach(() => {
 interface HarnessProps {
   active: number | null;
   enabled?: boolean;
-  variant?: "raised" | "accent" | "seg";
+  variant?: "underline" | "raised" | "accent" | "seg";
   order?: readonly number[];
 }
 
@@ -51,7 +51,9 @@ function Harness({ active, enabled = true, variant = "accent", order = [0, 1, 2]
           className={active === i ? "active" : ""}
           type="button"
         >
-          {`T${i}`}
+          {variant === "underline"
+            ? <span className="ui-horizontal-tab-label">{`T${i}`}</span>
+            : `T${i}`}
         </button>
       ))}
     </div>
@@ -78,6 +80,31 @@ describe("useTabStrip", () => {
     expect(strip().style.getPropertyValue("--ui-tab-pill-x")).toBe("64px");
     expect(strip().style.getPropertyValue("--ui-tab-pill-y")).toBe("3px");
     expect(strip().style.getPropertyValue("--ui-tab-pill-w")).toBe("56px");
+    expect(strip().style.getPropertyValue("--ui-tab-pill-h")).toBe("28px");
+  });
+
+  it("下划线变体按标签内容外壳测量 x 与宽度，纵向仍取整项外框", async () => {
+    const { rerender } = render(<Harness active={0} variant="underline" />);
+    const tabs = screen.getAllByRole("tab");
+    stubGeometry(tabs[0], 0, 56);
+    stubGeometry(tabs[1], 1, 56);
+    const track = strip();
+    track.getBoundingClientRect = () => ({
+      x: 100, y: 20, left: 100, top: 20, right: 700, bottom: 60, width: 600, height: 40,
+      toJSON: () => ({}),
+    } as DOMRect);
+    const label = tabs[1].querySelector<HTMLElement>(".ui-horizontal-tab-label")!;
+    label.getBoundingClientRect = () => ({
+      x: 176, y: 30, left: 176, top: 30, right: 212, bottom: 48, width: 36, height: 18,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    rerender(<Harness active={1} variant="underline" />);
+    await waitFor(() => expect(strip().getAttribute("data-tab-pill")).toBe("ready"));
+    expect(strip().style.getPropertyValue("--ui-tab-pill-x")).toBe("76px");
+    expect(strip().style.getPropertyValue("--ui-tab-pill-w")).toBe("36px");
+    // 纵向仍贴着整个页签外框底部，横线位置不受标签行高影响。
+    expect(strip().style.getPropertyValue("--ui-tab-pill-y")).toBe("3px");
     expect(strip().style.getPropertyValue("--ui-tab-pill-h")).toBe("28px");
   });
 
@@ -144,10 +171,11 @@ describe("useTabStrip", () => {
       observe = observe;
       disconnect = disconnect;
     });
-    render(<Harness active={1} />);
+    render(<Harness active={1} variant="underline" />);
     const selected = screen.getByRole("tab", { name: "T1" });
     expect(observe).toHaveBeenCalledWith(strip());
     expect(observe).toHaveBeenCalledWith(selected);
+    expect(observe).toHaveBeenCalledWith(selected.querySelector(".ui-horizontal-tab-label"));
     expect(observe).not.toHaveBeenCalledWith(pill());
     stubGeometry(selected, 1, 123);
     resize?.();

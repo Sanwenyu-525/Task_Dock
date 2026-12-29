@@ -21,6 +21,7 @@ export const SETTINGS_SECTION_IDS = [
   "tts-cache",
   "resource-cleanup",
   "help",
+  "model",
   "agent",
   "data",
   "diagnostics",

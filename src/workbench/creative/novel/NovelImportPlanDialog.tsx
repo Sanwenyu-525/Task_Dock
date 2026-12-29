@@ -3,7 +3,7 @@
 
 import { AlertCircle, ArrowRight, CheckCircle2, ShieldAlert } from "lucide-react";
 import Spinner from "../../../components/ui/Spinner";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Dialog } from "../../../components/ui";
 import type { NovelImportAction, NovelImportPlan } from "../../../lib/bridge";
@@ -13,6 +13,7 @@ export interface NovelImportPlanDialogProps {
   targetVolumeTitle?: string;
   busy: boolean;
   error: string | null;
+  outcomeUnknown?: boolean;
   onClose: () => void;
   onApply: () => void;
 }
@@ -22,6 +23,7 @@ export function NovelImportPlanDialog({
   targetVolumeTitle,
   busy,
   error,
+  outcomeUnknown = false,
   onClose,
   onApply,
 }: NovelImportPlanDialogProps) {
@@ -30,6 +32,17 @@ export function NovelImportPlanDialog({
   const actionable = plan ? plan.summary.create + plan.summary.update + plan.summary.link : 0;
   const conflicts = plan?.summary.conflict ?? 0;
   const hasChanges = actionable + conflicts > 0;
+  const expiry = Date.parse(plan?.expiresAt ?? "");
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!plan || !hasChanges || !Number.isFinite(expiry) || expiry <= Date.now()) return;
+    // The normal backend TTL is ten minutes. A timer updates an otherwise
+    // idle preview, while the apply hook independently checks actual time.
+    const timer = window.setTimeout(() => tick(value=>value+1), Math.min(expiry-Date.now()+1, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [plan?.planId, expiry, hasChanges]);
+  const expired = hasChanges && Number.isFinite(expiry) && Date.now() >= expiry;
+  const blocked = hasChanges && !outcomeUnknown && (expired || Boolean(error));
   const confirmLabel = actionable > 0 ? `开始导入（${actionable}）` : `登记冲突（${conflicts}）`;
   /** 计划上限 2 万节；每页只渲染 200 项，全部跳过原因仍可逐页查看。 */
   const pageCount = Math.max(1, Math.ceil((plan?.items.length ?? 0) / 200));
@@ -51,22 +64,22 @@ export function NovelImportPlanDialog({
         plan ? (
           <div className="novel-sources-foot">
             <span className="novel-sources-foot-meta">
-              {hasChanges ? "导入计划在预览后 10 分钟内有效" : "无需应用导入计划"}
+              {blocked ? "需重新预览" : outcomeUnknown ? "仅核对原计划" : hasChanges ? "导入计划在预览后 10 分钟内有效" : "无需应用导入计划"}
             </span>
             <span className="novel-sources-foot-actions">
               <button
                 type="button"
                 className="ws-btn ws-btn-primary"
                 disabled={busy}
-                onClick={hasChanges ? onApply : onClose}
+                onClick={hasChanges && !blocked ? onApply : onClose}
               >
                 {busy ? <Spinner size={12} aria-hidden="true" />
-                  : hasChanges ? <ArrowRight size={12} aria-hidden="true" /> : <CheckCircle2 size={12} aria-hidden="true" />}
-                {busy ? "正在应用…" : hasChanges ? confirmLabel : "完成预览"}
+                  : hasChanges && !blocked ? <ArrowRight size={12} aria-hidden="true" /> : <CheckCircle2 size={12} aria-hidden="true" />}
+                {busy ? "正在应用…" : blocked ? "返回重新预览" : outcomeUnknown ? "核对／重试原操作" : hasChanges ? confirmLabel : "完成预览"}
               </button>
-              {hasChanges && (
+              {hasChanges && !blocked && (
                 <button type="button" className="ws-btn ws-btn-quiet" disabled={busy} onClick={onClose}>
-                  取消
+                  {outcomeUnknown ? "暂不处理" : "取消"}
                 </button>
               )}
             </span>
@@ -86,9 +99,10 @@ export function NovelImportPlanDialog({
             <PlanStat label="跳过" value={plan.summary.skip} tone="muted" />
             <PlanStat label="冲突" value={plan.summary.conflict} tone="warn" />
           </div>
-          {error && (
+          {outcomeUnknown && <p className="ws-meta">仅使用原导入计划核对提交结果：若已提交读取原回执；若未提交，由后端核对原计划是否仍有效。不另建计划。</p>}
+          {(error || (expired && !outcomeUnknown)) && (
             <div className="novel-sources-error" role="alert">
-              <AlertCircle size={13} aria-hidden="true" /> {error}
+              <AlertCircle size={13} aria-hidden="true" /> {error ?? "导入计划已过期，请返回选择后重新预览。"}
             </div>
           )}
           {!hasChanges && (

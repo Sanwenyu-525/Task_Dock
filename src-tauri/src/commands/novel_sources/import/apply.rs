@@ -4,6 +4,7 @@ use std::time::Instant;
 use rusqlite::params;
 
 use crate::agents::now_iso;
+use crate::agent_access::{Principal, Source};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
@@ -22,11 +23,16 @@ pub(super) fn apply_import_impl(
     let _apply_guard = APPLY_LOCK
         .lock()
         .map_err(|_| AppError::Validation("import_apply_lock: 导入锁不可用".into()))?;
+    // 回执是历史结果读回，不是重新导入；仍需核对现在的项目和恢复代次。
+    let restore_epoch = super::super::gate::read_source_snapshot(db, |conn| {
+        ensure_project_writable(conn, project_id)?;
+        super::source_restore_epoch(conn)
+    })?;
     let cached = {
         let cache = PLAN_CACHE
             .lock()
             .map_err(|_| AppError::Validation("import_plan_cache: 计划缓存不可用".into()))?;
-        if let Some(result) = cache.replay_receipt(project_id, plan_id, Instant::now())? {
+        if let Some(result) = cache.replay_receipt(project_id, plan_id, restore_epoch.as_deref(), Instant::now())? {
             return Ok(result);
         }
         cache
@@ -50,7 +56,7 @@ pub(super) fn apply_import_impl(
     let mut cache = PLAN_CACHE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    cache.insert_receipt(project_id, result.clone(), Instant::now());
+    cache.insert_receipt(project_id, cached.restore_epoch.clone(), result.clone(), Instant::now());
     Ok(result)
 }
 
@@ -60,9 +66,21 @@ pub(super) fn apply_prepared_in_conn(
     project_id: &str,
     expected: &super::CachedPlan,
 ) -> AppResult<NovelImportResult> {
+    apply_prepared_as_in_conn(conn, project_id, expected, &Principal::local(Source::Ui))
+}
+
+pub(super) fn apply_prepared_as_in_conn(
+    conn: &rusqlite::Connection,
+    project_id: &str,
+    expected: &super::CachedPlan,
+    actor: &Principal,
+) -> AppResult<NovelImportResult> {
     ensure_project_writable(conn, project_id)?;
     if expected.project_id != project_id {
         return Err(AppError::NotFound("导入计划不属于当前项目".into()));
+    }
+    if super::source_restore_epoch(conn)? != expected.restore_epoch {
+        return Err(super::stale_restore_epoch());
     }
     if expected.expires_at <= Instant::now() {
         return Err(AppError::Conflict(
@@ -142,19 +160,17 @@ pub(super) fn apply_prepared_in_conn(
                         let chapter_id = item.chapter_id.clone().ok_or_else(|| {
                             AppError::Validation("import_plan_stale: 更新项缺少章节".into())
                         })?;
-                        let previous_at =
-                            project_workspace::novel_chapter_updated_at(conn, &chapter_id)?;
+                        let previous_at = super::protect_chapter_before_source_overwrite(
+                            conn, project_id, &chapter_id, &content, actor,
+                        )?;
                         let (_, saved_at) = project_workspace::novel_chapter_save_content_in_conn(
                             conn,
                             &chapter_id,
                             content,
                         )?;
-                        crate::agent_access::domains::revision::note_ui_write(
-                            conn,
-                            "novel.chapter",
-                            &chapter_id,
-                            &previous_at,
-                            &saved_at,
+                        crate::agent_access::domains::revision::bump_revision_from(
+                            conn, "novel.chapter", &chapter_id, None, actor,
+                            &previous_at, &saved_at, "",
                         )?;
                         updated += 1;
                         chapter_id
@@ -209,8 +225,15 @@ pub(super) fn apply_prepared_in_conn(
                      (id, project_id, provenance_id, chapter_id, source_file_id, source_hash,
                       local_hash, base_source_hash, base_local_hash, kind, status, resolution,
                       detail, operation_id, detected_at, resolved_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
-                             'source_changed_local_changed', 'open', NULL, ?10, ?11, ?12, NULL)",
+                     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+                            'source_changed_local_changed', 'open', NULL, ?10, ?11, ?12, NULL
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM novel_import_conflicts
+                         WHERE project_id=?2 AND provenance_id IS ?3 AND chapter_id IS ?4
+                           AND source_file_id IS ?5 AND source_hash IS ?6 AND local_hash IS ?7
+                           AND base_source_hash IS ?8 AND base_local_hash IS ?9
+                           AND kind='source_changed_local_changed' AND status='open'
+                     )",
                     params![
                         uuid::Uuid::new_v4().to_string(),
                         project_id,
@@ -226,6 +249,7 @@ pub(super) fn apply_prepared_in_conn(
                         now
                     ],
                 )?;
+                // 结果统计仍以本次计划的待处理项目为准，不重复建立相同冲突。
                 conflicts += 1;
             }
             "skip" => skipped += 1,

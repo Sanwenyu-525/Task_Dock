@@ -68,6 +68,21 @@ pub fn load_worldview_kind_counts(
     Ok(counts)
 }
 
+/// The list's page, filtered total, whole-project total and per-kind badges
+/// must describe the same snapshot even while another connection saves a
+/// worldview entry. The reader pool lock is not a SQLite read transaction.
+fn worldview_snapshot<T>(
+    db: &Db,
+    read: impl FnOnce(&Connection) -> AppResult<T>,
+) -> AppResult<T> {
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let value = read(&tx)?;
+        tx.commit()?;
+        Ok(value)
+    })
+}
+
 pub fn novel_worldview_list_impl(
     db: &Db,
     project_id: &str,
@@ -77,7 +92,7 @@ pub fn novel_worldview_list_impl(
     include_kind_counts: bool,
     window: (u32, u32),
 ) -> AppResult<NovelWorldviewList> {
-    db.with_read(|conn| {
+    worldview_snapshot(db, |conn| {
         ensure_novel_project(conn, project_id, false)?;
         let (limit, offset) = normalize_list_window(Some(window.0), Some(window.1));
         let window = (limit, offset);
@@ -171,7 +186,7 @@ pub fn novel_worldview_list_page_in_conn(
 
 /// 项目内设定总数（忽略类型/关键词），与筛选结果数并列展示。
 pub fn novel_worldview_count_impl(db: &Db, project_id: &str) -> AppResult<i64> {
-    db.with_read(|conn| {
+    worldview_snapshot(db, |conn| {
         ensure_novel_project(conn, project_id, false)?;
         let total = conn.query_row(
             "SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1",
@@ -183,7 +198,7 @@ pub fn novel_worldview_count_impl(db: &Db, project_id: &str) -> AppResult<i64> {
 }
 
 pub fn novel_worldview_get_impl(db: &Db, id: &str) -> AppResult<NovelWorldviewEntry> {
-    db.with_read(|conn| {
+    worldview_snapshot(db, |conn| {
         let project_id = owner_of_worldview(conn, id)?;
         ensure_novel_project(conn, &project_id, false)?;
         conn.query_row(
@@ -399,4 +414,44 @@ pub fn novel_worldview_delete_impl(db: &Db, id: &str) -> AppResult<()> {
         )
         .map(|_| ())
     })
+}
+
+#[cfg(test)]
+mod snapshot_consistency_tests {
+    use super::*;
+    use crate::commands::project_workspace::workspace_project_save_impl;
+    use std::{fs, path::PathBuf};
+
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn worldview_page_and_badges_keep_one_view_of_concurrent_kind_changes() {
+        let root = std::env::temp_dir().join(format!("taskdock-worldview-snapshot-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let dir = Scratch(root);
+        let path = dir.0.join("synthetic.db");
+        let db = Db::open(&path).unwrap();
+        let project = workspace_project_save_impl(&db, None, "Worldview".into(), "novel".into(), None, None, None).unwrap().id;
+        let place = novel_worldview_save_impl(&db, None, project.clone(), "location".into(), "Square".into(), String::new(), vec![], None).unwrap();
+        worldview_snapshot(&db, |conn| {
+            assert!(!conn.is_autocommit());
+            let (page, filtered_total) = novel_worldview_list_page_in_conn(conn, &project, Some("location"), None, (50, 0))?;
+            assert_eq!(filtered_total, 1);
+            assert_eq!(page.len(), 1);
+            let writer = rusqlite::Connection::open(&path)?;
+            assert_eq!(writer.execute("UPDATE novel_worldview_entries SET kind='item' WHERE id=?1 AND project_id=?2", params![place.id, project])?, 1);
+            let counts = load_worldview_kind_counts(conn, &project)?;
+            assert_eq!((counts.total, counts.location, counts.item), (1, 1, 0));
+            let (same, total) = novel_worldview_list_page_in_conn(conn, &project, Some("location"), None, (50, 0))?;
+            assert_eq!(total, 1);
+            assert_eq!(same[0].id, place.id);
+            Ok(())
+        }).unwrap();
+        let current = novel_worldview_list_impl(&db, &project, Some("location"), None, None, true, (50, 0)).unwrap();
+        assert_eq!((current.total, current.filtered_total, current.kind_counts.location, current.kind_counts.item), (1, 0, 0, 1));
+        assert!(current.entries.is_empty());
+    }
 }

@@ -168,8 +168,11 @@ function renderPanel() {
 
 async function ready() {
   await screen.findAllByText(VOLUME_TITLES[0]);
-  const textarea = await screen.findByLabelText(`${selectedTitle}正文`);
-  await waitFor(() => expect(screen.getByText("自动保存")).toBeTruthy());
+  const textarea = await screen.findByLabelText(`${selectedTitle}正文`) as HTMLTextAreaElement;
+  // A clean, loaded manuscript is ready without a successful new write.
+  await waitFor(() => expect(textarea.value).toBe("初稿内容"));
+  expect(api.novelChapterGet).toHaveBeenCalledWith(selectedChapterId, "p1");
+  expect(screen.queryByText("待保存")).toBeNull();
   return textarea;
 }
 

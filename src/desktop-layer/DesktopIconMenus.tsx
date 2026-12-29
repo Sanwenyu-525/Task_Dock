@@ -13,7 +13,8 @@ import type {
   DesktopViewPrefs,
 } from "../lib/bridge/desktopLayer";
 import type { ClipboardFilesForPaste } from "../lib/bridge/clipboard";
-import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
+import type { CabinZone } from "./cabin/cabinModel";
+import { BUILTIN_PARTITIONS, partitionLabel, type PartitionEntry } from "./partitionCatalog";
 import type {
   BlankMenuState,
   ItemMenuState,
@@ -21,6 +22,7 @@ import type {
 } from "./iconSurfaceModel";
 
 interface MenusProps {
+  zones?: readonly PartitionEntry[];
   menu: ItemMenuState | null;
   blankMenu: BlankMenuState | null;
   busy: boolean;
@@ -180,7 +182,7 @@ export default function DesktopIconMenus(props: MenusProps) {
             <div className="dli-menu-group-title">
               {t("settings.desktopLayer.iconsMoveToZone")}
             </div>
-            {CABIN_ZONES.map((zone) => (
+            {(props.zones ?? BUILTIN_PARTITIONS).map((zone) => (
               <button
                 key={zone.key}
                 type="button"
@@ -189,7 +191,7 @@ export default function DesktopIconMenus(props: MenusProps) {
                 style={{ paddingLeft: 20 }}
                 onClick={() => props.onMoveZone(menu.paths, zone.key)}
               >
-                {t(zone.labelKey)}
+                {partitionLabel(zone, t)}
               </button>
             ))}
           </div>

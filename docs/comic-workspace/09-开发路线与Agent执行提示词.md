@@ -98,7 +98,7 @@ UI-R2 的重点是：
 
 开工：
 1. git rev-parse --abbrev-ref HEAD; git rev-parse --short HEAD; git status --short
-2. 读取 AGENTS.md 与 docs/comic-workspace/00、02、04、05、06、07。
+2. 按需查阅 docs/AI_ROUTING.md 与 docs/comic-workspace/00、02、04、05、06、07。
 3. 读取目标组件当前源码和对应测试，不按历史摘要假设文件结构。
 4. 确认 ProjectWorkspacePanel.tsx / WorkbenchShell.tsx / WorkspaceNavigation.tsx 是否同时被其他任务修改；有冲突先报告。
 

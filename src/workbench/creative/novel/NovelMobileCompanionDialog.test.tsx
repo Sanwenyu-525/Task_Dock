@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NovelMobileCompanionDialog } from "./NovelMobileCompanionDialog";
 import type {
@@ -114,7 +114,7 @@ beforeEach(() => {
     counts: { characters: 2, locations: 1, worldview: 1, timeline: 1, reviewIssues: 2 },
     changes: ["新增人物：林夏"],
   });
-  resolveMock.mockResolvedValue({ issueId: "i1", status: "fixed", pushedAt: NOW, changes: [] });
+  resolveMock.mockRejectedValue(new Error("旧入口缺少修订与版本证据"));
   draftsMock.mockResolvedValue([draft()]);
 });
 
@@ -179,8 +179,10 @@ it("加载失败可重试", async () => {
   await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
 });
 
-it("审校页按状态筛选，展开查看证据与手机草稿，并二次确认关闭", async () => {
-  const { onNotice } = openDialog();
+it("审校页保留证据、关联草稿与真实状态，只导航到精确意见，不直接写复核通过", async () => {
+  const onOpenReviewIssue = vi.fn();
+  const onClose = vi.fn();
+  const { onNotice } = openDialog({ onOpenReviewIssue, onClose });
 
   fireEvent.click(screen.getByRole("tab", { name: /手机审校/ }));
   expect(await screen.findByText("灯塔位置前后不一致")).toBeTruthy();
@@ -198,15 +200,17 @@ it("审校页按状态筛选，展开查看证据与手机草稿，并二次确�
   expect(screen.getByText(/已关联当前意见/)).toBeTruthy();
   expect(screen.getByText(/可在「待接收草稿」收件箱查看完整正文/)).toBeTruthy();
 
-  // 二次确认
-  fireEvent.click(screen.getByRole("button", { name: /复核通过并关闭/ }));
-  expect(await screen.findByText("复核通过并关闭这条意见？")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "确认关闭" }));
-
-  await waitFor(() =>
-    expect(resolveMock).toHaveBeenCalledWith("p1", "i1", undefined),
-  );
-  expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("已关闭"));
+  expect(screen.getByText(/草稿套用不等于复核通过/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /复核通过并关闭/ })).toBeNull();
+  const jump = screen.getByRole("button", { name: "前往审校问题" });
+  fireEvent.click(jump); fireEvent.click(jump);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onOpenReviewIssue).toHaveBeenCalledExactlyOnceWith("i1");
+  expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(onOpenReviewIssue.mock.invocationCallOrder[0]);
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  expect(resolveMock).not.toHaveBeenCalled();
+  expect(pushMock).not.toHaveBeenCalled();
+  expect(onNotice).not.toHaveBeenCalled();
 });
 
 it("传入收件箱跳转时，草稿提供「在收件箱查看」按钮", async () => {
@@ -221,18 +225,25 @@ it("传入收件箱跳转时，草稿提供「在收件箱查看」按钮", asyn
   expect(onOpenInbox).toHaveBeenCalledTimes(1);
 });
 
-it("已关闭问题只读展示，复核按钮禁用", async () => {
-  openDialog();
+it("历史 fixed 状态与已套用稿独立展示，可回查真实意见但不表示手机草稿已复核", async () => {
+  const onOpenReviewIssue = vi.fn();
+  draftsMock.mockResolvedValueOnce([draft({ status: "applied", reviewIssueIds: ["i2"] })]);
+  openDialog({ onOpenReviewIssue });
   await screen.findByText(/已同步设备 1 台/);
   fireEvent.click(screen.getByRole("tab", { name: /手机审校/ }));
 
-  fireEvent.click(screen.getByRole("button", { name: /已解决/ }));
+  fireEvent.click(screen.getByRole("button", { name: /已关闭/ }));
   const resolvedCard = await screen.findByText("已关闭的措辞问题");
   fireEvent.click(resolvedCard.closest(".nmc-issue-head") as HTMLElement);
 
-  expect(await screen.findByText(/这条意见已关闭/)).toBeTruthy();
-  const disabledClose = screen.getByRole("button", { name: "复核通过并关闭" }) as HTMLButtonElement;
-  expect(disabledClose.disabled).toBe(true);
+  expect(await screen.findByText(/当前问题状态：已修复（只读展示）/)).toBeTruthy();
+  expect(await screen.findByText("已套用")).toBeTruthy();
+  expect(screen.getByText(/草稿收件箱的处理历史/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /复核通过并关闭/ })).toBeNull();
+  expect(screen.queryByText(/手机草稿已复核/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "前往审校问题" }));
+  expect(onOpenReviewIssue).toHaveBeenCalledExactlyOnceWith("i2");
+  expect(resolveMock).not.toHaveBeenCalled();
 });
 
 it("草稿读取失败时可重试且不影响问题详情", async () => {
@@ -247,13 +258,73 @@ it("草稿读取失败时可重试且不影响问题详情", async () => {
   expect(await screen.findByText("第一章 雾里的灯塔（修改稿）")).toBeTruthy();
 });
 
-it("确认框取消不会调用 resolve", async () => {
+it("无审校导航宿主时只保留查看与准确引导，不提供伪关闭入口", async () => {
   openDialog();
   fireEvent.click(screen.getByRole("tab", { name: /手机审校/ }));
   fireEvent.click(await screen.findByRole("button", { name: /灯塔位置前后不一致/ }));
-  fireEvent.click(screen.getByRole("button", { name: /复核通过并关闭/ }));
-  const dialog = await screen.findByRole("dialog", { name: "复核通过并关闭这条意见？" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
-  await waitFor(() => expect(screen.queryByText("复核通过并关闭这条意见？")).toBeNull());
+  expect(screen.getByText(/请在审校问题中使用「修订与人工复核」/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "前往审校问题" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /复核通过并关闭/ })).toBeNull();
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  expect(resolveMock).not.toHaveBeenCalled();
+  expect(pushMock).not.toHaveBeenCalled();
+});
+
+it("关闭重开及切项目时，即使意见ID一样也不能显示上一会话迟到的手机草稿", async () => {
+  const a = companionState();
+  const b = companionState({ projectId: "p2", projectName: "另一合成书", reviewIssues: [
+    issue({ projectId: "p2", title: "另一项目同ID意见" }),
+  ] });
+  let finishOld!: (rows: NovelReviewMobileDraft[]) => void;
+  draftsMock.mockReturnValueOnce(new Promise<NovelReviewMobileDraft[]>(resolve => { finishOld = resolve; }))
+    .mockResolvedValueOnce([draft({ id: "d2", proposedTitle: "新项目的真实草稿" })]);
+  getMock.mockImplementation(async id => id === "p1" ? a : b);
+  const onClose = vi.fn(), onOpenReviewIssue = vi.fn();
+  const dialog = (projectId: string, open = true) => <NovelMobileCompanionDialog open={open}
+    projectId={projectId} onClose={onClose} onOpenReviewIssue={onOpenReviewIssue} />;
+  const view = render(dialog("p1"));
+  fireEvent.click(screen.getByRole("tab", { name: /手机审校/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /灯塔位置前后不一致/ }));
+  await waitFor(() => expect(draftsMock).toHaveBeenCalledWith("p1", "i1"));
+  view.rerender(dialog("p1", false));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  view.rerender(dialog("p2"));
+  fireEvent.click(screen.getByRole("tab", { name: /手机审校/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /另一项目同ID意见/ }));
+  await screen.findByText("新项目的真实草稿");
+  await act(async () => finishOld([draft({ proposedTitle: "旧项目迟到草稿" })]));
+  expect(screen.queryByText("旧项目迟到草稿")).toBeNull();
+  expect(screen.getByText("新项目的真实草稿")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "前往审校问题" }));
+  expect(onOpenReviewIssue).toHaveBeenCalledExactlyOnceWith("i1");
+  expect(resolveMock).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: "wrong-project", wrong: companionState({ projectId: "other" }) },
+  { name: "foreign-issue", wrong: companionState({ reviewIssues: [issue({ projectId: "other" })] }) },
+])("跨项目审校响应（$name）不可展示或跳转，重读真实响应后才恢复入口", async ({ wrong }) => {
+  getMock.mockResolvedValueOnce(wrong);
+  const onOpenReviewIssue = vi.fn();
+  openDialog({ onOpenReviewIssue });
+  expect((await screen.findByRole("alert")).textContent).toContain("当前项目不一致");
+  fireEvent.click(screen.getByRole("tab", { name: /手机审校/ }));
+  expect(screen.queryByRole("button", { name: /灯塔位置前后不一致/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "前往审校问题" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  fireEvent.click(await screen.findByRole("button", { name: /灯塔位置前后不一致/ }));
+  expect(screen.getByRole("button", { name: "前往审校问题" })).toBeTruthy();
+  expect(onOpenReviewIssue).not.toHaveBeenCalled();
+});
+
+it("无对应意见ID的草稿不是本意见的收件箱证据，读取失败后可重试", async () => {
+  draftsMock.mockResolvedValueOnce([draft({ reviewIssueIds: ["another-issue"], proposedTitle: "无关草稿" })]);
+  openDialog();
+  fireEvent.click(screen.getByRole("tab", { name: /手机审校/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /灯塔位置前后不一致/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("草稿与这条审校意见不一致");
+  expect(screen.queryByText("无关草稿")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  expect(await screen.findByText("第一章 雾里的灯塔（修改稿）")).toBeTruthy();
   expect(resolveMock).not.toHaveBeenCalled();
 });

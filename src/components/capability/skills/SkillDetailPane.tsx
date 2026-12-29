@@ -222,7 +222,9 @@ export default function SkillDetailPane({ row, active, onRowChanged, onResolvedD
           <button key={key} type="button" aria-pressed={view === key} onClick={() => {
             if (view !== key) leaveEditor(() => { origin.current = null; setView(key); });
           }}>
-            <Icon size={14} aria-hidden="true" />{t(label)}
+            <span className="ui-horizontal-tab-label">
+              <Icon size={14} aria-hidden="true" />{t(label)}
+            </span>
           </button>
         ))}
       </div>

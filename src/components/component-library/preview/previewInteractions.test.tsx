@@ -162,6 +162,27 @@ describe("真实组件交互", () => {
     });
   });
 
+  it("PromptDialog：默认场景关闭，点击输入框不会让弹窗消失", async () => {
+    const entry = Object.values(PREVIEW_REGISTRY).find((item) => item.name === "PromptDialog");
+    // 卡片缩略图用默认场景：必须是关闭态，否则 open:true 的 fixed 遮罩会铺满整页且点击穿透到卡片。
+    expect(entry?.scenarios[0].scenarioId).toBe("closed");
+
+    await renderScenario("PromptDialog", "closed");
+    expect(screen.queryByRole("dialog", { name: "重命名工作区" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重命名工作区" }));
+    const dialog = await screen.findByRole("dialog", { name: "重命名工作区" });
+    const input = within(dialog).getByRole("textbox", { name: "重命名工作区" });
+    fireEvent.mouseDown(input);
+    fireEvent.focus(input);
+    fireEvent.click(input);
+    expect(screen.getByRole("dialog", { name: "重命名工作区" })).toBe(dialog);
+    expect(feedbackText()).not.toContain("输入对话框已关闭");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "重命名工作区" })).toBeNull());
+    expect(feedbackText()).toContain("输入对话框已关闭");
+  });
+
   it("Popover：触发按钮绑定 anchorRef，外部点击与 Escape 关闭", async () => {
     const { container } = await renderScenario("Popover", "closed");
     const trigger = screen.getByRole("button", { name: "打开弹层" });

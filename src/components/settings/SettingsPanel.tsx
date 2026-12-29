@@ -54,6 +54,7 @@ import {
 import ResourceCleanupSettingsPage from "./pages/ResourceCleanupSettingsPage";
 import DataBackupSettingsPage from "./pages/DataBackupSettingsPage";
 import AgentSettingsPage from "./pages/AgentSettingsPage";
+import ModelSettingsPage, { ModelSettingsSummary } from "./pages/ModelSettingsPage";
 import DiagnosticsLogsSettingsPage from "./pages/DiagnosticsLogsSettingsPage";
 import DiagnosticsSettingsPage from "./pages/DiagnosticsSettingsPage";
 import DeveloperSettingsPage from "./pages/DeveloperSettingsPage";
@@ -74,6 +75,7 @@ const SETTINGS_PAGE_COMPONENTS: Partial<
   "tts-cache": TtsCacheSettingsPage,
   "resource-cleanup": ResourceCleanupSettingsPage,
   data: DataBackupSettingsPage,
+  model: ModelSettingsPage,
   agent: AgentSettingsPage,
   "diagnostics-logs": DiagnosticsLogsSettingsPage,
   diagnostics: DiagnosticsSettingsPage,
@@ -297,6 +299,7 @@ export default function SettingsPanel() {
       {/* 右栏当前配置摘要（对齐效果图 13）：只读展示当前生效的外观与布局，
           具体修改仍在中央页面，避免右栏再长出一套表单。 */}
       <WorkbenchPageDetail title={t("settings.currentConfig.title")}>
+        {activeSection === "model" ? <ModelSettingsSummary /> : <>
         <WorkbenchDetailFacts
           rows={[
             {
@@ -334,6 +337,7 @@ export default function SettingsPanel() {
           ]}
         />
         <div className="setting-note">{t("settings.currentConfig.hint")}</div>
+        </>}
       </WorkbenchPageDetail>
     </div>
   );

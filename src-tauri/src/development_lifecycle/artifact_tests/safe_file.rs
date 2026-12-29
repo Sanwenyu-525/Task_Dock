@@ -35,10 +35,14 @@ pub(super) struct Directory {
 }
 
 impl Directory {
-    pub(super) fn child(mut self, name: &str) -> io::Result<Self> {
+    pub(super) fn child(self, name: &str) -> io::Result<Self> {
         if !safe_name(name) {
             return Err(invalid());
         }
+        self.child_component(name)
+    }
+
+    fn child_component(mut self, name: &str) -> io::Result<Self> {
         #[cfg(windows)]
         {
             self.path.push(name);
@@ -94,6 +98,10 @@ impl Directory {
         if !safe_name(name) {
             return Err(invalid());
         }
+        self.file_component(name)
+    }
+
+    fn file_component(&self, name: &str) -> io::Result<File> {
         #[cfg(windows)]
         {
             let file = open_windows(&self.path.join(name), false)?;
@@ -180,6 +188,56 @@ impl Directory {
         }
         Ok((names, false))
     }
+}
+
+/// Open a known canonical managed file through the same directory handles.
+/// Artifact callers retain their existing strict safe_name policy. Managed
+/// evidence filenames are already present on disk and can be Unicode-heavy
+/// (Windows counts UTF-16, not UTF-8 bytes); validate only safe physical
+/// components after canonical strip_prefix rather than importing the artifact
+/// name-length limit. No arbitrary path is exposed to IPC.
+pub(in crate::development_lifecycle) fn with_rooted_file<T>(
+    root: &Path, canonical: &Path, bytes: u64, read: impl FnOnce(&mut File) -> T,
+) -> io::Result<T> {
+    use std::path::Component;
+    let relative = canonical.strip_prefix(root).map_err(|_| invalid())?;
+    let mut components = relative.components().peekable();
+    let mut directory = Directory::open(root)?;
+    while let Some(component) = components.next() {
+        let Component::Normal(name) = component else { return Err(invalid()) };
+        let name = name.to_str().ok_or_else(invalid)?;
+        if name.is_empty() || name.ends_with(['.', ' '])
+            || name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':'))
+        {
+            return Err(invalid());
+        }
+        if components.peek().is_some() {
+            directory = directory.child_component(name)?;
+            continue;
+        }
+        let mut file = directory.file_component(name)?;
+        let before = file.metadata()?;
+        if before.len() != bytes {
+            return Err(invalid());
+        }
+        let result = read(&mut file);
+        check_read(&file, &before, bytes)?;
+        #[cfg(windows)]
+        {
+            directory.check_parents()?;
+            verify_path(&file, canonical)?;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let after_path = directory.file_component(name)?.metadata()?;
+            if before.dev() != after_path.dev() || before.ino() != after_path.ino() {
+                return Err(invalid());
+            }
+        }
+        return Ok(result);
+    }
+    Err(invalid())
 }
 
 pub(super) fn check_read(file: &File, before: &std::fs::Metadata, bytes: u64) -> io::Result<()> {

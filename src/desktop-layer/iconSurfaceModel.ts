@@ -8,6 +8,7 @@ import type {
 } from "../lib/bridge/desktopLayer";
 import type { WindowsNewMenuListing } from "../lib/contracts/models";
 import { CABIN_ZONES, type CabinZone } from "./cabin/cabinModel";
+import { partitionCatalog } from "./partitionCatalog";
 
 export const DOUBLE_CLICK_MS = 450;
 export const MENU_GUARD_PX = 6;
@@ -126,7 +127,7 @@ function compareByName(left: DesktopFileItem, right: DesktopFileItem): number {
  * - date：修改时间倒序（新的在前），同时间再按名称。
  */
 export function autoArrangeItems(files: DesktopFiles | null): DesktopFileItem[] {
-  const zoneRank = new Map(CABIN_ZONES.map((zone, index) => [zone.key, index]));
+  const zoneRank = new Map(partitionCatalog(files).entries.map((zone, index) => [zone.key, index]));
   const prefs = resolveViewPrefs(files);
   const sortBy = prefs.sort_by;
   const desc = isSortDescending(prefs);

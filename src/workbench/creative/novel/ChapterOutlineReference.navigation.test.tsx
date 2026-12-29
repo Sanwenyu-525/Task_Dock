@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChapterOutlineReference } from "./ChapterOutlineReference";
 import { ChapterBriefReferences } from "./ChapterBriefReferences";
 import type { NovelOutlineNode } from "./storyPlanning";
 import type { OutlineBriefRefsNode } from "./outlineBriefIpc";
 
-const { read, invoke } = vi.hoisted(() => ({ read: vi.fn(), invoke: vi.fn() }));
+const { read, invoke, operationRefresh } = vi.hoisted(() => ({ read: vi.fn(), invoke: vi.fn(), operationRefresh: vi.fn() }));
+vi.mock("../../../hooks/useProjectOperationRefresh", () => ({ useProjectOperationRefresh: operationRefresh }));
 vi.mock("./ipc", () => ({ novelStoryPlanningSnapshot: read }));
 vi.mock("../ipc", () => ({ creativeInvoke: invoke }));
 
@@ -74,4 +75,37 @@ it("审校模式即使传入回调也不提供写作导航", async () => {
   openBrief();
   await screen.findAllByText("守约");
   expect(screen.queryByRole("button", { name: /^查看来源节点/ })).toBeNull();
+});
+
+it("大纲或企划由 CLI 更新后沿同一操作订阅刷新，展开的企划依据不会重新折叠", async () => {
+  const { rerender } = render(<ChapterOutlineReference {...props} active />);
+  fireEvent.click(screen.getByRole("button", { name: "本章大纲" }));
+  const original = await screen.findAllByRole("button", { name: /^查看大纲节点/ });
+  expect(original).toHaveLength(2);
+  openBrief();
+  await screen.findAllByRole("button", { name: /^查看来源节点/ });
+  const details = screen.getByText("本章企划依据").closest("details")!;
+  expect(details.open).toBe(true);
+
+  // The real CLI uses novel.outline / novel.story_brief as operation kinds.
+  const [, kinds, refresh, blocked] = operationRefresh.mock.calls.at(-1)!;
+  expect(operationRefresh.mock.calls.at(-1)![0]).toBe("p");
+  expect(kinds).toEqual(expect.arrayContaining(["novel.outline", "novel.story_brief"]));
+  expect(blocked).toBe(false);
+  read.mockResolvedValueOnce({nodes: [{ ...node, id:"b", title:"已变更章纲", summary:"改走北门" }]});
+  invoke.mockResolvedValueOnce({projectId:"p", briefRevision:2, nodes:[{
+    ...source, fields:[{...source.fields[0], currentValue:"北门见", stale:true}],
+  }]});
+  act(() => refresh());
+  await screen.findByRole("heading", { name:"已变更章纲" });
+  await screen.findByText("北门见");
+  expect(screen.getByText("本章企划依据").closest("details")).toBe(details);
+  expect(details.open).toBe(true);
+  expect(screen.getAllByRole("button", { name: /^查看大纲节点/ })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: /^查看来源节点/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name:/^查看来源节点/ }));
+  expect(props.onOpenOutlineNode).toHaveBeenLastCalledWith("c","b");
+  expect(read).toHaveBeenCalledTimes(2);
+  rerender(<ChapterOutlineReference {...props} active={false} />);
+  await waitFor(() => expect(operationRefresh.mock.calls.at(-1)![3]).toBe(true));
 });

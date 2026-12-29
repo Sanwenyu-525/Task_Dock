@@ -45,6 +45,7 @@ import {
   TIME_PRECISIONS,
   TIME_PRECISION_LABELS,
   anchorChain,
+  projectTimelineEventDraft,
   validateTimelineEventDraft,
 } from "./timelineScene";
 import {
@@ -827,7 +828,7 @@ function TimelineDetail({
               projectId={projectId}
               draft={draft}
               setDraft={setDraft}
-              errors={validateTimelineEventDraft(draft, events)}
+              errors={validateTimelineEventDraft(projectTimelineEventDraft(draft), events)}
               archived={archived}
               saving={saving}
               events={events}

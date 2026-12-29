@@ -209,6 +209,25 @@ pub fn add_feature_task_link_inner(
         ));
     }
 
+    // This shared entry point also serves the roadmap. Only new development
+    // relationships require a writable task source; historical idempotent reads
+    // and other workspace kinds retain their existing behavior.
+    let existing: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM planning_feature_task_links
+         WHERE workspace_project_id=?1 AND feature_id=?2 AND task_id=?3 AND relation=?4)",
+        rusqlite::params![workspace_project_id, feature_id, task_id, relation],
+        |row| row.get(0),
+    )?;
+    if !existing && conn.query_row(
+        "SELECT kind='development' FROM workspace_projects WHERE id=?1",
+        [workspace_project_id],
+        |row| row.get::<_, bool>(0),
+    )? {
+        crate::development_lifecycle::links::guard::require_new_task_relation_source(
+            conn, workspace_project_id, task_id,
+        )?;
+    }
+
     let id = uuid::Uuid::new_v4().to_string();
     let created_at = crate::agents::now_iso();
     conn.execute(

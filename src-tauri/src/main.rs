@@ -18,13 +18,13 @@ fn main() {
     {
         std::process::exit(task_dock_lib::recycle::volume::run_empty_worker(&args[2..]));
     }
-    // 桌面层图标接管看护进程：等待父进程退出后恢复原生桌面图标（无窗口、无 Tauri 初始化）。
-    if args.len() >= 3 && args[1] == "--desktop-layer-icons-watchdog" {
-        let parent_pid = args[2].parse::<u32>().unwrap_or(0);
-        if parent_pid != 0 {
-            std::process::exit(task_dock_lib::desktop_layer::icons::run_watchdog(parent_pid));
-        }
-        std::process::exit(0);
+    // 桌面图标 v2 看护：精确进程身份及令牌，无 Tauri 初始化。
+    if args.get(1).is_some_and(|arg| arg == "--desktop-layer-icons-watchdog-v2") {
+        std::process::exit(task_dock_lib::desktop_layer::icons::run_watchdog_v2(&args[2..]));
+    }
+    // 旧 PID-only 协议缺乏恢复证据，禁止盲目显示或启动普通应用。
+    if args.get(1).is_some_and(|arg| arg == "--desktop-layer-icons-watchdog") {
+        std::process::exit(1);
     }
     // 桌面壳层看护进程：等待父进程退出后恢复原生任务栏（无窗口、无 Tauri 初始化）。
     if args.len() >= 3 && args[1] == "--taskbar-watchdog" {

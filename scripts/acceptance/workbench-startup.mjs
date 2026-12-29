@@ -14,7 +14,7 @@ const [, , executable, mode = "normal"] = process.argv;
 assert(executable && ["normal", "duplicate-only", "concurrent"].includes(mode),
   "用法：node scripts/acceptance/workbench-startup.mjs <Dev task-dock.exe> [normal|duplicate-only|concurrent]");
 assert(process.env.TASK_DOCK_ACCEPTANCE_DESKTOP, "需要 Windows 独立桌面");
-const bin = path.resolve(executable);
+const bin = fs.realpathSync(path.resolve(executable));
 const launcher = fileURLToPath(new URL("./isolated_desktop.py", import.meta.url));
 const windowsProbe = fileURLToPath(new URL("./workbench_startup_windows.py", import.meta.url));
 const output = fileURLToPath(new URL("../../tmp/acceptance/workbench-startup", import.meta.url));
@@ -45,7 +45,30 @@ const env = {
 delete env.TASKDOCK_TEST_HEADLESS;
 delete env.TASKDOCK_TEST_SKIP_AUX_WINDOWS;
 const options = { env, windowsHide: true, stdio: ["ignore", log, log] };
-const app = spawn(bin, [], options);
+function launchOwned(name) {
+  const pidFile = path.join(dir, name + "-owned.json");
+  const helper = spawn("python", [launcher, "--spawn-owned", pidFile, bin], options);
+  return { helper, pidFile };
+}
+function readOwned(owned) {
+  if (!fs.existsSync(owned.pidFile)) return null;
+  let identity;
+  try { identity = JSON.parse(fs.readFileSync(owned.pidFile, "utf8")); }
+  catch { return null; } // Exclusive file may still be being written by the launcher.
+  assert(Number.isInteger(identity.pid) && identity.pid > 0);
+  assert.equal(path.resolve(identity.path).toLowerCase(), bin.toLowerCase());
+  assert.equal(identity.desktop, process.env.TASK_DOCK_ACCEPTANCE_DESKTOP);
+  assert.equal(identity.launcherPid, owned.helper.pid);
+  assert.equal(identity.jobVerifiedBeforeResume, true);
+  return identity;
+}
+const ownedApp = launchOwned("app");
+const app = ownedApp.helper;
+let candidatePid;
+let jobVerified = false;
+let portVerified = false;
+let lastPortError;
+let duplicateCount = 0;
 let browser;
 let socket;
 const requestId = 2026120600123;
@@ -54,8 +77,15 @@ function python(args) {
   return execFileSync("python", args, { encoding: "utf8", windowsHide: true, timeout: 5000 });
 }
 
-const windows = () => JSON.parse(python([windowsProbe, String(app.pid)]));
-const targets = () => fetch(endpoint + "/json/list", { signal: AbortSignal.timeout(3000) }).then(r => r.json());
+const windows = () => {
+  assert(jobVerified && candidatePid, "候选身份与 Job 尚未验证");
+  return JSON.parse(python([windowsProbe, String(candidatePid)]));
+};
+const targets = () => {
+  assert(portVerified, "CDP 端口归属尚未验证");
+  python([launcher, "--check-port", String(port)]);
+  return fetch(endpoint + "/json/list", { signal: AbortSignal.timeout(3000) }).then(r => r.json());
+};
 
 async function waitFor(find, description, timeout) {
   const end = Date.now() + timeout;
@@ -69,23 +99,29 @@ async function waitFor(find, description, timeout) {
 }
 
 function launchDuplicate() {
-  const duplicateLaunchedAt = new Date().toISOString();
-  const child = spawn(bin, [], options);
+  const duplicateRequestedAt = new Date().toISOString();
+  const owned = launchOwned("duplicate-" + (++duplicateCount));
+  const child = owned.helper;
   const finished = new Promise(resolve => {
     child.once("exit", (code, signal) => {
-      const exit = { pid: child.pid, code, signal };
-      record("duplicate-exit", exit);
-      resolve(exit);
+      try {
+        const identity = readOwned(owned);
+        const exit = { helperPid: child.pid, identity, code, signal };
+        record("duplicate-exit", exit);
+        resolve(exit);
+      } catch (error) { resolve({ error: String(error) }); }
     });
     child.once("error", error => resolve({ error: String(error) }));
   });
-  record("duplicate-launch", { pid: child.pid, duplicateLaunchedAt });
-  return { duplicateLaunchedAt, finished };
+  record("duplicate-launch-requested", { helperPid: child.pid, duplicateRequestedAt });
+  return { duplicateRequestedAt, finished };
 }
 
 async function requireDuplicateExit({ finished }) {
   const exit = await Promise.race([finished, delay(20000, { timedOut: true }, { ref: false })]);
   assert.equal(exit.code, 0, "重复启动实例应正常退出");
+  assert(exit.identity?.jobVerifiedBeforeResume === true, "重复实例也必须有真实启动归属记录");
+  return exit.identity;
 }
 
 async function exerciseStartupReentry() {
@@ -93,8 +129,8 @@ async function exerciseStartupReentry() {
     .find(item => item.type === "page" && new URL(item.url).pathname === "/"), "主 WebView", 45000);
   if (mode === "duplicate-only") {
     const duplicate = launchDuplicate();
-    await requireDuplicateExit(duplicate);
-    return { duplicateLaunchedAt: duplicate.duplicateLaunchedAt };
+    const identity = await requireDuplicateExit(duplicate);
+    return { duplicateLaunchedAt: identity.checkedAt };
   }
   socket = new WebSocket(main.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -153,18 +189,26 @@ async function exerciseStartupReentry() {
   assert.equal(result.replies[0].value?.opened, true);
   assert.equal(result.replies[1].value?.requestId, requestId);
   assert.equal(typeof result.replies[1].value?.created, "boolean");
-  await requireDuplicateExit(duplicate);
-  return { ipcIssuedAt: result.issuedAt, duplicateLaunchedAt: duplicate.duplicateLaunchedAt };
+  const identity = await requireDuplicateExit(duplicate);
+  return { ipcIssuedAt: result.issuedAt, duplicateLaunchedAt: identity.checkedAt };
 }
 
 try {
-  python([launcher, "--check-pid", String(app.pid)]);
+  const identity = await waitFor(() => readOwned(ownedApp), "候选 PID 与 Job 启动证明", 12000);
+  candidatePid = identity.pid;
+  python([launcher, "--check-pid", String(candidatePid)]);
+  jobVerified = true;
   record("run", {
-    dir, mode, bin, pid: app.pid, port, desktop: env.TASK_DOCK_ACCEPTANCE_DESKTOP,
-    sha256: createHash("sha256").update(fs.readFileSync(bin)).digest("hex"),
+    dir, mode, bin, pid: candidatePid, helperPid: app.pid, port, desktop: env.TASK_DOCK_ACCEPTANCE_DESKTOP,
+    sha256: createHash("sha256").update(fs.readFileSync(bin)).digest("hex"), ownedLaunch: identity,
   });
-  await waitFor(() => fetch(endpoint + "/json/version", { signal: AbortSignal.timeout(2000) })
-    .then(r => r.ok).catch(() => false), "CDP", 60000);
+  await waitFor(() => {
+    try { python([launcher, "--check-port", String(port)]); }
+    catch (error) { lastPortError = String(error.stderr ?? error.message); return false; }
+    portVerified = true;
+    return fetch(endpoint + "/json/version", { signal: AbortSignal.timeout(2000) })
+      .then(r => r.ok).catch(() => false);
+  }, "本轮 Job 的 CDP", 60000);
   python([launcher, "--check-port", String(port)]);
   const order = mode === "normal" ? {} : await exerciseStartupReentry();
   browser = await connectIsolatedCDP(endpoint, { timeout: 15000 });
@@ -201,12 +245,18 @@ try {
   await workspace.screenshot({ path: path.join(dir, "workspace.png"), timeout: 6000 });
   record("passed", { label, visible });
 } catch (error) {
-  record("failed", {
-    error: String(error),
-    targets: await targets().then(items => items.map(({ title, url }) => ({ title, url }))).catch(() => null),
-    windows: app.exitCode === null ? windows() : null,
-  });
-  process.exitCode = 1;
+  // Fail before diagnostics: another ownership rejection must never return a false exit 0.
+  process.exitCode = !jobVerified ? 2 : 1;
+  let native = null;
+  let observedTargets = null;
+  let diagnosticsError;
+  try { if (jobVerified && app.exitCode === null) native = windows(); }
+  catch (cause) { diagnosticsError = String(cause); }
+  try {
+    if (portVerified) observedTargets = (await targets()).map(({ title, url }) => ({ title, url }));
+  } catch (cause) { diagnosticsError = String(cause); }
+  record("failed", { error: String(error), targets: observedTargets, windows: native,
+    jobVerified, portVerified, lastPortError, diagnosticsError });
 } finally {
   socket?.close();
   await browser?.close().catch(() => {});

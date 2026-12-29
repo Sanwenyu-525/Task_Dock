@@ -2,6 +2,22 @@
 //! 由 `server/mod.rs` 汇总；跨领域共享项见父模块。
 
 use super::*;
+use crate::mobile_sync::{authenticate_sync_device,sync::RemoteSyncPermit};
+
+/// Only the two TLS sync endpoints use the restore-aware permit.
+pub(crate) async fn authenticate_sync_request(
+    req:&Request<Incoming>,ctx:&Arc<ServerCtx>,peer:SocketAddr,
+)->Result<RemoteSyncPermit,Response<Full<Bytes>>> {
+    let Some(token)=bearer_token(req) else {
+        return Err(api_error(StatusCode::UNAUTHORIZED,"unauthorized","缺少设备令牌"));
+    };
+    let db=ctx.db.clone(); let ip=peer.ip().to_string();
+    match tokio::task::spawn_blocking(move || authenticate_sync_device(&db,&token,Some(&ip))).await {
+        Ok(Ok(Some(permit)))=>Ok(permit),
+        Ok(Ok(None))=>Err(api_error(StatusCode::UNAUTHORIZED,"unauthorized","设备令牌无效或已被撤销")),
+        _=>Err(api_error(StatusCode::INTERNAL_SERVER_ERROR,"internal_error","服务器处理失败，请重试")),
+    }
+}
 
 /// Bearer 鉴权：成功时同时返回设备与令牌哈希（后者用于派生同步密钥）。
 ///

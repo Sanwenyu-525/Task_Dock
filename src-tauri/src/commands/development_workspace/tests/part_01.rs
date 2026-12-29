@@ -127,9 +127,63 @@ fn link_save_validates_refs_gates_archived_and_non_development() {
     assert_eq!(err.code(), "VALIDATION_ERROR");
 
     // 删除：归属校验
-    dws_task_link_delete_impl(&db, &pa, &link.id).unwrap();
+    dws_task_link_delete_impl(&db, &pa, &format!(" {} ", link.id)).unwrap();
     let err = dws_task_link_delete_impl(&db, &pa, &link.id).unwrap_err();
     assert_eq!(err.code(), "NOT_FOUND");
+}
+
+#[test]
+fn link_save_rolls_back_if_readback_fails() {
+    let db = Db::open_in_memory().unwrap();
+    let (pa, ..) = seed_projects(&db, &now_iso());
+    db.with_conn(|conn| {
+        // 模拟写入后回读类型错误，验证接口报错时不会留下半成功的关联。
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER break_link_readback AFTER INSERT ON dws_task_links
+             BEGIN UPDATE dws_task_links SET note = x'ff' WHERE id = NEW.id; END;",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let result = dws_task_link_save_impl(
+        &db,
+        &pa,
+        Some("task-1".into()),
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+    assert!(result.is_err());
+    assert!(dws_task_link_list_impl(&db, &pa, None).unwrap().is_empty());
+}
+
+#[test]
+fn handoff_counts_all_task_records_beyond_the_detail_limit() {
+    let db = Db::open_in_memory().unwrap();
+    let (pa, ..) = seed_projects(&db, &now_iso());
+    for i in 0..52 {
+        dev::dev_acceptance_record_create_impl(
+            &db,
+            "task".into(),
+            if i == 51 { "task-2" } else { "task-1" }.into(),
+            "pass".into(),
+            format!("验收 {i}"),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    }
+    let view = dws_task_handoff_impl(&db, &pa, "task-1").unwrap();
+    assert_eq!(view.acceptance_record_count, 51);
+    assert_eq!(view.acceptance_records.len(), 50);
+    assert!(view
+        .acceptance_records
+        .iter()
+        .all(|r| r.subject_id == "task-1"));
 }
 
 #[test]
@@ -166,6 +220,42 @@ fn handoff_distinguishes_agent_self_report_from_acceptance_verdict() {
     // 非本类型项目拒绝
     let err = dws_task_handoff_impl(&db, "proj-game", "task-1").unwrap_err();
     assert_eq!(err.code(), "VALIDATION_ERROR");
+}
+
+#[test]
+fn single_ledger_limits_keep_newest_records_even_when_filenames_sort_last() {
+    let db = Db::open_in_memory().unwrap();
+    let (pa, ..) = seed_projects(&db, &now_iso());
+    let root = temp_dir("latest-per-category");
+    for (category, key, cap) in [
+        ("tasks", "updatedAt", MAX_LEDGER_TASKS),
+        ("snapshots", "createdAt", MAX_LEDGER_SNAPSHOTS),
+        ("builds", "startedAt", MAX_LEDGER_BUILDS),
+    ] {
+        let dir = root.join(category);
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..=cap {
+            let id = format!("{i:04}");
+            let path = if category == "builds" {
+                std::fs::create_dir(dir.join(&id)).unwrap();
+                dir.join(&id).join("build.json")
+            } else {
+                dir.join(format!("{id}.json"))
+            };
+            let time = format!("2026-12-25T00:{:02}:{:02}Z", i / 60, i % 60);
+            let record = serde_json::json!({"id": id, (key): time});
+            std::fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+        }
+    }
+    let trace = dws_build_trace_impl(&db, &pa, Some(root.to_string_lossy().into_owned())).unwrap();
+    std::fs::remove_dir_all(root).unwrap();
+    assert!(trace.sources[0].truncated);
+    assert_eq!(trace.tasks.len(), MAX_LEDGER_TASKS);
+    assert_eq!(trace.snapshots.len(), MAX_LEDGER_SNAPSHOTS);
+    assert_eq!(trace.builds.len(), MAX_LEDGER_BUILDS);
+    assert_eq!(trace.tasks[0].id, format!("{MAX_LEDGER_TASKS:04}"));
+    assert_eq!(trace.snapshots[0].id, format!("{MAX_LEDGER_SNAPSHOTS:04}"));
+    assert_eq!(trace.builds[0].id, format!("{MAX_LEDGER_BUILDS:04}"));
 }
 
 #[test]

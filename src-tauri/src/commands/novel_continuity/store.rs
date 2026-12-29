@@ -2,6 +2,35 @@
 
 use super::*;
 
+/// v112 的证据身份是对象+角色。同身份、不同内容不是可静默丢弃的重复。
+pub(crate) fn normalize_evidence(drafts: &[NovelContinuityEvidenceDraft]) -> AppResult<Vec<NovelContinuityEvidenceDraft>> {
+    let mut seen: HashMap<(String,String,String),(String,String)> = HashMap::new();
+    let mut normalized = Vec::new();
+    for draft in drafts {
+        let ref_type = validate_enum(&draft.ref_type, "证据类型", CONTINUITY_EVIDENCE_TYPES)?;
+        let ref_id = validate_text(&draft.ref_id, "证据对象", MAX_TITLE, false)?;
+        let role = validate_text(&draft.role, "证据角色", 80, true)?;
+        let label = validate_text(&draft.label, "证据标签", MAX_TITLE, true)?;
+        let excerpt = validate_text(&draft.excerpt, "证据摘录", MAX_EXCERPT, true)?;
+        let key = (ref_type.clone(),ref_id.clone(),role.clone());
+        if let Some(previous)=seen.get(&key) {
+            if previous != &(label.clone(),excerpt.clone()) {
+                return Err(AppError::Validation("同一证据对象与角色已有不同标签或摘录，请核对证据；仅在确有不同语义时使用不同角色".into()));
+            }
+            continue;
+        }
+        seen.insert(key,(label.clone(),excerpt.clone()));
+        normalized.push(NovelContinuityEvidenceDraft{ref_type,ref_id,role,label,excerpt});
+    }
+    if normalized.is_empty() {
+        return Err(AppError::Validation("连续性 Finding 必须至少包含一条证据".into()));
+    }
+    if normalized.len() > MAX_EVIDENCE {
+        return Err(AppError::Validation(format!("每个连续性 Finding 最多 {MAX_EVIDENCE} 条证据")));
+    }
+    Ok(normalized)
+}
+
 pub(crate) fn replace_evidence(
     conn: &Connection,
     project_id: &str,
@@ -9,22 +38,13 @@ pub(crate) fn replace_evidence(
     drafts: &[NovelContinuityEvidenceDraft],
     now: &str,
 ) -> AppResult<()> {
+    let drafts = normalize_evidence(drafts)?;
     conn.execute(
         "DELETE FROM novel_continuity_finding_evidence
          WHERE finding_id = ?1 AND project_id = ?2",
         params![finding_id, project_id],
     )?;
-    let mut seen = HashSet::new();
-    let mut count = 0;
     for draft in drafts {
-        let ref_type = validate_enum(&draft.ref_type, "证据类型", CONTINUITY_EVIDENCE_TYPES)?;
-        let ref_id = validate_text(&draft.ref_id, "证据对象", MAX_TITLE, false)?;
-        let role = validate_text(&draft.role, "证据角色", 80, true)?;
-        if !seen.insert((ref_type.clone(), ref_id.clone(), role.clone())) {
-            continue;
-        }
-        let label = validate_text(&draft.label, "证据标签", MAX_TITLE, true)?;
-        let excerpt = validate_text(&draft.excerpt, "证据摘录", MAX_EXCERPT, true)?;
         conn.execute(
             "INSERT INTO novel_continuity_finding_evidence
                 (id, project_id, finding_id, ref_type, ref_id, role, label, excerpt, created_at)
@@ -33,25 +53,14 @@ pub(crate) fn replace_evidence(
                 uuid::Uuid::new_v4().to_string(),
                 project_id,
                 finding_id,
-                ref_type,
-                ref_id,
-                role,
-                label,
-                excerpt,
-                now
+                draft.ref_type,
+                draft.ref_id,
+                draft.role,
+                draft.label,
+                draft.excerpt,
+                now,
             ],
         )?;
-        count += 1;
-    }
-    if count == 0 {
-        return Err(AppError::Validation(
-            "连续性 Finding 必须至少包含一条证据".into(),
-        ));
-    }
-    if count > MAX_EVIDENCE {
-        return Err(AppError::Validation(format!(
-            "每个连续性 Finding 最多 {MAX_EVIDENCE} 条证据"
-        )));
     }
     Ok(())
 }

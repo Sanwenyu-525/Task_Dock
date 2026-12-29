@@ -54,8 +54,10 @@ import "./overview.css";
 
 interface OverviewData {
   risk: DwsGitRisk | null;
+  riskScope: string | null;
   trace: DwsBuildTrace | null;
   handoff: DwsTaskHandoff | null;
+  handoffScope: string | null;
   plan: ProjectHubSnapshot | null;
   loadingRisk: boolean;
   loadingTrace: boolean;
@@ -75,6 +77,10 @@ export default function OverviewPanel({
   links,
   loadStatus,
   loadError,
+  itemsStatus,
+  itemsError,
+  linksStatus,
+  linksError,
   reload,
   devProject,
   devProbe,
@@ -88,28 +94,69 @@ export default function OverviewPanel({
 }: DevPageProps) {
   const [data, setData] = useState<OverviewData>({
     risk: null,
+    riskScope: null,
     trace: null,
     handoff: null,
+    handoffScope: null,
     plan: null,
     loadingRisk: false,
-    loadingTrace: false,
+    // 首次挂载即进入加载态，避免首帧把「尚未返回」闪成空态或错误。
+    loadingTrace: true,
     loadingHandoff: false,
-    loadingPlan: false,
+    loadingPlan: true,
     errorRisk: null,
     errorTrace: null,
     errorHandoff: null,
     errorPlan: null,
   });
   const seqRef = useRef(0);
+  const riskSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  // 概览仅主动探测已关联并就绪的仓库；独立「仓库与风险」页面仍可对未关联的
+  // 项目工作目录（恰为 Git 仓库根时）做只读临时探测。这两类结果不可混算。
+  const riskEnabled = Boolean(devProject) && devStatus === "ready";
+  const riskScope = devProject ? JSON.stringify([projectId, devProject.id, devProject.rootPath]) : null;
+  const riskScopeMatches = data.riskScope === riskScope;
+  const risk = riskScopeMatches ? data.risk : null;
+  const riskError = riskScopeMatches ? data.errorRisk : null;
+  const riskLoading = riskEnabled && (!riskScopeMatches || data.loadingRisk || (!risk && !riskError));
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       seqRef.current += 1;
+      riskSeqRef.current += 1;
     };
   }, []);
+
+  // Git 风险单独读取：开发项目就绪与项目快照/台账的初次读取互不阻塞，
+  // 也不会因为开发项目状态变化而清空并重读计划与构建台账。
+  const loadRisk = useCallback(async () => {
+    const seq = ++riskSeqRef.current;
+    if (!riskEnabled) {
+      setData((prev) => ({
+        ...prev, riskScope, risk: prev.riskScope === riskScope ? prev.risk : null,
+        loadingRisk: false, errorRisk: null,
+      }));
+      return;
+    }
+    setData((prev) => ({
+      ...prev,
+      riskScope,
+      // 同仓刷新失败可保留旧快照；关联对象/目录变更不能继续使用旧仓库的数据。
+      risk: prev.riskScope === riskScope ? prev.risk : null,
+      loadingRisk: true, errorRisk: null,
+    }));
+    try {
+      const { risk } = await dwsGitRiskProbe(projectId);
+      if (seq !== riskSeqRef.current || !mountedRef.current) return;
+      setData((prev) => ({ ...prev, riskScope, risk, loadingRisk: false, errorRisk: null }));
+    } catch (e) {
+      if (seq !== riskSeqRef.current || !mountedRef.current) return;
+      setData((prev) => ({ ...prev, riskScope, loadingRisk: false, errorRisk: errorMessage(e) }));
+    }
+  }, [projectId, riskEnabled, riskScope]);
 
   const load = useCallback(async () => {
     const seq = ++seqRef.current;
@@ -117,25 +164,13 @@ export default function OverviewPanel({
       ...prev,
       // 保留上次探测结果：刷新失败时由卡片内提示说明，不把整栏换成错误空态。
       trace: null,
-      loadingRisk: true,
       loadingTrace: true,
       loadingPlan: true,
-      errorRisk: null,
       errorTrace: null,
       errorPlan: null,
     }));
 
-    // 四条读取互不阻塞：一条失败不清空其他数据源的结果。
-    void dwsGitRiskProbe(projectId)
-      .then(({ risk }) => {
-        if (seq !== seqRef.current || !mountedRef.current) return;
-        setData((prev) => ({ ...prev, risk, loadingRisk: false, errorRisk: null }));
-      })
-      .catch((e) => {
-        if (seq !== seqRef.current || !mountedRef.current) return;
-        setData((prev) => ({ ...prev, loadingRisk: false, errorRisk: errorMessage(e) }));
-      });
-
+    // 构建台账与项目快照互不阻塞：一条失败不清空其他数据源的结果。
     void dwsBuildTrace(projectId)
       .then(({ trace }) => {
         if (seq !== seqRef.current || !mountedRef.current) return;
@@ -171,42 +206,78 @@ export default function OverviewPanel({
     void load();
   }, [load]);
 
-  // 只为首个关联任务取接续记录：概览是摘要，不在概览里把全部任务的交接包都读一遍。
-  const firstTaskId = links[0]?.taskId ?? null;
+  useEffect(() => {
+    void loadRisk();
+  }, [loadRisk]);
+
+  // 关联读取失败/刷新时，上层会保留旧 links 数组。只有已核对的当前关联
+  // 才能授权此次交接摘要的读取；不可根据缓存数组宣称仍有关联。
+  const linksState = linksStatus ?? loadStatus;
+  const linksReady = linksState === "ready";
+  // 只为首个关联任务取接续记录，不把概览变成全量交接查询。
+  const firstTaskId = linksReady ? links[0]?.taskId ?? null : null;
+  const handoffScope = firstTaskId ? JSON.stringify([projectId, firstTaskId]) : null;
+  const handoffScopeMatches = handoffScope !== null && data.handoffScope === handoffScope;
+  const handoff = handoffScopeMatches ? data.handoff : null;
+  const handoffError = handoffScopeMatches ? data.errorHandoff : null;
+  // 加载态统一按「数据未返回且未报错」兜底，首帧与刷新都不会先闪一下空态。
+  const tracePending = data.loadingTrace || (!data.trace && !data.errorTrace);
+  const planPending = data.loadingPlan || (!data.plan && !data.errorPlan);
+  const handoffPending = Boolean(handoffScope)
+    && (!handoffScopeMatches || data.loadingHandoff || (!handoff && !handoffError));
   useEffect(() => {
     if (!firstTaskId) {
       // 无关联任务不是「暂无」：必须清掉旧任务的交接包、加载态和错误，
       // 否则项目切换或解除关联后会残留上一任务的记录。
       setData((prev) =>
-        prev.handoff === null && !prev.loadingHandoff && prev.errorHandoff === null
+        prev.handoffScope === null && prev.handoff === null && !prev.loadingHandoff && prev.errorHandoff === null
           ? prev
-          : { ...prev, handoff: null, loadingHandoff: false, errorHandoff: null },
+          : { ...prev, handoffScope: null, handoff: null, loadingHandoff: false, errorHandoff: null },
       );
       return;
     }
     let alive = true;
     // 切任务时先清空旧交接，再发起新请求，避免新任务首帧展示旧记录。
-    setData((prev) => ({ ...prev, handoff: null, loadingHandoff: true, errorHandoff: null }));
+    setData((prev) => ({ ...prev, handoffScope, handoff: null, loadingHandoff: true, errorHandoff: null }));
     void dwsTaskHandoff(projectId, firstTaskId)
       .then(({ handoff }) => {
         if (!alive || !mountedRef.current) return;
-        setData((prev) => ({ ...prev, handoff, loadingHandoff: false }));
+        if (handoff.taskId !== firstTaskId) {
+          throw new Error("交接记录与当前关联任务不一致，请重试");
+        }
+        setData((prev) => ({ ...prev, handoffScope, handoff, loadingHandoff: false, errorHandoff: null }));
       })
       .catch((e) => {
         if (!alive || !mountedRef.current) return;
-        setData((prev) => ({ ...prev, handoff: null, loadingHandoff: false, errorHandoff: errorMessage(e) }));
+        setData((prev) => ({ ...prev, handoffScope, handoff: null, loadingHandoff: false, errorHandoff: errorMessage(e) }));
       });
     return () => {
       alive = false;
     };
-  }, [firstTaskId, projectId]);
+  }, [firstTaskId, projectId, handoffScope]);
 
-  const statsReady = loadStatus === "ready";
+  // 概览同时依赖项目实例、开发事项与任务关联：按数据来源各自就绪，别让慢通道拖住全页。
+  const legacyCombinedLoad = itemsStatus === undefined && linksStatus === undefined;
+  const itemsState = itemsStatus ?? loadStatus;
+  const itemsErrorText = itemsError ?? loadError;
+  const linksErrorText = linksError ?? loadError;
+  const itemsReady = itemsState === "ready";
+  const hasLoadError = itemsState === "error" || linksState === "error";
+  const loadErrorSummary = legacyCombinedLoad
+    ? loadError
+    : Array.from(
+        new Set(
+          [itemsState === "error" ? itemsErrorText : null, linksState === "error" ? linksErrorText : null]
+            .filter((entry): entry is string => Boolean(entry)),
+        ),
+      ).join("；");
+  const statsReady = itemsReady;
+  const allReadFailed = itemsState === "error" && linksState === "error";
   const doing = useMemo(() => items.filter((it) => it.status === "doing").length, [items]);
   const done = useMemo(() => items.filter((it) => it.status === "done").length, [items]);
   const todoCount = useMemo(() => items.filter((it) => it.status === "todo").length, [items]);
   const blockedCount = useMemo(() => items.filter((it) => it.status === "blocked").length, [items]);
-  const value = (n: number) => (statsReady ? n : "—");
+  const value = (n: number, ready: boolean = statsReady) => (ready ? n : "—");
 
   const plan = data.plan?.project.id === projectId ? data.plan : null;
   const planPhases = plan?.phases ?? [];
@@ -234,7 +305,7 @@ export default function OverviewPanel({
     [items],
   );
 
-  const repo = data.risk?.repos.find((entry) => entry.devProjectId === devProject?.id) ?? null;
+  const repo = risk?.repos.find((entry) => entry.devProjectId === devProject?.id) ?? null;
   const git = repo?.git ?? null;
   const gitUsable = Boolean(repo?.exists && git?.status === "ok");
   const repoMissing = Boolean(repo && !repo.exists);
@@ -243,9 +314,10 @@ export default function OverviewPanel({
   const repoUnstaged = repoBuckets.find((bucket) => bucket.key === "unstaged")?.files.length ?? 0;
   const repoUntracked = repoBuckets.find((bucket) => bucket.key === "untracked")?.files.length ?? 0;
   const repoChangesKnown = Boolean(repo?.exists && git?.status === "ok" && repo.changedFilesKnown);
-  const blockerRisks = data.risk?.risks.filter((r) => r.severity === "blocker").length ?? 0;
+  const blockerRisks = risk?.risks.filter((r) => r.severity === "blocker").length ?? 0;
   const attentionRisks =
-    data.risk?.risks.filter((r) => r.severity === "blocker" || r.severity === "high" || r.severity === "medium").length ?? 0;
+    risk?.risks.filter((r) => r.severity === "blocker" || r.severity === "high" || r.severity === "medium").length ?? 0;
+  const unknownRisks = risk?.risks.filter((r) => !["blocker", "high", "medium", "low", "info"].includes(r.severity)).length ?? 0;
 
   const summary = useMemo(() => summarizeBuilds(data.trace), [data.trace]);
   const { builds, verdict: buildVerdict } = summary;
@@ -271,7 +343,7 @@ export default function OverviewPanel({
       title: devStatus === "missing" ? "关联的开发项目已不存在" : "开发项目读取失败",
       sub: devError ?? "重新读取开发项目", go: () => void refreshDev(),
     });
-  } else if (devStatus === "loading" || (devStatus === "idle" && project.devProjectId) || data.loadingRisk) {
+  } else if (devStatus === "loading" || (devStatus === "idle" && project.devProjectId) || riskLoading) {
     nextSteps.push({
       id: "risk-loading", tone: "brand", icon: Spinner, title: "正在读取仓库状态",
       sub: "查看仓库与风险", go: () => switchModule("git"),
@@ -279,16 +351,16 @@ export default function OverviewPanel({
   } else if (!devProject) {
     nextSteps.push({
       id: "repo-missing", tone: "brand", icon: FolderGit2, title: "关联开发仓库",
-      sub: "关联后可检查 Git 风险", go: onLinkDevProject ?? (() => switchModule("settings")),
+      sub: "关联后在概览展示状态", go: onLinkDevProject ?? (() => switchModule("settings")),
     });
-  } else if (data.errorRisk) {
+  } else if (riskError) {
     nextSteps.push({
       id: "risk-error",
       tone: "warning",
       icon: AlertTriangle,
       title: "Git 风险读取失败",
-      sub: data.errorRisk,
-      go: () => void load(),
+      sub: riskError,
+      go: () => void loadRisk(),
     });
   } else if (blockerRisks > 0) {
     nextSteps.push({
@@ -308,13 +380,20 @@ export default function OverviewPanel({
       sub: git?.dirtyCount ? `工作区仍有 ${git.dirtyCount} 处未提交改动` : "风险来自只读探测，不做自动修改",
       go: () => switchModule("git"),
     });
-  } else if (!gitUsable || data.risk?.repos.some((entry) =>
+  } else if (unknownRisks > 0) {
+    nextSteps.push({
+      id: "risk-needs-review", tone: "warning", icon: AlertTriangle,
+      title: `${unknownRisks} 项 Git 风险待核对`,
+      sub: "只读探测未能确认部分状态，不代表没有风险",
+      go: () => switchModule("git"),
+    });
+  } else if (!gitUsable || risk?.repos.some((entry) =>
     !entry.exists || entry.git.status !== "ok" || !entry.changedFilesKnown || entry.truncated || entry.git.dirtyCount == null)) {
     nextSteps.push({
       id: "risk-unknown", tone: "warning", icon: AlertTriangle, title: "仓库状态未完整读取",
       sub: "查看探测结果和原因", go: () => switchModule("git"),
     });
-  } else if (data.risk?.risks.length || data.risk?.repos.some((entry) => entry.git.dirtyCount)) {
+  } else if (risk?.risks.length || risk?.repos.some((entry) => entry.git.dirtyCount)) {
     nextSteps.push({
       id: "risk-review", tone: "brand", icon: FileDiff, title: "核对仓库变更",
       sub: git?.dirtyCount ? `工作区有 ${git.dirtyCount} 处改动` : "查看仓库提示", go: () => switchModule("git"),
@@ -332,7 +411,7 @@ export default function OverviewPanel({
 
   const acceptanceTitle = () => {
     if (data.errorTrace) return "构建台账读取失败";
-    if (data.loadingTrace || !data.trace) return "正在读取构建台账";
+    if (tracePending || !data.trace) return "正在读取构建台账";
     if (!data.trace.ledgerAvailable) return "构建台账不可用";
     if (incomplete) return "核对构建与验收数据";
     if (!builds.length) return "暂无构建记录";
@@ -352,16 +431,17 @@ export default function OverviewPanel({
 
   nextSteps.push({
     id: "items",
-    tone: "brand",
+    tone: itemsState === "error" ? "warning" : "brand",
     icon: ListChecks,
     title: !statsReady ? "查看开发事项" : !items.length ? "暂无开发事项" :
       openItems > 0 ? `推进 ${openItems} 项未收口事项` : "开发事项已全部收口",
-    sub: openItems > 0 ? `待办 ${todoCount} · 进行中 ${doing} · 受阻 ${blockedCount}` : "查看事项看板",
+    sub: !itemsReady ? (itemsState === "error" ? "事项读取失败，核对后再处理" : "正在读取事项") :
+      openItems > 0 ? `待办 ${todoCount} · 进行中 ${doing} · 受阻 ${blockedCount}` : "查看事项看板",
     go: () => switchModule("items"),
   });
 
   // 原型第 4–5 步：来自同一真实快照的评审中功能与受阻事项（没有则不占位，不伪造数量）。
-  const reviewFeatures = plan?.features.filter((feature) => feature.status === "review") ?? [];
+  const reviewFeatures = !planPending && !data.errorPlan ? plan?.features.filter((feature) => feature.status === "review") ?? [] : [];
   if (reviewFeatures.length > 0) {
     nextSteps.push({
       id: "plan-review",
@@ -372,7 +452,7 @@ export default function OverviewPanel({
       go: () => onOpenManagementView ? onOpenManagementView("workItems") : switchModule("projectManagement"),
     });
   }
-  const blockedItems = items.filter((it) => it.status === "blocked");
+  const blockedItems = itemsReady ? items.filter((it) => it.status === "blocked") : [];
   if (blockedItems.length > 0) {
     nextSteps.push({
       id: "items-blocked",
@@ -384,7 +464,7 @@ export default function OverviewPanel({
     });
   }
 
-  const handoffVerdict = data.handoff?.latestAcceptanceVerdict ?? null;
+  const handoffVerdict = handoff?.latestAcceptanceVerdict ?? null;
 
   return (
     <div className="d1-page d1-overview" aria-label="开发工作空间概览">
@@ -410,7 +490,7 @@ export default function OverviewPanel({
         </D1Note>
       ) : null}
 
-      {loadStatus === "error" ? (
+      {hasLoadError ? (
         <D1Note
           tone="danger"
           icon={AlertTriangle}
@@ -420,7 +500,9 @@ export default function OverviewPanel({
             </button>
           }
         >
-          项目数据读取失败{loadError ? `：${loadError}` : ""}；统计保持「—」，不显示为 0。
+          {`项目数据读取失败${loadErrorSummary ? `：${loadErrorSummary}` : ""}；${
+            legacyCombinedLoad || allReadFailed ? "统计保持「—」，不显示为 0。" : "读取失败项保持「—」，不显示为 0。"
+          }`}
         </D1Note>
       ) : null}
 
@@ -434,7 +516,11 @@ export default function OverviewPanel({
               icon: ClipboardList,
               label: "开发事项",
               value: value(items.length),
-              sub: statsReady ? `待办 ${todoCount} · 受阻 ${blockedCount}` : "正在读取开发事项",
+              sub: itemsReady
+                ? `待办 ${todoCount} · 受阻 ${blockedCount}`
+                : itemsState === "error"
+                  ? "开发事项读取失败"
+                  : "正在读取开发事项",
             },
             {
               key: "doing",
@@ -460,20 +546,26 @@ export default function OverviewPanel({
               tone: "violet",
               icon: Link2,
               label: "关联任务",
-              value: value(links.length),
-              sub: "来自任务系统，不复制任务本体",
+              value: value(links.length, linksReady),
+              sub: linksReady
+                ? "来自任务系统，不复制任务本体"
+                : linksState === "error"
+                  ? "关联任务读取失败"
+                  : "正在读取关联任务",
             },
           ].map((kpi) => {
             const KpiIcon = kpi.icon;
             return (
               <div className="d1-pulse" data-tone={kpi.tone} key={kpi.key}>
-                <div className="d1-pulse-head">
-                  <span className="d1-pulse-num">{kpi.index}</span>
-                  <span className="d1-pulse-label">{kpi.label}</span>
-                  <span className="d1-pulse-ic" aria-hidden="true"><KpiIcon size={17} /></span>
+                <span className="d1-pulse-ic" aria-hidden="true"><KpiIcon size={17} /></span>
+                <div className="d1-pulse-main">
+                  <div className="d1-pulse-head">
+                    <span className="d1-pulse-num">{kpi.index}</span>
+                    <span className="d1-pulse-label">{kpi.label}</span>
+                  </div>
+                  <div className="d1-pulse-sub" title={kpi.sub}>{kpi.sub}</div>
                 </div>
                 <div className="d1-pulse-val">{kpi.value}</div>
-                <div className="d1-pulse-sub">{kpi.sub}</div>
               </div>
             );
           })}
@@ -486,7 +578,7 @@ export default function OverviewPanel({
             className="d1-plan-card"
             title={plan && plan.planId ? plan.project.name : "研发计划"}
             ariaLabel="研发计划快照"
-            actions={plan && plan.planId ? (
+            actions={plan && plan.planId && !planPending ? (
               <D1Chip
                 tone={planFeatureCount > 0 && planFeaturesDone === planFeatureCount ? "success" : "info"}
                 size="sm"
@@ -506,7 +598,7 @@ export default function OverviewPanel({
               </div>
             ) : undefined}
           >
-            {data.loadingPlan ? (
+            {planPending ? (
               <LoadingState density="inline" title="正在读取项目计划…" />
             ) : data.errorPlan ? (
               <D1Empty
@@ -642,6 +734,7 @@ export default function OverviewPanel({
           <D1Card
             title="最近开发事项"
             ariaLabel="最近开发事项"
+            headExtra={!itemsReady && recentItems.length > 0 ? <D1Chip tone={itemsState === "error" ? "warning" : "neutral"} size="sm">上次读取</D1Chip> : undefined}
             actions={
               <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("items")}>
                 查看全部事项 <ChevronRight size={13} />
@@ -654,12 +747,21 @@ export default function OverviewPanel({
                 <span role="columnheader">阶段</span>
                 <span role="columnheader">状态 / 更新时间</span>
               </div>
-              {loadStatus === "loading" && !items.length ? (
-                <LoadingState density="inline" title="正在加载开发事项…" />
-              ) : loadStatus === "error" && !items.length ? (
+              {itemsState === "loading" && !items.length ? (
+                <div className="d1-overview-items-loading">
+                  <LoadingState density="inline" title="正在加载开发事项…" />
+                  {/* 加载态与已加载行保持同一点击语义：点表体任意位置都能进入开发事项。 */}
+                  <button
+                    type="button"
+                    className="d1-overview-items-loading-hit"
+                    aria-label="查看全部开发事项"
+                    onClick={() => switchModule("items")}
+                  />
+                </div>
+              ) : itemsState === "error" && !items.length ? (
                 // 读取失败且没有任何缓存：说清原因，绝不退化成「空集合」。
                 <div className="d1-table-empty">
-                  开发事项读取失败{loadError ? `：${loadError}` : ""}
+                  开发事项读取失败{itemsErrorText ? `：${itemsErrorText}` : ""}
                 </div>
               ) : recentItems.length === 0 ? (
                 <D1TableEmptyRow columns={3}>还没有开发事项；从「新建开发事项」开始记录这一步要做的事。</D1TableEmptyRow>
@@ -702,8 +804,8 @@ export default function OverviewPanel({
                 data-size="sm"
                 aria-label="刷新仓库状态"
                 title="重新读取 Git 探测与风险"
-                onClick={() => void load()}
-                disabled={data.loadingRisk}
+                onClick={() => void loadRisk()}
+                disabled={riskLoading}
               >
                 <RefreshCw size={12} /> 刷新
               </button>
@@ -724,7 +826,7 @@ export default function OverviewPanel({
                   </button>
                 }
               >
-                未关联开发仓库。关联后这里展示分支、HEAD、改动与风险。
+                未关联开发仓库。可前往「仓库与风险」只读检查项目工作目录；关联后此处展示分支、HEAD、改动与风险。
               </D1Empty>
             ) : !devProject || devStatus === "missing" || devStatus === "error" ? (
               <D1Empty
@@ -738,18 +840,18 @@ export default function OverviewPanel({
               </D1Empty>
             ) : (
               <>
-                {data.errorRisk ? (
+                {riskError ? (
                   <div className="d1-overview-repo-error">
                     <D1Note
                       tone="warning"
                       icon={AlertTriangle}
                       actions={
-                        <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()} disabled={data.loadingRisk}>
+                        <button type="button" className="d1-btn" data-size="sm" onClick={() => void loadRisk()} disabled={riskLoading}>
                           <RefreshCw size={12} /> 重试
                         </button>
                       }
                     >
-                      {`Git 探测失败：${data.errorRisk}。${data.risk ? "下方保留上次探测结果。" : "仓库状态暂未读取。"}`}
+                      {`Git 探测失败：${riskError}。${risk ? "下方保留上次探测结果。" : "仓库状态暂未读取。"}`}
                     </D1Note>
                   </div>
                 ) : repoMissing ? (
@@ -758,7 +860,7 @@ export default function OverviewPanel({
                       tone="warning"
                       icon={AlertTriangle}
                       actions={
-                        <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()} disabled={data.loadingRisk}>
+                        <button type="button" className="d1-btn" data-size="sm" onClick={() => void loadRisk()} disabled={riskLoading}>
                           <RefreshCw size={12} /> 重试
                         </button>
                       }
@@ -775,7 +877,7 @@ export default function OverviewPanel({
                   <div className="d1-repo-term-row">
                     <span className="k">branch</span>
                     <span className="v" data-muted={!gitUsable}>
-                      {gitUsable ? (git?.detached ? "detached" : git?.branch || "未知") : data.loadingRisk ? "读取中…" : "未读取"}
+                      {gitUsable ? (git?.detached ? "detached" : git?.branch || "未知") : riskLoading ? "读取中…" : "未读取"}
                     </span>
                   </div>
                   <div className="d1-repo-term-row">
@@ -788,7 +890,7 @@ export default function OverviewPanel({
                     <span className="k">changes</span>
                     <span className="v">
                       {git?.dirtyCount === null || git?.dirtyCount === undefined
-                        ? "未读取"
+                        ? riskLoading ? "读取中…" : "未读取"
                         : `${git.dirtyCount} 处`}
                       {repoChangesKnown && git?.dirtyCount != null ? (
                         <em>已暂存 {repoStaged} · 未暂存 {repoUnstaged} · 未跟踪 {repoUntracked}</em>
@@ -799,9 +901,9 @@ export default function OverviewPanel({
                     <span className="k">risks</span>
                     <span className="v">
                       <span className="d1-repo-term-chip" data-tone={attentionRisks > 0 ? "warning" : "neutral"}>
-                        {data.risk && gitUsable && repo?.changedFilesKnown
-                          ? `待处理 ${data.risk.risks.length} 项（阻断 ${blockerRisks} / 待处理 ${attentionRisks}）`
-                          : data.loadingRisk
+                      {risk && gitUsable && repo?.changedFilesKnown
+                        ? `风险与提示 ${risk.risks.length} 项（阻断 ${blockerRisks} / 待处理 ${attentionRisks}${unknownRisks ? ` / 待核对 ${unknownRisks}` : ""}）`
+                          : riskLoading
                             ? "读取中…"
                             : "未完整读取"}
                       </span>
@@ -829,11 +931,11 @@ export default function OverviewPanel({
               </button>
             }
           >
-            {loadStatus === "loading" && !links.length ? (
-              <LoadingState density="inline" title="正在加载关联任务…" />
-            ) : loadStatus === "error" && !links.length ? (
+            {linksState === "error" ? (
               // 关联任务未知 ≠ 没有关联：失败时给原因，避免误导成空集合。
-              <D1Empty>关联任务读取失败{loadError ? `：${loadError}` : ""}</D1Empty>
+              <D1Empty>关联任务读取失败{linksErrorText ? `：${linksErrorText}` : ""}</D1Empty>
+            ) : !linksReady ? (
+              <LoadingState density="inline" title="正在加载关联任务…" />
             ) : links.length === 0 ? (
               <D1Empty
                 actions={
@@ -844,13 +946,13 @@ export default function OverviewPanel({
               >
                 还没有关联任务。关联后这里展示当前任务、交接包、Agent 轮次与人工验收结论。
               </D1Empty>
-            ) : data.errorHandoff ? (
+            ) : handoffError ? (
               <D1Empty>
-                接续记录读取失败：{data.errorHandoff}（任务「{links[0]?.title}」）
+                接续记录读取失败：{handoffError}（任务「{links[0]?.title}」）
               </D1Empty>
-            ) : data.loadingHandoff && !data.handoff ? (
+            ) : handoffPending ? (
               <LoadingState density="inline" title="正在读取接续记录…" />
-            ) : data.handoff ? (
+            ) : handoff ? (
               <div className="d1-table" role="table" aria-label="Agent 接续摘要">
                 <div className="d1-table-head" role="row" style={{ "--d1-cols": "minmax(0,1fr) 96px 96px 110px" } as CSSProperties}>
                   <span>关联任务</span>
@@ -859,15 +961,15 @@ export default function OverviewPanel({
                   <span>人工验收</span>
                 </div>
                 <div className="d1-table-row" role="row" style={{ "--d1-cols": "minmax(0,1fr) 96px 96px 110px" } as CSSProperties}>
-                  <span className="d1-cell" title={data.handoff.taskTitle ?? ""}>
-                    {data.handoff.taskTitle ?? links[0]?.title ?? "（任务已删除）"}
+                  <span className="d1-cell" title={handoff.taskTitle ?? ""}>
+                    {handoff.taskTitle ?? links[0]?.title ?? "（任务已删除）"}
                   </span>
                   <span className="d1-cell">
-                    <D1Chip tone="neutral" plain size="sm">{data.handoff.packs.length} 个</D1Chip>
+                    <D1Chip tone="neutral" plain size="sm">{handoff.packs.length} 个</D1Chip>
                   </span>
                   <span className="d1-cell">
                     <D1Chip tone="info" size="sm">
-                      {data.handoff.agentCandidates.filter((c) => c.runStatus === "completed").length} 已完成
+                      {handoff.agentCandidates.filter((c) => c.runStatus === "completed").length} 已完成
                     </D1Chip>
                   </span>
                   <span className="d1-cell">
@@ -902,7 +1004,7 @@ export default function OverviewPanel({
           >
             {data.errorTrace ? (
               <D1Empty>构建台账读取失败：{data.errorTrace}</D1Empty>
-            ) : data.loadingTrace && !data.trace ? (
+            ) : tracePending ? (
               <LoadingState density="inline" title="正在解析集成台账…" />
             ) : !data.trace?.ledgerAvailable ? (
               <D1Empty

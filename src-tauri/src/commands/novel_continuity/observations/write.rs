@@ -51,8 +51,9 @@ pub(in super::super) fn record_check_observations(
         .filter(|row| {
             row.scope_valid && data.target_exists(&row.target_type, &row.target_id)
                 && rules.iter().any(|rule| rule.covers_evidence(&row.rule_id, row.rule_version, !matched.contains(&row.fingerprint)))
-                && scope_matches(&run.scope_kind, run.scope_id.as_deref(),
-                    row.scope_chapter_id.as_deref(), row.scope_scene_id.as_deref())
+                && rule_scope_matches(data,&run.scope_kind,run.scope_id.as_deref(),&row.rule_id,&row.target_id,
+                    row.scope_chapter_id.as_deref(),row.scope_scene_id.as_deref(),
+                    row.evidence.iter().filter(|e| e.ref_type=="timeline_event").map(|e|e.ref_id.as_str()))
                 // 未出现在 AI 导入载荷中的 Finding 不代表已经检查过。
                 && (coverage != "ai_suggestion" || matched.contains(&row.fingerprint))
         })

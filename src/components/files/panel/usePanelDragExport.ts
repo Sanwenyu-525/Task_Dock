@@ -6,7 +6,7 @@ import { useCallback, useEffect} from "react";
 import { useLocale } from "../../../hooks/useLocale";
 import { errorMessage } from "../../../lib/errors";
 import { startOperation } from "../../../lib/diagnostics";
-import { showDeleteJobOutcome } from "../fsOpFeedback";
+import { showDeleteJobOutcome, showFileJobReceiptIssue, type FileJobReceiptPhase } from "../fsOpFeedback";
 import {
   fsDragOut,
   fsDeleteJobStart,
@@ -47,12 +47,24 @@ export function usePanelDragExport(deps: PanelDragExportDeps) {
           component: "文件工作区",
           metadata: { count: unique.length, permanent: false, via: "trash-drop" },
         });
+        let phase: FileJobReceiptPhase = "before";
+        const affectedDirs = [...new Set(unique.map((path) => parentOf(path) ?? "").filter(Boolean))];
+        const refreshAffected = () => invalidateDirs(affectedDirs);
         try {
           op.stage("job");
+          phase = "start";
           const job = await fsDeleteJobStart(unique, false, op.id);
+          phase = "finish";
           registerFileJob(job);
           const { job: final, report } = await finishFileJob(job.id);
-          invalidateDirs([...new Set(unique.map((path) => parentOf(path)).filter(Boolean))] as string[]);
+          phase = "settled";
+          if (!final) {
+            showFileJobReceiptIssue({ phase: "finish", refresh: refreshAffected, t, showToast });
+            op.fail({ code: "FS_OP_JOB_UNCONFIRMED", message: t("fw.queue.outcomeUnconfirmed") },
+              { stage: "job", severity: "WARN" });
+            return;
+          }
+          refreshAffected();
           const { outcome, succeeded } = showDeleteJobOutcome({
             effect: "deleteRecycle",
             job: final,
@@ -74,7 +86,7 @@ export function usePanelDragExport(deps: PanelDragExportDeps) {
             );
           }
         } catch (e) {
-          showToast(errorMessage(e),{ kind: "error" });
+          showFileJobReceiptIssue({ phase, cause: e, refresh: refreshAffected, t, showToast });
           op.fail(e,{ stage: "job", severity: "ERROR" });
         }
       })();

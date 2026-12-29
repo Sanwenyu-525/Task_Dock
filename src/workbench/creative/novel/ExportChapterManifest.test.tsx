@@ -57,3 +57,14 @@ it("跨页检索不重排，裸数字与精确稿内位置可区分，切换导�
   view.rerender(<ExportChapterManifest key="new" chapters={chapters.slice(0, 3)} />);
   expect(ids()).toEqual(["c0", "c1", "c2"]);
 });
+
+it("同批次目录重新读取后长度缩短，已有检索可清除而非隐藏成无结果清单",()=>{
+  const view=render(<ExportChapterManifest chapters={chapters}/>);
+  search("回声");
+  expect(ids()).toEqual(["c201"]);
+  view.rerender(<ExportChapterManifest chapters={chapters.slice(0,3)}/>);
+  expect(screen.getByText("没有匹配的章节")).toBeTruthy();
+  click("清除交付清单搜索");
+  expect(ids()).toEqual(["c0","c1","c2"]);
+  expect(screen.queryByLabelText("搜索交付清单")).toBeNull();
+});

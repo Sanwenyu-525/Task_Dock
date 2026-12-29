@@ -12,6 +12,7 @@ import type { ReviewWorkflowActionResult } from "./reviewWorkflowIpc";
 type Options = {
   projectId: string; archived: boolean; onNotice: CreativeModuleProps["onNotice"];
   data: ReturnType<typeof useReviewData>;
+  refreshing?: boolean;
   roundDraft: NovelReviewRoundDraft; issueDraft: NovelReviewIssueDraft;
   roundBase: NovelReviewRound | null; issueBase: NovelReviewIssue | null;
   roundDeleteTarget: ReviewDeletionConfirmation | null; issueDeleteTarget: ReviewDeletionConfirmation | null;
@@ -29,9 +30,14 @@ export function useReviewActions(o: Options) {
   const setWorkflowActivity = useCallback((value: boolean) => { workflowActivity.current = value; setWorkflowBusy(value); }, []);
   const [actionError, setActionError] = useState<string | null>(null);
   const session = useNovelWriteSession(o.projectId, o.archived);
+  // Old snapshots remain visible after a read failure, but never authorize
+  // writes. Use the latest read availability even for an older event callback.
+  const readUnavailable = useRef(true);
+  readUnavailable.current = o.archived || o.data.loading || !!o.data.loadError || !o.data.snapshot || !!o.refreshing;
+  const canWrite = () => o.data.current() && !readUnavailable.current;
   useEffect(() => { setBusy(false); setWorkflowActivity(false); setActionError(null); }, [o.projectId, o.data.epoch, setWorkflowActivity]);
   async function write(action: () => Promise<void>) {
-    if (!o.data.current() || o.data.loading || workflowActivity.current) return;
+    if (!canWrite() || workflowActivity.current) return;
     const ticket = session.begin(); if (!ticket) return;
     setBusy(true); setActionError(null);
     try { await action(); }
@@ -48,7 +54,7 @@ export function useReviewActions(o: Options) {
     if (!o.data.snapshot?.issues.some(row => row.id === id)) throw new Error("审校问题已删除，草稿已保留，请复制内容后取消编辑");
   }
   async function saveRound() {
-    if (!o.data.current()) return;
+    if (!canWrite()) return;
     const errors = validateRoundDraft(o.roundDraft); o.setRoundErrors(errors);
     if (hasErrors(errors)) return;
     await write(async () => {
@@ -61,7 +67,7 @@ export function useReviewActions(o: Options) {
     });
   }
   async function saveIssue() {
-    if (!o.data.current()) return;
+    if (!canWrite()) return;
     const errors = validateIssueDraft(o.issueDraft, { statusChanged: Boolean(o.issueBase && o.issueBase.status !== o.issueDraft.status) });
     o.setIssueErrors(errors); if (hasErrors(errors)) return;
     await write(async () => {

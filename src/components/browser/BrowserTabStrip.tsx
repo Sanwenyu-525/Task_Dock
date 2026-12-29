@@ -6,8 +6,8 @@ import {
   useEffect,
   useRef,
   useState,
-  type DragEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Plus, Volume2, VolumeX, X } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
@@ -25,6 +25,58 @@ import BrowserTabIcon from "./BrowserTabIcon";
 type TabMenuState =
   | { kind: "tab"; tabId: string; x: number; y: number }
   | { kind: "group"; groupId: string; x: number; y: number };
+
+/**
+ * 标签拖拽采用指针手势（pointerdown → 越过阈值算拖拽 → pointerup 提交），不用 HTML5 DnD：
+ * Windows WebView2 的原生 OLE 拖拽会吃掉 dragstart 之后的指针时序、dataTransfer 不稳定
+ * （见 docs/DRAG_INPUT.md §15.1），真机上表现为标签按住拖不动。
+ *
+ * 手感采用原型 B 方案「弹簧磁吸」：浮影以阻尼插值追随指针，原位留下占位槽；指针越过
+ * 邻位中线即实时换位（邻位弹簧让位），松手后浮影回弹落位；Esc / 指针取消 / 窗口失焦
+ * 回退到拖拽起始顺序。
+ */
+const TAB_DRAG_THRESHOLD = 5;
+/** 拖拽松手后补发的 click 抑制窗口（ms）。 */
+const TAB_DRAG_CLICK_SUPPRESS_MS = 200;
+
+/** B 方案「弹簧磁吸」手感参数（对齐原型 prototypes/browser-tab-drag/index.html 的 spring 配置）。 */
+const SPRING = {
+  /** 浮影每帧追随指针的插值系数（随帧时长归一化）；<1 形成轻微延迟磁吸感。 */
+  lerp: 0.34,
+  /** 最大倾斜角（度），按横向速度限速。 */
+  tiltMax: 2.2,
+  /** 浮影相对原标签的缩放。 */
+  ghostScale: 1.045,
+  /** 落位吸附动画时长（ms）与过冲缓动。 */
+  settleMs: 260,
+  settleEase: "cubic-bezier(0.34, 1.56, 0.64, 1)",
+  /** 邻位换位 FLIP 动画时长（ms）与弹簧缓动（轻微过冲）。 */
+  flipMs: 420,
+  flipEase: "cubic-bezier(0.34, 1.56, 0.64, 1)",
+} as const;
+
+interface TabDragSession {
+  pointerId: number;
+  sourceId: string;
+  startX: number;
+  startY: number;
+  active: boolean;
+  /** 拖拽起始在扁平标签数组中的下标，取消拖拽时回退到此位置。 */
+  originIndex: number;
+  offsetX: number;
+  offsetY: number;
+  w: number;
+  h: number;
+  gx: number;
+  gy: number;
+  tilt: number;
+  vx: number;
+  lastPointerX: number;
+  lastPointerY: number;
+  lastT: number;
+  ghost: HTMLElement | null;
+  rafId: number;
+}
 
 const TAB_GROUP_COLOR_LABEL_KEYS = {
   grey: "browser.tabGroupColorGrey",
@@ -114,9 +166,26 @@ export default function BrowserTabStrip() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [landingId, setLandingId] = useState<string | null>(null);
+  const sessionRef = useRef<TabDragSession | null>(null);
+  const tabDragCleanupRef = useRef<(() => void) | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const landingClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [menu, setMenu] = useState<TabMenuState | null>(null);
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
+
+  // 卸载时移除可能还在监听的拖拽会话（正常情况下 pointerup/Esc 已清理）。
+  useEffect(
+    () => () => {
+      tabDragCleanupRef.current?.();
+      tabDragCleanupRef.current = null;
+      if (landingClearTimerRef.current) clearTimeout(landingClearTimerRef.current);
+      document.body.classList.remove("browser-tab-dragging", "is-tabbing");
+      sessionRef.current?.ghost?.remove();
+      sessionRef.current = null;
+    },
+    [],
+  );
 
   // 标签较多产生横向滚动时，保证活动标签（或折叠态活动组头）始终滚入可见区域。
   useEffect(() => {
@@ -183,36 +252,298 @@ export default function BrowserTabStrip() {
     };
   };
 
-  const onTabDragStart = (event: DragEvent<HTMLDivElement>, tabId: string) => {
-    setMenu(null);
-    setDraggingId(tabId);
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("text/plain", tabId);
-    }
-  };
+  const clampDrag = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
-  const onTabDragOver = (event: DragEvent<HTMLDivElement>, tabId: string) => {
-    if (!draggingId || draggingId === tabId) return;
-    // v24 拖拽只在同组内或散标签之间生效，跨组/跨边界不显示落点。
-    const source = tabs.find((tab) => tab.id === draggingId);
-    const target = tabs.find((tab) => tab.id === tabId);
-    if (!source || !target || source.groupId !== target.groupId) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    if (dropTargetId !== tabId) setDropTargetId(tabId);
-  };
+  const queryTabEls = (): HTMLElement[] =>
+    Array.from(scrollRef.current?.querySelectorAll<HTMLElement>("[data-browser-tab-id]") ?? []);
 
-  const onTabDrop = (event: DragEvent<HTMLDivElement>, tabId: string) => {
-    event.preventDefault();
-    const sourceId = draggingId || event.dataTransfer?.getData("text/plain") || "";
-    const source = tabs.find((tab) => tab.id === sourceId);
-    const target = tabs.find((tab) => tab.id === tabId);
-    if (source && target && source.id !== target.id && source.groupId === target.groupId) {
-      useBrowserStore.getState().moveTab(source.id, target.id);
-    }
+  const tabElementById = (id: string): HTMLElement | null =>
+    scrollRef.current?.querySelector<HTMLElement>(`[data-browser-tab-id="${CSS.escape(id)}"]`) ?? null;
+
+  const resetTabDrag = () => {
+    tabDragCleanupRef.current?.();
+    tabDragCleanupRef.current = null;
+    const session = sessionRef.current;
+    if (session?.rafId) cancelAnimationFrame(session.rafId);
+    session?.ghost?.remove();
+    sessionRef.current = null;
     setDraggingId(null);
-    setDropTargetId(null);
+    document.body.classList.remove("browser-tab-dragging", "is-tabbing");
+  };
+
+  const renderGhost = (d: TabDragSession) => {
+    if (!d.ghost) return;
+    d.ghost.style.transform =
+      `translate3d(${d.gx.toFixed(2)}px, ${d.gy.toFixed(2)}px, 0) ` +
+      `rotate(${d.tilt.toFixed(2)}deg) scale(${SPRING.ghostScale})`;
+  };
+
+  /** 换位前快照各标签矩形；换位后按首末位置差做弹簧 FLIP 让位动画。 */
+  const snapshotTabRects = (): Map<Element, DOMRect> => {
+    const map = new Map<Element, DOMRect>();
+    for (const el of queryTabEls()) map.set(el, el.getBoundingClientRect());
+    return map;
+  };
+
+  const flipFrom = (firstMap: Map<Element, DOMRect>) => {
+    requestAnimationFrame(() => {
+      for (const el of queryTabEls()) {
+        const first = firstMap.get(el);
+        if (!first) continue;
+        const last = el.getBoundingClientRect();
+        const dx = first.left - last.left;
+        if (Math.abs(dx) > 0.5 && typeof el.animate === "function") {
+          el.animate(
+            [{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }],
+            { duration: SPRING.flipMs, easing: SPRING.flipEase },
+          );
+        }
+      }
+    });
+  };
+
+  /** 浮影中线越过邻位中线即实时换位；仅同组内 / 散标签之间生效（与 moveTab 同一最小边界）。 */
+  const maybeReorder = (d: TabDragSession) => {
+    const els = queryTabEls();
+    const from = els.findIndex((el) => el.dataset.browserTabId === d.sourceId);
+    if (from < 0) return;
+    const center = d.gx + d.w / 2;
+    const tryMove = (neighborEl: HTMLElement, neighborIndex: number) => {
+      const neighborId = neighborEl.dataset.browserTabId;
+      if (!neighborId) return;
+      const live = useBrowserStore.getState();
+      const source = live.tabs.find((tab) => tab.id === d.sourceId);
+      const target = live.tabs.find((tab) => tab.id === neighborId);
+      if (!source || !target || (source.groupId ?? null) !== (target.groupId ?? null)) return;
+      const firstMap = snapshotTabRects();
+      live.moveTabAtIndex(d.sourceId, neighborIndex);
+      flipFrom(firstMap);
+    };
+    if (from > 0) {
+      const prev = els[from - 1]!;
+      const rect = prev.getBoundingClientRect();
+      if (center < rect.left + rect.width / 2) {
+        tryMove(prev, from - 1);
+        return;
+      }
+    }
+    if (from < els.length - 1) {
+      const next = els[from + 1]!;
+      const rect = next.getBoundingClientRect();
+      if (center > rect.left + rect.width / 2) tryMove(next, from + 1);
+    }
+  };
+
+  const tick = (now: number) => {
+    const d = sessionRef.current;
+    if (!d || !d.active) return;
+    const targetX = d.lastPointerX - d.offsetX;
+    const targetY = d.lastPointerY - d.offsetY;
+    const dt = clampDrag(now - (d.lastT || now), 8, 48);
+    d.lastT = now;
+    const prevX = d.gx;
+    const k = 1 - Math.pow(1 - SPRING.lerp, dt / 16.67);
+    d.gx += (targetX - d.gx) * k;
+    d.gy += (targetY - d.gy) * k;
+    const frameDx = d.gx - prevX;
+    d.vx = d.vx * 0.72 + frameDx * 0.28;
+    const tiltTarget = clampDrag(d.vx * 0.38, -SPRING.tiltMax, SPRING.tiltMax);
+    d.tilt += (tiltTarget - d.tilt) * 0.2;
+    renderGhost(d);
+    maybeReorder(d);
+    d.rafId = requestAnimationFrame(tick);
+  };
+
+  const beginDrag = (event: { clientX: number; clientY: number }, session: TabDragSession) => {
+    const sourceEl = tabElementById(session.sourceId);
+    if (!sourceEl) return;
+    const rect = sourceEl.getBoundingClientRect();
+    const live = useBrowserStore.getState();
+    session.active = true;
+    session.originIndex = live.tabs.findIndex((tab) => tab.id === session.sourceId);
+    if (!session.w || !session.h) {
+      session.offsetX = event.clientX - rect.left;
+      session.offsetY = event.clientY - rect.top;
+      session.w = rect.width;
+      session.h = rect.height;
+    }
+    session.gx = rect.left;
+    session.gy = rect.top;
+    session.lastPointerX = event.clientX;
+    session.lastPointerY = event.clientY;
+    session.lastT = performance.now();
+    setMenu(null);
+    setDraggingId(session.sourceId);
+    document.body.classList.add("browser-tab-dragging", "is-tabbing");
+
+    const ghost = sourceEl.cloneNode(true) as HTMLElement;
+    ghost.classList.add("drag-ghost");
+    ghost.removeAttribute("role");
+    ghost.removeAttribute("aria-selected");
+    ghost.removeAttribute("tabindex");
+    ghost.removeAttribute("title");
+    ghost.removeAttribute("data-browser-tab-id");
+    ghost.setAttribute("aria-hidden", "true");
+    const ghostClose = ghost.querySelector<HTMLElement>(".browser-tab-close");
+    if (ghostClose) {
+      ghostClose.setAttribute("tabindex", "-1");
+      ghostClose.removeAttribute("aria-label");
+      ghostClose.removeAttribute("title");
+    }
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.height = `${rect.height}px`;
+    document.body.appendChild(ghost);
+    session.ghost = ghost;
+    renderGhost(session);
+    session.rafId = requestAnimationFrame(tick);
+  };
+
+  const finishDrag = (session: TabDragSession) => {
+    if (session.rafId) cancelAnimationFrame(session.rafId);
+    const wasActive = session.active;
+    const ghost = session.ghost;
+    const sourceEl = tabElementById(session.sourceId);
+    tabDragCleanupRef.current?.();
+    tabDragCleanupRef.current = null;
+    sessionRef.current = null;
+    document.body.classList.remove("browser-tab-dragging", "is-tabbing");
+    setDraggingId(null);
+    if (!wasActive) return;
+    // 拖拽结束（含落回原位/取消）后窗口补发的 click 不能当成标签切换。
+    suppressClickUntilRef.current = Date.now() + TAB_DRAG_CLICK_SUPPRESS_MS;
+    if (!ghost || !sourceEl) {
+      ghost?.remove();
+      return;
+    }
+    const slot = sourceEl.getBoundingClientRect();
+    const fromTransform =
+      ghost.style.transform ||
+      `translate3d(${session.gx.toFixed(2)}px, ${session.gy.toFixed(2)}px, 0) ` +
+        `rotate(${session.tilt.toFixed(2)}deg) scale(${SPRING.ghostScale})`;
+    const toTransform = `translate3d(${slot.left}px, ${slot.top}px, 0) rotate(0deg) scale(1)`;
+    const settle =
+      typeof ghost.animate === "function"
+        ? ghost.animate(
+            [{ transform: fromTransform }, { transform: toTransform }],
+            { duration: SPRING.settleMs, easing: SPRING.settleEase, fill: "forwards" },
+          )
+        : null;
+    const land = () => {
+      ghost.remove();
+      setLandingId(session.sourceId);
+      if (landingClearTimerRef.current) clearTimeout(landingClearTimerRef.current);
+      landingClearTimerRef.current = setTimeout(() => setLandingId(null), 520);
+    };
+    if (settle) settle.onfinish = land;
+    else land();
+  };
+
+  const cancelDrag = (session: TabDragSession) => {
+    if (session.rafId) cancelAnimationFrame(session.rafId);
+    const wasActive = session.active;
+    session.ghost?.remove();
+    session.ghost = null;
+    tabDragCleanupRef.current?.();
+    tabDragCleanupRef.current = null;
+    sessionRef.current = null;
+    document.body.classList.remove("browser-tab-dragging", "is-tabbing");
+    setDraggingId(null);
+    if (!wasActive) return;
+    suppressClickUntilRef.current = Date.now() + TAB_DRAG_CLICK_SUPPRESS_MS;
+    const live = useBrowserStore.getState();
+    const current = live.tabs.findIndex((tab) => tab.id === session.sourceId);
+    if (current >= 0 && current !== session.originIndex) {
+      live.moveTabAtIndex(session.sourceId, session.originIndex);
+    }
+  };
+
+  const onTabPointerDown = (event: ReactPointerEvent<HTMLDivElement>, tabId: string) => {
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    const target = event.target as HTMLElement | null;
+    // 关闭/静音按钮保留自己的点击语义，不进入拖拽手势。
+    if (target?.closest(".browser-tab-close, .browser-tab-audio")) return;
+    resetTabDrag();
+    const captureTarget = event.currentTarget;
+    const session: TabDragSession = {
+      pointerId: event.pointerId,
+      sourceId: tabId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+      originIndex: -1,
+      offsetX: 0,
+      offsetY: 0,
+      w: 0,
+      h: 0,
+      gx: 0,
+      gy: 0,
+      tilt: 0,
+      vx: 0,
+      lastPointerX: event.clientX,
+      lastPointerY: event.clientY,
+      lastT: 0,
+      ghost: null,
+      rafId: 0,
+    };
+    sessionRef.current = session;
+    // 偏移量在按下瞬间确定（指针相对槽位的抓取点），阈值触发拖拽时不再用当前指针重算。
+    const downSourceEl = tabElementById(tabId);
+    if (downSourceEl) {
+      const downRect = downSourceEl.getBoundingClientRect();
+      session.offsetX = session.startX - downRect.left;
+      session.offsetY = session.startY - downRect.top;
+      session.w = downRect.width;
+      session.h = downRect.height;
+    }
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== session.pointerId) return;
+      if (!session.active) {
+        const dx = moveEvent.clientX - session.startX;
+        const dy = moveEvent.clientY - session.startY;
+        if (Math.hypot(dx, dy) < TAB_DRAG_THRESHOLD) return;
+        beginDrag(moveEvent, session);
+        try {
+          captureTarget.setPointerCapture?.(session.pointerId);
+        } catch {
+          // 旧内核 / 测试环境：窗口级监听已足够收尾
+        }
+      } else {
+        session.lastPointerX = moveEvent.clientX;
+        session.lastPointerY = moveEvent.clientY;
+      }
+    };
+    const onUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== session.pointerId) return;
+      finishDrag(session);
+    };
+    const onCancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId !== session.pointerId) return;
+      cancelDrag(session);
+    };
+    const onKey = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key !== "Escape" || !session.active) return;
+      keyEvent.preventDefault();
+      keyEvent.stopPropagation();
+      cancelDrag(session);
+    };
+    const onBlur = () => cancelDrag(session);
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onCancel, true);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("blur", onBlur);
+    tabDragCleanupRef.current = () => {
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onCancel, true);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", onBlur);
+      try {
+        captureTarget.releasePointerCapture?.(session.pointerId);
+      } catch {
+        // 捕获已释放 / 节点已卸载：忽略
+      }
+    };
   };
 
   const openTabMenu = (event: ReactMouseEvent, tabId: string) => {
@@ -244,23 +575,18 @@ export default function BrowserTabStrip() {
         role="tab"
         aria-selected={active}
         tabIndex={active ? 0 : -1}
-        draggable
+        data-browser-tab-id={tab.id}
         className={`browser-tab${active ? " is-active" : ""}${
-          draggingId === tab.id ? " is-dragging" : ""
-        }${dropTargetId === tab.id ? " is-drop-target" : ""}`}
+          draggingId === tab.id ? " is-placeholder" : ""
+        }${landingId === tab.id ? " is-landing" : ""}`}
         title={tab.url ?? title}
-        onClick={() => useBrowserStore.getState().activateTab(tab.id)}
+        onClick={() => {
+          // 指针拖拽松手后补发的 click 不算切换标签。
+          if (Date.now() < suppressClickUntilRef.current) return;
+          useBrowserStore.getState().activateTab(tab.id);
+        }}
         onContextMenu={(event) => openTabMenu(event, tab.id)}
-        onDragStart={(event) => onTabDragStart(event, tab.id)}
-        onDragOver={(event) => onTabDragOver(event, tab.id)}
-        onDragLeave={() => {
-          if (dropTargetId === tab.id) setDropTargetId(null);
-        }}
-        onDrop={(event) => onTabDrop(event, tab.id)}
-        onDragEnd={() => {
-          setDraggingId(null);
-          setDropTargetId(null);
-        }}
+        onPointerDown={(event) => onTabPointerDown(event, tab.id)}
         onAuxClick={(event) => {
           if (event.button === 1) {
             event.preventDefault();

@@ -396,3 +396,56 @@ fn journal_with_in_tree_paths_is_accepted() {
     assert!(validate_journal_paths(&root, &journal).is_ok());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn restore_physical_guard_checks_existing_and_missing_paths() {
+    let root = guard_root("physical");
+    let managed = root.join("clipboard");
+    std::fs::create_dir_all(&managed).unwrap();
+    let file = managed.join("ordinary.txt");
+    std::fs::write(&file, b"ordinary").unwrap();
+    assert!(ensure_within(&root, &file, &managed, "test").is_ok());
+    assert!(ensure_within(&root, &managed.join("missing").join("leaf.txt"), &managed, "test").is_ok());
+    assert!(ensure_within(&root, &managed.join("..").join("clipboard").join("ordinary.txt"), &managed, "test").is_err());
+    assert!(ensure_within(&root, Path::new("relative.txt"), &managed, "test").is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), b"ordinary");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn restore_physical_guard_checks_leaf_and_operation_parent() {
+    let root = guard_root("physical-pair");
+    let trusted = root.join("clipboard");
+    let elsewhere = root.join("unrelated");
+    std::fs::create_dir_all(&trusted).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let target = trusted.join("item.txt");
+    let accepted = physical_pair_within(&target, &trusted, |p| Ok(p.to_path_buf())).unwrap();
+    assert!(accepted);
+    // Deterministic resolver fixture. No system links, permissions or external files are used.
+    let parent_mismatch = physical_pair_within(&target, &trusted, |p| {
+        Ok(if p == target { target.clone() } else { elsewhere.clone() })
+    }).unwrap();
+    assert!(!parent_mismatch);
+    let leaf_mismatch = physical_pair_within(&target, &trusted, |p| {
+        Ok(if p == target { elsewhere.join("item.txt") } else { trusted.clone() })
+    }).unwrap();
+    assert!(!leaf_mismatch);
+    let prefix_mismatch = physical_pair_within(&target, &trusted, |p| {
+        let sibling = root.join("clipboard-other");
+        Ok(if p == target { sibling.join("item.txt") } else { sibling })
+    }).unwrap();
+    assert!(!prefix_mismatch);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn restore_managed_paths_reject_wrong_file_types() {
+    let root = guard_root("managed-types");
+    let clipboard = root.join("clipboard");
+    std::fs::write(&clipboard, b"keep").unwrap();
+    assert!(ensure_managed_directory(&root, &clipboard).is_err());
+    assert!(ensure_managed_file(&root, &root.join("restore")).is_err());
+    assert_eq!(std::fs::read(&clipboard).unwrap(), b"keep");
+    let _ = std::fs::remove_dir_all(&root);
+}

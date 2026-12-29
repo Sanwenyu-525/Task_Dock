@@ -8,7 +8,7 @@
 //! - 换日期保留时分、改时间保留日期；清除映射为空串并触发 onClear。
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import DateTimeDualPicker from "./DateTimeDualPicker";
@@ -268,5 +268,65 @@ describe("DateTimeCapsulePicker（极简胶囊）", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "现在" }));
     expect(onChange.mock.calls.at(-1)?.[0]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  });
+
+  it("键盘 Enter 展开后焦点进入当前选中日，方向键与 Enter 可选日", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<CapsuleHarness onChange={onChange} />);
+    await user.tab();
+    const trigger = screen.getByRole("button", { name: "截止时间" });
+    expect(document.activeElement).toBe(trigger);
+
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("2026-10-30"),
+    );
+
+    fireEvent.keyDown(document.activeElement!.closest("tbody")!, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("2026-10-31"),
+    );
+    fireEvent.keyDown(document.activeElement!.closest("tbody")!, { key: "Enter" });
+    expect(onChange).toHaveBeenLastCalledWith("2026-10-31T18:30");
+  });
+
+  it("PageDown / PageUp 翻月后焦点留在同一天，后续方向键仍可用", async () => {
+    const user = userEvent.setup();
+    render(<CapsuleHarness />);
+    await user.click(screen.getByRole("button", { name: "截止时间" }));
+    const dialog = screen.getByRole("dialog", { name: "截止时间" });
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("2026-10-30"),
+    );
+
+    fireEvent.keyDown(document.activeElement!.closest("tbody")!, { key: "PageDown" });
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("2026-11-30"),
+    );
+    expect(within(dialog).getByText("2026 年 11 月")).toBeTruthy();
+
+    fireEvent.keyDown(document.activeElement!.closest("tbody")!, { key: "PageUp" });
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("2026-10-30"),
+    );
+    fireEvent.keyDown(document.activeElement!.closest("tbody")!, { key: "ArrowLeft" });
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("2026-10-29"),
+    );
+  });
+
+  it("月末 PageDown 按目标月天数钳制（1 月 31 日 → 2 月 28 日）", async () => {
+    const user = userEvent.setup();
+    render(<CapsuleHarness initial="2026-01-31T18:30" />);
+    await user.click(screen.getByRole("button", { name: "截止时间" }));
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("2026-01-31"),
+    );
+
+    fireEvent.keyDown(document.activeElement!.closest("tbody")!, { key: "PageDown" });
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("2026-02-28"),
+    );
   });
 });

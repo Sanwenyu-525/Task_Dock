@@ -1,7 +1,6 @@
 /*! 正文阅读区、Markdown 渲染与窄内容区（原 notes.css 430–545 行，按域拆分） */
 /* 正文阅读区：限宽 760px 提升长文可读性；工具栏与正文同宽居中，
    标题/属性区仍占满编辑器宽度。窄内容区自动收窄，不产生横向滚动。 */
-.notes-body-toolbar,
 .notes-body {
   width: 100%;
   max-width: 760px;
@@ -17,17 +16,14 @@
   overflow-y: auto;
 }
 
-.notes-body-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  flex: none;
-  padding-bottom: var(--space-1);
-}
-
 .notes-body-mode .seg-btn {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+.notes-body-mode .seg-btn.active {
+  color: var(--accent);
 }
 
 .notes-markdown {
@@ -72,8 +68,7 @@
 
 .notes-content-input:focus-visible {
   border-color: var(--accent);
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  outline: none;
 }
 
 .notes-content-input::placeholder {
@@ -98,11 +93,6 @@
     max-height: none;
   }
 
-  .notes-link-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
   .notes-body,
   .notes-content-input {
     min-height: 120px;
@@ -112,5 +102,9 @@
 @media (prefers-reduced-motion: reduce) {
   .notes-item {
     transition: none;
+  }
+
+  .notes-skel {
+    animation: none;
   }
 }

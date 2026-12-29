@@ -112,7 +112,10 @@ fn query_triple(
 }
 
 mod query;
-pub(crate) use query::{compute_impact_in_conn, ImpactTarget};
+pub(crate) use query::{
+    compute_impact_in_conn, ensure_no_pending_project_recovery_in_conn,
+    ensure_no_pending_recovery_in_conn, ImpactTarget,
+};
 use query::{compute_impact, read_structure_deletion_impact};
 
 // ── 命令层实现 ────────────────────────────────────────────────────────

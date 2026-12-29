@@ -6,7 +6,7 @@
 //! 真正的 TLS 帧流与 MediaProjection 只在真机 + 桌面端联调中验证；
 //! 这里锁住「UI 只反映后端状态、不伪造投屏中」这条契约。
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,11 +14,13 @@ import type {
   MobileCastFrameEvent,
   MobileCastStateEvent,
   MobileCastStatus,
+  MobileControlSnapshot,
 } from "../../lib/contracts/models";
 
 const handlers = vi.hoisted(() => ({
   frame: null as ((event: { payload: MobileCastFrameEvent }) => void) | null,
   state: null as ((event: { payload: MobileCastStateEvent }) => void) | null,
+  control: null as ((event: { payload: MobileControlSnapshot }) => void) | null,
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -28,6 +30,9 @@ vi.mock("@tauri-apps/api/event", () => ({
     }
     if (name === "mobile-cast-state") {
       handlers.state = handler as (event: { payload: MobileCastStateEvent }) => void;
+    }
+    if (name === "mobile-control-state") {
+      handlers.control = handler as (event: { payload: MobileControlSnapshot }) => void;
     }
     return () => {};
   }),
@@ -39,14 +44,53 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
     ...actual,
     mobileCastStatus: vi.fn(),
     mobileCastStop: vi.fn(async () => true),
+    mobileControlStatus: vi.fn(),
+    mobileControlSend: vi.fn(async () => ({ seq: 1 })),
+    mobileControlStop: vi.fn(async () => true),
   };
 });
 
 import MobileCastSection from "./MobileCastSection";
-import { mobileCastStatus, mobileCastStop } from "../../lib/bridge";
+import {
+  mobileCastStatus,
+  mobileCastStop,
+  mobileControlSend,
+  mobileControlStatus,
+  mobileControlStop,
+} from "../../lib/bridge";
 
 const statusMock = vi.mocked(mobileCastStatus);
 const stopMock = vi.mocked(mobileCastStop);
+const controlStatusMock = vi.mocked(mobileControlStatus);
+const controlSendMock = vi.mocked(mobileControlSend);
+const controlStopMock = vi.mocked(mobileControlStop);
+
+const IDLE_CONTROL: MobileControlSnapshot = {
+  phase: "idle",
+  session_id: null,
+  device_id: null,
+  device_name: null,
+  scopes: [],
+  identity_fingerprint: null,
+  started_at: null,
+  inputs_sent: 0,
+  error: null,
+};
+
+const PENDING_CONTROL: MobileControlSnapshot = {
+  ...IDLE_CONTROL,
+  phase: "waiting_auth",
+  session_id: "ctrl-1",
+  device_id: "d1",
+  device_name: "沈文源的手机",
+  scopes: ["SCREEN_VIEW", "INPUT_TOUCH"],
+};
+
+const ACTIVE_CONTROL: MobileControlSnapshot = {
+  ...PENDING_CONTROL,
+  phase: "active",
+  inputs_sent: 0,
+};
 
 const IDLE: MobileCastStatus = {
   enabled: true,
@@ -72,6 +116,11 @@ const LIVE: MobileCastStatus = {
   },
 };
 
+const LIVE_CONTROL_CAST: MobileCastStatus = {
+  ...LIVE,
+  session: { ...LIVE.session!, mode: "control", control_scopes: ["SCREEN_VIEW", "INPUT_TOUCH"] },
+};
+
 function frameEvent(overrides: Partial<MobileCastFrameEvent> = {}): MobileCastFrameEvent {
   return {
     session: "s1",
@@ -90,8 +139,12 @@ function frameEvent(overrides: Partial<MobileCastFrameEvent> = {}): MobileCastFr
 beforeEach(() => {
   handlers.frame = null;
   handlers.state = null;
+  handlers.control = null;
   statusMock.mockReset();
   stopMock.mockClear();
+  controlStatusMock.mockReset().mockResolvedValue(IDLE_CONTROL);
+  controlSendMock.mockClear();
+  controlStopMock.mockClear().mockResolvedValue(true);
 });
 
 afterEach(() => {
@@ -153,5 +206,116 @@ describe("MobileCastSection", () => {
 
     expect(screen.queryByAltText("手机投屏")).toBeNull();
     expect(screen.getByText(/手机端连接已断开/)).toBeTruthy();
+  });
+
+  it("受控会话等待认证时：提示手机确认、禁用导航键，可断开待认证会话", async () => {
+    statusMock.mockResolvedValue(IDLE);
+    controlStatusMock.mockResolvedValue(PENDING_CONTROL);
+    const user = userEvent.setup();
+    render(<MobileCastSection />);
+
+    await waitFor(() => expect(screen.getAllByText("等待手机确认…").length).toBeGreaterThan(0));
+    expect(screen.getByText(/请在手机上完成锁屏密码验证并允许录屏/)).toBeTruthy();
+    expect(screen.getByText("查看屏幕 · 触摸输入")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "返回" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Home" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "最近任务" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "断开控制" }));
+    expect(controlStopMock).toHaveBeenCalledWith("ctrl-1");
+  });
+
+  it("受控激活时：画面挂载输入覆盖层，导航键与点击手势发给后端，断开走控制命令", async () => {
+    statusMock.mockResolvedValue(LIVE_CONTROL_CAST);
+    controlStatusMock.mockResolvedValue(ACTIVE_CONTROL);
+    const user = userEvent.setup();
+    render(<MobileCastSection />);
+
+    await waitFor(() => expect(handlers.frame).not.toBeNull());
+    await act(async () => {
+      handlers.frame?.({ payload: frameEvent() });
+    });
+
+    const overlay = await screen.findByTestId("mobile-control-overlay");
+    expect(screen.getAllByText("正在控制手机").length).toBeGreaterThanOrEqual(1);
+
+    // 点击「返回」导航键
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    expect(controlSendMock).toHaveBeenCalledWith({ t: "key", key: "BACK" });
+
+    // 覆盖层点击：200×400 画面中央 (100,200) → 归一化 (0.5, 0.5)
+    overlay.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 200, height: 400, right: 200, bottom: 400, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    fireEvent.pointerDown(overlay, { pointerId: 1, button: 0, pointerType: "mouse", clientX: 100, clientY: 200 });
+    fireEvent.pointerUp(overlay, { pointerId: 1, button: 0, pointerType: "mouse", clientX: 100, clientY: 200 });
+    await waitFor(() => expect(controlSendMock).toHaveBeenCalledWith({ t: "tap", x: 0.5, y: 0.5 }));
+
+    await user.click(screen.getByRole("button", { name: "断开控制" }));
+    expect(controlStopMock).toHaveBeenCalledWith("ctrl-1");
+  });
+
+  it("受控会话因锁屏结束后：撤掉输入覆盖层并显示可读原因", async () => {
+    statusMock.mockResolvedValue(LIVE_CONTROL_CAST);
+    controlStatusMock.mockResolvedValue(ACTIVE_CONTROL);
+    render(<MobileCastSection />);
+
+    await waitFor(() => expect(handlers.frame).not.toBeNull());
+    await act(async () => {
+      handlers.frame?.({ payload: frameEvent() });
+    });
+    expect(screen.getByTestId("mobile-control-overlay")).toBeTruthy();
+
+    await waitFor(() => expect(handlers.control).not.toBeNull());
+    await act(async () => {
+      handlers.control?.({
+        payload: { ...ACTIVE_CONTROL, phase: "ended", error: "device_locked" },
+      });
+    });
+
+    expect(screen.queryByTestId("mobile-control-overlay")).toBeNull();
+    expect(screen.getByText("手机已锁屏或息屏，远程控制已结束")).toBeTruthy();
+  });
+
+  it("完整页按帧刷新会话统计：帧数、平均帧率与累计流量不冻结在初始快照", async () => {
+    statusMock.mockResolvedValue(LIVE);
+    render(<MobileCastSection />);
+
+    await waitFor(() => expect(handlers.frame).not.toBeNull());
+    await act(async () => {
+      handlers.frame?.({ payload: frameEvent({ frames: 43, fps: 5.2, bytes: 2048 }) });
+    });
+
+    expect(screen.getByText("43")).toBeTruthy();
+    expect(screen.getByText("5.2 fps")).toBeTruthy();
+    expect(screen.getByText("502.0 KB")).toBeTruthy();
+  });
+
+  it("受控激活且画面长时间未变化时不提示画面冻结（静止不重复发帧是正常行为）", async () => {
+    statusMock.mockResolvedValue(LIVE_CONTROL_CAST);
+    controlStatusMock.mockResolvedValue(ACTIVE_CONTROL);
+    render(<MobileCastSection />);
+
+    await waitFor(() => expect(handlers.frame).not.toBeNull());
+    await act(async () => {
+      handlers.frame?.({ payload: frameEvent({ ts: Date.now() - 10_000 }) });
+    });
+
+    expect(await screen.findByTestId("mobile-control-overlay")).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/画面已.*秒没有更新/)).toBeNull();
+  });
+
+  it("只读投屏不挂输入覆盖层、不出现控制工具条", async () => {
+    statusMock.mockResolvedValue(LIVE);
+    render(<MobileCastSection />);
+
+    await waitFor(() => expect(handlers.frame).not.toBeNull());
+    await act(async () => {
+      handlers.frame?.({ payload: frameEvent() });
+    });
+
+    expect(screen.getByAltText("手机投屏")).toBeTruthy();
+    expect(screen.queryByTestId("mobile-control-overlay")).toBeNull();
+    expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
   });
 });

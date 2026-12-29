@@ -1589,8 +1589,21 @@ const shim = `
           truncated: false,
         };
       case "novel_chapter_get": {
-        const target = NOVEL_CHAPTERS.find((c) => c.id === args?.id) ?? NOVEL_CHAPTERS[0];
-        return { chapter: { ...target, content: NOVEL_BODY } };
+        const scoped = args?.activeProjectId != null;
+        const target = NOVEL_CHAPTERS.find((c) => c.id === args?.id);
+        if (scoped) {
+          // The preview mock must reproduce the scoped IPC contract, including
+          // checking membership; never manufacture a successful proof for a
+          // missing fixture or a chapter outside the simulated directory.
+          if (NOVEL_STATE === "empty" || NOVEL_STATE === "volume" ||
+              !target || target.projectId !== args.activeProjectId ||
+              (target.volumeId != null && !NOVEL_VOLUMES.some(v =>
+                v.id === target.volumeId && v.projectId === target.projectId))) {
+            throw new Error("当前作品目录中没有该章节，请刷新目录。");
+          }
+          return { chapter: { ...target, content: NOVEL_BODY }, activeProjectId: target.projectId };
+        }
+        return { chapter: { ...(target ?? NOVEL_CHAPTERS[0]), content: NOVEL_BODY } };
       }
       case "novel_chapter_save_content": {
         const target = NOVEL_CHAPTERS.find((c) => c.id === args?.id) ?? NOVEL_CHAPTERS[0];

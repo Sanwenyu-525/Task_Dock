@@ -76,6 +76,34 @@ export function CaptureScanScreen({ nav }: { nav: Nav }) {
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [editing, setEditing] = useState<repo.CaptureAsset | null>(null);
   const [mountError, setMountError] = useState<string | null>(null);
+  /** requestPermission 明确返回 canAskAgain=false 时本地兜底，不依赖 hook 状态刷新时序 */
+  const [permanentlyDenied, setPermanentlyDenied] = useState(false);
+
+  const askCamera = useCallback(async () => {
+    try {
+      const result = await requestPermission();
+      // 被拒但还能再问：页面保持「授予相机权限」，再点一次继续弹系统询问；
+      // 被系统永久关闭（canAskAgain=false）：切到兜底页（返回主操作 + 去设置文字链）。
+      if (!result.granted && result.canAskAgain === false) setPermanentlyDenied(true);
+    } catch {
+      // 系统权限弹窗被系统接管/打断时保持当前引导页，用户可再次点击
+    }
+  }, [requestPermission]);
+
+  // 未授权进入扫描页：自动弹出系统权限询问弹窗（每次进入只自动问一次）。
+  // 系统已标记「不再询问」时不自动弹任何弹窗，直接渲染兜底页（返回主操作 + 去设置兜底）。
+  const autoAskedCamera = useRef(false);
+  useEffect(() => {
+    if (!permission || permission.granted) return;
+    if (autoAskedCamera.current) return;
+    autoAskedCamera.current = true;
+    if (permission.canAskAgain) void askCamera();
+  }, [askCamera, permission]);
+
+  // 授权恢复后清掉本地永久拒绝标记（例如用户去系统设置打开相机后返回）
+  useEffect(() => {
+    if (permission?.granted) setPermanentlyDenied(false);
+  }, [permission?.granted]);
 
   // 恢复未完成的扫描页（只认本模块的 scan 图片，不碰相册与电脑副本）。
   useEffect(() => {
@@ -219,7 +247,7 @@ export function CaptureScanScreen({ nav }: { nav: Nav }) {
     }
     Alert.alert(
       `保留这 ${pages.length} 页扫描？`,
-      "保留后可在「文档扫描」继续；放弃会删除这些尚未导出 PDF 的页面。",
+      "保留后可在「文档扫描」继续；放弃会删除未导出页面。",
       [
         { text: "继续扫描", style: "cancel" },
         {
@@ -273,34 +301,50 @@ export function CaptureScanScreen({ nav }: { nav: Nav }) {
   }
 
   if (!permission.granted) {
+    const canAskAgain = permission.canAskAgain && !permanentlyDenied;
     return (
       <View
         style={[styles.root, styles.center, { paddingTop: space.sm, backgroundColor: tokens.ink }]}
       >
-        <Text style={[styles.permissionTitle, { color: tokens.onInk }]}>需要相机权限才能扫描文档</Text>
-        <Text style={[styles.permissionBody, { color: tokens.inkText }]}>
-          TaskDock 只在你按下快门时拍照；扫描页先保存在本机，导出 PDF 前不会上传。
+        <Text style={[styles.permissionTitle, { color: tokens.onInk }]}>
+          {canAskAgain ? "需要相机权限才能扫描文档" : "相机权限已关闭"}
         </Text>
-        {permission.canAskAgain ? (
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.primaryButton, { backgroundColor: tokens.accentFill }]}
-            onPress={() => void requestPermission()}
-          >
-            <Text style={[styles.primaryText, { color: tokens.onAccent }]}>授予相机权限</Text>
-          </Pressable>
+        <Text style={[styles.permissionBody, { color: tokens.inkText }]}>
+          {canAskAgain
+            ? "扫描页仅存本机，导出前不会上传。"
+            : "系统不再弹出授权询问。"}
+        </Text>
+        {canAskAgain ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.primaryButton, { backgroundColor: tokens.accentFill }]}
+              onPress={() => void askCamera()}
+            >
+              <Text style={[styles.primaryText, { color: tokens.onAccent }]}>授予相机权限</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" style={styles.linkButton} onPress={nav.back}>
+              <Text style={[styles.linkText, { color: tokens.inkText }]}>返回</Text>
+            </Pressable>
+          </>
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.primaryButton, { backgroundColor: tokens.accentFill }]}
-            onPress={() => void Linking.openSettings()}
-          >
-            <Text style={[styles.primaryText, { color: tokens.onAccent }]}>去系统设置开启</Text>
-          </Pressable>
+          <>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.primaryButton, { backgroundColor: tokens.accentFill }]}
+              onPress={nav.back}
+            >
+              <Text style={[styles.primaryText, { color: tokens.onAccent }]}>返回上一页</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.linkButton}
+              onPress={() => void Linking.openSettings()}
+            >
+              <Text style={[styles.linkText, { color: tokens.inkText }]}>去系统设置开启相机</Text>
+            </Pressable>
+          </>
         )}
-        <Pressable accessibilityRole="button" style={styles.linkButton} onPress={nav.back}>
-          <Text style={[styles.linkText, { color: tokens.inkText }]}>返回</Text>
-        </Pressable>
       </View>
     );
   }

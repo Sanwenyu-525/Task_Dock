@@ -2,6 +2,7 @@
 
 import ShellAppIcon from "../../ShellAppIcon";
 import ShellIcon from "../../shellIcons";
+import SearchHistoryErrors from "../../SearchHistoryErrors";
 import type { DesktopShellApp } from "../../../lib/bridge";
 import type { DesktopFileItem } from "../../../lib/bridge/desktopLayer";
 import type { SearchActionDef } from "../../searchPanelModel";
@@ -10,6 +11,11 @@ import { actionIcon, actionDesc } from "./searchLabels";
 
 interface HomeViewProps {
   history: string[];
+  historyReading: boolean;
+  historyReadFailed: boolean;
+  historyRecordFailed: boolean;
+  historyClearing: boolean;
+  historyClearFailed: boolean;
   recommendedApps: DesktopShellApp[];
   recentFiles: DesktopFileItem[];
   actions: SearchActionDef[];
@@ -17,6 +23,8 @@ interface HomeViewProps {
   busyId: string | null;
   onPickHistory: (term: string) => void;
   onClearHistory: () => void;
+  onRetryHistoryRead: () => void;
+  onRetryHistoryRecord: () => void;
   onLaunchApp: (app: DesktopShellApp) => void;
   onOpenFile: (file: DesktopFileItem) => void;
   onRunAction: (def: SearchActionDef) => void;
@@ -27,14 +35,20 @@ export function SearchHomeView(props: HomeViewProps) {
   const { t } = props;
   return (
     <div className="ds-sp-home">
-      {props.history.length > 0 ? (
-        <section className="ds-sp-sec">
+      {props.history.length > 0 || props.historyClearFailed || props.historyReadFailed || props.historyRecordFailed ? (
+        <section className="ds-sp-sec" aria-busy={props.historyClearing || props.historyReading}>
           <div className="ds-sp-sec-head">
             <h4>{t("desktopShell.searchHistory")}</h4>
-            <button type="button" className="ds-link" onClick={props.onClearHistory}>
-              {t("desktopShell.searchHistoryClear")}
-            </button>
+            {props.history.length > 0 || props.historyClearFailed ? (
+              <button type="button" className="ds-link" disabled={props.historyClearing} onClick={props.onClearHistory}>
+                {t("desktopShell.searchHistoryClear")}
+              </button>
+            ) : null}
           </div>
+          {props.historyClearFailed ? <div className="ds-search-error" role="alert">{t("desktopShell.searchHistoryClearFailed")}</div> : null}
+          <SearchHistoryErrors readFailed={props.historyReadFailed} recordFailed={props.historyRecordFailed}
+            disabled={props.historyClearing || props.historyReading} onRetryRead={props.onRetryHistoryRead}
+            onRetryRecord={props.onRetryHistoryRecord} t={t} />
           <div className="ds-sp-chips">
             {props.history.map((term) => (
               <button key={term} type="button" className="ds-sp-chip" onClick={() => props.onPickHistory(term)}>

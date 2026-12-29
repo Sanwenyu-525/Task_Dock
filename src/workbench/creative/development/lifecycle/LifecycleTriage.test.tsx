@@ -73,8 +73,9 @@ describe("统一详情的人工采纳与分诊", () => {
     const dialog = await openTriage();
     const confirm = within(dialog).getByRole("button", { name: "确认采纳" });
     expect(confirm).toHaveProperty("disabled", true);
-    expect(within(dialog).getByText("所属项目")).toBeTruthy();
-    expect(within(dialog).getByText("所属计划")).toBeTruthy();
+    const form = within(dialog).getByRole("form", { name: "人工采纳分诊" });
+    expect(within(form).getByText("所属项目")).toBeTruthy();
+    expect(within(form).getByText("所属计划")).toBeTruthy();
     expect(within(dialog).getByText(/价值.*紧急.*风险/)).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox", { name: "影响范围" }), { target: { value: "所有文件预览" } });
     fireEvent.change(within(dialog).getByRole("textbox", { name: "采纳依据" }), { target: { value: "高频使用" } });

@@ -95,6 +95,7 @@ pub fn new_handle(spec: JobSpec) -> JobHandle {
             created_files: Mutex::new(HashMap::new()),
             unattached_batch: std::sync::OnceLock::new(),
             retry_plan: Mutex::new(None),
+            retry_dispatch: Mutex::new(Default::default()),
             finished: Mutex::new(false),
             finished_signal: Condvar::new(),
         }),
@@ -252,6 +253,208 @@ pub fn emit_job_diagnostic(
         handle,
         started,
     ));
+}
+
+/// 重试接收结果仅由本地调度器明确答复区分，不能从 IPC 超时推断未入队。
+pub enum RetrySubmission {
+    Registered(JobSnapshot),
+    RejectedBeforeEnqueue(AppError),
+    OutcomeUnknown(AppError),
+}
+
+/// 一条失败历史只能派发一条重试子任务；重复请求读取同一子任务，而非重放旧报告。
+/// 这里不持有 registry/任务快照锁执行 submit：只在 claim/receipt 边界短暂锁定归属。
+pub fn dispatch_retry_once(
+    registry: &JobRegistry,
+    job_id: &str,
+    submit: impl FnOnce(RetryPlan, Vec<String>) -> RetrySubmission,
+) -> AppResult<JobSnapshot> {
+    use super::job::RetryClaim;
+    let handle = registry
+        .get(job_id)
+        .ok_or_else(|| AppError::NotFound("任务不存在或已过期".into()))?;
+    let snapshot = handle.snapshot();
+    if snapshot.status != "failed" && snapshot.status != "partial" {
+        return Err(AppError::Validation("只有失败或部分完成的任务可以重试失败项".into()));
+    }
+    let permit = match handle.claim_retry_dispatch() {
+        RetryClaim::Submit(permit) => permit,
+        RetryClaim::Submitting => {
+            return Err(AppError::Conflict("该任务重试已在提交中或结果未确认，请先查看任务队列".into()));
+        }
+        RetryClaim::Dispatched(child_id) => {
+            return registry.get(&child_id).map(|child| child.snapshot()).ok_or_else(|| {
+                AppError::Conflict("该任务的重试已派发，子任务记录已过期；不能重复提交旧失败项".into())
+            });
+        }
+    };
+    let prepared = (|| -> AppResult<(RetryPlan, Vec<String>)> {
+        let plan = handle
+            .retry_plan()
+            .ok_or_else(|| AppError::Validation("该任务类型不支持重试失败项".into()))?;
+        let report = handle
+            .report()
+            .ok_or_else(|| AppError::Validation("任务逐项结果不可读取，无法确定失败项".into()))?;
+        let paths = retry_paths_from_report(&report, &plan);
+        if paths.is_empty() {
+            if matches!(&plan, RetryPlan::Move { .. }) && report.partial > 0 {
+                return Err(AppError::Validation("部分完成的移动不能直接重试，请先检查源路径和目标副本".into()));
+            }
+            return Err(AppError::Validation("没有失败项可重试".into()));
+        }
+        Ok((plan, paths))
+    })();
+    let (plan, paths) = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            permit.rejected_before_enqueue();
+            return Err(error);
+        }
+    };
+    match submit(plan, paths) {
+        RetrySubmission::Registered(child) => {
+            permit.dispatched(child.id.clone());
+            Ok(child)
+        }
+        RetrySubmission::RejectedBeforeEnqueue(error) => {
+            permit.rejected_before_enqueue();
+            Err(error)
+        }
+        // 包含未知实际副作用的失败不能清除 claim；被中断/恐慌展开同样保守地保留 Submitting。
+        RetrySubmission::OutcomeUnknown(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod retry_dispatch_tests {
+    use super::*;
+    use crate::file_workspace::{FsEntryReport, FsOpReport};
+
+    fn entry(path: &str, status: &'static str) -> FsEntryReport {
+        FsEntryReport {
+            source: path.into(), target: None, status,
+            reason: None, code: None, stage: None,
+        }
+    }
+
+    fn seed(registry: &JobRegistry, plan: RetryPlan, entries: Vec<FsEntryReport>) -> JobSnapshot {
+        let handle = new_handle(JobSpec { kind: "copy", total: entries.len(), message: None, cancelable: true });
+        handle.set_retry_plan(Some(plan));
+        let ok = entries.iter().filter(|e| e.status == "ok").count();
+        let partial = entries.iter().filter(|e| e.status == "partial").count();
+        let failed = entries.iter().filter(|e| e.status == "failed").count();
+        let skipped = entries.iter().filter(|e| e.status == "skipped").count();
+        *handle.inner.report.lock().unwrap_or_else(|e| e.into_inner()) = Some(FsOpReport {
+            operation_id: "fixture-original-operation".into(), attempted: entries.len(),
+            ok, failed, skipped, partial, entries: entries.clone(),
+        });
+        handle.update(|s| {
+            s.done = entries.len(); s.ok = ok; s.failed = failed; s.skipped = skipped; s.partial = partial;
+            s.status = (if partial > 0 || ok > 0 { "partial" } else { "failed" }).into();
+            s.phase = "done".into();
+        });
+        registry.insert(handle.clone());
+        handle.snapshot()
+    }
+
+    fn plan() -> RetryPlan {
+        RetryPlan::Copy { target_dir: r"C:\Fixture\target".into(), conflict: "rename".into() }
+    }
+
+    fn child(registry: &JobRegistry) -> JobSnapshot {
+        let h = new_handle(JobSpec { kind: "copy", total: 1, message: None, cancelable: true });
+        registry.insert(h.clone());
+        h.snapshot()
+    }
+
+    #[test]
+    fn retry_receipt_repeated_old_job_returns_same_child_and_keeps_original_report() {
+        let registry = JobRegistry::new();
+        let original = seed(&registry, plan(), vec![entry(r"C:\Fixture\a.txt", "failed")]);
+        let first = dispatch_retry_once(&registry, &original.id, |_, _| RetrySubmission::Registered(child(&registry))).unwrap();
+        let second = dispatch_retry_once(&registry, &original.id, |_, _| panic!("must not dispatch twice")).unwrap();
+        assert_eq!(first.id, second.id);
+        let old = registry.get(&original.id).unwrap();
+        assert!(old.retry_plan().is_some());
+        assert_eq!(old.report().unwrap().operation_id, "fixture-original-operation");
+        assert_eq!(registry.snapshots().len(), 2);
+    }
+
+    #[test]
+    fn retry_receipt_concurrent_claim_does_not_dispatch_second_child() {
+        let registry = Arc::new(JobRegistry::new());
+        let original = seed(&registry, plan(), vec![entry(r"C:\Fixture\a.txt", "failed")]);
+        let entered = Arc::new(std::sync::Barrier::new(2));
+        let release = Arc::new(std::sync::Barrier::new(2));
+        let worker = {
+            let registry = registry.clone();
+            let id = original.id.clone(); let entered = entered.clone(); let release = release.clone();
+            std::thread::spawn(move || dispatch_retry_once(&registry, &id, |_, _| {
+                entered.wait(); release.wait();
+                RetrySubmission::Registered(child(&registry))
+            }))
+        };
+        entered.wait();
+        let second = dispatch_retry_once(&registry, &original.id, |_, _| RetrySubmission::Registered(child(&registry)));
+        release.wait();
+        let first = worker.join().unwrap().unwrap();
+        assert!(matches!(second, Err(AppError::Conflict(_))));
+        assert_eq!(dispatch_retry_once(&registry, &original.id, |_, _| panic!("duplicate")).unwrap().id, first.id);
+    }
+
+    #[test]
+    fn retry_receipt_definite_pre_enqueue_failure_releases_claim() {
+        let registry = JobRegistry::new();
+        let original = seed(&registry, plan(), vec![entry(r"C:\Fixture\a.txt", "failed")]);
+        let first = dispatch_retry_once(&registry, &original.id, |_, _| RetrySubmission::RejectedBeforeEnqueue(AppError::Validation("queue full".into())));
+        assert!(matches!(first, Err(AppError::Validation(_))));
+        let accepted = dispatch_retry_once(&registry, &original.id, |_, _| RetrySubmission::Registered(child(&registry))).unwrap();
+        assert_eq!(dispatch_retry_once(&registry, &original.id, |_, _| panic!("duplicate")).unwrap().id, accepted.id);
+    }
+
+    #[test]
+    fn retry_receipt_unconfirmed_or_panicked_dispatch_never_releases_claim() {
+        let registry = JobRegistry::new();
+        let original = seed(&registry, plan(), vec![entry(r"C:\Fixture\a.txt", "failed")]);
+        let unknown = dispatch_retry_once(&registry, &original.id, |_, _| RetrySubmission::OutcomeUnknown(AppError::Unavailable("unknown".into())));
+        assert!(unknown.is_err());
+        assert!(matches!(dispatch_retry_once(&registry, &original.id, |_, _| panic!("duplicate")), Err(AppError::Conflict(_))));
+        let original2 = seed(&registry, plan(), vec![entry(r"C:\Fixture\b.txt", "failed")]);
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = dispatch_retry_once(&registry, &original2.id, |_, _| panic!("fake uncertain dispatch"));
+        }));
+        assert!(caught.is_err());
+        assert!(matches!(dispatch_retry_once(&registry, &original2.id, |_, _| panic!("duplicate")), Err(AppError::Conflict(_))));
+    }
+
+    #[test]
+    fn retry_receipt_missing_child_or_expired_original_never_replays() {
+        let registry = JobRegistry::new();
+        let original = seed(&registry, plan(), vec![entry(r"C:\Fixture\a.txt", "failed")]);
+        // Model a child whose retained registry record is unavailable (never perform file operations).
+        let missing = new_handle(JobSpec { kind: "copy", total: 1, message: None, cancelable: true }).snapshot();
+        dispatch_retry_once(&registry, &original.id, |_, _| RetrySubmission::Registered(missing.clone())).unwrap();
+        assert!(matches!(dispatch_retry_once(&registry, &original.id, |_, _| panic!("duplicate")), Err(AppError::Conflict(_))));
+        let fresh_registry = JobRegistry::new();
+        assert!(matches!(dispatch_retry_once(&fresh_registry, &original.id, |_, _| panic!("expired replay")), Err(AppError::NotFound(_))));
+    }
+
+    #[test]
+    fn retry_receipt_new_child_failed_report_retries_independently_and_move_partial_stays_out() {
+        let registry = JobRegistry::new();
+        let original = seed(&registry, RetryPlan::Move { target_dir: r"C:\Fixture\target".into(), conflict: "rename".into() },
+            vec![entry(r"C:\Fixture\part.txt", "partial"), entry(r"c:\fixture\PART.txt", "failed"), entry(r"C:\Fixture\failed.txt", "failed")]);
+        let first = dispatch_retry_once(&registry, &original.id, |_, paths| {
+            assert_eq!(paths, vec![r"C:\Fixture\failed.txt".to_string()]);
+            RetrySubmission::Registered(seed(&registry, plan(), vec![entry(r"C:\Fixture\again.txt", "failed")]))
+        }).unwrap();
+        let second = dispatch_retry_once(&registry, &first.id, |_, paths| {
+            assert_eq!(paths, vec![r"C:\Fixture\again.txt".to_string()]);
+            RetrySubmission::Registered(child(&registry))
+        }).unwrap();
+        assert_ne!(first.id, second.id);
+        assert_eq!(dispatch_retry_once(&registry, &original.id, |_, _| panic!("old replay")).unwrap().id, first.id);
+    }
 }
 
 /// 统一提交：建任务 → 入注册表 → 入调度队列。入队失败时任务如实标失败。

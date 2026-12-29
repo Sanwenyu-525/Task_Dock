@@ -29,9 +29,14 @@ export interface DesktopShellStatus {
   appbar_registered: boolean;
   taskbar_hidden: boolean;
   reserved_height_px: number;
+  /** 已确认的胶囊本体宽度（CSS px，不含透明投影）；null 未知，旧后端缺省。 */
+  dock_width_budget_css?: number | null;
   hook_active: boolean;
   menu_open: boolean;
   active_panel: string | null;
+  /** 原生浮层会话与十进制转换序号；旧后端缺失时仅保留即时手动操作。 */
+  active_panel_session?: string | null;
+  panel_transition_seq?: string;
   win_key_enabled: boolean;
   last_error: string | null;
   crash_recovered: boolean;
@@ -187,12 +192,37 @@ export interface DesktopShellApp {
 
 export interface DesktopShellWindowInfo {
   hwnd: number;
+  pid?: number;
+  class_name?: string;
   title: string;
   is_foreground: boolean;
   is_minimized?: boolean;
 }
 
+export type DesktopShellPinSource =
+  | "shell_complete"
+  | "shell_partial"
+  | "directory_partial"
+  | "library_fallback"
+  | "unknown";
+
+export interface DesktopShellOrderSnapshot {
+  source: DesktopShellPinSource;
+  active_ids: string[];
+  revision: string;
+  can_reorder: boolean;
+}
+
+export interface DesktopShellOrderReceipt {
+  snapshot: DesktopShellOrderSnapshot;
+  order: string[];
+}
+
 export interface DesktopShellApps {
+  /** 缺失的旧版本/预览快照仅允许读取，绝不推断可写来源。 */
+  pin_source?: DesktopShellPinSource;
+  dock_order_snapshot?: DesktopShellOrderSnapshot;
+  start_order_snapshot?: DesktopShellOrderSnapshot;
   dock: DesktopShellApp[];
   pinned: DesktopShellApp[];
   recent: DesktopShellApp[];
@@ -209,6 +239,8 @@ export interface DesktopShellLaunchResult {
 }
 
 export interface DesktopShellPanelEvent {
+  sessionId?: string | null;
+  transitionSeq?: string;
   panel: DesktopShellPanelName | null;
   open: boolean;
   reason?: string;
@@ -217,6 +249,8 @@ export interface DesktopShellPanelEvent {
 
 /** 兼容首版菜单事件。 */
 export interface DesktopShellMenuVisibility {
+  sessionId?: string | null;
+  transitionSeq?: string;
   open: boolean;
   reason?: string;
   focusSearch?: boolean;
@@ -378,6 +412,14 @@ export interface TrayItem {
   confirm: boolean;
 }
 
+export type TrayCoverage = "read" | "partial" | "unavailable";
+
+export interface TrayItemsSnapshot {
+  items: TrayItem[];
+  visible: TrayCoverage;
+  overflow: TrayCoverage;
+}
+
 export interface DesktopShellAgendaTask {
   id: string;
   title: string;
@@ -476,6 +518,25 @@ export interface DesktopShellBluetoothActionResult {
 export const desktopShellBluetoothListed = (nearby = false) =>
   invoke<DesktopShellBluetoothListed>("desktop_shell_bluetooth_list", { nearby });
 
+/** Actual active endpoints; pairing or a PnP battery property is not connection evidence. */
+export interface DesktopShellBluetoothActiveDevice {
+  id: string;
+  name: string;
+  transport: "classic" | "ble";
+  connected: boolean;
+  battery: number | null;
+}
+
+export interface DesktopShellBluetoothActiveSnapshot {
+  coverage: "complete" | "partial" | "unavailable";
+  devices: DesktopShellBluetoothActiveDevice[];
+  message: string | null;
+}
+
+/** Read only currently confirmed connections; never initiate pairing or nearby inquiry. */
+export const desktopShellBluetoothActive = () =>
+  invoke<DesktopShellBluetoothActiveSnapshot>("desktop_shell_bluetooth_active");
+
 /** 配对指定蓝牙设备（id 来自 `desktopShellBluetoothListed`）。 */
 export const desktopShellBluetoothPair = (id: string) =>
   invoke<DesktopShellBluetoothActionResult>("desktop_shell_bluetooth_pair", { id });
@@ -509,12 +570,12 @@ export const desktopShellSetPowerPlan = (id: string) =>
   invoke<DesktopShellPowerState>("desktop_shell_set_power_plan", { id });
 
 /** 保存 Dock 固定项拖拽后的自定义顺序（仅影响 Dock 展示顺序，不改 Windows 固定目录）。 */
-export const desktopShellSetDockOrder = (order: string[]) =>
-  invoke<boolean>("desktop_shell_set_dock_order", { order });
+export const desktopShellSetDockOrder = (order: string[], snapshot: DesktopShellOrderSnapshot) =>
+  invoke<DesktopShellOrderReceipt>("desktop_shell_set_dock_order", { order, snapshot });
 
 /** 保存开始菜单固定项拖拽后的自定义顺序（与 Dock 顺序相互独立）。 */
-export const desktopShellSetStartPinnedOrder = (order: string[]) =>
-  invoke<boolean>("desktop_shell_set_start_pinned_order", { order });
+export const desktopShellSetStartPinnedOrder = (order: string[], snapshot: DesktopShellOrderSnapshot) =>
+  invoke<DesktopShellOrderReceipt>("desktop_shell_set_start_pinned_order", { order, snapshot });
 
 export type DesktopShellAppAction =
   | "open_location"
@@ -535,14 +596,24 @@ export const desktopShellCloseAppWindows = (targetId: string, hwnd?: number | nu
 export const desktopShellInstalledApps = () =>
   invoke<DesktopShellApp[]>("desktop_shell_installed_apps");
 
-export const desktopShellLaunch = (targetId: string) =>
-  invoke<DesktopShellLaunchResult>("desktop_shell_launch", { targetId });
+export interface DesktopShellDockClickIntent {
+  running: boolean;
+  windows: Array<Pick<DesktopShellWindowInfo, "hwnd" | "pid" | "class_name">>;
+}
+export const desktopShellLaunch = (targetId: string, expectedPanelSession?: string, dockClick?: DesktopShellDockClickIntent) =>
+  invoke<DesktopShellLaunchResult>("desktop_shell_launch", {
+    targetId,
+    ...(expectedPanelSession ? { expectedPanelSession } : {}),
+    ...(dockClick ? { dockClick } : {}),
+  });
 
 export const desktopShellOpenMenu = (focusSearch = false) =>
   invoke<DesktopShellStatus>("desktop_shell_open_menu", { focusSearch });
 
-export const desktopShellCloseMenu = () =>
-  invoke<DesktopShellStatus>("desktop_shell_close_menu");
+export const desktopShellCloseMenu = (expectedPanelSession?: string) =>
+  expectedPanelSession
+    ? invoke<DesktopShellStatus>("desktop_shell_close_menu", { expectedPanelSession })
+    : invoke<DesktopShellStatus>("desktop_shell_close_menu");
 
 export const desktopShellTogglePanel = (panel: DesktopShellPanelName) =>
   invoke<DesktopShellStatus>("desktop_shell_toggle_panel", { panel });
@@ -754,7 +825,7 @@ export const desktopShellSetWeatherCity = (city: string | null) =>
   invoke<WeatherSettings>("desktop_shell_set_weather_city", { city });
 
 export const desktopShellTrayItems = () =>
-  invoke<TrayItem[]>("desktop_shell_tray_items");
+  invoke<TrayItemsSnapshot | TrayItem[]>("desktop_shell_tray_items");
 
 export const desktopShellTrayAction = (id: string) =>
   invoke<void>("desktop_shell_tray_action", { id });
@@ -777,7 +848,8 @@ export const onDesktopShellMenuVisibility = (
 ): Promise<UnlistenFn> =>
   listen<DesktopShellMenuVisibility>("desktop-shell://menu-visibility", (event) => {
     const payload = event.payload ?? { open: false };
-    cb({ open: Boolean(payload.open), reason: payload.reason, focusSearch: payload.focusSearch });
+    cb({ open: Boolean(payload.open), reason: payload.reason, focusSearch: payload.focusSearch,
+      sessionId: payload.sessionId, transitionSeq: payload.transitionSeq });
   });
 
 export const onDesktopShellPanel = (
@@ -790,8 +862,14 @@ export const onDesktopShellPanel = (
       open: Boolean(payload.open),
       reason: payload.reason,
       focusSearch: payload.focusSearch,
+      sessionId: payload.sessionId,
+      transitionSeq: payload.transitionSeq,
     });
   });
+
+/** 预算变化只通知失效，重新读取权威状态，不能把事件本身当作尺寸。 */
+export const onDesktopShellStatusChanged = (cb: (reason: string | undefined) => void): Promise<UnlistenFn> =>
+  listen<{ reason?: string }>("desktop-shell://status-changed", (event) => cb(event.payload?.reason));
 
 export const onDesktopShellAppsChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen("desktop-shell://apps-changed", () => cb());

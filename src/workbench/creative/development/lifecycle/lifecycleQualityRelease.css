@@ -86,9 +86,90 @@
 .lifecycle-delivery-list .lifecycle-record-details time { display: block; margin-block-start: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
 .lifecycle-delivery-list .lifecycle-record-details h6 { margin-block: var(--space-3) var(--space-2); font-size: var(--font-size-secondary); }
 .lifecycle-delivery-list .lifecycle-record-details ul { display: grid; gap: var(--space-2); padding-inline-start: var(--space-4); }
-.lifecycle-release-list > li { padding-inline: var(--space-3); border-radius: var(--radius-sm); }
-.lifecycle-release-list > li[data-selected="true"] { background: var(--color-bg-selected); }
-.lifecycle-release-detail { padding-block-start: var(--space-2); }
+.lifecycle-release-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-items: start;
+  min-inline-size: 0;
+  gap: var(--space-3-5);
+}
+.lifecycle-release-layout:empty { display: none; }
+
+.lifecycle-release-list-panel,
+.lifecycle-release-layout > .lifecycle-release-detail,
+.lifecycle-release-select-note {
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--d1-radius, var(--radius-2xl));
+  background: var(--color-bg-surface);
+}
+
+.lifecycle-release-list-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.lifecycle-release-list-panel .lifecycle-release-list-head {
+  margin-block: 0;
+  gap: var(--space-1);
+}
+.lifecycle-release-list-panel .lifecycle-release-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  max-block-size: clamp(15rem, calc(100dvh - 23rem), 32rem);
+  overscroll-behavior-y: contain;
+  scroll-padding-block: var(--space-1);
+}
+.lifecycle-release-list-panel .lifecycle-release-list > li {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.lifecycle-release-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  width: 100%;
+  text-align: start;
+  padding: var(--space-2-5) calc(var(--space-3) - var(--space-0-25));
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+}
+.lifecycle-release-row-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  justify-content: space-between;
+  min-inline-size: 0;
+}
+.lifecycle-release-row-top > strong { overflow-wrap: anywhere; }
+.lifecycle-release-row:hover { border-color: var(--color-border-strong); background: var(--color-bg-hover); }
+.lifecycle-release-row[aria-pressed="true"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+}
+.lifecycle-release-row:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
+.lifecycle-release-select-note {
+  align-self: stretch;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  min-block-size: 9rem;
+  color: var(--color-text-secondary);
+}
+.lifecycle-release-select-note > strong { color: var(--color-text-primary); }
+@container ui-page (max-width: 720px) {
+  .lifecycle-release-layout { grid-template-columns: minmax(0, 1fr); }
+  .lifecycle-release-list-panel .lifecycle-release-list { max-block-size: 15rem; }
+}
 .lifecycle-release-history > li { display: grid; justify-items: start; }
 
 .lifecycle-delivery-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); min-width: 0; }
@@ -106,6 +187,72 @@
    只服务质量视图与功能验收详情；不复制全局按钮、卡片与输入框样式，
    颜色一律走语义 Token，作用域限定 .lq-*。 */
 .lq-view { gap: var(--space-4); }
+
+.lq-detail-layout {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: var(--space-3-5);
+  align-items: stretch;
+}
+.lq-detail-layout > .lq-detail,
+.lq-detail-queue {
+  min-inline-size: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--d1-radius, var(--radius-2xl));
+  background: var(--color-bg-surface);
+  padding: var(--space-4);
+}
+.lq-detail-queue {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+.lq-detail-queue .lq-section-head h4 { margin: 0; }
+.lq-detail-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-block-size: clamp(16rem, calc(100dvh - 22rem), 36rem);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+}
+.lq-detail-queue-list > li { flex: none; min-inline-size: 0; }
+.lq-queue-card {
+  width: 100%;
+  min-inline-size: 0;
+  padding: var(--space-2-5) calc(var(--space-3) - var(--space-0-25));
+  display: grid;
+  gap: var(--space-1);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  text-align: start;
+}
+.lq-queue-card[aria-pressed="true"] { border-color: var(--color-brand); background: var(--color-brand-subtle); }
+.lq-queue-card:not(:disabled):hover { border-color: var(--color-brand); background: var(--color-bg-hover); }
+.lq-queue-card[aria-pressed="true"]:hover { background: var(--color-brand-subtle); }
+.lq-queue-card:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
+.lq-queue-card:disabled { color: var(--color-text-muted); cursor: not-allowed; }
+.lq-queue-title { font-weight: 600; font-size: var(--font-size-secondary); overflow-wrap: anywhere; }
+.lq-queue-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+/* 窄窗保持既有详情独占，避免将实际验收表单压得无法编辑。 */
+@container ui-page (max-width: 900px) {
+  .lq-detail-layout { grid-template-columns: minmax(0, 1fr); }
+  .lq-detail-layout > .lq-detail-queue { display: none; }
+}
 
 .lq-head {
   display: flex;
@@ -207,6 +354,11 @@
 }
 
 .lq-detail { gap: var(--space-4); }
+/* 队列 + 详情工作台的区块间距由 detail grid 和 section 上边距共同
+   组成。原来 16px gap + 16px padding 每段重复拉开；在此私有布局
+   调整为 12px + 10px，保留分隔线、内容内距及完整验收数据。 */
+.lq-detail-layout > .lq-detail { gap: var(--space-3); }
+.lq-detail-layout > .lq-detail > .lq-section { padding-block-start: var(--space-2-5); }
 .lq-detail-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
 .lq-detail-scope { color: var(--color-text-muted); font-size: var(--font-size-caption); }
 .lq-detail-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); min-width: 0; }

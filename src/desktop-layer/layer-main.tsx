@@ -6,5 +6,11 @@ import "./desktop-layer.css";
 
 import { mountWindow } from "../boot/mountWindow";
 import DesktopLayer from "./DesktopLayer";
+import { useShellTheme } from "../desktop-shell/useShellTheme";
 
-mountWindow(DesktopLayer, { scope: "桌面层", locale: "light" });
+function ThemedDesktopLayer() {
+  useShellTheme();
+  return <DesktopLayer />;
+}
+
+mountWindow(ThemedDesktopLayer, { scope: "桌面层", locale: "light" });

@@ -3,6 +3,7 @@
 import { forwardRef, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import type { DesktopShellApp } from "../lib/bridge";
 import ShellAppIcon from "./ShellAppIcon";
+import { dockOverflowLabel, isPinnedDockApp } from "./dockModel";
 
 interface DockOverflowProps {
   apps: DesktopShellApp[];
@@ -17,24 +18,33 @@ const DockOverflow = forwardRef<HTMLDivElement, DockOverflowProps>(function Dock
   { apps, onLaunch, onContextMenu, onPointerEnter, onPointerLeave, style },
   ref,
 ) {
+  const label = dockOverflowLabel(apps);
+  const mixed = label === "更多应用";
+  const pinned = apps.filter(isPinnedDockApp);
+  const running = apps.filter((app) => !isPinnedDockApp(app));
+  const groups = mixed
+    ? [{ label: "更多固定应用", apps: pinned }, { label: "更多运行应用", apps: running }].filter((group) => group.apps.length)
+    : [{ label: "", apps }];
   return (
     <div
       ref={ref}
       id="dsDockOverflow"
       className="ds-dock-pop ds-dock-overflow"
       role="dialog"
-      aria-label="更多固定应用"
+      aria-label={label}
       style={style}
       onContextMenu={(event) => event.preventDefault()}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
     >
       <div className="ds-dov-head">
-        <span>更多固定应用</span>
+        <span>{label}</span>
         <em>{apps.length} 个</em>
       </div>
       <div className="ds-dov-grid">
-        {apps.map((app) => (
+        {groups.flatMap((group) => [
+          ...(group.label ? [<div key={group.label} className="ds-dov-group-label">{group.label}</div>] : []),
+          ...group.apps.map((app) => (
           <button
             key={app.target_id}
             type="button"
@@ -50,7 +60,8 @@ const DockOverflow = forwardRef<HTMLDivElement, DockOverflowProps>(function Dock
             <span className="ds-dov-name">{app.display_name}</span>
             {app.running ? <span className="ds-run-dot" aria-hidden="true" /> : null}
           </button>
-        ))}
+        )),
+        ])}
       </div>
       <div className="ds-dov-foot">
         <span>右键图标查看跳转列表</span>

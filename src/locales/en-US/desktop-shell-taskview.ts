@@ -3,6 +3,9 @@
 export const messages = {
   "desktopShell.taskViewEmpty": "No switchable windows",
   "desktopShell.taskViewLoading": "Loading windows…",
+  "desktopShell.taskViewCloseWindowFailed": "Failed to close the window, please retry",
+  "desktopShell.taskViewHideFailed": "Failed to dismiss the task view, please retry",
+  "desktopShell.taskViewActivateFailed": "Failed to activate the window, please retry",
   "desktopShell.taskViewLoadFailed": "Failed to load the window list, please retry",
   "desktopShell.taskViewRetry": "Retry",
   "desktopShell.taskViewCloseWindow": "Close window",

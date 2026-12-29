@@ -84,6 +84,7 @@ pub(super) fn page(
         )?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(FeatureDesignPage {
+        review_state: None,
         truncated: offset.saturating_add(items.len() as i64) < total,
         total,
         items,

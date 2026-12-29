@@ -692,3 +692,71 @@ fn runs_watermarks_survive_roundtrip() {
     assert_eq!(seq, 987654321);
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn managed_backup_source_checks_relative_regular_file() {
+    let dir = temp_dir("managed-source");
+    let root = dir.join("clipboard");
+    std::fs::create_dir_all(root.join("images")).unwrap();
+    let file = root.join("images").join("a.png");
+    std::fs::write(&file, b"ordinary").unwrap();
+    assert_eq!(checked_managed_source(&root, "images/a.png").unwrap(), file.canonicalize().unwrap());
+    assert!(checked_managed_source(&root, "images").is_err());
+    assert!(checked_managed_source(&root, "images/missing.png").is_err());
+    assert!(checked_managed_source(&root, "images/../images/a.png").is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), b"ordinary");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn backup_default_roots_and_explicit_api_sources_are_distinct() {
+    let dir = temp_dir("root-boundary");
+    let data_dir = dir.join("appdata");
+    let default_root = data_dir.join("clipboard");
+    let explicit = dir.join("separate-source");
+    std::fs::create_dir_all(&default_root).unwrap();
+    std::fs::create_dir_all(&explicit).unwrap();
+    assert_eq!(
+        prepare_backup_source_root(Some(&data_dir), &default_root, "clipboard").unwrap().canonicalize().unwrap(),
+        default_root.canonicalize().unwrap(),
+    );
+    assert_eq!(
+        prepare_backup_source_root(Some(&data_dir), &explicit, "clipboard").unwrap(),
+        explicit.canonicalize().unwrap(),
+    );
+    assert_eq!(
+        prepare_backup_source_root(None, &explicit, "clipboard").unwrap(),
+        explicit.canonicalize().unwrap(),
+    );
+    let shelf = data_dir.join("shelf");
+    assert!(prepare_backup_source_root(Some(&data_dir), &shelf, "shelf").is_ok());
+    std::fs::write(&shelf, b"not a directory").unwrap();
+    assert!(prepare_backup_source_root(Some(&data_dir), &shelf, "shelf").is_err());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn archive_listing_only_accepts_regular_matching_files() {
+    let dir = temp_dir("archive-file-types");
+    std::fs::write(dir.join("accepted.jsonl"), b"").unwrap();
+    std::fs::create_dir_all(dir.join("ignored.txt")).unwrap();
+    let rows = list_archive_files(&dir).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "accepted.jsonl");
+    std::fs::create_dir_all(dir.join("not-a-file.jsonl")).unwrap();
+    assert!(list_archive_files(&dir).is_err());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn backup_source_canonical_boundary_requires_both_leaf_and_parent() {
+    // Synthetic canonical resolution only; no actual links or external files.
+    let dir = temp_dir("source-boundary");
+    let root = dir.join("assets");
+    let sibling = dir.join("assets-other");
+    let leaf = root.join("file.png");
+    assert!(source_paths_within(&root, &leaf, &root));
+    assert!(!source_paths_within(&root, &sibling.join("file.png"), &root));
+    assert!(!source_paths_within(&root, &leaf, &sibling));
+    std::fs::remove_dir_all(dir).ok();
+}

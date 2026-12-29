@@ -135,11 +135,17 @@ fn conflict_requires_explicit_confirmation_then_apply_updates_original() {
     let listed = list_impl(&db, None, true).unwrap();
     assert!(listed.items[0].has_conflict);
 
-    let rejected = apply_impl(&db, "op-c", false).unwrap_err();
+    let revision = detail_impl(&db, "op-c")
+        .unwrap()
+        .original_revision
+        .expect("存在原章节时应提供准确预览令牌");
+    let rejected = apply_impl(&db, "op-c", false, Some(&revision)).unwrap_err();
     assert!(format!("{rejected:?}").contains("draft_conflict"), "未确认冲突不得覆盖：{rejected:?}");
     assert_eq!(original(&db), ("雾里的灯塔".into(), "初稿正文".into(), 4));
 
-    let applied = apply_impl(&db, "op-c", true).unwrap();
+    assert!(apply_impl(&db, "op-c", true, None).is_err());
+    assert_eq!(original(&db), ("雾里的灯塔".into(), "初稿正文".into(), 4));
+    let applied = apply_impl(&db, "op-c", true, Some(&revision)).unwrap();
     assert_eq!(applied.chapter_id, "c1");
     assert_eq!(applied.content_sha256.len(), 64);
     assert_eq!(original(&db).0, "雾里的灯塔（修订）");
@@ -148,7 +154,8 @@ fn conflict_requires_explicit_confirmation_then_apply_updates_original() {
     let listed = list_impl(&db, None, true).unwrap();
     assert_eq!(listed.items[0].status, "applied");
     assert!(listed.items[0].resolved_at.is_some());
-    assert!(apply_impl(&db, "op-c", true).is_err(), "已套用记录不得重复套用");
+    let applied_detail = detail_impl(&db, "op-c").unwrap();
+    assert!(apply_impl(&db, "op-c", true, applied_detail.original_revision.as_deref()).is_err(), "已套用记录不得重复套用");
 }
 
 #[test]
@@ -171,7 +178,9 @@ fn reject_keeps_original_and_deleted_chapter_still_kept_in_inbox() {
     let detail = detail_impl(&db, "op-d").unwrap();
     assert!(!detail.item.original_exists);
     assert_eq!(detail.original_content, "");
-    assert!(apply_impl(&db, "op-d", true).is_err());
+    assert!(detail.original_revision.is_none());
+    let missing = apply_impl(&db, "op-d", true, detail.original_revision.as_deref()).unwrap_err();
+    assert!(format!("{missing:?}").contains("原章节不存在或已被删除"));
     reject_impl(&db, "op-d", Some("章节已删除"), Some("请重新生成")).unwrap();
     let detail = detail_impl(&db, "op-d").unwrap();
     assert_eq!(detail.item.resolution_reason.as_deref(), Some("章节已删除"));

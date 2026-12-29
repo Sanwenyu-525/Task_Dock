@@ -127,7 +127,7 @@ export default function SettingsNavigation({
                 aria-current={active ? "true" : undefined}
                 onClick={() => onSelectSection(section.id)}
               >
-                {t(section.labelKey)}
+                <span className="ui-horizontal-tab-label">{t(section.labelKey)}</span>
               </button>
             );
           })}

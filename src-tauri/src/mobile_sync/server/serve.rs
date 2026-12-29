@@ -15,9 +15,12 @@ pub async fn serve(
         db: db.clone(),
         state: state.clone(),
         request_sem: Arc::new(Semaphore::new(MAX_INFLIGHT)),
+        change_notifier: crate::mobile_sync::change_notifier::ChangeNotifier::start(db.path()),
+        notification_slots: Default::default(),
         tls,
         trace_sessions: Arc::new(Mutex::new(HashMap::new())),
         cast: state.cast_state(),
+        control: state.control_state(),
         actions: state.remote_actions_state(),
     });
     let conn_sem = Arc::new(Semaphore::new(MAX_CONNECTIONS));

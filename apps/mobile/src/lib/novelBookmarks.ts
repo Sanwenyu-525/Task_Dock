@@ -4,6 +4,9 @@
 // 不改阅读进度；本文件不 import React Native / expo / db，可独立单测。
 // 结构：{ [projectId]: { [chapterId]: { bookId, chapterId, savedAt, percent } } }
 
+import { sha256Hex } from "./sync/sha256";
+import { decodeUTF8 } from "tweetnacl-util";
+
 import {
   clampNovelProgressPercent,
   formatNovelProgressPercent,
@@ -11,6 +14,8 @@ import {
 } from "./novelReadingProgress";
 
 export interface NovelBookmark {
+  /** Derived from an exact raw KV leaf, never written as a new raw field. */
+  localRecordVersion?:string;
   bookId: string;
   chapterId: string;
   /** 本机标记时间（epoch ms）；非法值回落 0 */
@@ -33,10 +38,19 @@ function finiteNonNegative(value: unknown): number {
   return Math.floor(numeric);
 }
 
+/** Exact raw local record version, including unknown retained fields. */
+export function localBookmarkRecordVersion(record:unknown):string {
+  const serialized=JSON.stringify(record);
+  if(typeof serialized!=="string")throw new Error("本机书签版本无法核验");
+  return sha256Hex(decodeUTF8(serialized));
+}
+
 /** 读取路径规范化：损坏结构 / 未知作品 / 失效章节 / 非法百分比直接丢弃。 */
 export function normalizeNovelBookmarks(
   raw: unknown,
   scope?: NovelBookmarkScope,
+  includeLocalRecordVersion=false,
+  acceptLocalRecordVersion=false,
 ): NovelBookmarkMap {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const source = raw as Record<string, unknown>;
@@ -55,7 +69,10 @@ export function normalizeNovelBookmarks(
       if (record.bookId !== projectId || record.chapterId !== chapterId) continue;
       const percent = clampNovelProgressPercent(record.percent);
       if (percent === null) continue;
+      const version=includeLocalRecordVersion?localBookmarkRecordVersion(record):
+        acceptLocalRecordVersion&&typeof record.localRecordVersion==="string"&&/^[0-9a-f]{64}$/.test(record.localRecordVersion) ? record.localRecordVersion:undefined;
       cleanBook[chapterId] = {
+        ...(version?{localRecordVersion:version}:{}),
         bookId: projectId,
         chapterId,
         savedAt: finiteNonNegative(record.savedAt),
@@ -120,6 +137,7 @@ export function countNovelBookmarksForBook(map: NovelBookmarkMap, projectId: str
 }
 
 export interface NovelBookmarkListEntry {
+  localRecordVersion?:string;
   chapterId: string;
   chapterNo: number;
   chapterTitle: string;
@@ -143,6 +161,7 @@ export function listNovelBookBookmarks(
     const bookmark = book[chapter.id];
     if (!bookmark) continue;
     entries.push({
+      ...(bookmark.localRecordVersion?{localRecordVersion:bookmark.localRecordVersion}:{}),
       chapterId: chapter.id,
       chapterNo: index + 1,
       chapterTitle: effectiveByChapter?.[chapter.id]?.title ?? chapter.title,

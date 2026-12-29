@@ -32,6 +32,9 @@
 
 .settings-panel .settings-nav-chip {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 5px var(--space-2-5);
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
@@ -44,6 +47,11 @@
     border-color 0.14s var(--ease-out),
     background 0.14s var(--ease-out),
     color 0.14s var(--ease-out);
+}
+
+.settings-panel .settings-nav-chip .ui-horizontal-tab-label {
+  margin-block: -5px;
+  --ui-horizontal-tab-label-bottom: -1px;
 }
 
 .settings-panel .settings-nav-chip:hover {

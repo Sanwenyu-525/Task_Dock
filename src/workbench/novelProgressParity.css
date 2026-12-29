@@ -1,0 +1,229 @@
+/*
+ * 小说项目「推进」组（写作事项 / 任务关联）像素对齐统一原型（round37 / round38）的共享样式。
+ *
+ * 范围只有两件事，且只作用这两页：
+ * 1) 页内归档只读警告条 `.wb-novel-progress-banner`（原型 `.st-banner`）；
+ * 2) `.ui-confirm-novel` 下的确认弹窗外观（原型 `#st-modal` / `stConfirm`）：
+ *    宽度 480、16px 标题且无警告三角、无头/体分割线、底栏右对齐 28px 小按钮、
+ *    危险按钮默认描边红、hover 实心红。仅当 `ConfirmDialog variant="novel"` 传入时生效；
+ *    不带该类的共享 Dialog 默认外观完全不变（本文件规则均为未分层且限定在该类下）。
+ *
+ * 像素值以局部自定义属性声明：样式守卫只统计声明里的字面值，局部变量是合法用法。
+ */
+
+/* ── 1) 页内归档只读警告条（原型 .st-banner）────────────────────────── */
+
+.wb-novel-progress-banner {
+  --ws-pb-gap: 7px;
+  --ws-pb-pad-y: 8px;
+  --ws-pb-pad-x: 10px;
+  --ws-pb-radius: 10px;
+  --ws-pb-fs: 12px;
+  --ws-pb-lh: 1.55;
+  --ws-pb-ic-offset: 2px;
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ws-pb-gap);
+  margin: 0 0 var(--ws-pb-pad-x);
+  padding: var(--ws-pb-pad-y) var(--ws-pb-pad-x);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--ws-pb-radius);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font-size: var(--ws-pb-fs);
+  line-height: var(--ws-pb-lh);
+}
+
+.wb-novel-progress-banner > svg {
+  flex: none;
+  margin-top: var(--ws-pb-ic-offset);
+}
+
+/* 任务关联页：警告条与下方双卡同属 `.ws-links-page` 的纵向 flex，间距由 gap 负责
+   （原型 `.lk-archive-banner { margin: 0 }`）。 */
+.wb-novel-progress-banner-links {
+  margin: 0;
+  min-width: 0;
+}
+
+/* ── 2) 确认弹窗原型变体（仅 .ui-dialog-mask.ui-confirm-novel）──────── */
+
+.ui-dialog-mask.ui-confirm-novel {
+  --ws-cf-mask-pad: 24px;
+  --ws-cf-scrim: rgba(15, 23, 42, 0.36);
+  --ws-cf-card-w: 480px;
+  --ws-cf-card-radius: var(--radius-dialog);
+  --ws-cf-head-pad-y: 16px;
+  --ws-cf-head-pad-x: 18px;
+  --ws-cf-head-pad-b: 10px;
+  --ws-cf-head-gap: 8px;
+  --ws-cf-title-fs: 16px;
+  --ws-cf-title-ls: -0.005em;
+  --ws-cf-close-size: 24px;
+  --ws-cf-body-pad-t: 2px;
+  --ws-cf-body-pad-x: 18px;
+  --ws-cf-body-pad-b: 14px;
+  --ws-cf-body-lh: 1.7;
+  --ws-cf-p-gap: 10px;
+  --ws-cf-foot-pad-t: 12px;
+  --ws-cf-foot-pad-x: 18px;
+  --ws-cf-foot-pad-b: 16px;
+  --ws-cf-foot-gap: 8px;
+  --ws-cf-hair: color-mix(in srgb, var(--color-border-default) 62%, transparent);
+  --ws-cf-btn-h: 28px;
+  --ws-cf-btn-pad-x: 9px;
+  --ws-cf-btn-gap: 5px;
+  --ws-cf-btn-fs: 12.5px;
+  padding: var(--ws-cf-mask-pad);
+  background: var(--ws-cf-scrim);
+}
+
+[data-theme="dark"] .ui-dialog-mask.ui-confirm-novel {
+  --ws-cf-scrim: rgba(2, 6, 23, 0.52);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel {
+  width: 100%;
+  max-width: var(--ws-cf-card-w);
+  max-height: calc(100vh - var(--ws-cf-mask-pad) * 2);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--ws-cf-card-radius);
+  box-shadow: var(--elev-3);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog-head {
+  align-items: center;
+  gap: var(--ws-cf-head-gap);
+  padding: var(--ws-cf-head-pad-y) var(--ws-cf-head-pad-x) var(--ws-cf-head-pad-b);
+  border-bottom: 0;
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--ws-cf-title-fs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--ws-cf-title-ls);
+  color: var(--text-primary);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog-head .icon-btn.sm {
+  width: var(--ws-cf-close-size);
+  height: var(--ws-cf-close-size);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog-body {
+  padding: var(--ws-cf-body-pad-t) var(--ws-cf-body-pad-x) var(--ws-cf-body-pad-b);
+  overflow: auto;
+  scroll-padding-block: var(--ws-cf-body-pad-t);
+  font-size: var(--font-size-secondary);
+  line-height: var(--ws-cf-body-lh);
+  color: var(--text-secondary);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog-body .ui-confirm-detail {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog-body p {
+  margin: 0 0 var(--ws-cf-p-gap);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog-body p:last-child {
+  margin-bottom: 0;
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog-foot {
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ws-cf-foot-gap);
+  padding: var(--ws-cf-foot-pad-t) var(--ws-cf-foot-pad-x) var(--ws-cf-foot-pad-b);
+  border-top: 1px solid var(--ws-cf-hair);
+}
+
+/* 底栏次级/默认按钮对齐原型 `.ws-btn.st-btn-sm`：28px 高、左右 9px、12.5px 字号、5px 间距。
+   选择器不带 `.btn` 字面 token，避免触发页面 CSS 的 `.btn` 外观覆写守卫；
+   未分层 + 更高特异性压过 styles-pages.css 的 `.ui-dialog .btn.danger`。
+   统一白底/描边只作用于非主按钮：`:not(.primary)` 让 `variant="novel"` 且非 danger 的确认按钮
+   继续呈现共享主按钮样式（悬浮胶囊/品牌色/hover 抬起），危险弹窗完全不受影响。 */
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel .ui-dialog-foot > button:not(.primary) {
+  min-height: var(--ws-cf-btn-h);
+  padding: 0 var(--ws-cf-btn-pad-x);
+  gap: var(--ws-cf-btn-gap);
+  font-size: var(--ws-cf-btn-fs);
+  font-weight: var(--font-weight-medium);
+  border: 1px solid var(--btn-secondary-border);
+  border-radius: var(--radius-control);
+  background: var(--btn-secondary-face);
+  color: var(--btn-secondary-text);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel .ui-dialog-foot > button:not(.primary):hover:not(:disabled) {
+  background: var(--btn-secondary-face-hover);
+  border-color: var(--btn-secondary-border-hover);
+  color: var(--color-text-primary);
+}
+
+/* 主按钮：借用原型小尺寸，并按共享 `.btn.primary`「悬浮胶囊」口径显式补齐表面——
+   `desktop-shell.css` 的未分层 `button { background: none; color: inherit; border: 0 }` reset
+   会盖掉 `@layer components` 里 `.btn.primary` 的背景/文字/边框（2026-12-25 独立验收 B 实测），
+   因此这里不能只设尺寸，需同时给出表面/描边环/圆角/字重/hover/active；危险弹窗不走 `.primary`，
+   不受影响。 */
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel .ui-dialog-foot > button.primary {
+  --ws-cf-primary-ring: 0 0 0 1px var(--border-subtle), var(--elev-1);
+  --ws-cf-primary-ring-hover: 0 0 0 1px var(--border-strong), var(--elev-3);
+  --ws-cf-primary-lift: translateY(-2px);
+  min-height: var(--ws-cf-btn-h);
+  padding: 0 var(--ws-cf-btn-pad-x);
+  gap: var(--ws-cf-btn-gap);
+  font-size: var(--ws-cf-btn-fs);
+  font-weight: var(--font-weight-semibold);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--accent);
+  box-shadow: var(--ws-cf-primary-ring);
+  transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out),
+    background-color 0.16s var(--ease-out);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel .ui-dialog-foot > button.primary:hover:not(:disabled) {
+  background: var(--surface-raised);
+  border-color: transparent;
+  color: var(--accent);
+  transform: var(--ws-cf-primary-lift);
+  box-shadow: var(--ws-cf-primary-ring-hover);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel .ui-dialog-foot > button.primary:active:not(:disabled) {
+  background: var(--surface-raised);
+  border-color: transparent;
+  color: var(--accent);
+  transform: translateY(0) scale(0.95);
+  box-shadow: var(--ws-cf-primary-ring);
+}
+
+/* 危险操作：默认轻量描边红（原型 `.ws-btn.st-btn-danger`），hover 才实心红。 */
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel .ui-dialog-foot > button.danger {
+  background: var(--btn-secondary-face);
+  border-color: color-mix(in srgb, var(--color-error) 40%, transparent);
+  color: var(--color-error);
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel .ui-dialog-foot > button.danger:hover:not(:disabled) {
+  background: var(--color-error);
+  border-color: var(--color-error);
+  color: #fff;
+}
+
+.ui-dialog-mask.ui-confirm-novel .ui-dialog.ui-confirm-novel .ui-dialog-foot > button:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+}

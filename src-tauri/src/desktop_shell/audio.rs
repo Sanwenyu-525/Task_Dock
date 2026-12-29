@@ -100,12 +100,81 @@ pub fn set_default_output(id: &str) -> Result<AudioState, String> {
     }
 }
 
+// System master volume is the eRender/eConsole endpoint's normalized volume,
+// not a legacy waveform stream or an individual app session. Keep mute as a
+// separate unchanged OS setting; this command only adjusts the scalar.
+#[cfg(any(windows, test))]
+trait MasterEndpointAccess {
+    type Endpoint;
+    fn open_default(&self) -> Result<(String, Self::Endpoint), String>;
+    fn default_id(&self) -> Result<String, String>;
+    fn read_scalar(&self, endpoint: &Self::Endpoint) -> Result<f32, String>;
+    fn write_scalar(&self, endpoint: &Self::Endpoint, level: f32) -> Result<(), String>;
+}
+
+#[cfg(any(windows, test))]
+fn master_percent(level: f32) -> Result<u8, String> {
+    if !level.is_finite() || !(0.0..=1.0).contains(&level) {
+        return Err("系统返回了无效的主音量数据".into());
+    }
+    Ok((level * 100.0).round() as u8)
+}
+
+#[cfg(any(windows, test))]
+fn verify_master_endpoint(access: &impl MasterEndpointAccess, id: &str) -> Result<(), String> {
+    if id.is_empty() || access.default_id()? != id {
+        return Err("默认声音输出设备已改变，请刷新后重试".into());
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn read_system_master(access: &impl MasterEndpointAccess) -> Result<u8, String> {
+    let (id, endpoint) = access.open_default()?;
+    let value = master_percent(access.read_scalar(&endpoint)?)?;
+    verify_master_endpoint(access, &id)?;
+    Ok(value)
+}
+
+#[cfg(any(windows, test))]
+fn write_system_master(access: &impl MasterEndpointAccess, percent: u8) -> Result<(), String> {
+    let requested = percent.min(100);
+    let (id, endpoint) = access.open_default()?;
+    let before = master_percent(access.read_scalar(&endpoint)?)?;
+    verify_master_endpoint(access, &id)?;
+    if before == requested {
+        return Ok(());
+    }
+    // Use the SAME captured IAudioEndpointVolume interface throughout. A default
+    // switch can race the call externally; never retarget a write to a new device.
+    access.write_scalar(&endpoint, f32::from(requested) / 100.0)?;
+    let after = access.read_scalar(&endpoint).and_then(master_percent)
+        .map_err(|error| format!("主音量调整已提交，但无法确认实际值：{error}"))?;
+    verify_master_endpoint(access, &id)
+        .map_err(|error| format!("原声音设备的音量调整已提交，但当前输出状态无法确认：{error}"))?;
+    if after != requested {
+        return Err(format!("系统报告的实际主音量为 {after}%，与请求的 {requested}% 不一致"));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(super) fn master_volume() -> Option<u8> {
+    imp::master_volume()
+}
+
+#[cfg(windows)]
+pub(super) fn set_master_volume(percent: u8) -> Result<(), String> {
+    imp::set_master_volume(percent)
+}
+
 #[cfg(windows)]
 mod imp {
     use std::ffi::c_void;
 
     use windows::core::IUnknown;
     use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+    use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
     use windows::Win32::Media::Audio::{
         eConsole, eRender, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
     };
@@ -133,13 +202,20 @@ mod imp {
         }
     }
 
-    fn device_id(device: &IMMDevice) -> Option<String> {
+    fn device_id_exact(device: &IMMDevice) -> Option<String> {
         let raw = unsafe { device.GetId().ok()? };
         let text = unsafe { raw.to_string().ok() };
         unsafe {
             CoTaskMemFree(Some(raw.0 as *const c_void));
         }
-        text.map(|value| value.trim().to_string())
+        text.filter(|value| !value.is_empty())
+    }
+
+    fn device_id(device: &IMMDevice) -> Option<String> {
+        // Preserve the existing output-list presentation; master-volume identity
+        // comparisons keep the raw opaque endpoint ID from device_id_exact().
+        device_id_exact(device)
+            .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
     }
 
@@ -164,6 +240,64 @@ mod imp {
         }
         text.map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
+    }
+
+    // Serialize Task Dock's own master read / compare / write / readback. This
+    // lock does not make external Windows default-device changes atomic.
+    static MASTER_VOLUME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct NativeMasterEndpoint {
+        devices: IMMDeviceEnumerator,
+    }
+
+    impl NativeMasterEndpoint {
+        fn new() -> Result<Self, String> {
+            Ok(Self { devices: enumerator()? })
+        }
+
+        fn default_device(&self) -> Result<IMMDevice, String> {
+            unsafe { self.devices.GetDefaultAudioEndpoint(eRender, eConsole) }
+                .map_err(|error| format!("当前没有可用的默认声音输出设备：{error}"))
+        }
+    }
+
+    impl super::MasterEndpointAccess for NativeMasterEndpoint {
+        type Endpoint = IAudioEndpointVolume;
+
+        fn open_default(&self) -> Result<(String, Self::Endpoint), String> {
+            let device = self.default_device()?;
+            let id = device_id_exact(&device).ok_or_else(|| "无法确定默认声音输出设备标识".to_string())?;
+            let volume = unsafe { device.Activate(CLSCTX_ALL, None) }
+                .map_err(|error| format!("无法访问系统主音量控制：{error}"))?;
+            Ok((id, volume))
+        }
+
+        fn default_id(&self) -> Result<String, String> {
+            device_id_exact(&self.default_device()?)
+                .ok_or_else(|| "无法确认默认声音输出设备标识".to_string())
+        }
+
+        fn read_scalar(&self, endpoint: &Self::Endpoint) -> Result<f32, String> {
+            unsafe { endpoint.GetMasterVolumeLevelScalar() }
+                .map_err(|error| format!("读取系统主音量失败：{error}"))
+        }
+
+        fn write_scalar(&self, endpoint: &Self::Endpoint, level: f32) -> Result<(), String> {
+            unsafe { endpoint.SetMasterVolumeLevelScalar(level, std::ptr::null()) }
+                .map_err(|error| format!("设置系统主音量失败：{error}"))
+        }
+    }
+
+    pub(super) fn master_volume() -> Option<u8> {
+        let _guard = MASTER_VOLUME_LOCK.lock().ok()?;
+        let access = NativeMasterEndpoint::new().ok()?;
+        super::read_system_master(&access).ok()
+    }
+
+    pub(super) fn set_master_volume(percent: u8) -> Result<(), String> {
+        let _guard = MASTER_VOLUME_LOCK.lock().map_err(|_| "主音量控制状态不可用".to_string())?;
+        let access = NativeMasterEndpoint::new()?;
+        super::write_system_master(&access, percent)
     }
 
     /// 返回（默认设备 ID，按系统枚举顺序的（ID，名称）列表）。
@@ -305,5 +439,81 @@ mod tests {
         assert!(outputs.iter().all(|output| !output.is_default));
         let empty = assemble_outputs(vec![], None);
         assert!(empty.is_empty());
+    }
+
+    // These regressions exercise only the real routing/readback policy with a
+    // scripted fake endpoint. No COM object or physical sound device is opened.
+    struct ScriptedMaster {
+        ids: std::cell::RefCell<std::collections::VecDeque<Result<String, String>>>,
+        levels: std::cell::RefCell<std::collections::VecDeque<Result<f32, String>>>,
+        writes: std::cell::RefCell<Vec<(String, f32)>>,
+    }
+
+    impl ScriptedMaster {
+        fn new(ids: &[&str], levels: &[f32]) -> Self {
+            Self {
+                ids: std::cell::RefCell::new(ids.iter().map(|id| Ok(id.to_string())).collect()),
+                levels: std::cell::RefCell::new(levels.iter().copied().map(Ok).collect()),
+                writes: Default::default(),
+            }
+        }
+    }
+
+    impl MasterEndpointAccess for ScriptedMaster {
+        type Endpoint = String;
+        fn open_default(&self) -> Result<(String, String), String> {
+            let id = self.default_id()?;
+            Ok((id.clone(), id))
+        }
+        fn default_id(&self) -> Result<String, String> {
+            self.ids.borrow_mut().pop_front().expect("scripted default ID")
+        }
+        fn read_scalar(&self, endpoint: &String) -> Result<f32, String> {
+            assert_eq!(endpoint, "A", "must read the captured endpoint");
+            self.levels.borrow_mut().pop_front().expect("scripted scalar")
+        }
+        fn write_scalar(&self, endpoint: &String, level: f32) -> Result<(), String> {
+            self.writes.borrow_mut().push((endpoint.clone(), level));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn endpoint_master_scalar_distinguishes_valid_zero_from_invalid() {
+        assert_eq!(master_percent(0.0), Ok(0));
+        assert_eq!(master_percent(0.625), Ok(63));
+        assert_eq!(master_percent(1.0), Ok(100));
+        for invalid in [f32::NAN, f32::INFINITY, -0.1, 1.1] {
+            assert!(master_percent(invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn endpoint_master_read_discards_changed_default() {
+        assert_eq!(read_system_master(&ScriptedMaster::new(&["A", "A"], &[0.0])), Ok(0));
+        assert!(read_system_master(&ScriptedMaster::new(&["A", "B"], &[0.45])).is_err());
+    }
+
+    #[test]
+    fn endpoint_master_write_noop_or_pre_switch_does_not_write() {
+        let unchanged = ScriptedMaster::new(&["A", "A"], &[0.5]);
+        assert!(write_system_master(&unchanged, 50).is_ok());
+        assert!(unchanged.writes.borrow().is_empty());
+        let switched = ScriptedMaster::new(&["A", "B"], &[0.5]);
+        assert!(write_system_master(&switched, 60).is_err());
+        assert!(switched.writes.borrow().is_empty());
+    }
+
+    #[test]
+    fn endpoint_master_write_confirms_same_endpoint_actual_value_without_retry() {
+        let ok = ScriptedMaster::new(&["A", "A", "A"], &[0.3, 0.8]);
+        assert!(write_system_master(&ok, 80).is_ok());
+        assert_eq!(&*ok.writes.borrow(), &[("A".to_string(), 0.8)]);
+        let mismatched = ScriptedMaster::new(&["A", "A", "A"], &[0.3, 0.75]);
+        assert!(write_system_master(&mismatched, 80).is_err());
+        assert_eq!(&*mismatched.writes.borrow(), &[("A".to_string(), 0.8)]);
+        let switched = ScriptedMaster::new(&["A", "A", "B"], &[0.3, 0.8]);
+        assert!(write_system_master(&switched, 80).is_err());
+        assert_eq!(&*switched.writes.borrow(), &[("A".to_string(), 0.8)]);
     }
 }

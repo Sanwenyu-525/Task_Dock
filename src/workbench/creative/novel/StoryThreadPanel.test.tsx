@@ -3,7 +3,7 @@
  */
 //! 线索面板人物关联候选回归：服务端搜索 + 单页上限 + 竞态代次 + 已选回显。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -589,4 +589,205 @@ describe("StoryThreadPanel · 状态矩阵与写操作守卫（2026-12-02）", (
     // 侧栏列表项与主区详情标题同时在 DOM 中。
     expect(screen.getAllByRole("button", { name: /铜钥匙/ }).length).toBeGreaterThan(0);
   });
+});
+
+
+describe("StoryThreadPanel · R10 模块内草稿保护", () => {
+  const second = { ...thread, id: "thread-2", title: "另一个伏笔", threadKind: "clue" as const };
+  function twoThreads(first = thread) {
+    api.novelStoryThreadSnapshot.mockResolvedValue({
+      threads: [first, second], links: [echoLink], statusHistory: [], warnings: [],
+    });
+  }
+  function row(title: string) {
+    const button = screen.getByText(title, { selector: ".novel-row-name" }).closest("button");
+    expect(button).not.toBeNull();
+    return button!;
+  }
+  function title() { return screen.getByRole("textbox", { name: /^条目标题/ }) as HTMLInputElement; }
+  function chooseFilter(label: string, option: string) {
+    fireEvent.click(screen.getByRole("combobox", { name: label }));
+    fireEvent.click(screen.getByRole("option", { name: option }));
+  }
+
+  it.each([
+    ["线索类型筛选", "线索"],
+    ["线索状态筛选", "计划"],
+  ])("筛选 %s 不丢当前未保存标题和关联", async (filter, option) => {
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: thread.title });
+    fireEvent.change(title(), { target: { value: "待保存标题" } });
+    fireEvent.click(echoCheckbox());
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
+    chooseFilter(filter, option);
+    expect(await screen.findByText("没有匹配筛选条件的条目")).toBeTruthy();
+    expect(title().value).toBe("待保存标题");
+    expect(echoCheckbox().checked).toBe(false);
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(title().value).toBe("待保存标题");
+    expect(echoCheckbox().checked).toBe(false);
+    expect(api.novelStoryThreadSave).not.toHaveBeenCalled();
+    expect(api.novelStoryThreadLinksSet).not.toHaveBeenCalled();
+  });
+
+  it("新建草稿通过重要度筛选和清除筛选仍保留，不伪装成已存条目", async () => {
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: thread.title });
+    fireEvent.click(screen.getByRole("button", { name: "新建" }));
+    fireEvent.change(title(), { target: { value: "未提交的新线索" } });
+    chooseFilter("线索重要度筛选", "5 级");
+    expect(title().value).toBe("未提交的新线索");
+    expect(screen.getByRole("button", { name: "创建条目" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^清除筛选/ }));
+    expect(title().value).toBe("未提交的新线索");
+    expect(screen.getByRole("button", { name: "创建条目" })).toBeTruthy();
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
+    expect(api.novelStoryThreadSave).not.toHaveBeenCalled();
+  });
+
+  it("重新点击正在编辑的原行不会恢复成旧标题", async () => {
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: thread.title });
+    fireEvent.change(title(), { target: { value: "同一条未保存正文" } });
+    fireEvent.click(row(thread.title));
+    expect(title().value).toBe("同一条未保存正文");
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
+  });
+
+  it.each(["另一条目", "新建"] as const)("脏稿中点击%s需明确处理，放弃后恢复导航", async (action) => {
+    twoThreads();
+    const context = props();
+    render(<StoryThreadPanel {...context} />);
+    await screen.findByRole("heading", { name: thread.title });
+    fireEvent.change(title(), { target: { value: "A未保存正文" } });
+    const target = () => action === "新建" ? screen.getByRole("button", { name: "新建" }) : row(second.title);
+    fireEvent.click(target());
+    expect(title().value).toBe("A未保存正文");
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
+    expect(context.onNotice).toHaveBeenCalledWith("info", expect.stringMatching(/先保存或放弃/));
+    fireEvent.click(screen.getByRole("button", { name: "放弃草稿并读取最新" }));
+    fireEvent.click(target());
+    expect(await screen.findByRole("heading", { name: action === "新建" ? "未命名条目" : second.title })).toBeTruthy();
+  });
+
+  it("搜索和清筛选只是视图变化，保留标题、说明及未提交关联", async () => {
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: thread.title });
+    fireEvent.change(title(), { target: { value: "搜索前标题" } });
+    const description = screen.getByLabelText("条目说明") as HTMLTextAreaElement;
+    fireEvent.change(description, { target: { value: "完整未保存说明" } });
+    fireEvent.click(echoCheckbox());
+    const search = screen.getByRole("textbox", { name: "搜索伏笔与线索" });
+    fireEvent.change(search, { target: { value: "没有这样的标题" } });
+    expect(screen.getByText(/当前条目不在筛选结果中，未保存草稿仍保留/)).toBeTruthy();
+    expect(title().value).toBe("搜索前标题");
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(title().value).toBe("搜索前标题");
+    expect(description.value).toBe("完整未保存说明");
+    expect(echoCheckbox().checked).toBe(false);
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
+  });
+
+  it("空白新建可显式放弃，完成后恢复选中原有条目", async () => {
+    twoThreads();
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: thread.title });
+    fireEvent.click(screen.getByRole("button", { name: "新建" }));
+    fireEvent.click(row(second.title));
+    expect(screen.getByRole("heading", { name: "未命名条目" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "放弃草稿并读取最新" }));
+    fireEvent.click(row(second.title));
+    expect(await screen.findByRole("heading", { name: second.title })).toBeTruthy();
+  });
+
+  it("失败的保存保留脏稿与重试能力，重试成功才可切换", async () => {
+    twoThreads();
+    api.novelStoryThreadSave.mockRejectedValueOnce(new Error("临时写入失败"));
+    const saved = { ...thread, title: "可重试的稿件", revision: 2 };
+    api.novelStoryThreadSave.mockImplementationOnce(async () => { twoThreads(saved); return saved; });
+    const context = props();
+    render(<StoryThreadPanel {...context} />);
+    await screen.findByRole("heading", { name: thread.title });
+    fireEvent.change(title(), { target: { value: saved.title } });
+    fireEvent.click(screen.getByRole("button", { name: "保存条目" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("临时写入失败");
+    fireEvent.click(row(second.title));
+    expect(title().value).toBe(saved.title);
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "保存条目" }));
+    await screen.findByRole("heading", { name: saved.title });
+    await waitFor(() => expect(row(second.title).disabled).toBe(false));
+    fireEvent.click(row(second.title));
+    expect(await screen.findByRole("heading", { name: second.title })).toBeTruthy();
+    expect(api.novelStoryThreadSave).toHaveBeenCalledTimes(2);
+  });
+
+  it("A提交未返回时不能选择B，完成后仍可切换", async () => {
+    twoThreads();
+    const task = deferred<typeof thread>();
+    api.novelStoryThreadSave.mockReturnValueOnce(task.promise);
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: thread.title });
+    fireEvent.change(title(), { target: { value: "A的实际提交" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存条目" }));
+    await waitFor(() => expect(api.novelStoryThreadSave).toHaveBeenCalledTimes(1));
+    const saved = { ...thread, title: "A的实际提交", revision: 2 };
+    try {
+      fireEvent.click(row(second.title));
+      expect(screen.getByRole("heading", { name: thread.title })).toBeTruthy();
+      expect(title().value).toBe("A的实际提交");
+      expect(row(second.title).disabled).toBe(true);
+    } finally {
+      twoThreads(saved);
+      await act(async () => task.resolve(saved));
+    }
+    await screen.findByRole("heading", { name: saved.title });
+    expect(row(second.title).disabled).toBe(false);
+    fireEvent.click(row(second.title));
+    expect(await screen.findByRole("heading", { name: second.title })).toBeTruthy();
+  });
+});
+
+it("首次勾选的人物不会从候选消失，搜索另一词仍可取消草稿关联", async () => {
+  render(<StoryThreadPanel {...props()} />);
+  await screen.findByRole("heading", { name: "铜钥匙" });
+  fireEvent.change(screen.getByLabelText("搜索关联人物"), { target: { value: "人物250" } });
+  const option = await screen.findByRole<HTMLInputElement>("checkbox", { name: "人物250" });
+  fireEvent.click(option);
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "人物250" }).checked).toBe(true);
+  fireEvent.change(screen.getByLabelText("搜索关联人物"), { target: { value: "完全不匹配" } });
+  await waitFor(() => expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "完全不匹配", { limit: 50 }));
+  const picked = screen.getByRole<HTMLInputElement>("checkbox", { name: "人物250" });
+  expect(picked.checked).toBe(true);
+  fireEvent.click(picked);
+  await waitFor(() => expect(screen.queryByRole("checkbox", { name: "人物250" })).toBeNull());
+});
+
+it("父章退役的场景不作为可选目标，已经保存的弱引用原样保留至明确移除", async () => {
+  const historical = { ...echoLink, id: "stale-link", role: "setup", targetType: "scene", targetId: "old-scene",
+    targetName: "旧场景", note: "旧证据", invalid: true };
+  api.novelStoryThreadSnapshot.mockResolvedValue({ threads: [thread], links: [historical], statusHistory: [], warnings: [] });
+  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "active", projectId: "p1", title: "现存章" }] });
+  api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [{ id: "old-scene", projectId: "p1", chapterId: "retired", title: "旧场景" },
+    { id: "valid-scene", projectId: "p1", chapterId: "active", title: "现存场景" }], links: [] });
+  api.novelStoryThreadLinksSet.mockResolvedValue([historical]);
+  render(<StoryThreadPanel {...props()} />);
+  await screen.findByText("1 条关联的目标已不存在");
+  const setup = await screen.findAllByRole("checkbox", { name: "现存场景（现存章）" });
+  expect(setup.length).toBeGreaterThan(0);
+  expect(screen.queryByRole("checkbox", { name: /旧场景/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "保存关联" }));
+  await waitFor(() => expect(api.novelStoryThreadLinksSet).toHaveBeenLastCalledWith("p1", thread.id, [
+    { role: "setup", targetType: "scene", targetId: "old-scene", note: "旧证据" },
+  ], thread.revision));
+});
+
+it("重复人物候选显示核验失败，保留已保存人物，不渲染重复选择项", async () => {
+  const candidate = makeCharacter(250, "重复候选");
+  api.novelCharacterList.mockResolvedValue({ characters: [candidate, candidate], total: 2 });
+  render(<StoryThreadPanel {...props()} />);
+  await screen.findByText(/人物候选重复或归属不一致/);
+  expect(screen.queryByRole("checkbox", { name: "重复候选" })).toBeNull();
+  expect(echoCheckbox().checked).toBe(true);
 });

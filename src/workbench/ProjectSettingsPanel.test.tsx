@@ -570,6 +570,58 @@ describe("ProjectSettingsPanel · 项目生命周期", () => {
     });
   });
 
+  it("未保存修改确认先行；拒绝时不打开删除框、不删除", async () => {
+    const beforeDelete = vi.fn().mockResolvedValue(false);
+    const onSelectProject = vi.fn();
+    render(<ProjectSettingsPanel {...props({ beforeDelete, onSelectProject })} />);
+    await screen.findByText("写完第一卷");
+    fireEvent.click(screen.getByRole("button", { name: "删除项目" }));
+    await waitFor(() => expect(beforeDelete).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog", { name: "永久删除项目？" })).toBeNull();
+    expect(bridge.workspaceProjectDelete).not.toHaveBeenCalled();
+    expect(onSelectProject).not.toHaveBeenCalled();
+  });
+
+  it("未保存修改放行后才打开删除框；并发点击共用一次前置守卫", async () => {
+    let allow!: (ok: boolean) => void;
+    const beforeDelete = vi.fn(() => new Promise<boolean>((resolve) => { allow = resolve; }));
+    render(<ProjectSettingsPanel {...props({ beforeDelete })} />);
+    await screen.findByText("写完第一卷");
+    const button = screen.getByRole("button", { name: "删除项目" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(beforeDelete).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "永久删除项目？" })).toBeNull();
+    expect(bridge.workspaceProjectDelete).not.toHaveBeenCalled();
+    await act(async () => allow(true));
+    const dialog = await screen.findByRole("dialog", { name: "永久删除项目？" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "永久删除" }));
+    await waitFor(() => expect(bridge.workspaceProjectDelete).toHaveBeenCalledWith("p1"));
+    expect(beforeDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("前置守卫晚到或确认后项目切换均不得删除", async () => {
+    let current = true;
+    let allow!: (ok: boolean) => void;
+    const beforeDelete = vi.fn(() => new Promise<boolean>((resolve) => { allow = resolve; }));
+    render(<ProjectSettingsPanel {...props({ beforeDelete, isCurrentProject: () => current })} />);
+    await screen.findByText("写完第一卷");
+    const button = screen.getByRole("button", { name: "删除项目" });
+    fireEvent.click(button);
+    current = false;
+    await act(async () => allow(true));
+    expect(screen.queryByRole("dialog", { name: "永久删除项目？" })).toBeNull();
+    expect(bridge.workspaceProjectDelete).not.toHaveBeenCalled();
+
+    current = true;
+    fireEvent.click(button);
+    await act(async () => allow(true));
+    const dialog = await screen.findByRole("dialog", { name: "永久删除项目？" });
+    current = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "永久删除" }));
+    expect(bridge.workspaceProjectDelete).not.toHaveBeenCalled();
+  });
+
   it("删除失败时错误可见且确认框保持打开，目标不被误删", async () => {
     bridge.workspaceProjectDelete.mockRejectedValueOnce(new Error("删除失败：项目被占用"));
     const onNotice = vi.fn();

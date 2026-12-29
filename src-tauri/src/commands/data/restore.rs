@@ -25,7 +25,7 @@ pub(crate) fn import_parsed_with(
     parsed: ParsedImport,
     options: &ImportOptions,
 ) -> AppResult<()> {
-    import_parsed_with_local_index(db, parsed, options, |_| Ok(()))
+    import_parsed_with_local_index(db, parsed, options, false, |_| Ok(()))
 }
 
 /// The local rollback restores its private sidecar in this same import transaction.
@@ -34,6 +34,7 @@ pub(crate) fn import_parsed_with_local_index(
     db: &Db,
     parsed: ParsedImport,
     options: &ImportOptions,
+    authoritative_annotation_rollback: bool,
     restore_local_index: impl FnOnce(&rusqlite::Connection) -> AppResult<()>,
 ) -> AppResult<()> {
     if parsed.extended.active && !options.allow_extended {
@@ -45,6 +46,10 @@ pub(crate) fn import_parsed_with_local_index(
         conn.execute_batch("BEGIN IMMEDIATE")?;
         let t_imp = std::time::Instant::now();
         let result = (|| -> AppResult<()> {
+            // Private suggestions are local-only. Preserve their history but detach live
+            // project ownership before replacing any project; never rebind imported IDs.
+            // A same-device rollback may restore the original links from its private sidecar.
+            conn.execute("UPDATE novel_annotation_revision_responses SET owner_project_id=NULL WHERE owner_project_id IS NOT NULL", [])?;
             // 旧备份（无扩展模块）恢复时，删除任务会级联删除剪贴板任务关联、
             // 并把工作现场 task_id 置空；先保存映射，待任务写回后恢复。
             // 只恢复「备份里仍然存在」的任务关联：任务已被旧备份删除时，
@@ -95,10 +100,43 @@ pub(crate) fn import_parsed_with_local_index(
             if preserve_bindings {
                 crate::commands::backup::device_tables::preserve_target_bindings(conn)?;
             }
+            let preserve_material_imports = parsed.extended.active && !parsed.extended.tables.contains_key("novel_material_proposal_imports");
+            let preserve_material_proposal_reviews = parsed.extended.active && !parsed.extended.tables.contains_key("novel_material_proposal_reviews");
+            if parsed.extended.active {
+                crate::commands::novel_material_proposals::prepare_proposal_restore(conn,preserve_material_imports,preserve_material_proposal_reviews)?;
+            }
+            // Legacy backups without the v177 section must not silently erase review history
+            // belonging to projects that survive the replacement. Explicit sections are authoritative.
+            let preserve_material_reviews = parsed.extended.active
+                && !parsed.extended.tables.contains_key("novel_material_evidence_reviews");
+            if preserve_material_reviews {
+                conn.execute_batch("CREATE TEMP TABLE td_restore_previous_material_reviews AS SELECT * FROM novel_material_evidence_reviews;")?;
+            }
+            // A missing v178 section in a legacy backup retains surviving novel-project
+            // history. It is only a pointer, not a grant; the restore epoch below
+            // invalidates evidence identity even when the source bytes/revision match.
+            let preserve_revision_requests = parsed.extended.active
+                && !parsed.extended.tables.contains_key("novel_annotation_revision_requests");
+            if preserve_revision_requests {
+                conn.execute_batch("CREATE TEMP TABLE td_restore_previous_annotation_requests AS SELECT * FROM novel_annotation_revision_requests;")?;
+            }
+            // Legacy backups without v181 retain only application receipts whose exact
+            // original project/chapter/snapshot and verified source bytes survive.
+            // Explicit sections (including empty) remain authoritative.
+            let preserve_revision_applies = parsed.extended.active
+                && !parsed.extended.tables.contains_key("novel_annotation_revision_applies");
+            if preserve_revision_applies {
+                conn.execute_batch("CREATE TEMP TABLE td_restore_previous_annotation_applies AS SELECT * FROM novel_annotation_revision_applies;")?;
+            }
+            // Keep only this machine’s pre-restore journal, never incoming backup rows.
+            if parsed.extended.active {
+                conn.execute_batch("CREATE TEMP TABLE td_pending_before_restore AS SELECT q.*,p.created_at AS project_created_at FROM novel_pending_operations q JOIN workspace_projects p ON p.id=q.project_id AND p.kind='novel';")?;
+            }
             // 扩展模块先按依赖逆序清除（任务级联之前），再走旧表清除顺序。
             if parsed.extended.active {
                 let has_components = parsed.extended.tables.contains_key("component_sources");
                 for table in crate::commands::backup::EXTENDED_TABLES.iter().rev() {
+                    if *table == "novel_annotations" || *table == "novel_pending_origin" { continue; }
                     if crate::commands::backup::device_tables::keep_target_table(table, has_components) {
                         continue;
                     }
@@ -342,6 +380,7 @@ pub(crate) fn import_parsed_with_local_index(
             // v6：扩展模块（依赖顺序由 backup::EXTENDED_TABLES 保证）
             if parsed.extended.active {
                 for table in crate::commands::backup::EXTENDED_TABLES {
+                    if *table == "novel_annotations" { continue; }
                     if crate::commands::backup::is_local_transient_table(table) {
                         continue;
                     }
@@ -368,6 +407,68 @@ pub(crate) fn import_parsed_with_local_index(
             if preserve_bindings {
                 crate::commands::backup::device_tables::restore_target_bindings(conn)?;
             }
+            if parsed.extended.active {
+                let annotation_snapshot = parsed.extended.tables.get("novel_annotations").map(Vec::as_slice);
+                if authoritative_annotation_rollback {
+                    crate::mobile_sync::sync::restore_annotations_rollback(conn, annotation_snapshot)?;
+                } else {
+                    crate::mobile_sync::sync::restore_annotations(conn, annotation_snapshot)?;
+                }
+            }
+            if preserve_material_reviews {
+                conn.execute_batch("INSERT INTO novel_material_evidence_reviews SELECT r.* FROM temp.td_restore_previous_material_reviews r
+                    JOIN workspace_projects p ON p.id=r.project_id AND p.kind='novel';
+                    DROP TABLE temp.td_restore_previous_material_reviews;")?;
+            }
+            if preserve_revision_requests {
+                conn.execute_batch("INSERT INTO novel_annotation_revision_requests SELECT r.* FROM temp.td_restore_previous_annotation_requests r
+                    JOIN workspace_projects p ON p.id=r.project_id AND p.kind='novel';
+                    DROP TABLE temp.td_restore_previous_annotation_requests;")?;
+            }
+            if preserve_revision_applies {
+                // A matching ID/hash column alone is not proof: verify the actual
+                // restored snapshot bytes, streaming one snapshot at a time.
+                let mut stmt = conn.prepare("SELECT a.operation_id,a.chapter_sha256_before,r.content
+                    FROM temp.td_restore_previous_annotation_applies a
+                    JOIN workspace_projects p ON p.id=a.project_id AND p.kind='novel'
+                    JOIN novel_chapters c ON c.id=a.chapter_id AND c.project_id=a.project_id
+                    JOIN novel_manuscript_revisions r ON r.id=a.pre_snapshot_id AND r.project_id=a.project_id
+                      AND r.chapter_id=a.chapter_id AND r.content_sha256=a.chapter_sha256_before")?;
+                let mut rows = stmt.query([])?;
+                while let Some(row) = rows.next()? {
+                    let operation: String = row.get(0)?;
+                    let expected: String = row.get(1)?;
+                    let content: String = row.get(2)?;
+                    if crate::commands::novel_revisions::content_hash(&content) == expected {
+                        conn.execute("INSERT INTO novel_annotation_revision_applies SELECT *
+                            FROM temp.td_restore_previous_annotation_applies WHERE operation_id=?1", [operation])?;
+                    }
+                }
+                drop(rows);
+                drop(stmt);
+                conn.execute_batch("DROP TABLE temp.td_restore_previous_annotation_applies;")?;
+            }
+            if parsed.extended.active {
+                crate::commands::novel_material_proposals::finish_proposal_restore(conn,preserve_material_imports,preserve_material_proposal_reviews)?;
+            }
+            if parsed.extended.active {
+                conn.execute_batch("INSERT INTO novel_pending_operations(project_id,target_kind,target_id,parent_id,action,request_id,generation,digest,input,state,created_at,confirmed_at,retained_at)
+                    SELECT q.project_id,q.target_kind,q.target_id,q.parent_id,q.action,q.request_id,q.generation,q.digest,q.input,q.state,q.created_at,q.confirmed_at,q.retained_at
+                    FROM temp.td_pending_before_restore q JOIN workspace_projects p ON p.id=q.project_id AND p.kind='novel' AND p.created_at=q.project_created_at;
+                    DROP TABLE temp.td_pending_before_restore;")?;
+            }
+            // Invalidate all outstanding novel review previews in the same transaction
+            // as the replacement, even if the restored original is byte-identical.
+            // Rollback imports rotate it too; a failed transaction leaves the prior epoch.
+            conn.execute(
+                "INSERT INTO application_settings (key, value, updated_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                rusqlite::params![
+                    crate::commands::backup::NOVEL_PREVIEW_EPOCH_KEY,
+                    serde_json::to_string(&uuid::Uuid::new_v4().to_string())?,
+                    now,
+                ],
+            )?;
             // 旧式 JSON 也不能让已发放的一次性授权跨过恢复边界。
             conn.execute_batch("DELETE FROM external_mcp_confirmations; DELETE FROM capability_skill_scan_runs;")?;
             if let Some(marker) = &options.commit_marker {

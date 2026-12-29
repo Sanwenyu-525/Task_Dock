@@ -72,3 +72,51 @@ fn sort_keeps_z_order_and_foreground_first() {
     assert_eq!(sorted[0].hwnd, 1);
     assert_eq!(sorted[1].hwnd, 2);
 }
+
+#[test]
+fn sort_preserves_native_z_order_not_hwnd_numeric_order() {
+    let window = |hwnd, is_foreground| TaskViewWindow {
+        hwnd,
+        title: String::new(),
+        app_name: String::new(),
+        exe_path: None,
+        is_foreground,
+        is_minimized: false,
+        thumbnail_data_url: None,
+    };
+    let input = vec![
+        window(90, false),
+        window(4, false),
+        window(20, true),
+        window(2, false),
+    ];
+    assert_eq!(
+        sort_by_z_order(input)
+            .iter()
+            .map(|window| window.hwnd)
+            .collect::<Vec<_>>(),
+        vec![20, 90, 4, 2],
+    );
+}
+
+#[test]
+fn taskview_activation_needs_confirmed_foreground() {
+    use crate::navigation::window_manager::{FocusOutcome, FocusError};
+    assert!(confirmed_taskview_activation(Ok(FocusOutcome::Confirmed)).is_ok());
+    assert!(confirmed_taskview_activation(Ok(FocusOutcome::Unverified))
+        .unwrap_err().contains("未确认"));
+    let error = FocusError::ForegroundDenied;
+    let message = error.reason_cn();
+    assert_eq!(confirmed_taskview_activation(Err(error)).unwrap_err(), message);
+}
+
+#[test]
+fn thumbnail_capture_admission_bounds_native_allocation() {
+    assert_eq!(thumbnail_source_size(-1920, 0, 0, 1080), Some((1920, 1080)));
+    assert_eq!(thumbnail_source_size(0, 0, 4000, 4000), Some((4000, 4000)));
+    assert_eq!(thumbnail_source_size(0, 0, 4001, 4000), None);
+    assert_eq!(thumbnail_source_size(0, 0, 16385, 80), None);
+    assert_eq!(thumbnail_source_size(0, 0, 79, 60), None);
+    assert_eq!(thumbnail_source_size(100, 0, 99, 60), None);
+    assert_eq!(thumbnail_source_size(i32::MIN, i32::MIN, i32::MAX, i32::MAX), None);
+}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ChevronDown, Coffee, Info, Settings, Target } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, Clock3, Coffee, Info, Settings, Target } from "lucide-react";
 import type { NovelDailyGoalState } from "../../../lib/bridge/novel";
 import "./novelDailyGoal.css";
 
@@ -257,6 +257,12 @@ export function NovelDailyGoalCard({
         </>
       )}
 
+      {(state.snapshotPublication === "pending" || state.snapshotPublication === "unavailable" || state.snapshotPublication === "unknown") && (
+        <div className="ndg-publication-status" data-publication={state.snapshotPublication} role="status">
+          {state.snapshotPublication === "unavailable" ? <CircleAlert aria-hidden="true" /> : <Clock3 aria-hidden="true" />}
+          <span>{state.snapshotPublication === "pending" ? "字数已在本地记录，待手机快照发布。" : state.snapshotPublication === "unavailable" ? "手机快照不可用，本地字数已保留。" : "手机快照状态待核对。"}</span>
+        </div>
+      )}
       {error && state && (
         <div className="ndg-error-banner" role="alert">
           <span>{error}</span>

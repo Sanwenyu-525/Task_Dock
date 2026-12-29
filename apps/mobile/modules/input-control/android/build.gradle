@@ -1,0 +1,24 @@
+// 本地 Expo 模块：无障碍输入注入（仅活动受控会话期间允许，docs/mobile/22-android-remote-control.md §7）。
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.taskdock.modules.inputcontrol'
+version = '0.1.0'
+
+android {
+  namespace "dev.taskdock.modules.inputcontrol"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+}
+
+dependencies {
+  implementation project(':local-auth')
+  testImplementation "junit:junit:4.13.2"
+}

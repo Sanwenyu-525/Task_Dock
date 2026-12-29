@@ -9,7 +9,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::notes::store::Note;
 
-mod anchor;
+pub(super) mod anchor;
 mod reads;
 use super::novel_research_source as source;
 pub use super::novel_research_source::ResearchSourceDraft as ChapterResearchSourceDraft;
@@ -54,24 +54,30 @@ pub struct ChapterResearchRecord {
 pub struct ChapterResearchPage {
     pub items: Vec<ChapterResearchRecord>,
     pub has_more: bool,
+    pub supports_request_id: bool,
+    pub supports_pending_operations: bool,
 }
 
 #[tauri::command]
-pub fn novel_chapter_research_save(
-    db: State<'_, Arc<Db>>,
+pub fn novel_chapter_research_save<R:tauri::Runtime>(
+    webview:tauri::Webview<R>, db: State<'_, Arc<Db>>,
     project_id: String,
     chapter_id: String,
     expected_content_sha256: String,
     source: ChapterResearchSourceDraft,
     anchor: Option<ChapterResearchAnchor>,
+    request_id: Option<String>,
+    pending_guard: Option<super::novel_pending_operations::DispatchGuard>,
 ) -> AppResult<ChapterResearchRecord> {
-    save_chapter_research_impl(
+    if pending_guard.is_some(){crate::development_lifecycle::links::require_receipt_webview(&webview,"调研原请求")?;}
+    store::save_chapter_research_guarded(
         &db,
         &project_id,
         &chapter_id,
         &expected_content_sha256,
         source,
         anchor,
+        request_id.as_deref(), pending_guard.as_ref(),
     )
 }
 

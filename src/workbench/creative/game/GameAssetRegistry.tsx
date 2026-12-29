@@ -109,13 +109,18 @@ export function GameAssetRegistry({ projectId, readonly, items, itemsLoaded = fa
         hint={itemsError} action={onRetryItems && <button type="button" className="ws-btn ws-btn-quiet" onClick={onRetryItems}>重试读取事项</button>} />}
       {model.draft && !readonly && <GameAssetEditor key={editorOpenSequence} draft={model.draft} items={items} itemsCurrent={itemsCurrent} itemsLoading={itemsLoading}
         busy={blocked} onChange={model.setDraft} onSave={() => void model.save()} onPick={() => void model.pickFile()} onCancel={model.cancel} onRefreshConflict={() => void model.refreshConflict()} />}
-      {!showSnapshot ? (model.loading && <div className="ws-empty">加载登记中…</div>) : model.assets.length === 0 ? (
-        <div className="ws-empty">暂无登记资源；可贴图、模型、音频、场景等资产的路径引用。</div>
-      ) : filtered.length === 0 ? <div className="ws-empty">当前筛选没有匹配的登记，可调整类型或路径状态。</div> : (
-        <ul className="game-asset-list" role="list" aria-label="游戏资源登记列表">
-          {filtered.slice(page * 50, (page + 1) * 50).map((asset) => <GameAssetRow key={asset.id} asset={asset} linkedItem={asset.itemId ? itemById.get(asset.itemId) : undefined} itemsLoaded={itemsCurrent} readonly={readonly} busy={blocked} onEdit={(event) => edit(event, asset)} onRelocate={(event) => edit(event, asset, true)} onRemove={() => setPendingDelete(asset)} onOpen={() => void model.openFile(asset)} />)}
-        </ul>
-      )}
+      <div className="game-asset-table" tabIndex={0} aria-label="资源登记表格">
+        <div className="game-asset-table-head" aria-hidden="true">
+          <span>资源名称</span><span>类型</span><span>关联事项</span><span>路径状态</span><span>文件信息</span><span>操作</span>
+        </div>
+        {!showSnapshot ? (model.loading && <div className="ws-empty">加载登记中…</div>) : model.assets.length === 0 ? (
+          <div className="ws-empty">暂无登记资源；可贴图、模型、音频、场景等资产的路径引用。</div>
+        ) : filtered.length === 0 ? <div className="ws-empty">当前筛选没有匹配的登记，可调整类型或路径状态。</div> : (
+          <ul className="game-asset-list" role="list" aria-label="游戏资源登记列表">
+            {filtered.slice(page * 50, (page + 1) * 50).map((asset) => <GameAssetRow key={asset.id} asset={asset} linkedItem={asset.itemId ? itemById.get(asset.itemId) : undefined} itemsLoaded={itemsCurrent} readonly={readonly} busy={blocked} onEdit={(event) => edit(event, asset)} onRelocate={(event) => edit(event, asset, true)} onRemove={() => setPendingDelete(asset)} onOpen={() => void model.openFile(asset)} />)}
+          </ul>
+        )}
+      </div>
       {filtered.length > 50 && <nav className="game-asset-summary" aria-label="资源分页">
         <button type="button" className="ws-btn" disabled={blocked || page === 0} onClick={() => setPage((value) => value - 1)}>上一页资源</button>
         <span className="ws-meta">第 {page + 1} / {Math.ceil(filtered.length / 50)} 页 · 每页 50 条</span>

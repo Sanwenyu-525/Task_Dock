@@ -10,15 +10,37 @@
   display: flex;
   flex-direction: column;
   padding: clamp(24px, 4vh, 40px) clamp(20px, 6vw, 72px) 28px;
-  background: linear-gradient(180deg, rgba(10, 16, 34, .82), rgba(8, 12, 28, .88));
+  /* v17 的 HTML 背景可被 backdrop-filter 模糊；原生桌面在 WebView2 外（ADR-0048），
+     保留较高底色不透明度，避免真实壁纸亮度直接吞掉前景文本。 */
+  --tv-surface: linear-gradient(180deg, rgba(10, 16, 34, .82), rgba(8, 12, 28, .88));
+  --tv-thumb: linear-gradient(150deg, #1c2a4d, #0d1626);
+  --tv-over-image: rgba(8, 12, 26, .62);
+  --tv-badge: var(--tv-over-image);
+  --tv-card-fill: radial-gradient(120% 130% at 14% -24%, rgba(255, 255, 255, .30), transparent 60%),
+    radial-gradient(90% 110% at 86% 122%, rgba(120, 154, 255, .28), transparent 62%),
+    linear-gradient(155deg, rgba(112, 136, 206, .36), rgba(36, 49, 94, .38) 46%, rgba(8, 14, 32, .64));
+  --tv-card-line: rgba(255, 255, 255, .15);
+  background: var(--tv-surface);
   backdrop-filter: blur(28px) saturate(140%);
   color: var(--ds-ink);
   overflow: hidden;
 }
 
+html[data-theme="light"] .ds-tv-root {
+  --tv-surface: linear-gradient(180deg, rgba(233, 240, 255, .82), rgba(214, 228, 250, .88));
+  --tv-thumb: linear-gradient(150deg, #e8eefb, #d5e0f4);
+  --tv-over-image: rgba(255, 255, 255, .78);
+  --tv-badge: rgba(255, 255, 255, .72);
+  --tv-card-fill: radial-gradient(120% 130% at 14% -24%, rgba(255, 255, 255, .90), transparent 60%),
+    radial-gradient(90% 110% at 86% 122%, rgba(162, 194, 255, .44), transparent 62%),
+    linear-gradient(155deg, rgba(255, 255, 255, .60), rgba(246, 250, 255, .44) 48%, rgba(220, 236, 255, .54));
+  --tv-card-line: rgba(37, 54, 102, .12);
+}
+
 .ds-tv-header {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 22px;
 }
@@ -31,7 +53,7 @@
 }
 
 .ds-tv-hint {
-  color: var(--ds-ink-3);
+  color: var(--ds-ink-2);
   font-size: 12px;
   font-weight: 500;
 }
@@ -39,8 +61,9 @@
 .ds-tv-state {
   flex: 1;
   min-height: 0;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--ds-ink-2);
   font-size: 14px;
   gap: 16px;
@@ -70,8 +93,12 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  /* 独立壳窗口不自动载入主窗口间距 token；局部值保持原型尺寸。
+     行按内容撑开，超出视口由网格滚动，不挤压窗口缩略图。 */
+  --tv-grid-gap: 18px;
+  grid-auto-rows: max-content;
+  gap: var(--tv-grid-gap);
   overflow-y: auto;
   padding-right: 4px;
   align-content: start;
@@ -84,24 +111,29 @@
   display: flex;
   flex-direction: column;
   border-radius: 18px;
-  background: var(--ds-tile-bg);
-  border: 1px solid var(--ds-tile-stroke);
+  background: var(--tv-card-fill);
+  border: 1px solid var(--tv-card-line);
+  /* 网格是滚动视口：外扩面板阴影会被视口裁成矩形。
+     保留贴合圆角的玻璃内高光，而不是给每张窗口卡使用浮层大阴影。 */
+  box-shadow: inset 0 1px 0 var(--tv-card-line);
   overflow: hidden;
   cursor: pointer;
-  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+  transition: border-color .16s ease, box-shadow .16s ease;
 }
 
 .ds-tv-card:hover,
-.ds-tv-card.is-active {
+.ds-tv-card.is-active,
+.ds-tv-card:focus-within {
   border-color: var(--ds-accent-ring);
-  box-shadow: 0 0 0 1px var(--ds-accent-ring), 0 18px 30px -18px rgba(0, 0, 0, .6);
-  transform: translateY(-2px);
+  /* 同一圆角内描边，不将首行悬停/聚焦移出滚动视口。 */
+  box-shadow: inset 0 0 0 1px var(--ds-accent-ring), inset 0 1px 0 var(--tv-card-line);
 }
 
 .ds-tv-thumb {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: rgba(255, 255, 255, .06);
+  flex: none;
+  background: var(--tv-thumb);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -110,7 +142,7 @@
 .ds-tv-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .ds-tv-thumb-placeholder {
@@ -124,7 +156,7 @@
   bottom: 10px;
   padding: 3px 9px;
   border-radius: 8px;
-  background: rgba(8, 12, 26, .62);
+  background: var(--tv-badge);
   color: var(--ds-ink-2);
   font-size: 11px;
   font-weight: 600;
@@ -132,6 +164,7 @@
 
 .ds-tv-meta {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
@@ -153,7 +186,7 @@
 }
 
 .ds-tv-text span {
-  color: var(--ds-ink-3);
+  color: var(--ds-ink-2);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -171,7 +204,8 @@
 }
 
 .ds-tv-card:hover .ds-tv-actions,
-.ds-tv-card.is-active .ds-tv-actions {
+.ds-tv-card.is-active .ds-tv-actions,
+.ds-tv-card:focus-within .ds-tv-actions {
   opacity: 1;
 }
 
@@ -182,7 +216,7 @@
   border-radius: 8px;
   display: grid;
   place-items: center;
-  background: rgba(8, 12, 26, .62);
+  background: var(--tv-over-image);
   color: var(--ds-ink);
   border: 1px solid var(--ds-line);
   cursor: pointer;
@@ -200,6 +234,7 @@
 
 .ds-tv-close:hover {
   background: var(--ds-error-bg);
+  color: var(--ds-error-ink);
 }
 
 .ds-tv-move-error {
@@ -215,6 +250,7 @@
 /* ── 虚拟桌面工具条：仅转发真实系统快捷键，不显示伪造的桌面数量/索引 ── */
 .ds-tv-desktopbar {
   align-self: center;
+  flex: none;
   margin-top: 16px;
   display: inline-flex;
   align-items: center;
@@ -222,9 +258,9 @@
   max-width: 100%;
   padding: 6px;
   border-radius: 16px;
-  background: var(--ds-tile-bg);
-  border: 1px solid var(--ds-tile-stroke);
-  box-shadow: 0 14px 30px -18px rgba(0, 0, 0, .65);
+  background: var(--tv-card-fill);
+  border: 1px solid var(--tv-card-line);
+  box-shadow: var(--ds-panel-shadow);
 }
 
 .ds-tv-desktop-btn {
@@ -287,6 +323,18 @@
 }
 
 @media (max-width: 560px) {
+  .ds-tv-root {
+    /* 520px档保留两列220px+14px间距，真实滚动条也有空间。 */
+    --tv-inline-compact: clamp(20px, 5vw, 28px);
+    padding-inline: var(--tv-inline-compact);
+  }
+
+  .ds-tv-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    /* 主窗口 Token 可用时复用；独立 WebView 的缺省值与它一致。 */
+    --tv-grid-gap: var(--space-3-5, 14px);
+  }
+
   .ds-tv-desktop-btn--text span {
     display: none;
   }

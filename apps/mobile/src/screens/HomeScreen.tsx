@@ -9,12 +9,13 @@
 // - 四个数据源分别加载、分别失败：一个源读失败不再把整页打成错误态；
 // - 读失败/未读到的源不显示 0，避免把「未知」说成「没有」；
 // - 完成率口径统一为「全部任务」，文案不再写成「今日任务完成度」。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -28,6 +29,7 @@ import { AppIcon, type IconName } from "../components/icons/AppIcon";
 import { MetricTile } from "../components/MetricTile";
 import { PressableScale } from "../components/PressableScale";
 import { ProgressBar } from "../components/ProgressBar";
+import { SearchField } from "../components/SearchField";
 import { SectionHeader } from "../components/SectionHeader";
 import { useToast } from "../feedback/ToastProvider";
 import { WorkbenchEntryRail } from "../components/entry/WorkbenchEntryRail";
@@ -36,6 +38,7 @@ import { listCaptures } from "../db/captures";
 import { listNotes } from "../db/notes";
 import { listTasks } from "../db/tasks";
 import { decodeRecentTitle } from "../lib/recentTitle";
+import { searchHomeContent } from "../lib/homeSearch";
 import {
   completionOf,
   countTasks,
@@ -126,6 +129,55 @@ const ACTIVITY_ICON: Record<ActivityKind, IconName> = {
   capture: "inbox",
 };
 
+function activityKindLabel(kind: ActivityKind): string {
+  return kind === "task" ? "任务" : kind === "note" ? "笔记" : "速记";
+}
+
+/** 最近动态与首页搜索结果共用的列表行：图标 + 标题 + 摘要 + 相对时间 */
+function ActivityRows({
+  entries,
+  now,
+  onOpen,
+}: {
+  entries: ActivityEntry[];
+  now: number;
+  onOpen: (entry: ActivityEntry) => void;
+}) {
+  const { tokens } = useTheme();
+  return (
+    <>
+      {entries.map((entry, index) => (
+        <View key={`${entry.kind}-${entry.id}`}>
+          {index > 0 ? (
+            <View style={[styles.divider, { backgroundColor: tokens.separator }]} />
+          ) : null}
+          <PressableScale
+            onPress={() => onOpen(entry)}
+            accessibilityLabel={`${activityKindLabel(entry.kind)}：${entry.title}`}
+            style={styles.activityPress}
+            contentStyle={styles.activityRow}
+          >
+            <IconTile name={ACTIVITY_ICON[entry.kind]} size={36} />
+            <View style={styles.activityBody}>
+              <Text numberOfLines={1} style={[styles.activityTitle, { color: tokens.text }]}>
+                {entry.title}
+              </Text>
+              {entry.snippet ? (
+                <Text numberOfLines={1} style={[styles.activitySnippet, { color: tokens.muted }]}>
+                  {entry.snippet}
+                </Text>
+              ) : null}
+            </View>
+            <Text style={[styles.activityTime, { color: tokens.muted }]}>
+              {formatRelative(entry.at, now)}
+            </Text>
+          </PressableScale>
+        </View>
+      ))}
+    </>
+  );
+}
+
 export function HomeScreen({
   version,
   nav,
@@ -137,16 +189,10 @@ export function HomeScreen({
 }) {
   const { tokens } = useTheme();
   const { width, fontScale } = useWindowDimensions();
-  const narrow = width < 360;
   // ≤340dp（320dp 窄屏）概览磁贴改两行两列；只改布局比例，不整体缩小字号
   const statsTwoCol = width < 480;
   // 概览磁贴：两列且字号正常时数字放在图标右侧；大字号或四列窄格回退为图标在上，避免数字被截断
   const statLayout = statsTwoCol && fontScale <= 1.15 ? "row" : "stack";
-  // 320dp 或大字号时长句改用同义短句，保证一行读完
-  const tagline =
-    narrow || fontScale > 1.25
-      ? "专注重要的事，高效推进。"
-      : "专注重要的事，高效推进每一个任务。";
 
   const [tasks, setTasks] = useState<Task[]>([]);
   /**
@@ -307,6 +353,31 @@ export function HomeScreen({
     [nav],
   );
 
+  // —— 首页内全局搜索 ——
+  // 点放大镜不再跳任务页：在本页展开搜索框，搜任务 / 笔记 / 速记并直接打开结果。
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const trimmedSearch = searchQuery.trim();
+  const searchHits = useMemo<ActivityEntry[]>(
+    () => (searchOpen ? searchHomeContent(tasks, notes, captures, searchQuery) : []),
+    [captures, notes, searchOpen, searchQuery, tasks],
+  );
+  const openSearch = useCallback(() => {
+    setSearchQuery("");
+    setSearchOpen(true);
+  }, []);
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchQuery("");
+  }, []);
+  // 搜索框挂载后下一帧再补一次 focus：与键盘弹出时机对齐（autoFocus 在部分机型上会被行切换吞掉）
+  useEffect(() => {
+    if (!searchOpen) return;
+    const raf = requestAnimationFrame(() => searchInputRef.current?.focus());
+    return () => cancelAnimationFrame(raf);
+  }, [searchOpen]);
+
   // —— 工作台入口（可自定义）——
   // 显示哪些入口、什么顺序全部来自 lib/entryLayoutStore（本机 kv 持久化）；
   // 页面不再自己维护入口数组，长按磁贴进入编辑态，「管理」进独立管理页。
@@ -393,30 +464,75 @@ export function HomeScreen({
 
   return (
     <View style={styles.root}>
-      {/* 品牌区：BrandMark + 名称 + 搜索 + 通知铃铛 */}
+      {/* 品牌区：BrandMark + 名称 + 搜索 + 通知铃铛；点搜索在首页内展开全局搜索框 */}
       <View style={styles.header}>
-        <BrandMark size={36} />
-        <View style={styles.headerTitle}>
-          <Text numberOfLines={1} style={[styles.headerTitleText, { color: tokens.text }]}>
-            工作台
-          </Text>
-          <Text numberOfLines={1} style={[styles.headerSub, { color: tokens.muted }]}>
-            任务 · 采集 · 笔记
-          </Text>
-        </View>
-        <HeaderIconButton
-          icon="search"
-          accessibilityLabel="搜索任务"
-          accessibilityHint="打开任务页并把光标放进搜索框"
-          onPress={() => nav.openTaskSearch()}
-        />
-        <HeaderIconButton
-          icon="bell"
-          accessibilityLabel="通知"
-          onPress={() => nav.push("notifications")}
-        />
+        {searchOpen ? (
+          <>
+            <View style={styles.searchBox}>
+              <SearchField
+                inputRef={searchInputRef}
+                autoFocus
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="搜索任务、笔记、速记"
+                accessibilityLabel="在首页搜索任务、笔记和速记"
+              />
+            </View>
+            <PressableScale
+              onPress={closeSearch}
+              accessibilityLabel="取消搜索"
+              contentStyle={styles.searchCancel}
+            >
+              <Text style={[styles.searchCancelText, { color: tokens.accentText }]}>取消</Text>
+            </PressableScale>
+          </>
+        ) : (
+          <>
+            <BrandMark size={36} />
+            <View style={styles.headerTitle}>
+              <Text numberOfLines={1} style={[styles.headerTitleText, { color: tokens.text }]}>
+                工作台
+              </Text>
+            </View>
+            <HeaderIconButton
+              icon="search"
+              accessibilityLabel="搜索"
+              accessibilityHint="在首页搜索任务、笔记和速记"
+              onPress={openSearch}
+            />
+            <HeaderIconButton
+              icon="bell"
+              accessibilityLabel="通知"
+              onPress={() => nav.push("notifications")}
+            />
+          </>
+        )}
       </View>
 
+      {searchOpen ? (
+        <ScrollView
+          contentContainerStyle={styles.searchContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {trimmedSearch.length === 0 ? null : searchHits.length === 0 ? (
+            <EmptyState
+              icon="search"
+              title="没有找到相关内容"
+              hint="换个关键词试试"
+            />
+          ) : (
+            <>
+              <Text style={[styles.searchHint, { color: tokens.muted }]}>
+                找到 {searchHits.length} 条
+              </Text>
+              <View style={styles.activityList}>
+                <ActivityRows entries={searchHits} now={now} onOpen={openActivity} />
+              </View>
+            </>
+          )}
+        </ScrollView>
+      ) : (
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -444,10 +560,21 @@ export function HomeScreen({
             <Text numberOfLines={2} style={[styles.greeting, { color: tokens.text }]}>
               {homeGreeting(new Date(now).getHours())}
             </Text>
-            <Text numberOfLines={2} style={[styles.tagline, { color: tokens.textSoft }]}>
-              {tagline}
-            </Text>
           </View>
+          {/* 一键扫码：直接进入配对新设备的扫码取景，不用再走「设备 → 配对新设备」 */}
+          <PressableScale
+            onPress={() => nav.push("pairing")}
+            accessibilityLabel="扫描二维码"
+            accessibilityHint="打开配对新设备，直接扫描电脑端二维码"
+            style={styles.heroScanPress}
+            contentStyle={[
+              styles.heroScan,
+              { backgroundColor: tokens.card, borderColor: tokens.cardBorder },
+            ]}
+          >
+            <AppIcon name="scan" size={18} color={tokens.accentText} />
+            <Text style={[styles.heroScanText, { color: tokens.accentText }]}>扫码</Text>
+          </PressableScale>
         </View>
 
         {loading ? (
@@ -534,7 +661,7 @@ export function HomeScreen({
               </View>
               <ProgressBar value={completionRatio} label={`${completionPercent}%`} />
               <Text style={[styles.progressHint, { color: tokens.muted }]}>
-                全部任务完成率 · 共 {counts.total} 项，已完成 {counts.completed} 项
+                共 {counts.total} 项
               </Text>
             </PressableScale>
 
@@ -548,7 +675,7 @@ export function HomeScreen({
               />
               {pendingTop3.length === 0 ? (
                 <Text style={[styles.emptyText, { color: tokens.muted }]}>
-                  手上的事都处理完了，先歇一会儿。
+                  暂无待办任务
                 </Text>
               ) : (
                 <GlassCard style={styles.listCard}>
@@ -672,7 +799,7 @@ export function HomeScreen({
                   <EmptyState
                     icon="tools"
                     title="工作台还没有入口"
-                    hint="功能都还在：从「全部功能」里挑几个常用的加回来，或者恢复默认布局。"
+                    hint="从「全部功能」添加常用入口"
                   />
                   <View style={styles.entryEmptyActions}>
                     <PressableScale
@@ -745,7 +872,7 @@ export function HomeScreen({
               {/* 编辑提示放在轨道下方：进入编辑态时轨道位置保持不变，磁贴不会被文案顶下去 */}
               {editingEntries && visibleEntries.length > 0 ? (
                 <Text style={[styles.entryHint, { color: tokens.muted }]}>
-                  按住磁贴左右拖动排序；点磁贴可用前移 / 后移 / 移除；点 × 直接移除。改完点右上「完成」。
+                  拖动排序，改完点「完成」
                 </Text>
               ) : null}
             </View>
@@ -755,38 +882,11 @@ export function HomeScreen({
               <SectionHeader icon="activity" title="最近动态" />
               {activity.length === 0 ? (
                 <Text style={[styles.emptyText, { color: tokens.muted }]}>
-                  还没有任务、笔记或速记；写下第一条后，这里会显示最近更新的内容。
+                  暂无动态
                 </Text>
               ) : (
                 <View style={styles.activityList}>
-                  {activity.map((entry, index) => (
-                    <View key={`${entry.kind}-${entry.id}`}>
-                      {index > 0 ? (
-                        <View style={[styles.divider, { backgroundColor: tokens.separator }]} />
-                      ) : null}
-                      <PressableScale
-                        onPress={() => openActivity(entry)}
-                        accessibilityLabel={`${entry.kind === "task" ? "任务" : entry.kind === "note" ? "笔记" : "速记"}：${entry.title}`}
-                        style={styles.activityPress}
-                        contentStyle={styles.activityRow}
-                      >
-                        <IconTile name={ACTIVITY_ICON[entry.kind]} size={36} />
-                        <View style={styles.activityBody}>
-                          <Text numberOfLines={1} style={[styles.activityTitle, { color: tokens.text }]}>
-                            {entry.title}
-                          </Text>
-                          {entry.snippet ? (
-                            <Text numberOfLines={1} style={[styles.activitySnippet, { color: tokens.muted }]}>
-                              {entry.snippet}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <Text style={[styles.activityTime, { color: tokens.muted }]}>
-                          {formatRelative(entry.at, now)}
-                        </Text>
-                      </PressableScale>
-                    </View>
-                  ))}
+                  <ActivityRows entries={activity} now={now} onOpen={openActivity} />
                 </View>
               )}
 
@@ -822,6 +922,7 @@ export function HomeScreen({
           </>
         ) : null}
       </ScrollView>
+      )}
     </View>
   );
 }
@@ -836,13 +937,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   headerTitle: { flex: 1, gap: 1 },
+  searchBox: { flex: 1 },
+  searchCancel: {
+    minHeight: 44,
+    paddingHorizontal: space.xs,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  searchCancelText: { fontSize: font.body, fontWeight: "600" },
+  searchContent: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    paddingBottom: space.xxl,
+    gap: space.md,
+  },
+  searchHint: { fontSize: font.meta, lineHeight: 20 },
   headerTitleText: {
     fontSize: font.page,
     fontWeight: "800",
     letterSpacing: -0.4,
     lineHeight: font.page + 6,
   },
-  headerSub: { fontSize: font.meta, lineHeight: 16 },
   content: {
     paddingHorizontal: space.lg,
     paddingTop: space.sm,
@@ -879,13 +994,23 @@ const styles = StyleSheet.create({
     borderRadius: radius.chip,
   },
   heroText: { flex: 1, gap: 6 },
+  heroScanPress: { flexShrink: 0 },
+  heroScan: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 44,
+    paddingHorizontal: space.md,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  heroScanText: { fontSize: font.meta, fontWeight: "700" },
   greeting: {
     fontSize: font.hero,
     fontWeight: "800",
     letterSpacing: -0.6,
     lineHeight: font.hero + 8,
   },
-  tagline: { fontSize: font.meta, lineHeight: 19 },
   loading: { marginTop: space.xl },
   sourceErrorCard: { padding: space.lg, gap: space.sm },
   sourceErrorHead: { flexDirection: "row", alignItems: "center", gap: space.xs },

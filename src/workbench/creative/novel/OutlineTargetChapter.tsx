@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Combobox } from "../../../components/ui";
+import { Combobox, type SelectOption } from "../../../components/ui";
 import { CHAPTER_POSITION_QUERY, matchesChapterSearch, normalizeChapterSearch } from "./chapterTitleSearch";
 import { Field } from "./shared";
 import type { NovelChapterSummary } from "./types";
@@ -21,7 +21,7 @@ export function OutlineTargetChapter({ projectId, volumes, chapters, volumeError
   const { options, positions } = useMemo(() => {
     const names = new Map(volumes.map(volume => [volume.id, volume.title]));
     const positions = new Map<string, { title: string; volume: string; book: number | null; local: number | null }>();
-    const options = [{ value: "", label: "未关联章节", hint: "" }];
+    const options: SelectOption<string>[] = [{ value: "", label: "未关联章节", hint: "" }];
     // 分卷未读全时仍能辨认、保留原关联，不把部分目录的下标当作全书章序。
     (complete ? orderedChapters : chapters).forEach((chapter, index) => {
       const volume = chapter.volumeId ? names.get(chapter.volumeId) ?? "分卷未知" : "未分卷";
@@ -33,9 +33,12 @@ export function OutlineTargetChapter({ projectId, volumes, chapters, volumeError
     });
     return { options, positions };
   }, [volumes, chapters, complete, orderedChapters, chapterIndexes]);
-
-  return <Field label="目标章节" hint={complete ? "删除章节后自动解除关联" : "分卷信息不完整，暂不显示章序"}>
-    <Combobox ariaLabel="目标章节" value={value ?? ""} options={options} disabled={disabled} pageSize={50}
+  const unavailable = !!value && !positions.has(value);
+  const availableOptions = unavailable
+    ? [{ value: value!, label:"原关联章节已不在当前目录", disabled:true }, ...options]
+    : options;
+  return <Field label="目标章节" hint={unavailable ? "原关联仍保留，请重新选择或明确解除关联。" : complete ? "删除章节后自动解除关联" : "分卷信息不完整，暂不显示章序"}>
+    <Combobox ariaLabel="目标章节" value={value ?? ""} options={availableOptions} disabled={disabled} pageSize={50}
       onChange={id => onChange(id || null)} emptyText="没有匹配的章节"
       searchPlaceholder={complete ? "输入章名、卷名、全书95 或卷内1" : "输入章名或卷名"}
       filter={(option, query) => {

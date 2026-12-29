@@ -173,10 +173,12 @@ export interface NovelEntityRef {
   /** 卷创建时间，用于卷序并列时的稳定 tie-break。 */
   volumeCreatedAt?: string | null;
   /**
-   * 引用的章节是否仍存在（章节被删/引用悬空时为 false）。
+   * 引用的章节原始记录是否仍存在（章节被删/引用悬空时为 false）；退役章也可能为 true。
    * false 时不得猜测它排在哪，只能按「顺序无法判定」降级。
    */
   chapterExists?: boolean;
+  /** 服务端确认章节属于当前小说的活动目录；旧响应缺失时不能定位当前正文。 */
+  chapterAvailable?: boolean;
 }
 
 /** 章节资料计数：正文页头部与资料面板共用同一口径。 */

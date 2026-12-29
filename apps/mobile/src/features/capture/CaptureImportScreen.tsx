@@ -93,8 +93,7 @@ export function CaptureImportScreen({ nav }: { nav: Nav }) {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xl }]}>
         <Text style={[styles.title, { color: tokens.text }]}>选择素材来源</Text>
         <Text style={[styles.note, { color: tokens.muted }]}>
-          只读取你在系统选择器里明确选中的文件；不会申请完整相册权限，也不会自动上传。
-          导入后会复制一份到 TaskDock 本机素材库，原文件保持不变。
+          只复制所选文件到本机素材库，不上传。
         </Text>
 
         {/* 两个入口等宽铺满可用宽度；外层 Pressable 负责 flex，内层只做视觉。 */}

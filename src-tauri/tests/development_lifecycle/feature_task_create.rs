@@ -161,3 +161,95 @@ fn late_write_failure_rolls_back_the_task_both_links_and_operation_id() {
     assert!(!submit(&db, &request()).unwrap().replayed);
     assert_eq!(counts(&db), before.map(|n| n + 1));
 }
+
+fn lookup_original(
+    db: &Db, actor: &task_dock_lib::collab::actor::Actor, original: &Value,
+) -> AppResult<Value> {
+    use task_dock_lib::development_lifecycle::feature_task_create::read_feature_task_receipt;
+    Ok(serde_json::to_value(read_feature_task_receipt(
+        db, actor, &serde_json::from_value(original.clone()).unwrap(),
+    )?)?)
+}
+
+#[test]
+fn exact_feature_task_receipt_survives_archive_and_removed_or_replaced_relation_without_writing() {
+    use task_dock_lib::collab::actor::Actor;
+    let db = setup();
+    let original = request();
+    let mut reader = Actor::ui();
+    reader.can_write = false;
+    let before = counts(&db);
+    assert_eq!(lookup_original(&db, &reader, &original).unwrap(), json!({"state":"notObserved"}));
+    assert_eq!(counts(&db), before);
+    let saved = submit(&db, &original).unwrap();
+    let expected_receipt = json!({"state":"committed","historicalReceipt":{"taskId":saved.task_id,"linkId":saved.link_id}});
+    assert_eq!(lookup_original(&db, &reader, &original).unwrap(), expected_receipt);
+    assert_eq!(counts(&db), before.map(|n|n+1));
+    planning::remove_feature_task_link_impl(&db, "a", "fold", &saved.task_id, "tests").unwrap();
+    assert!(submit(&db, &original).is_err());
+    let replacement = planning::add_feature_task_link_impl(&db, "a", "fold", &saved.task_id, "tests", "human").unwrap();
+    assert_ne!(replacement.id, saved.link_id);
+    let stable = counts(&db);
+    assert_eq!(lookup_original(&db, &reader, &original).unwrap(), expected_receipt);
+    assert_eq!(counts(&db), stable);
+    // Delete the replacement through its normal scoped remover before
+    // deleting the temporary task, so no unrelated unlink guard or cascade
+    // ordering can confuse this receipt test with a fixture constraint.
+    planning::remove_feature_task_link_impl(&db, "a", "fold", &saved.task_id, "tests").unwrap();
+    db.with_transaction(|conn| Ok(conn.execute("DELETE FROM tasks WHERE id=?1", [&saved.task_id])?)).unwrap();
+    let after_delete = counts(&db);
+    assert_eq!(lookup_original(&db, &reader, &original).unwrap(), expected_receipt);
+    assert_eq!(counts(&db), after_delete);
+    db.with_transaction(|conn| {
+        conn.execute("UPDATE planning_projects SET archived=1 WHERE id='old'", [])?;
+        conn.execute("UPDATE workspace_projects SET status='archived' WHERE id='a'", [])?;
+        Ok(())
+    }).unwrap();
+    assert!(submit(&db, &original).is_err());
+    assert_eq!(lookup_original(&db, &reader, &original).unwrap(), expected_receipt);
+    assert_eq!(counts(&db), after_delete);
+}
+
+#[test]
+fn exact_feature_task_receipt_binds_actor_root_original_digest_and_not_observed() {
+    use task_dock_lib::collab::actor::Actor;
+    let db = setup();
+    let original = request();
+    let actor = Actor::ui();
+    let saved = submit(&db, &original).unwrap();
+    let stable = counts(&db);
+    for (key,value) in [
+        ("planningProjectId",json!("current")), ("featureId",json!("f1")),
+        ("expectedFeatureRevision",json!(2)), ("title",json!("另一份任务")),
+        ("description",json!("另一说明")), ("relation",json!("implements")),
+    ] {
+        let mut changed = original.clone();
+        changed[key] = value;
+        assert!(matches!(lookup_original(&db, &actor, &changed), Err(AppError::Conflict(_))));
+    }
+    let mut other_root = original.clone();
+    other_root["workspaceProjectId"] = json!("b");
+    assert_eq!(lookup_original(&db, &actor, &other_root).unwrap(), json!({"state":"notObserved"}));
+    assert_eq!(lookup_original(&db, &Actor::system(), &original).unwrap(), json!({"state":"notObserved"}));
+    let mut denied = actor.clone();
+    denied.can_read = false;
+    assert!(lookup_original(&db, &denied, &original).is_err());
+    let mut unseen = original.clone();
+    unseen["operationId"] = json!("r23-not-observed");
+    assert_eq!(lookup_original(&db, &actor, &unseen).unwrap(), json!({"state":"notObserved"}));
+    db.with_transaction(|conn| Ok(conn.execute("UPDATE planning_features SET revision=revision+1 WHERE id='fold'", [])?)).unwrap();
+    assert!(matches!(submit(&db, &unseen), Err(AppError::Conflict(_))));
+    assert_eq!(lookup_original(&db, &actor, &unseen).unwrap(), json!({"state":"notObserved"}));
+    assert_eq!(counts(&db), stable);
+    let receipt = lookup_original(&db, &actor, &original).unwrap();
+    assert_eq!(receipt["historicalReceipt"]["taskId"], saved.task_id);
+    assert_eq!(receipt["historicalReceipt"]["linkId"], saved.link_id);
+    // A knowingly new operation at the current revision may be an intentional
+    // second task with the same title. Never deduplicate by human text.
+    let mut explicit = original.clone();
+    explicit["expectedFeatureRevision"] = json!(2);
+    explicit["operationId"] = json!("r23-explicit-second-task");
+    let second = submit(&db, &explicit).unwrap();
+    assert_ne!(second.task_id, saved.task_id);
+    assert_eq!(counts(&db), stable.map(|n| n+1));
+}

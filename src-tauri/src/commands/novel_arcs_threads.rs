@@ -7,8 +7,8 @@
 //!   只追加阶段与有效区间，不把全部历史压进一段描述。
 //! - **Story Thread** 区分 foreshadow / clue / mystery / unresolved；设置位置、预期回收、
 //!   实际回收分角色存储，状态由作者确认，章节写完不会自动 resolved。
-//! - 多态 Thread 关联不建无校验 JSON；每次写入都校验目标属于当前项目。目标被删除后
-//!   快照把关联标记为 invalid 并给出提醒，不静默丢证据。
+//! - 多态 Thread 关联不建无校验 JSON；新增或修改的关联必须校验现行目标属于当前项目。目标被删除后
+//!   快照把关联标记为 invalid 并给出提醒；原样保留同一条弱关联不视为新绑定，不静默丢证据。
 //!
 //! ## 兼容
 //! v106 只追加表/索引，不改 v58/v59/v95/v102/v103 已发布迁移。新增的快照/命令
@@ -575,7 +575,7 @@ fn ensure_chapter(conn: &Connection, project_id: &str, id: &str) -> AppResult<()
         |r| r.get(0),
     )?;
     if exists {
-        Ok(())
+        crate::commands::project_workspace::chapter_merge::ensure_active_chapter_in_conn(conn, project_id, id)
     } else {
         Err(AppError::Validation("章节不属于当前小说项目".into()))
     }
@@ -1001,6 +1001,59 @@ mod tests {
         assert!(matches!(err, AppError::Validation(_)));
     }
 
+    #[test]
+    fn arc_stage_and_thread_cannot_create_contradictory_or_retired_current_positions() {
+        use crate::commands::project_workspace::{
+            novel_chapter_save_content_impl,
+            chapter_merge::{novel_chapter_merge_preview_impl, novel_chapter_merge_apply_impl, NovelChapterMergeInput},
+        };
+        let db = memdb();
+        let project = novel_project(&db, "Planning placement");
+        let keep = make_chapter(&db, &project.id, "First");
+        let source = make_chapter(&db, &project.id, "Second");
+        let source_scene = scene(&db, &project.id, &source, "Second scene");
+        insert_character(&db, &project.id, "placement-a", "A");
+        insert_character(&db, &project.id, "placement-b", "B");
+        let arc = character_arc_save_impl(&db, &project.id, None, arc_draft("placement-a", "Arc")).unwrap();
+        let relation = novel_character_relation_save_impl(&db, None, project.id.clone(), "placement-a".into(), "placement-b".into(), "friend".into(), String::new()).unwrap();
+        let thread = story_thread_save_impl(&db, &project.id, None, thread_draft("Thread", "planned")).unwrap();
+        let state = || serde_json::to_value(character_arc_snapshot_impl(&db, &project.id).unwrap()).unwrap();
+        let before = state();
+        let mut node = node_draft("Node");
+        node.chapter_id = Some(keep.clone());
+        node.scene_id = Some(source_scene.clone());
+        assert!(matches!(character_arc_node_save_impl(&db, &project.id, &arc.id, None, node.clone()), Err(AppError::Validation(_))));
+        let mut stage = stage_draft("Stage", true);
+        stage.chapter_id = Some(keep.clone());
+        stage.scene_id = Some(source_scene.clone());
+        assert!(matches!(relation_stage_save_impl(&db, &project.id, &relation.id, None, stage.clone()), Err(AppError::Validation(_))));
+        assert_eq!(state(), before);
+        node.chapter_id = Some(source.clone());
+        stage.chapter_id = Some(source.clone());
+        let saved_node = character_arc_node_save_impl(&db, &project.id, &arc.id, None, node).unwrap();
+        let saved_stage = relation_stage_save_impl(&db, &project.id, &relation.id, None, stage).unwrap();
+        let mut scene_only = node_draft("Scene only");
+        scene_only.scene_id = Some(source_scene.clone());
+        assert!(character_arc_node_save_impl(&db, &project.id, &arc.id, None, scene_only).is_ok());
+        novel_chapter_save_content_impl(&db, &keep, "first manuscript".into()).unwrap();
+        novel_chapter_save_content_impl(&db, &source, "second manuscript".into()).unwrap();
+        let merge = NovelChapterMergeInput { target_chapter_id: keep.clone(), source_chapter_id: source.clone() };
+        let preview = novel_chapter_merge_preview_impl(&db, &project.id, merge.clone()).unwrap();
+        novel_chapter_merge_apply_impl(&db, &project.id, merge, &preview.preview_hash).unwrap();
+        let moved = character_arc_snapshot_impl(&db, &project.id).unwrap();
+        assert_eq!(moved.nodes.iter().find(|item| item.id == saved_node.id).unwrap().chapter_id.as_deref(), Some(keep.as_str()));
+        assert_eq!(moved.relation_stages.iter().find(|item| item.id == saved_stage.id).unwrap().chapter_id.as_deref(), Some(keep.as_str()));
+        let before = state();
+        let mut retired = node_draft("No retired position");
+        retired.chapter_id = Some(source.clone());
+        assert!(character_arc_node_save_impl(&db, &project.id, &arc.id, None, retired).is_err());
+        let mut retired_stage = stage_draft("No retired position", true);
+        retired_stage.chapter_id = Some(source.clone());
+        assert!(relation_stage_save_impl(&db, &project.id, &relation.id, None, retired_stage).is_err());
+        assert_eq!(state(), before);
+        assert!(story_thread_links_set_impl(&db, &project.id, &thread.id, vec![link("setup", "chapter", &source)]).is_err());
+        assert_eq!(story_thread_links_set_impl(&db, &project.id, &thread.id, vec![link("setup", "chapter", &keep)]).unwrap().len(), 1);
+    }
     #[test]
     fn relation_stages_keep_history_and_only_one_current() {
         let db = memdb();

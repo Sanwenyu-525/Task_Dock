@@ -3403,6 +3403,20 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   grid-row: 1;
   padding: var(--space-2) var(--space-3);
 }
+/* 场景与正文共用沉浸写作框架：项目上下文已在全局顶栏，场景自身的
+   .novel-scb-layout 负责三栏外间距，不再叠加项目页的 padding。仅场景模块。 */
+.wb-route > .wb-project.wb-project-immersive.wb-project-focus-novel-scene {
+  max-width: none;
+  margin-inline: 0;
+}
+.wb-project.wb-project-focus-novel-scene .wb-page-header {
+  display: none;
+}
+.wb-project.wb-project-immersive.wb-project-focus-novel-scene > .wb-project-main {
+  grid-column: 2;
+  grid-row: 1;
+  padding: 0;
+}
 /* 内容区里的媒体不撑破卡片：只限最大宽度，不改已有高度语义 */
 .wb-route :is(img, video, canvas) {
   max-width: 100%;

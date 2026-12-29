@@ -18,3 +18,13 @@ export function probeNetworkMetering(): NetworkMetering {
     return "unknown";
   }
 }
+
+/** Periodic novel freshness is stricter than the ordinary metering policy. */
+export function probeUnmeteredWifi(): boolean {
+  try {
+    const state = NetworkStateModule?.getNetworkState();
+    return state?.type === "wifi" && state.metered === false;
+  } catch {
+    return false;
+  }
+}

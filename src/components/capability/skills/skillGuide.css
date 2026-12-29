@@ -40,6 +40,9 @@
 }
 .sk-detail-nav button,
 .sk-compact-nav button { flex-shrink: 0; white-space: nowrap; }
+/* 横线画在标签内容外壳上：负外边距把外壳撑到按钮上下内边界，横线才能贴住底部基线。 */
+.sk-detail-nav .ui-horizontal-tab-label,
+.sk-compact-nav .ui-horizontal-tab-label { margin-block: calc(-1 * var(--space-1-5)); }
 .sk-compact-nav button:disabled { cursor: default; opacity: .55; }
 .sk-guide-back { align-self: flex-start; padding-inline: 0; color: var(--accent); }
 .sk-detail-nav button:hover,

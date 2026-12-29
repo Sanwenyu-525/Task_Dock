@@ -1,4 +1,5 @@
-import { MessageSquarePlus, MessageSquareText } from "lucide-react";
+import { FilePlus2, ListChecks, MessageSquareText, Quote } from "lucide-react";
+import { inspectAnnotationSelection, type AnnotationCapture } from "./ManuscriptAnnotations";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { novelChapterGet, type NovelChapter } from "../../../lib/bridge";
@@ -29,6 +30,8 @@ interface Props {
   flush: RefObject<() => Promise<boolean>>;
   onNotice: (kind: "error" | "info", message: string) => void;
   onResume: (anchor?: ChapterResearchAnchor) => void;
+  onOpenAnnotations?: (capture: AnnotationCapture | null) => void;
+  annotationsOpen?: boolean;
   onOpenIssue?: (issueId: string) => void;
   onLocateIssue?: (chapterId: string, issueId: string) => void;
 }
@@ -40,6 +43,7 @@ export function ManuscriptSelectionActions(props: Props) {
   const { chapter, editor, draft, disabled, readOnly, emptyGuide, onNotice, onResume, onOpenIssue } = props;
   const [selection, setSelection] = useState<Selection | null>(null);
   const [showIssues, setShowIssues] = useState(false);
+
 
   function capture() {
     const input = editor.current;
@@ -58,11 +62,32 @@ export function ManuscriptSelectionActions(props: Props) {
   return <>
     {!emptyGuide && !readOnly && <button type="button" className="ws-btn novel-msx-tool" aria-label="记为审校问题" disabled={disabled}
       data-tip="记问题：先在正文里选中一段文字" onMouseDown={event => event.preventDefault()} onClick={capture}>
-      <MessageSquarePlus size={14} aria-hidden="true" /><span className="novel-msx-tool-label">记问题</span>
+      <FilePlus2 size={14} aria-hidden="true" /><span className="novel-msx-tool-label">记问题</span>
+    </button>}
+    {props.onOpenAnnotations && <button type="button" className="ws-btn novel-msx-tool" disabled={disabled}
+      aria-label="本章批注" aria-pressed={!!props.annotationsOpen} aria-controls="manuscript-chapter-context"
+      data-tip="在正文右侧查看双端同步批注；选中正文可新增批注" onMouseDown={event => event.preventDefault()}
+      onClick={() => {
+        const input = editor.current;
+        const result = inspectAnnotationSelection(input);
+        if (!readOnly && input && input.selectionEnd > input.selectionStart && result.reason) onNotice("info", result.reason);
+        props.onOpenAnnotations?.(result.capture);
+      }}>
+      <MessageSquareText size={14} aria-hidden="true" /><span className="novel-msx-tool-label">本章批注</span>
+    </button>}
+    {props.onOpenAnnotations && !emptyGuide && !readOnly && <button type="button" className="ws-btn novel-msx-tool" disabled={disabled}
+      aria-label="摘录选中文字" aria-controls="manuscript-chapter-context"
+      data-tip="摘录：先选中本段最多 120 字的原文，想法可选" onMouseDown={event => event.preventDefault()}
+      onClick={() => {
+        const result = inspectAnnotationSelection(editor.current);
+        if (!result.capture) { onNotice("info", result.reason); onResume(); return; }
+        props.onOpenAnnotations?.({ ...result.capture, intent: "excerpt" });
+      }}>
+      <Quote size={14} aria-hidden="true" /><span className="novel-msx-tool-label">摘录</span>
     </button>}
     {onOpenIssue && !showIssues && <button type="button" className="ws-btn novel-msx-tool" disabled={disabled}
       data-tip="查看各轮次关联到本章的审校问题" onClick={() => setShowIssues(true)}>
-      <MessageSquareText size={14} aria-hidden="true" /><span className="novel-msx-tool-label">本章问题</span>
+      <ListChecks size={14} aria-hidden="true" /><span className="novel-msx-tool-label">本章问题</span>
     </button>}
     {showIssues && onOpenIssue && <ChapterIssues chapter={chapter} readOnly={readOnly} disabled={disabled}
       editor={editor} draft={draft} emptyGuide={emptyGuide} onLocateIssue={props.onLocateIssue}
@@ -301,7 +326,7 @@ function ReviewSelection({ editor, selection, flush, disabled, readOnly, onClose
     try {
       if (!await flush.current()) throw new Error("正文尚未保存，请先处理保存失败或冲突。");
       if (!ticket.current()) return null;
-      const { chapter: current } = await novelChapterGet(chapter.id);
+      const { chapter: current } = await novelChapterGet(chapter.id, projectId);
       if (!ticket.current()) return null;
       if (current.projectId !== projectId || current.id !== chapter.id || current.volumeId !== chapter.volumeId ||
         current.content.replace(/\r\n?/g, "\n") !== manuscript || editor.current?.value !== manuscript || editor.current.readOnly) {

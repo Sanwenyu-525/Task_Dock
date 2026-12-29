@@ -1,4 +1,4 @@
-// 迁移测试：v1→v14 全序列在真实 SQLite（node:sqlite 内存库）上执行，
+// 迁移测试：v1→v19 全序列在真实 SQLite（node:sqlite 内存库）上执行，
 // 验证 schema 演进与既有数据保留。业务代码（schema.ts + database.ts）原样运行。
 import { beforeEach, describe, expect, it } from "vitest";
 import * as SQLite from "expo-sqlite";
@@ -22,14 +22,14 @@ beforeEach(async () => {
   await closeDatabase();
 });
 
-describe("迁移 v1→v14", () => {
+describe("迁移 v1→v19", () => {
   it("迁移到最新版本且序列连续", async () => {
     await openDatabase();
     const row = await rawFirst<{ user_version: number }>("PRAGMA user_version");
     expect(row?.user_version).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(15);
+    expect(SCHEMA_VERSION).toBe(19);
     expect(MIGRATIONS.map((migration) => migration.version)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
     ]);
   });
 

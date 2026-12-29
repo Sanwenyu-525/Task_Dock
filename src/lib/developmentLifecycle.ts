@@ -173,12 +173,22 @@ export const createCapabilityIssue = (workspaceProjectId: string, requirementId:
   confirmation: { previewToken: string; confirmed: true }) =>
   invokeCommand<IssueCreateResult>("development_lifecycle_capability_issue_create", { workspaceProjectId, requirementId, planningProjectId, input, confirmation });
 
+export interface RequirementCloseReport {
+  issueId: string; revision: number; version: string; blocked: boolean;
+  features: { id: string; title: string; completed: boolean; pendingBugs: number; reviewId: string | null; problems: string[] }[];
+}
+export const checkRequirementClose = (ref: EntityRef, expectedRevision: number) =>
+  invokeCommand<RequirementCloseReport>("development_requirement_close_check", {
+    workspaceProjectId: ref.workspaceProjectId, planId: ref.planningProjectId, issueId: ref.id, expectedRevision,
+  });
+
 export type LifecycleIssueAction =
-  | { kind: "edit"; patch: Partial<Omit<IssueInput, "kind" | "clientRequestId">> }
+  | { kind: "edit"; patch: Partial<Omit<IssueInput, "kind" | "clientRequestId">> & { changeReason?: string } }
   | { kind: "triage" | "start" }
   | { kind: "recordTriage"; priority: "P0" | "P1" | "P2" | "P3"; impact: string; reason: string }
   | { kind: "resolve"; resolution: string }
   | { kind: "close" | "reject" | "reopen"; reason: string }
+  | { kind: "closeException"; reason: string; confirmed: true; gateVersion: string }
   | { kind: "duplicate"; target: EntityRef; expectedTargetRevision: number; reason: string }
   | { kind: "attachEvidence"; title: string; evidenceText: string }
   | { kind: "verify"; evidenceId: string };

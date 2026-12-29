@@ -52,7 +52,20 @@ export function useRevisionActions(
           preview.chapter?.id !== data.chapterId || !preview.previewHash || !preview.chapter.contentSha256) {
         throw new Error("未取得当前快照的影响预览，请重新读取版本列表");
       }
+      // The project can become read-only in another window after the list was opened.
+      if (preview.impact?.projectReadOnly) {
+        setRestore(null); setDelete(null);
+        const message = action === "restore" ? "项目当前为只读，不能恢复正文快照。" : "项目当前为只读，不能删除历史快照。";
+        setActionError(message); onNotice("info", message);
+        return;
+      }
       if (action === "restore") {
+        if (preview.impact?.retiredChapter) {
+          setRestore(null);
+          const message = "该章已并入其他章节。历史快照仅供查看，不能恢复为当前正文。";
+          setActionError(message); onNotice("info", message);
+          return;
+        }
         if (!preview.impact?.canRestore || preview.chapter.revision !== requireNovelRevision(data.list.chapter.revision) ||
             !Number.isSafeInteger(preview.impact.reviewLocationsMayChange)) {
           throw new Error("当前正文已变化或无法恢复此快照，请重新读取版本列表");

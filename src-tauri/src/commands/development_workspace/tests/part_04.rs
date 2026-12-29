@@ -169,3 +169,55 @@ fn risk_severity_is_code_driven_not_level_driven() {
     assert_eq!(risk_severity_for_code("git_status_failed"), "unknown");
     assert_eq!(risk_severity_for_code("unmapped_rule"), "unknown");
 }
+
+#[test]
+fn build_trace_acceptance_includes_plan_only_tasks_without_crossing_projects() {
+    let db = Db::open_in_memory().unwrap();
+    let now = now_iso();
+    for (project, plan, phase) in [
+        ("workspace-a", "plan-a", "phase-a"),
+        ("workspace-b", "plan-b", "phase-b"),
+    ] {
+        insert_project(&db, project, project, "active", &now);
+        insert_plan(&db, plan, plan, &now);
+        insert_phase(&db, phase, plan, phase, &now);
+    }
+    for (task, project, phase) in [
+        ("only-plan", "workspace-a", "phase-a"),
+        ("all-sources", "workspace-a", "phase-a"),
+        ("other-project", "workspace-b", "phase-b"),
+    ] {
+        insert_task(&db, task, task, &now);
+        link_plan_task(&db, &format!("link-{task}"), project, task, phase, &now);
+        dev::dev_acceptance_record_create_impl(
+            &db,
+            "task".into(),
+            task.into(),
+            "pass".into(),
+            task.into(),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    }
+    link_workspace_task(&db, "workspace-a", "all-sources", &now);
+    link_manual_task(&db, "manual-all", "workspace-a", "all-sources", &now);
+    let trace = dws_build_trace_impl(&db, "workspace-a", None).unwrap();
+    assert_eq!(
+        (trace.acceptance_tasks_covered, trace.acceptance_tasks_total),
+        (2, 2)
+    );
+    assert!(trace.acceptance_error.is_none());
+    let mut summaries: Vec<_> = trace
+        .acceptance_records
+        .iter()
+        .map(|r| r.summary.as_str())
+        .collect();
+    summaries.sort_unstable();
+    assert_eq!(summaries, ["all-sources", "only-plan"]);
+    let other = dws_build_trace_impl(&db, "workspace-b", None).unwrap();
+    assert_eq!(other.acceptance_records.len(), 1);
+    assert_eq!(other.acceptance_records[0].summary, "other-project");
+}

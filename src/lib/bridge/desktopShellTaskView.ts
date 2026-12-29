@@ -2,6 +2,7 @@
 //! 从 desktopShell.ts 拆出，desktopShell.ts 以 export * 保持导出路径不变。
 
 import { invokeCommand as invoke } from "../errors";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /** 与 Rust `desktop_shell::taskview::TaskViewWindow` 对齐：任务视图里的一个真实顶层窗口。 */
 export interface DesktopShellTaskViewWindow {
@@ -19,6 +20,10 @@ export const desktopShellOpenTaskView = () =>
 
 export const desktopShellCloseTaskView = () =>
   invoke<void>("desktop_shell_close_taskview");
+
+/** 复用的原生任务视图窗口每次成功打开都会收到通知；首次加载另由组件兜底。 */
+export const onDesktopShellTaskviewOpened = (cb: () => void): Promise<UnlistenFn> =>
+  listen("desktop-shell://taskview-opened", () => cb());
 
 export const desktopShellTaskviewWindows = () =>
   invoke<DesktopShellTaskViewWindow[]>("desktop_shell_taskview_windows");

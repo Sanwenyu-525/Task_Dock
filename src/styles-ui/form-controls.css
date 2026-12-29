@@ -518,6 +518,7 @@
 }
 
 .ui-number.is-disabled {
+  cursor: not-allowed;
   opacity: 0.55;
 }
 
@@ -676,14 +677,19 @@
   gap: 4px;
 }
 
+/* 浮岛计数的大号数值自带表面（.ui-number 是容器）：@layer components 的全局 input 规则
+   （min-height 32px / padding 0 10px / font-size 13px / line-height 1.4）晚于 @layer ui
+   生效且特异性更高，会把 24px 大号数值压成 13px、数字相对 caption 右移 10px。
+   与 .ui-number-input 的 border/background/box-shadow 复位同法，用 !important 保住设计值。 */
 .ui-number--island .ui-number-input {
   width: 74px;
-  padding: 0;
+  min-height: 0 !important;
+  padding: 0 !important;
   text-align: start;
   color: var(--text-primary);
-  font-size: 24px;
+  font-size: 24px !important;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.15 !important;
 }
 
 .ui-number--island .ui-number-suffix {

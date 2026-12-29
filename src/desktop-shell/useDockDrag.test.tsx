@@ -3,12 +3,13 @@
  */
 //! Dock 固定项拖拽：抬起跟手、邻位让位、松手保存新顺序、Esc 取消回位。
 
-import { useState, useRef, type CSSProperties } from "react";
+import { useState, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type { DesktopShellApp } from "../lib/bridge";
-import { sortDockByOrder } from "./dockModel";
+import { pinnedDockIds, sortDockByOrder } from "./dockModel";
 import { useDockDrag } from "./useDockDrag";
+import { createPinOrderStore } from "./pinOrderState";
 
 function makeApp(id: string): DesktopShellApp {
   return {
@@ -30,17 +31,30 @@ function Probe({
   onReorder,
 }: {
   apps: DesktopShellApp[];
-  onReorder: (ids: string[]) => void;
+  onReorder: (ids: string[]) => Promise<void> | void;
 }) {
-  const [current, setCurrent] = useState(apps);
+  const [store] = useState(() => {
+    const ids = pinnedDockIds(apps);
+    let revision = 0;
+    const store = createPinOrderStore(async (order, ticket) => {
+      expect(ticket.revision).toBe(String(revision));
+      await onReorder(order);
+      return { order, snapshot: { ...ticket, revision: String(++revision) } };
+    }, async () => true, () => 1);
+    store.observe({
+      order: ids,
+      snapshot: { source: "shell_complete", active_ids: [...ids].sort(), revision: "0", can_reorder: true },
+    }, 1);
+    return store;
+  });
+  const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const hostRef = useRef<HTMLSpanElement | null>(null);
+  const order = state.pending?.order ?? state.confirmed?.order ?? null;
   const drag = useDockDrag({
-    apps: current,
+    apps: sortDockByOrder(apps, order && order.some((id, i) => id !== pinnedDockIds(apps)[i]) ? order : null),
     appsRef: hostRef,
-    onReorder: (ids) => {
-      onReorder(ids);
-      setCurrent((prev) => sortDockByOrder(prev, ids));
-    },
+    onReorder: ids => store.submit(ids, state.confirmed?.snapshot ?? null),
+    scope: JSON.stringify(order),
   });
   return (
     <span className="ds-dock-apps" ref={hostRef} data-testid="host">
@@ -166,5 +180,65 @@ describe("useDockDrag", () => {
       fireEvent.pointerMove(window, { pointerId: 12, clientX: 120, clientY: 20 });
     });
     expect(first.classList.contains("is-dragging")).toBe(true);
+  });
+});
+function deferredSave() {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+function shownOrder(host: HTMLElement) {
+  return Array.from(host.querySelectorAll<HTMLElement>("[data-dock-id]")).map(el => el.dataset.dockId);
+}
+
+async function moveSlot(host: HTMLElement, from: number, to: number, pointerId: number, cancel = false) {
+  const buttons = layout(host);
+  const startX = 20 + from * 49;
+  const endX = 20 + to * 49;
+  fireEvent.pointerDown(buttons[from], { button: 0, pointerId, clientX: startX, clientY: 20 });
+  await act(async () => {
+    fireEvent.pointerMove(window, { pointerId, clientX: endX, clientY: 20 });
+  });
+  expect(buttons[from].classList.contains("is-dragging")).toBe(true);
+  await act(async () => {
+    if (cancel) fireEvent.keyDown(window, { key: "Escape" });
+    else fireEvent.pointerUp(window, { pointerId, clientX: endX, clientY: 20 });
+  });
+}
+
+describe("Dock 连续拖拽保存", () => {
+  it("第一笔完成不能提前清除第二笔拖拽的乐观顺序", async () => {
+    const a = deferredSave();
+    const b = deferredSave();
+    const onReorder = vi.fn<(ids: string[]) => Promise<void>>()
+      .mockImplementationOnce(() => a.promise).mockImplementationOnce(() => b.promise);
+    const { getByTestId } = render(<Probe apps={["A","B","C"].map(makeApp)} onReorder={onReorder} />);
+    const host = getByTestId("host");
+    await moveSlot(host, 0, 1, 21);
+    expect(shownOrder(host)).toEqual(["B","A","C"]);
+    await moveSlot(host, 2, 0, 22);
+    expect(shownOrder(host)).toEqual(["C","B","A"]);
+    expect(onReorder).toHaveBeenCalledTimes(1);
+    await act(async () => a.resolve());
+    expect(onReorder).toHaveBeenNthCalledWith(2, ["C","B","A"]);
+    expect(shownOrder(host)).toEqual(["C","B","A"]);
+    await act(async () => b.resolve());
+    expect(shownOrder(host)).toEqual(["C","B","A"]);
+  });
+
+  it("取消下一次拖拽不丢弃上一笔已经松手、正在保存的顺序", async () => {
+    const a = deferredSave();
+    const onReorder = vi.fn<(ids: string[]) => Promise<void>>(() => a.promise);
+    const { getByTestId } = render(<Probe apps={["A","B","C"].map(makeApp)} onReorder={onReorder} />);
+    const host = getByTestId("host");
+    await moveSlot(host, 0, 1, 23);
+    expect(shownOrder(host)).toEqual(["B","A","C"]);
+    await moveSlot(host, 2, 0, 24, true);
+    expect(onReorder).toHaveBeenCalledTimes(1);
+    expect(shownOrder(host)).toEqual(["B","A","C"]);
+    await act(async () => a.resolve());
+    expect(shownOrder(host)).toEqual(["B","A","C"]);
   });
 });

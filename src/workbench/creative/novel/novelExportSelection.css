@@ -36,3 +36,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Selection content scrolls independently; filters, pagination and the
+   confirmation footer are outside of this bounded catalogue viewport. */
+.novel-export-selection-chapters {
+  max-block-size: min(42vh, 28rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}

@@ -49,6 +49,15 @@ pub(super) fn task_has_writable_source(conn: &Connection, target: &EntityRef) ->
 }
 
 pub fn write(db: &Db, target: &EntityRef, expected: &Value, action: ItemWrite) -> AppResult<()> {
+    let checked = match &action {
+        ItemWrite::Feature { patch } if target.kind == "feature" => super::completion::prepare(
+            db,
+            &target.id,
+            patch.status.as_deref(),
+            Some(&target.workspace_project_id),
+        )?,
+        _ => None,
+    };
     db.with_transaction(|conn| {
         let root = &target.workspace_project_id;
         guard::root(conn, &Actor::ui(), root, true)?;
@@ -86,7 +95,12 @@ pub fn write(db: &Db, target: &EntityRef, expected: &Value, action: ItemWrite) -
                         "不能在工作项详情中调整功能排序".into(),
                     ));
                 }
-                planning::update_feature_tx(conn, target.id.clone(), patch)?;
+                planning::update_feature_checked_tx(
+                    conn,
+                    target.id.clone(),
+                    patch,
+                    checked.as_ref(),
+                )?;
             }
             ("task", ItemWrite::Task { patch }) => {
                 if !task_has_writable_source(conn, target)? {
@@ -120,10 +134,13 @@ pub fn write(db: &Db, target: &EntityRef, expected: &Value, action: ItemWrite) -
                     let updated = tasks::toggle_task_in_conn(conn, &task, None)?;
                     // The native service can return the unchanged snapshot for an exhausted
                     // rule. Never report a successful occurrence completion in that case.
-                    if task.status == "pending" && task.recurrence.is_some()
+                    if task.status == "pending"
+                        && task.recurrence.is_some()
                         && updated.due_at == task.due_at
                     {
-                        return Err(AppError::Validation("当前重复期次未推进，请检查重复规则与结束日期".into()));
+                        return Err(AppError::Validation(
+                            "当前重复期次未推进，请检查重复规则与结束日期".into(),
+                        ));
                     }
                 }
             }

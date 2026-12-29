@@ -77,6 +77,11 @@ function formatTime(iso: string): string {
   return date.toLocaleTimeString();
 }
 
+/** 关联身份和真实根路径共同标识仓库，探测数组的位置不是身份。 */
+function repoKey(repo: DwsRepoRisk): string {
+  return JSON.stringify([repo.devProjectId, repo.rootPath]);
+}
+
 function riskRows(risks: DwsRiskFlag[]) {
   return risks.map((flag, index) => {
     const bucket = riskBucket(flag.severity);
@@ -162,7 +167,16 @@ function ProbeHistory({ history }: { history: readonly DwsProbeSnapshot[] }) {
   </>;
 }
 
-export default function RepoRiskPanel({
+type RepoRiskPanelProps = CreativeModuleProps & { onLinkDevProject?: () => void };
+
+export default function RepoRiskPanel(props: RepoRiskPanelProps) {
+  // 未关联时以工作目录做临时只读探测。关联身份或工作目录变化时，文件详情、
+  // 风险和打开目录动作均属于新的探测范围；同一项目 ID 也不能复用旧仓库状态。
+  const scope = JSON.stringify([props.projectId, props.devProjectId, props.rootPath]);
+  return <RepoRiskPanelContent key={scope} {...props} />;
+}
+
+function RepoRiskPanelContent({
   projectId,
   projectName,
   archived,
@@ -172,7 +186,7 @@ export default function RepoRiskPanel({
   switchModule,
   headerActionHost,
   onLinkDevProject,
-}: CreativeModuleProps & { onLinkDevProject?: () => void }) {
+}: RepoRiskPanelProps) {
   const [repos, setRepos] = useState<DwsRepoRisk[] | null>(null);
   const [risks, setRisks] = useState<DwsRiskFlag[]>([]);
   const [advice, setAdvice] = useState("");
@@ -182,13 +196,22 @@ export default function RepoRiskPanel({
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("files");
   const tabIdPrefix = useId();
-  const [repoIndex, setRepoIndex] = useState(0);
+  // undefined = 首次探测，null = 所选仓库消失，必须明确重选。
+  const [selectedRepoKey, setSelectedRepoKey] = useState<string | null | undefined>(undefined);
+  const selectedRepoKeyRef = useRef<string | null | undefined>(undefined);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [riskFilter, setRiskFilter] = useState<RiskBucket>("all");
   const [selectedRiskId, setSelectedRiskId] = useState<string | null>(null);
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
   const fileDetailsRef = useRef<HTMLDivElement>(null);
+
+  const selectRepo = useCallback((key: string | null) => {
+    selectedRepoKeyRef.current = key;
+    setSelectedRepoKey(key);
+    setSelectedPath(null);
+    setSelectedRiskId(null);
+  }, []);
 
   useEffect(() => {
     if (selectedPath) fileDetailsRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -214,7 +237,14 @@ export default function RepoRiskPanel({
         setAdvice(risk.advice ?? "");
         setPersisted(risk.persisted);
         setHistory(risk.history ?? []);
-        setRepoIndex((prev) => (prev < risk.repos.length ? prev : 0));
+        const previousKey = selectedRepoKeyRef.current;
+        if (previousKey === undefined && risk.repos.length > 0) {
+          selectRepo(repoKey(risk.repos[0]));
+        } else if (typeof previousKey === "string") {
+          const retained = risk.repos.find((entry) => repoKey(entry) === previousKey);
+          if (!retained) selectRepo(null);
+          else setSelectedPath((path) => path && retained.changedFiles.some((file) => file.path === path) ? path : null);
+        }
       })
       .catch((e) => {
         if (seq !== seqRef.current || !mountedRef.current) return;
@@ -225,13 +255,14 @@ export default function RepoRiskPanel({
       .finally(() => {
         if (seq === seqRef.current && mountedRef.current) setLoading(false);
       });
-  }, [projectId, onNotice]);
+  }, [projectId, onNotice, selectRepo]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const repo = repos && repos.length > 0 ? repos[Math.min(repoIndex, repos.length - 1)] : null;
+  const selectionLost = selectedRepoKey === null;
+  const repo = repos?.find((entry) => repoKey(entry) === selectedRepoKey) ?? null;
   const git = repo?.git ?? null;
   const gitOk = Boolean(repo?.exists && git?.status === "ok");
   // 旧探测结果在非 Git 目录也可能将 changedFilesKnown 置为 true。
@@ -319,15 +350,15 @@ export default function RepoRiskPanel({
 
   const showLinkInWarning = !gitOk && tab === "files";
 
-  const repoActions = repo || workbenchButton ? (
+  const repoActions = repo || workbenchButton || selectionLost ? (
     <div className="d1-toolbar" role="group" aria-label="仓库操作">
       {repo && (
         <button type="button" className="d1-btn" data-size="sm" onClick={() => reveal(repo.rootPath)} disabled={!repo.exists}>
           <FolderGit2 size={12} /> 打开仓库目录
         </button>
       )}
-      {workbenchButton}
-      {repo && (
+      {!selectionLost && workbenchButton}
+      {(repo || selectionLost) && (
         <button type="button" className="d1-btn" data-variant="primary" data-size="sm" onClick={load} disabled={loading}>
           <RefreshCw size={12} /> 重新探测
         </button>
@@ -336,6 +367,20 @@ export default function RepoRiskPanel({
     </div>
   ) : null;
   const headerActions = headerActionHost && repoActions ? createPortal(repoActions, headerActionHost) : null;
+  const repoPicker = repos && (repos.length > 1 || (selectionLost && repos.length > 0)) ? (
+    <div className="d1-toolbar" role="group" aria-label="选择仓库">
+      {repos.map((entry) => {
+        const key = repoKey(entry);
+        return (
+          <button key={key} type="button" className="d1-btn" data-size="sm"
+            data-variant={key === selectedRepoKey ? "soft" : "ghost"}
+            aria-pressed={key === selectedRepoKey} onClick={() => selectRepo(key)}>
+            <FolderGit2 size={12} /> {entry.name}
+          </button>
+        );
+      })}
+    </div>
+  ) : null;
 
   if (!repos && loading) {
     return (
@@ -363,6 +408,24 @@ export default function RepoRiskPanel({
         >
           <strong>探测失败</strong>：{error}
         </D1Note>
+      </div>
+    );
+  }
+
+  if (selectionLost) {
+    return (
+      <div className="d1-page d1-git-page" aria-label="仓库与风险">
+        <DevModuleHead title="仓库与风险" actions={headerActionHost === undefined ? repoActions : undefined} />
+        {headerActions}
+        <D1Note tone="warning" icon={Info} actions={repos?.length === 0 ? linkButton : undefined}>
+          所选仓库已不在当前关联范围，或仓库根路径已改变。请重新选择仓库。
+        </D1Note>
+        {repoPicker}
+        <D1Card title={`本机探测快照（${history.length}）`} ariaLabel="本机探测快照"
+          className="d1-git-snapshots-card" icon={History} pad="tight">
+          <ProbeHistory history={history} />
+        </D1Card>
+        {error && <D1Note tone="warning" icon={AlertTriangle}>本次刷新失败：{error}</D1Note>}
       </div>
     );
   }
@@ -460,7 +523,8 @@ export default function RepoRiskPanel({
               ? "存在必须先处理的阻断项"
               : riskCounts.high + riskCounts.medium > 0
                 ? "存在需要人工确认的高/中风险项"
-                : changesKnown ? "没有高危命中" : "改动未读取，风险可能不完整"}
+                : riskCounts.unknown > 0 ? "部分风险范围未核对，不能据此认定无风险"
+                  : changesKnown ? "没有高危命中" : "改动未读取，风险可能不完整"}
           </div>
           <div className="d1-toolbar">
             {riskCounts.blocker > 0 ? <D1Chip tone="danger" size="sm">阻断 {riskCounts.blocker}</D1Chip> : null}
@@ -485,27 +549,7 @@ export default function RepoRiskPanel({
         </D1Note>
       ) : null}
 
-      {repos && repos.length > 1 ? (
-        <div className="d1-toolbar">
-          {repos.map((entry, index) => (
-            <button
-              key={entry.devProjectId ?? entry.rootPath}
-              type="button"
-              className="d1-btn"
-              data-variant={index === repoIndex ? "soft" : "ghost"}
-              aria-pressed={index === repoIndex}
-              data-size="sm"
-              onClick={() => {
-                setRepoIndex(index);
-                setSelectedRiskId(null);
-                setSelectedPath(null);
-              }}
-            >
-              <FolderGit2 size={12} /> {entry.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {repoPicker}
 
       <div className="d1-git-layout">
         <div className="d1-git-layout-grid">
@@ -681,7 +725,7 @@ export default function RepoRiskPanel({
                     </D1Empty>
                   ) : (
                     <div
-                      key={`${repoIndex}:${riskFilter}`}
+                      key={`${selectedRepoKey}:${riskFilter}`}
                       className="d1-git-scroll d1-git-risk-list"
                       role="region"
                       aria-label="风险条目列表"

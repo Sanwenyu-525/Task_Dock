@@ -13,7 +13,7 @@ import { WorldviewSceneReferences } from "./WorldviewSceneReferences";
 
 const props = { projectId: "p1", worldviewId: "w1", revision: 1, onOpenScene: vi.fn() };
 const scene = (id = "s1"): WorldviewSceneReference => ({
-  sceneId: id, sceneTitle: "同名场景", chapterId: "c1", chapterTitle: "抵达", volumeTitle: "第一卷",
+  sceneId: id, sceneTitle: "同名场景", chapterId: "c1", chapterTitle: "抵达", volumeTitle: "第一卷", chapterAvailable: true,
   primaryLocation: true, linked: true, role: "决战地点", note: "场景中确认桥梁被毁",
 });
 const open = () => fireEvent.click(screen.getByRole("button", { name: "展开关联场景" }));
@@ -32,11 +32,12 @@ describe("世界观详情关联场景", () => {
     expect(screen.getByText("场景中确认桥梁被毁")).toBeTruthy();
     expect(document.querySelectorAll("[data-worldview-scene-id]")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "打开场景：同名场景" }));
-    expect(props.onOpenScene).toHaveBeenCalledExactlyOnceWith("s1");
+    await waitFor(() => expect(props.onOpenScene).toHaveBeenCalledExactlyOnceWith("s1", 0));
+    expect(api.read).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "收起关联场景" }));
     expect(screen.queryByText("第一卷 / 抵达")).toBeNull();
     open();
-    await waitFor(() => expect(api.read).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.read).toHaveBeenCalledTimes(3));
   });
 
   it("每页 25 条，前后翻页使用 offset 并显示总数", async () => {
@@ -157,4 +158,35 @@ describe("世界观详情关联场景", () => {
     await screen.findByText("共 25 个场景");
     expect(api.read.mock.calls.slice(-2)).toEqual([["p1", "w1", 25], ["p1", "w1", 0]]);
   });
+});
+
+it.each([false, undefined])("退役或未知章节状态 %s 保留场景与原关联说明，不提供跳转", async chapterAvailable => {
+  api.read.mockResolvedValue({ scenes: [{ ...scene(), chapterAvailable }], total: 1 });
+  render(<WorldviewSceneReferences {...props} />);
+  open();
+  await screen.findByText("第一卷 / 抵达");
+  expect(screen.getByText(chapterAvailable === false ? "原关联章节已不可用" : "章节状态尚未核实")).toBeTruthy();
+  expect(screen.getByText("场景中确认桥梁被毁")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "打开场景：同名场景" }).disabled).toBe(true);
+  expect(props.onOpenScene).not.toHaveBeenCalled();
+});
+
+it("关联页的重复场景不冒充两条有效证据，显示可重试错误", async () => {
+  api.read.mockResolvedValue({ scenes: [scene(), scene()], total: 2 });
+  render(<WorldviewSceneReferences {...props} />);
+  open();
+  expect((await screen.findByRole("alert")).textContent).toContain("重复记录");
+  expect(screen.queryByText("共 2 个场景")).toBeNull();
+  expect(screen.queryByRole("button", { name: /打开场景/ })).toBeNull();
+});
+
+it("点击后原场景已移章或原关联变更，不沿用旧定位", async () => {
+  render(<WorldviewSceneReferences {...props} />);
+  open(); await screen.findByText("第一卷 / 抵达");
+  api.read.mockResolvedValueOnce({ scenes: [{ ...scene(), chapterId: "moved", chapterTitle: "另一个章节" }], total: 1 });
+  fireEvent.click(screen.getByRole("button", { name: "打开场景：同名场景" }));
+  await screen.findByText(/原关联已变化或不再可定位/);
+  expect(props.onOpenScene).not.toHaveBeenCalled();
+  expect(screen.getByText("第一卷 / 另一个章节")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "打开场景：同名场景" }).disabled).toBe(true);
 });

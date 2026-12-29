@@ -379,6 +379,19 @@ pub async fn fs_stat(app: AppHandle, paths: Vec<String>, include_transfer_identi
     .map_err(|e| AppError::Agent(format!("读取属性任务失败: {e}")))?
 }
 
+/// The Shell's actual failure is authoritative. A shortcut can have a PIDL or
+/// other non-file target, so do not try to resolve/guess targets here.
+fn open_path_error(target: &std::path::Path, error: impl std::fmt::Display) -> AppError {
+    let detail = format!("打开失败: {error}");
+    if target.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("lnk")) && target.is_file() {
+        AppError::Validation(format!(
+            "Windows 未能打开该快捷方式，请检查启动目标，必要时重新创建快捷方式。{detail}"
+        ))
+    } else {
+        AppError::Validation(detail)
+    }
+}
+
 /// 用系统默认程序打开文件/目录（opener 插件；路径先过本地路径校验）。
 #[tauri::command]
 pub fn fs_open(app: AppHandle, path: String) -> AppResult<()> {
@@ -387,7 +400,7 @@ pub fn fs_open(app: AppHandle, path: String) -> AppResult<()> {
     fw::ensure_not_protected(&target, &protected_dirs(&app))?;
     app.opener()
         .open_path(target.to_string_lossy(), None::<&str>)
-        .map_err(|e| AppError::Validation(format!("打开失败: {e}")))
+        .map_err(|e| open_path_error(&target, e))
 }
 
 /// 在资源管理器中定位（explorer /select）；目录直接打开目录本身。
@@ -1505,5 +1518,67 @@ mod terminal_tests {
             format!("{error}").contains("FS_TERMINAL_PATH_NOT_FOUND"),
             "错误必须带稳定分类码: {error}"
         );
+    }
+}
+
+
+#[cfg(test)]
+mod shortcut_open_error_tests {
+    use super::*;
+
+    // These files are synthetic metadata-only fixtures. Never invoke Shell,
+    // load their contents, open a real user shortcut or alter file associations.
+    struct Fixture {
+        root: PathBuf,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!("taskdock-open-error-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir(&root).unwrap();
+            for name in ["中文 快捷方式.LNK", "ordinary.exe", "website.url", "not-a-link.lnk.url"] {
+                std::fs::write(root.join(name), b"test fixture").unwrap();
+            }
+            std::fs::create_dir(root.join("folder.lnk")).unwrap();
+            Self { root }
+        }
+        fn path(&self, name: &str) -> PathBuf {
+            self.root.join(name)
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            for name in ["中文 快捷方式.LNK", "ordinary.exe", "website.url", "not-a-link.lnk.url"] {
+                let _ = std::fs::remove_file(self.root.join(name));
+            }
+            let _ = std::fs::remove_dir(self.root.join("folder.lnk"));
+            let _ = std::fs::remove_dir(&self.root);
+        }
+    }
+
+    #[test]
+    fn shortcut_real_opener_error_adds_context_without_replacing_original_code_or_claiming_damage() {
+        let fixture = Fixture::new();
+        let error = open_path_error(&fixture.path("中文 快捷方式.LNK"), "No association (os error 1155)");
+        match error {
+            AppError::Validation(message) => {
+                assert!(message.contains("Windows 未能打开该快捷方式"));
+                assert!(message.contains("请检查启动目标"));
+                assert!(message.ends_with("打开失败: No association (os error 1155)"));
+            }
+            other => panic!("unexpected error category: {other}"),
+        }
+    }
+
+    #[test]
+    fn ordinary_files_folders_and_non_shortcut_suffixes_keep_previous_error_exactly() {
+        let fixture = Fixture::new();
+        for name in ["ordinary.exe", "website.url", "not-a-link.lnk.url", "folder.lnk"] {
+            match open_path_error(&fixture.path(name), "Access denied (os error 5)") {
+                AppError::Validation(message) => assert_eq!(message, "打开失败: Access denied (os error 5)"),
+                other => panic!("unexpected error category for {name}: {other}"),
+            }
+        }
     }
 }

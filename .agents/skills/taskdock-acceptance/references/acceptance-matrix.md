@@ -81,11 +81,11 @@
   涉及 Release 专属结论的部分（安装升级、生产资源、正式性能）才升级到 Release 正式验收。
 - **阻塞**：证据不足或环境拒绝时缩小结论范围，不为拿全绿去修改范围外代码。
 
-## 执行前固定检查
+## 按环境选取检查
 - `git status`、相关 diff。
 - 相关正式文档以及源代码、测试与迁移。
 - 用户原始成功标准和当前开发状态。
-- **现有 Dev 环境**：`Get-Process task-dock -ErrorAction SilentlyContinue | Select-Object Id, Path` 只读盘点是否已有本仓库 Dev 实例在跑；有就复用，不重复起窗口。
-- 能否操作本机窗口/前台；若影响其他并行任务需要授权。
+- **现有 Dev 环境**：`Get-Process task-dock -ErrorAction SilentlyContinue | Select-Object Id, Path` 只读盘点是否已有本仓库 Dev 实例在跑；仅复用已确认属于本轮独立桌面、数据目录和版本匹配的实例，不唤醒用户实例。
+- 物理操作或抢前台前确认授权。
 - **多 Agent 并行**：Dev 实例默认由主 Agent 或指定集成 Agent 管理；需要独立实例的 Agent 必须用独立
   Worktree、数据目录和不冲突的端口，并遵守 `docs/DEVELOPMENT.md` §7.8 的输出目录隔离要求。

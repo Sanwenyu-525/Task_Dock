@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { DesktopFileItem, DesktopFiles } from "../../lib/bridge/desktopLayer";
+import { hasPartition, partitionGestureChanged } from "../partitionCatalog";
 import type { CabinZone } from "./cabinModel";
 import {
   canMoveIntoFolder,
@@ -18,7 +19,6 @@ import {
 
 const DRAG_THRESHOLD_PX = 5;
 const CLICK_SUPPRESS_MS = 350;
-const ZONES: CabinZone[] = ["dev", "docs", "apps", "inbox"];
 
 export type CabinDragTarget =
   | { kind: "reorder"; target: DesktopFileItem; placement: DragPlacement }
@@ -43,6 +43,7 @@ interface Options {
   onMoveZone: (paths: string[], zone: CabinZone) => void;
   onShelf: (paths: string[]) => void;
   onDragOut: (paths: string[]) => void;
+  onStaleLayout?: () => void;
 }
 
 interface PendingDrag {
@@ -51,10 +52,6 @@ interface PendingDrag {
   x: number;
   y: number;
   paths: string[];
-}
-
-function isZone(value: string | undefined): value is CabinZone {
-  return value != null && (ZONES as string[]).includes(value);
 }
 
 function isOutsideWindow(x: number, y: number): boolean {
@@ -85,7 +82,7 @@ function resolveDropTarget(
   if (role === "shelf") return { kind: "shelf" };
   if (role === "zone") {
     const zone = drop.dataset.zone;
-    return isZone(zone) ? { kind: "zone", zone } : null;
+    return hasPartition(files, zone) ? { kind: "zone", zone } : null;
   }
   if (role !== "item") return null;
   const item = (files?.items ?? []).find((entry) => entry.id === drop.dataset.itemId);
@@ -147,6 +144,7 @@ export function useCabinDrag(options: Options) {
     (item: DesktopFileItem, event: ReactPointerEvent<HTMLButtonElement>) => {
       if (!optionsRef.current.enabled || event.button !== 0) return;
       cleanupListeners();
+      const source = optionsRef.current.files;
       const paths = optionsRef.current.resolvePaths(item);
       if (paths.length === 0) return;
       pendingRef.current = {
@@ -244,6 +242,12 @@ export function useCabinDrag(options: Options) {
         setDrag(null);
         suppressClick(active.item.id);
         if (!target) return;
+        if ((target.kind === "reorder" || target.kind === "zone") &&
+            (partitionGestureChanged(source, optionsRef.current.files) ||
+             (target.kind === "zone" && !hasPartition(optionsRef.current.files, target.zone)))) {
+          optionsRef.current.onStaleLayout?.();
+          return;
+        }
         if (target.kind === "reorder") {
           optionsRef.current.onReorder(active.paths, target.target, target.placement);
         } else if (target.kind === "folder") {

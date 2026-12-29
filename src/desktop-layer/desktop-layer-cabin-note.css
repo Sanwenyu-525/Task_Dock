@@ -2,7 +2,7 @@
 
 .dlc-note-layer {
   position: absolute;
-  top: 58px;
+  top: var(--dlc-head-clearance, 58px);
   right: 14px;
   bottom: 14px;
   z-index: 7;

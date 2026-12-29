@@ -140,6 +140,7 @@ describe("SectionTabs", () => {
     expect(pill).not.toBeNull();
     expect(pill!.getAttribute("data-variant")).toBe("underline");
     expect(pill!.getAttribute("aria-hidden")).toBe("true");
+    expect(list.querySelectorAll(".ui-horizontal-tab-label")).toHaveLength(4);
     // 指示条不是 tab，不会混进 roving tabindex 的候选集合
     expect(screen.getAllByRole("tab")).toHaveLength(4);
   });
@@ -158,13 +159,16 @@ describe("SectionTabs", () => {
     expect(screen.getByRole("tab", { name: "Skill" }).getAttribute("aria-controls")).toBe("mode-panel-skills");
   });
 
-  it("选中线从语义状态绘制，并在测量完成后交给滑动指示条", () => {
+  it("选中线从语义状态绘制，并让悬停线与滑动条共用标签内容几何", () => {
     expect(chromeCss).toMatch(
-      /\[role="tab"\]\[aria-selected="true"\][^{}]*::after\s*\{[^}]*border-block-end:\s*var\(--horizontal-tab-indicator\)/,
+      /\[role="tab"\]\[aria-selected="true"\][^{}]*\.ui-horizontal-tab-label::after\s*\{[^}]*background:\s*var\(--horizontal-tab-indicator-color\)/,
     );
     expect(chromeCss).toContain(':where([data-tab-pill="ready"]:has(> .ui-tab-pill[data-variant="underline"]))');
+    expect(chromeCss).toMatch(
+      /\.ui-horizontal-tab-label::after\s*\{[^}]*block-size:\s*var\(--horizontal-tab-indicator-width,\s*2px\)/,
+    );
     expect(stripCss).toMatch(
-      /\.ui-tab-pill\[data-variant="underline"\]\s*\{[^}]*border-block-end:\s*var\(--horizontal-tab-indicator\)/,
+      /\.ui-tab-pill\[data-variant="underline"\]::after\s*\{[^}]*background:\s*var\(--horizontal-tab-indicator-color/,
     );
   });
 });

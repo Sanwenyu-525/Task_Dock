@@ -84,6 +84,10 @@ pub use operations::OPERATIONS;
 pub use thread_deletion::{delete_thread, preview_thread_deletion};
 
 mod chapter_reads;
+mod annotations;
+mod creative_rules;
+pub use creative_rules::{get_creative_rules, save_creative_rules, SaveCreativeRulesInput};
+pub use annotations::{list_chapter_annotations,AgentChapterAnnotation};
 mod chapter_research;
 mod object_research;
 pub(crate) mod writing_activity;

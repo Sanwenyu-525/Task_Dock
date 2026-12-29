@@ -15,6 +15,8 @@ import { AppError } from "../errors";
 export const SYNC_ENVELOPE_VERSION = 1;
 export const AAD_PULL = "taskdock-sync-v1|GET|/v1/changes";
 export const AAD_PUSH = "taskdock-sync-v1|POST|/v1/ops";
+/** 小说摘录处理回执查询（POST /v1/novel/receipts），与 pull/push 同一套信封。 */
+export const AAD_NOVEL_RECEIPTS = "taskdock-sync-v1|POST|/v1/novel/receipts";
 
 export interface SyncEnvelope {
   v: number;

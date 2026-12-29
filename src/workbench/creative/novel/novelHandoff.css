@@ -1,4 +1,4 @@
-/* I：电脑正文头部的手机进度条。视觉基准：output/novel-next/write-handoff。 */
+/* I：电脑正文头部的手机进度条。视觉基准：prototypes/novel-mobile/features/write-handoff。 */
 
 .novel-handoff-strip {
   display: flex;

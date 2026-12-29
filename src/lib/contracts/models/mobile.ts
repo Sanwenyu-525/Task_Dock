@@ -85,6 +85,43 @@ export interface MobileCastSession {
   frames: number;
   bytes: number;
   started_at: string;
+  /** `view`（3A 只读投屏）或 `control`（3B 受控模式）；旧后端可能缺省。 */
+  mode?: "view" | "control";
+  /** 受控模式授予的 scopes；只读投屏为空。 */
+  control_scopes?: string[];
+}
+
+// ── 手机被控（3B，docs/mobile/22-android-remote-control.md）──────────────────
+
+/** 桌面侧受控会话阶段（对应 Rust `ControlSnapshot.phase`）。 */
+export type MobileControlPhase = "idle" | "waiting_auth" | "authorized" | "active" | "ended";
+
+/** `mobile_control_status` 与 `mobile-control-state` 事件共用的状态快照。 */
+export interface MobileControlSnapshot {
+  phase: MobileControlPhase;
+  session_id: string | null;
+  device_id: string | null;
+  device_name: string | null;
+  scopes: string[];
+  identity_fingerprint: string | null;
+  started_at: string | null;
+  inputs_sent: number;
+  error: string | null;
+}
+
+/** 导航键（大写与 Rust `KeyName` 一致）。 */
+export type MobileControlKey = "BACK" | "HOME" | "RECENTS";
+
+/** 前端经 IPC 发给后端的输入意图；坐标为 0..1 归一化值。 */
+export type MobileControlInput =
+  | { t: "tap"; x: number; y: number }
+  | { t: "long"; x: number; y: number; ms: number }
+  | { t: "swipe"; pts: [number, number][]; ms: number }
+  | { t: "key"; key: MobileControlKey };
+
+/** `mobile_control_send` 的返回：后端分配的会话内递增序号。 */
+export interface MobileControlSendResult {
+  seq: number;
 }
 
 /** `mobile_cast_status` 的返回：监听状态 + 当前会话（无会话时 session 为 null）。 */

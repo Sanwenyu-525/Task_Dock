@@ -73,6 +73,7 @@ function ReviewDialog({ open, close, target, taskTitle, reportSummary, readOnly,
   const [busy, setBusy] = useState<"read" | "preview" | "write" | null>("read");
   const [error, setError] = useState("");
   const [savedId, setSavedId] = useState("");
+  const [olderError, setOlderError] = useState("");
   const mounted = useRef(false);
   const running = useRef(false);
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -107,6 +108,7 @@ function ReviewDialog({ open, close, target, taskTitle, reportSummary, readOnly,
 
   async function load(devProjectId?: string) {
     if (pending || !start("read")) return;
+    setOlderError("");
     chooseTask("");
     setById(false);
     setPreview(null);
@@ -126,6 +128,24 @@ function ReviewDialog({ open, close, target, taskTitle, reportSummary, readOnly,
     } finally {
       finish();
     }
+  }
+
+  async function older() {
+    const beforeId = page?.history[page.history.length - 1]?.operationId;
+    if (!page || !beforeId || pending || !start("read")) return;
+    setOlderError("");
+    try {
+      const devProjectId = page.selectedDevProjectId ?? undefined;
+      const next = await readGitReviews({ target, devProjectId }, beforeId);
+      if (!mounted.current) return;
+      checkPage(next, target, devProjectId);
+      const known = new Set(page.history.map(entry => entry.operationId));
+      if (next.history.some(entry => known.has(entry.operationId))) throw new Error("分页记录重复，请刷新后重试。");
+      setPage({ ...page, readOnly: next.readOnly || page.readOnly, history: [...page.history, ...next.history],
+        historyTruncated: next.historyTruncated });
+    } catch (cause) {
+      if (mounted.current) setOlderError(errorMessage(cause));
+    } finally { finish(); }
   }
 
   useEffect(() => {
@@ -269,7 +289,11 @@ function ReviewDialog({ open, close, target, taskTitle, reportSummary, readOnly,
             </div>}
         </section>}
         {savedId && <p role="status" tabIndex={-1} ref={feedback}>已保存核对记录 · {savedId}</p>}
-        <GitReviewHistory page={page} savedId={savedId} />
+        <p>保存后请展开核对记录，查看提交差异并完成代码评审。未通过的范围会阻止关联功能验收通过、完成和发布。</p>
+        <GitReviewHistory page={page} savedId={savedId} readOnly={readonly || locked} />
+        {olderError && <p role="alert">{olderError}</p>}
+        {page.historyTruncated && <button type="button" className="btn small" disabled={!!busy || !!pending}
+          onClick={() => void older()}>加载更早的核对记录</button>}
       </>}
     </div>
   </Dialog>;

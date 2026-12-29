@@ -22,8 +22,8 @@ function renderDialog(props: Partial<Parameters<typeof NovelDailyGoalDialog>[0]>
 }
 
 describe("NovelDailyGoalDialog", () => {
-  it("defaults to 1000 and Sunday, and saves camelCase rest values", async () => {
-    const { onSave } = renderDialog({ initialTarget: 1000, initialRestDays: [] });
+  it("preserves the configured 1000 target and Sunday rest day on save", async () => {
+    const { onSave } = renderDialog({ initialTarget: 1000, initialRestDays: [0] });
 
     expect(screen.getByRole("dialog", { name: "设置今日写作目标" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "1000" }).getAttribute("aria-pressed")).toBe("true");
@@ -33,8 +33,22 @@ describe("NovelDailyGoalDialog", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(1000, [0]));
   });
 
-  it("defaults to 1000 instead of an empty custom field when no target is configured", async () => {
+  it("既有目标的休息日为空是每天写，不会在重新打开、只改目标后变回周日", async () => {
+    const { onSave } = renderDialog({ initialTarget: 1000, initialRestDays: [] });
+    expect(screen.getAllByRole("checkbox").map(input => (input as HTMLInputElement).checked)).toEqual(Array(7).fill(false));
+    fireEvent.click(screen.getByRole("button", { name: "2000" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存并同步" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(2000, []));
+  });
+
+  it("已有配置即使暂未设目标，空休息日也不被覆盖", async () => {
     const { onSave } = renderDialog({ initialTarget: null, initialRestDays: [] });
+    fireEvent.click(screen.getByRole("button", { name: "保存并同步" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(1000, []));
+  });
+
+  it("defaults to 1000 instead of an empty custom field when no target is configured", async () => {
+    const { onSave } = renderDialog({ initialTarget: null, initialRestDays: [0] });
 
     expect(screen.getByRole("button", { name: "1000" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("spinbutton", { name: "自定义每日目标字数" })).toBeNull();

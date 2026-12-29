@@ -200,6 +200,7 @@ pub(super) fn plan_hash(
     files: &[NovelImportPlanFile],
     items: &[NovelImportPlanItem],
     sources: &HashMap<String, CachedFile>,
+    restore_epoch: Option<&str>,
 ) -> String {
     let source_labels: std::collections::BTreeMap<_, _> = sources
         .iter()
@@ -207,6 +208,7 @@ pub(super) fn plan_hash(
         .collect();
     let canonical = serde_json::json!({
         "projectId": project_id,
+        "restoreEpoch": restore_epoch,
         "mode": mode,
         "targetVolumeId": target_volume_id,
         "files": files,

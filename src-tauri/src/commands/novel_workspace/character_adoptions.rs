@@ -13,7 +13,7 @@ const MAX_EXCERPT_CHARS: usize = 20_000;
 const MAX_HISTORY_LIMIT: i64 = 200;
 const MAX_HISTORY_OFFSET: i64 = 1_000_000;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CharacterAdoptionDraft {
     pub link_id: String,
@@ -173,10 +173,16 @@ pub fn save_character_with_adoptions_as_actor_in_conn(
             return Err(AppError::Validation("人物标识不能包含首尾空白".into()));
         }
     }
-    let adoptions = adoptions
-        .into_iter()
-        .map(sources::normalize_adoption)
-        .collect::<AppResult<Vec<_>>>()?;
+    // One entity version should not acquire duplicate immutable provenance
+    // rows for the same normalized evidence. Keep different fields, notes and
+    // excerpts, as well as later explicit adoptions in other versions.
+    let mut unique_adoptions = Vec::with_capacity(adoptions.len());
+    for adoption in adoptions {
+        let adoption = sources::normalize_adoption(adoption)?;
+        if !unique_adoptions.contains(&adoption) {
+            unique_adoptions.push(adoption);
+        }
+    }
     let project_id = project_id.trim();
     ensure_novel_project(conn, project_id, true)?;
     let before = character_id
@@ -219,7 +225,7 @@ pub fn save_character_with_adoptions_as_actor_in_conn(
         &saved.updated_at,
         "",
     )?;
-    for adoption in adoptions {
+    for adoption in unique_adoptions {
         sources::record_adoption(conn, project_id, &saved, adoption)?;
     }
     Ok(saved)

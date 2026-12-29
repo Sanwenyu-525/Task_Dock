@@ -94,15 +94,22 @@ pub fn finish_scene_reference_versions(
     Ok(())
 }
 
-pub(super) fn ensure_scene(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> {
-    let exists: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM novel_scene_plans WHERE id = ?1 AND project_id = ?2)",
+pub(super) fn ensure_scene(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+    expected_chapter: Option<&str>,
+) -> AppResult<()> {
+    let chapter: Option<String> = conn.query_row(
+        "SELECT chapter_id FROM novel_scene_plans WHERE id=?1 AND project_id=?2",
         params![id, project_id],
         |r| r.get(0),
-    )?;
-    if exists {
-        Ok(())
-    } else {
-        Err(AppError::Validation("场景不属于当前小说项目".into()))
+    ).optional()?;
+    let Some(chapter) = chapter else {
+        return Err(AppError::Validation("场景不属于当前小说项目".into()));
+    };
+    if expected_chapter.is_some_and(|expected| expected != chapter.as_str()) {
+        return Err(AppError::Validation("所选场景不属于指定章节".into()));
     }
+    super::ensure_chapter(conn, project_id, &chapter)
 }

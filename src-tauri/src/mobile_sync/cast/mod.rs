@@ -60,6 +60,16 @@ struct Ticket {
     device_id: String,
     device_name: String,
     expires_at: Instant,
+    /// 受控模式票据绑定的会话 ID；普通 3A 投屏票据为 None。
+    control_session: Option<String>,
+}
+
+/// 票据核销后的记录（`take_ticket_full`）。
+#[derive(Debug, Clone)]
+pub struct TicketRecord {
+    pub device_id: String,
+    pub device_name: String,
+    pub control_session: Option<String>,
 }
 
 /// 会话快照：`mobile_cast_status` 与会话事件共用的形状（字段全为可序列化基础类型）。
@@ -69,6 +79,10 @@ pub struct SessionSnapshot {
     pub session: String,
     pub device_id: String,
     pub device_name: String,
+    /// `view`（3A 只读投屏）或 `control`（3B 受控模式）。
+    pub mode: String,
+    /// 受控模式授予的 scopes；只读投屏为空数组。
+    pub control_scopes: Vec<String>,
     pub width: u32,
     pub height: u32,
     pub fps: f32,
@@ -134,8 +148,27 @@ impl CastState {
         inner.stop = None;
     }
 
-    /// 签发一次性票据。返回 (票据, 有效期秒数)；票据只在这里出现一次明文。
+    /// 签发一次性票据（3A 只读投屏）。返回 (票据, 有效期秒数)；票据只在这里出现一次明文。
     pub fn issue_ticket(&self, device_id: &str, device_name: &str) -> (String, u64) {
+        self.issue_ticket_with_control(device_id, device_name, None)
+    }
+
+    /// 签发一次性票据（3B 受控模式）：票据与会话 ID 绑定，只能配 v2 握手使用。
+    pub fn issue_control_ticket(
+        &self,
+        device_id: &str,
+        device_name: &str,
+        control_session: &str,
+    ) -> (String, u64) {
+        self.issue_ticket_with_control(device_id, device_name, Some(control_session))
+    }
+
+    fn issue_ticket_with_control(
+        &self,
+        device_id: &str,
+        device_name: &str,
+        control_session: Option<&str>,
+    ) -> (String, u64) {
         let mut bytes = [0u8; 16];
         rand::rngs::OsRng.fill_bytes(&mut bytes);
         let ticket = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
@@ -157,19 +190,31 @@ impl CastState {
                 device_id: device_id.to_string(),
                 device_name: device_name.to_string(),
                 expires_at: Instant::now() + Duration::from_secs(TICKET_TTL_SECS),
+                control_session: control_session.map(|value| value.to_string()),
             },
         );
         (ticket, TICKET_TTL_SECS)
     }
 
-    /// 核销票据（单次使用）：成功返回设备信息，失败/过期返回 None。
-    pub fn take_ticket(&self, ticket: &str) -> Option<(String, String)> {
+    /// 核销票据（单次使用）：成功返回设备信息与会话绑定，失败/过期返回 None。
+    pub fn take_ticket_full(&self, ticket: &str) -> Option<TicketRecord> {
         let mut inner = self.lock();
         let entry = inner.tickets.remove(ticket)?;
         if entry.expires_at <= Instant::now() {
             return None;
         }
-        Some((entry.device_id, entry.device_name))
+        Some(TicketRecord {
+            device_id: entry.device_id,
+            device_name: entry.device_name,
+            control_session: entry.control_session,
+        })
+    }
+
+    /// 核销票据的兼容包装（只读投屏用）：不携带会话绑定信息。
+    #[allow(dead_code)]
+    pub fn take_ticket(&self, ticket: &str) -> Option<(String, String)> {
+        self.take_ticket_full(ticket)
+            .map(|record| (record.device_id, record.device_name))
     }
 
     /// 是否有正在进行的会话（用于拒绝第二个连接）。
@@ -178,6 +223,8 @@ impl CastState {
     }
 
     /// 开始会话；返回会话 ID。已有会话时返回 None（同一时刻只允许一个投屏）。
+    ///
+    /// `mode` 为 `view`（3A 只读）或 `control`（3B 受控）；受控模式附带 scopes。
     pub fn begin_session(
         &self,
         device_id: String,
@@ -185,6 +232,8 @@ impl CastState {
         width: u32,
         height: u32,
         stop: tokio::sync::oneshot::Sender<()>,
+        mode: &str,
+        control_scopes: Vec<String>,
     ) -> Option<SessionSnapshot> {
         let mut inner = self.lock();
         if inner.session.is_some() {
@@ -194,6 +243,8 @@ impl CastState {
             session: uuid::Uuid::new_v4().simple().to_string(),
             device_id,
             device_name,
+            mode: mode.to_string(),
+            control_scopes,
             width,
             height,
             fps: 0.0,

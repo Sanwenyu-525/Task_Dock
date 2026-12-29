@@ -18,8 +18,12 @@ const api = vi.hoisted(() => ({
   novelReviewSnapshot: vi.fn(),
   novelVolumeList: vi.fn(),
 }));
+const pendingHistory = vi.hoisted(() => vi.fn());
 
 vi.mock("./ipc", () => api);
+vi.mock("./projectAnnotationHistoryIpc", () => ({ listProjectAnnotationHistory: pendingHistory }));
+vi.mock("./materialProposalIpc", () => ({ materialProposalHistory: async () => ({ items: [], nextBeforeSeq: null }) }));
+vi.mock("./materialReviewIpc", () => ({ novelMaterialReviewHistory: async () => ({ reviews: [], nextCursor: null }), novelMaterialReviewRecord: vi.fn() }));
 
 import type { CreativeModuleProps } from "../types";
 import { RevisionPanel } from "./RevisionPanel";
@@ -177,6 +181,31 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("RevisionPanel 修订总览", () => {
+  it("当前章目录不可读时，仍可在本书内独立展开旧批注待核对历史", async () => {
+    api.novelChapterList.mockRejectedValue(new Error("目录读取异常"));
+    pendingHistory.mockResolvedValue({
+      protocol: 1, projectId: "p1", generation: "a".repeat(64), items: [{
+        projectId: "p1", generation: "b".repeat(64), currentGeneration: false,
+        chapterId: "retired-chapter", annotationId: "20000000-0000-4000-8000-000000000001",
+        requestId: "10000000-0000-4000-8000-000000000001", action: "annotation_handoff",
+        createdAt: "2026-12-29T10:00:00+08:00", packageId: "c".repeat(64),
+        annotationRevision: 4, chapterRevision: 6, state: "pending",
+      }], nextCursor: null,
+    });
+    render(<RevisionPanel {...props()} />);
+
+    const label = await screen.findByText("本书 AI 待核对历史");
+    expect(screen.getByText(/目录读取异常/)).toBeTruthy();
+    expect(pendingHistory).not.toHaveBeenCalled();
+    const details = label.closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    const row = await screen.findByRole("button", { name: /Agent 交接.*恢复前记录/ });
+    fireEvent.click(row);
+    expect(screen.getByText("retired-chapter")).toBeTruthy();
+    expect(pendingHistory.mock.calls).toEqual([["p1", null]]);
+  });
+
   it("渲染章节树、本章问题计数与审校栏", async () => {
     render(<RevisionPanel {...props()} />);
 

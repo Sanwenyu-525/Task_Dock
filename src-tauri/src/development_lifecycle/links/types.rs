@@ -72,3 +72,21 @@ pub struct CreateFeatureResult {
     pub link: LifecycleLink,
     pub replayed: bool,
 }
+
+/// A historical result of the exact original request, not a new write receipt
+/// and not a guarantee that the feature or relationship still exists.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoricalCreateFeatureReceipt {
+    pub feature_id: String,
+    pub link_id: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum CreateFeatureReceipt {
+    NotObserved,
+    Committed {
+        historical_receipt: HistoricalCreateFeatureReceipt,
+    },
+}

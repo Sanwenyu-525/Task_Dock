@@ -21,3 +21,27 @@ it("项目 A-B-A 后晚到读取与旧刷新处理器不能覆盖新快照或发
   await act(async () => { await oldReload(); });
   expect(requests).toHaveLength(3); expect(result.current.loading).toBe(false);
 });
+
+it("完整读取跨页章节，后续页失败保留上次完整目录，不伪装成首页", async () => {
+  const first = Array.from({ length: 1000 }, (_, index) => ({ id: `chapter-${index}`, projectId: "p1", title: `章节 ${index}`, volumeId: null, sortOrder: index, createdAt: "2026-12-28" }));
+  const tail = { ...first[0], id: "chapter-1000", title: "末页证据章", sortOrder: 1000 };
+  api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding()], 9));
+  api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
+  api.novelChapterList.mockReset().mockResolvedValueOnce({ chapters: first, truncated: true, pageTokens: ["tail-token"], volumes: [] })
+    .mockResolvedValueOnce({ chapters: [tail], truncated: false });
+  const { result } = renderHook(() => useContinuityData("p1"));
+  await act(async () => {});
+  expect(result.current.chapters).toHaveLength(1001);
+  expect(result.current.chapters[1000]).toEqual(tail);
+  expect(api.novelChapterList.mock.calls).toEqual([
+    ["p1", { limit: 1000, offset: 0, directorySnapshot: true }],
+    ["p1", { limit: 1000, offset: 1000, expectedPageToken: "tail-token" }],
+  ]);
+  api.novelChapterList.mockResolvedValueOnce({ chapters: first, truncated: true, pageTokens: ["next-token"], volumes: [] })
+    .mockRejectedValueOnce(new Error("后续页已变化"));
+  await act(async () => { await result.current.loadAll(false); });
+  expect(result.current.auxError).toContain("后续页已变化");
+  expect(result.current.chapters[1000]).toEqual(tail);
+  expect(result.current.canWriteData()).toBe(true);
+  expect(result.current.scopeReady).toEqual({ chapter: false, scene: true });
+});

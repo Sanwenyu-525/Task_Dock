@@ -392,7 +392,7 @@ export default function DeliveryView({
   }
 
   return (
-    <section className="pm-section" aria-label="交付与验收">
+    <section className="pm-section pm-delivery-section" aria-label="交付与验收">
       <div className="pm-section-head">
         <h3>
           <FolderOpen size={14} aria-hidden="true" /> 交付物与验收

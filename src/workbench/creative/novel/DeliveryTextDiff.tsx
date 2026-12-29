@@ -11,7 +11,7 @@ type Props = { projectId: string; before: Source; after: Source | null; id?: str
 
 function matches(endpoint: NovelRevisionDiffEndpoint, source: Source | null) {
   return source === null
-    ? endpoint.revisionId === null && endpoint.revisionNo === null
+    ? endpoint.revisionId === null && endpoint.revisionNo === null && Boolean(endpoint.contentSha256)
     : endpoint.revisionId === source.revisionId && endpoint.revisionNo === source.revisionNo &&
       endpoint.contentSha256 === source.contentSha256;
 }
@@ -21,7 +21,7 @@ export function DeliveryTextDiff(props: Props) {
   if (!before.revisionId || (after !== null && (!after.revisionId || after.chapterId !== before.chapterId))) {
     return <p role="alert">缺少同一章节的交付快照，无法对比正文。</p>;
   }
-  return <Comparison key={JSON.stringify([projectId, before.chapterId, before.revisionId, after?.revisionId])} {...props} />;
+  return <Comparison key={JSON.stringify([projectId, before.chapterId, before.revisionId, before.revisionNo, before.contentSha256, after?.revisionId, after?.revisionNo, after?.contentSha256])} {...props} />;
 }
 
 function Comparison({ projectId, before, after, id }: Props) {
@@ -40,7 +40,8 @@ function Comparison({ projectId, before, after, id }: Props) {
       setResult(diff);
     }, cause => { if (active) setResult(errorText(cause)); });
     return () => { active = false; };
-  }, [projectId, before, after, attempt]);
+  }, [projectId, before.chapterId, before.revisionId, before.revisionNo, before.contentSha256,
+    after?.revisionId, after?.revisionNo, after?.contentSha256, attempt]);
 
   useLayoutEffect(() => {
     if (!after && result !== null) revealInScroller(region.current);

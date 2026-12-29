@@ -39,6 +39,7 @@ import VisualResourceCatalogDialog from "./VisualResourceCatalogDialog";
 import VisualCanvasSidebar from "./VisualCanvasSidebar";
 import VisualPropertiesPanel from "./VisualPropertiesPanel";
 import VisualCreateDialog from "./VisualCreateDialog";
+import ScreenshotIssueFlow from "./ScreenshotIssueFlow";
 import VisualSourceFeatureReturn from "./VisualSourceFeatureReturn";
 import { KIND_LABEL, type CreateKind, type VisualWorkbenchPanelProps } from "./visual-workbench-model";
 import "../collab/collab.css";
@@ -84,6 +85,7 @@ function ProjectVisualWorkbench({
   const [collapsedRight, setCollapsedRight] = useState(false);
   const [compactPanel, setCompactPanel] = useState<"list" | "details" | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [issueSource, setIssueSource] = useState<VisualDocument | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [createKind, setCreateKind] = useState<CreateKind>("flowchart");
   const [createTitle, setCreateTitle] = useState("");
@@ -155,6 +157,7 @@ function ProjectVisualWorkbench({
     setBusy(false);
     setCatalogOpen(false);
     setCreateOpen(false);
+    setIssueSource(null);
     setDocuments([]);
     setSelected(null);
     setExternalSelection(null);
@@ -374,18 +377,49 @@ function ProjectVisualWorkbench({
     }
   };
 
+  const openScreenshotIssue = async () => {
+    if (!selected || selected.kind !== "bug_annotation" || !scope || archived || selected.status === "archived"
+      || selectingRef.current || actionBusy.current || linksBusy) return;
+    const gen = generation.current;
+    const id = selected.id;
+    actionBusy.current = true;
+    setBusy(true);
+    setError("");
+    let opened = false;
+    try {
+      const decision = await protectVisualEdit("保存标注并创建 Bug");
+      if (!decision.proceed || gen !== generation.current || selectedIdRef.current !== id) return;
+      const current = await collabVisualWorkspaceGet(workspaceProjectId, id);
+      if (gen !== generation.current || selectedIdRef.current !== id) return;
+      const base = decision.document ?? selected;
+      if (current.revision !== base.revision || current.kind !== "bug_annotation"
+        || current.projectId !== scope.planningProjectId || current.status === "archived") {
+        throw new Error("截图或所属计划已变更，请刷新画布后再试。");
+      }
+      setIssueSource(current);
+      opened = true;
+    } catch (e) {
+      if (gen === generation.current) setError(errorMessage(e));
+    } finally {
+      if (!opened) actionBusy.current = false;
+      if (gen === generation.current) setBusy(false);
+    }
+  };
+
   const addLink = async () => {
-    if (!selected || archived || !linkTarget.trim() || linksBusy || selectingRef.current) return;
+    if (!selected || archived || !linkTarget.trim() || linksBusy || selectingRef.current || actionBusy.current) return;
     const seq = selectSeq.current;
+    const evidence = selected.kind === "bug_annotation" && linkRelation === "evidence_for";
     setLinksBusy(true);
     setError("");
     try {
-      const link = await collabVisualLinkAdd(
-        selected.id,
-        linkKind,
-        linkTarget.trim(),
-        linkRelation,
-      );
+      const decision = evidence ? await protectVisualEdit("保存截图证据") : { proceed: true, document: undefined };
+      if (!decision.proceed || seq !== selectSeq.current) return;
+      const base = decision.document ?? selected;
+      const args = [base.id, linkKind, linkTarget.trim(), linkRelation] as const;
+      const link = evidence
+        ? await collabVisualLinkAdd(...args, { workspaceProjectId, expectedRevision: base.revision })
+        : await collabVisualLinkAdd(...args);
       if (seq !== selectSeq.current) return;
       setLinks((current) => [link, ...current.filter((item) => item.id !== link.id)]);
       setLinkTarget("");
@@ -634,6 +668,8 @@ function ProjectVisualWorkbench({
             workspaceProjectId={workspaceProjectId}
             links={links}
             onOpenLinkTarget={openLinkTarget}
+            onCreateScreenshotIssue={selected?.kind === "bug_annotation" && scope && !archived && !busy && !selecting
+              ? () => void openScreenshotIssue() : undefined}
             archived={archived}
             linksBusy={linksBusy}
             linkKind={linkKind}
@@ -656,6 +692,17 @@ function ProjectVisualWorkbench({
           </button>
         )}
       </div>
+
+      {issueSource && <ScreenshotIssueFlow
+        key={issueSource.id + ":" + issueSource.revision}
+        source={issueSource}
+        workspaceProjectId={workspaceProjectId}
+        onLinked={(link) => {
+          if (selectedIdRef.current === link.documentId && link.workspaceProjectId === workspaceProjectId)
+            setLinks((current) => [link, ...current.filter((item) => item.id !== link.id)]);
+        }}
+        onClose={() => { actionBusy.current = false; setIssueSource(null); }}
+      />}
 
       {catalogOpen && (
         <VisualResourceCatalogDialog

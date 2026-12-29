@@ -69,25 +69,27 @@ it.each(["character", "worldview"] as const)("外部删卷后刷新 %s 引用、
   await waitFor(() => expect(api.novelEntityRefList).toHaveBeenCalledTimes(2));
   expect(screen.queryByText("旧引用备注")).toBeNull();
   expect(input.onRefsChange).toHaveBeenLastCalledWith([]);
-  expect(screen.getByRole("combobox", { name: "选择关联章节" }).textContent).toContain("还没有章节");
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).placeholder).toBe("还没有章节"));
 });
 
-it("候选被截断时不误清有效选择，重新完整读取后恢复可提交状态", async () => {
+it("旧宿主返回截断且无分页凭证时不误清有效选择，完整读取后恢复可提交", async () => {
   const input = props();
   render(<RefSection {...input} />);
   await screen.findByText("旧引用备注");
-  fireEvent.click(screen.getByRole("combobox", { name: "选择关联章节" }));
+  const picker = screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" });
+  await waitFor(() => expect(picker.disabled).toBe(false));fireEvent.click(picker);
   fireEvent.click(await screen.findByRole("option", { name: "第一卷 / 第一章" }));
   fireEvent.change(screen.getByLabelText("引用备注"), { target: { value: "保留此稿" } });
   api.novelChapterList.mockResolvedValue({ chapters: [{ ...chapter, id: "c2", title: "另一章" }], truncated: true });
   publish();
-  await screen.findByText("章节较多，当前候选列表不完整。");
+  await screen.findByText(/章节列表读取失败：当前桌面版本无法核对后续章节/);
+  expect(screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).disabled).toBe(true);
   expect(input.onNotice).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "关联章节" }).hasAttribute("disabled")).toBe(true);
   api.novelChapterList.mockResolvedValue({ chapters: [chapter], truncated: false });
   publish();
   await waitFor(() => expect(api.novelChapterList).toHaveBeenCalledTimes(3));
-  expect(screen.getByRole("combobox", { name: "选择关联章节" }).textContent).toContain("第一卷 / 第一章");
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).value).toBe("第一卷 / 第一章"));
   expect(screen.getByRole("button", { name: "关联章节" }).hasAttribute("disabled")).toBe(false);
   expect(screen.getByDisplayValue("保留此稿")).toBeTruthy();
 });
@@ -96,7 +98,8 @@ it("所选章节删除后取消失效选择，保留备注和出现类型，拒�
   const input = props();
   render(<RefSection {...input} />);
   await screen.findByText("旧引用备注");
-  fireEvent.click(screen.getByRole("combobox", { name: "选择关联章节" }));
+  const picker = screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" });
+  await waitFor(() => expect(picker.disabled).toBe(false));fireEvent.click(picker);
   fireEvent.click(await screen.findByRole("option", { name: "第一卷 / 第一章" }));
   fireEvent.change(screen.getByLabelText("引用备注"), { target: { value: "尚未保存的备注" } });
   fireEvent.click(screen.getByRole("combobox", { name: "人物出现类型" }));
@@ -117,7 +120,8 @@ it("所选章节删除后取消失效选择，保留备注和出现类型，拒�
 it("卷章改名后同时更新引用标签和候选，保留仍有效的选择和备注", async () => {
   render(<RefSection {...props()} />);
   await screen.findByText("旧引用备注");
-  fireEvent.click(screen.getByRole("combobox", { name: "选择关联章节" }));
+  const picker = screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" });
+  await waitFor(() => expect(picker.disabled).toBe(false));fireEvent.click(picker);
   fireEvent.click(await screen.findByRole("option", { name: "第一卷 / 第一章" }));
   fireEvent.change(screen.getByLabelText("引用备注"), { target: { value: "编辑中" } });
   api.novelVolumeList.mockResolvedValue({ volumes: [{ ...volume, title: "新卷名" }] });
@@ -126,7 +130,7 @@ it("卷章改名后同时更新引用标签和候选，保留仍有效的选择�
   publish();
   await waitFor(() => expect(api.novelEntityRefList).toHaveBeenCalledTimes(2));
   expect(screen.queryByText("第一卷 / 第一章")).toBeNull();
-  expect(screen.getByRole("combobox", { name: "选择关联章节" }).textContent).toContain("新卷名 / 新章名");
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>("combobox", { name: "选择关联章节" }).value).toBe("新卷名 / 新章名"));
   expect(screen.getByDisplayValue("编辑中")).toBeTruthy();
   expect(screen.getByRole("button", { name: "关联章节" }).hasAttribute("disabled")).toBe(false);
 });

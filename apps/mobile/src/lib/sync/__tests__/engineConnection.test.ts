@@ -52,12 +52,15 @@ function delayedResponse(waitFor: "pull" | "ack" | "conflict" | "401" = "pull") 
         : { ack: ops.map((op) => op.op_id), conflicts: [] };
       return { ok: true, status: 200, json: async () => encryptEnvelope(key, AAD_PUSH, data) };
     }
-    const changes = waitFor === "pull" ? [{
+    // Match desktop raw pagination: unchanged cursor on an exhausted page;
+    // a rev already passed by since cannot be re-emitted on subsequent probes.
+    const since = Number(new URL(url).searchParams.get("since") ?? "0");
+    const changes = waitFor === "pull" && since < 101 ? [{
       entity: "task", id: "late", rev: 101, deleted: false, updated_at: 1, fields: { title: "旧桌面" },
     }] : [];
     return {
       ok: true, status: 200,
-      json: async () => encryptEnvelope(key, AAD_PULL, { cursor: "101", changes }),
+      json: async () => encryptEnvelope(key, AAD_PULL, { cursor: String(changes.at(-1)?.rev ?? since), changes }),
     };
   };
   return { fetchImpl, calls, sent, release };
@@ -146,6 +149,7 @@ describe("同步结果归属", () => {
     expect(syncingAfterSwitch).toBe(false);
     await next.sent;
     expect(await loadSyncResult()).toBeNull();
+    expect(await (await import("../linkState")).hasSyncAuthInvalid(await loadConnection())).toBe(false);
     expect(isSyncing()).toBe(true);
     expect(syncNow(next)).toBe(current);
     next.release();
@@ -262,4 +266,79 @@ describe("显式解除配对", () => {
       remove.mockRestore();
     }
   });
+});
+
+
+it("authenticated sync 401 preserves queue and connection, persists scoped authorization failure and releases on new pair",async()=>{
+  const { getLinkState, __resetLinkState, hydrateLinkState } = await import("../linkState");
+  __resetLinkState(); await hydrateLinkState();
+  await createTask({title:"unsent"});
+  await saveSyncCursor("9");
+  const before=await buildPendingOps(await loadConnection());
+  const connection=await loadConnection();
+  let requests=0;
+  await expect(syncNow({fetchImpl:async()=>{requests++;return {ok:false,status:401,json:async()=>({})}}})).rejects.toMatchObject({kind:"validation",code:"unauthorized"});
+  expect(requests).toBe(1);
+  expect(await readToken()).toBe(token);
+  expect(await loadConnection()).toEqual(connection);
+  expect(await buildPendingOps(connection)).toEqual(before);
+  expect(await loadSyncCursor()).toBe("9");
+  expect(getLinkState().authorization).toBe("auth_invalid");
+  expect(await loadSyncResult()).toMatchObject({pushed:0});
+  __resetLinkState();await hydrateLinkState();
+  expect(getLinkState().authorization).toBe("auth_invalid");
+  await pair("B");
+  __resetLinkState();await hydrateLinkState();
+  expect(getLinkState().authorization).toBe("paired");
+});
+
+it("503 and disabled 403 never convert valid pairing into revoked authorization",async()=>{
+  const { getLinkState, __resetLinkState, hydrateLinkState } = await import("../linkState");
+  __resetLinkState();await hydrateLinkState();
+  await expect(syncNow({fetchImpl:async()=>({ok:false,status:403,json:async()=>({})})})).rejects.toThrow("403");
+  expect(getLinkState().authorization).toBe("paired");
+  expect(await readToken()).toBe(token);
+  // Restore-pending retry is exact same request and succeeds without re-pair.
+  vi.useFakeTimers();
+  try {
+    let calls=0; const key=await deriveSyncKey(token);
+    const pending=syncNow({fetchImpl:async()=> ++calls===1 ? {ok:false,status:503,json:async()=>({})} : {ok:true,status:200,json:async()=>encryptEnvelope(key,AAD_PULL,{cursor:"",changes:[]})}});
+    await vi.advanceTimersByTimeAsync(1_500);
+    await expect(pending).resolves.toMatchObject({pullComplete:true});
+    expect(calls).toBe(2);
+    expect(getLinkState().authorization).toBe("paired");
+  } finally {vi.useRealTimers()}
+});
+
+
+it("401 marker write failure halts automatic sync in memory and exposes durability failure without deleting queue",async()=>{
+  const state=await import("../linkState");
+  state.__resetLinkState();await state.hydrateLinkState();
+  await createTask({title:"keep"});
+  const conn=(await loadConnection())!;
+  const before=await buildPendingOps(conn);
+  await getDatabase().execAsync(`CREATE TRIGGER reject_auth BEFORE INSERT ON kv WHEN NEW.key='sync.link.auth.v1' BEGIN SELECT RAISE(ABORT,'broken disk'); END;`);
+  await expect(syncNow({fetchImpl:async()=>({ok:false,status:401,json:async()=>({})})})).rejects.toMatchObject({code:"unauthorized"});
+  expect(state.getLinkState()).toMatchObject({authorization:"auth_invalid",lastError:expect.stringContaining("保存失败")});
+  expect(await state.hasSyncAuthInvalid(conn)).toBe(true);
+  expect(await loadSyncResult()).toMatchObject({error:expect.stringContaining("保存失败")});
+  expect(await readToken()).toBe(token);expect(await buildPendingOps(conn)).toEqual(before);
+  await getDatabase().execAsync("DROP TRIGGER reject_auth");
+  state.reportLinkOnline();
+  await new Promise(r=>setTimeout(r,25));
+  expect(state.getLinkState().authorization).toBe("paired");
+  expect(await state.hasSyncAuthInvalid(conn)).toBe(false);
+});
+
+it("scoped revoke survives cold start and successful authenticated manual verification clears it",async()=>{
+  const state=await import("../linkState");
+  state.__resetLinkState();await state.hydrateLinkState();
+  const conn=(await loadConnection())!;
+  expect(await state.reportSyncAuthInvalid(connectionSignal(),conn,"401")).toBe(true);
+  state.__resetLinkState();await state.hydrateLinkState();
+  expect(await state.hasSyncAuthInvalid(conn)).toBe(true);
+  state.reportLinkOnline();
+  await new Promise(r=>setTimeout(r,25));
+  expect(await state.hasSyncAuthInvalid(conn)).toBe(false);
+  expect(state.getLinkState()).toMatchObject({authorization:"paired",connection:"online"});
 });

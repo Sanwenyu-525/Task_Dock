@@ -107,6 +107,25 @@ pub(super) fn project_item(
     }
     scope::assert_ref_plan(conn, scope, entity)?;
     let mut values = query::base_values(scope)?;
+    // A root-context task with an actual writable source stays a project task.
+    // A history-only relationship must not reclassify it as an archived task.
+    // Explicit and already-restricted plan scopes preserve their original domain.
+    if entity.kind == "task"
+        && entity.planning_project_id.is_none()
+        && !scope.restrict_tasks_to_plans
+        && !scope.read_only
+    {
+        let active = scope
+            .selected
+            .iter()
+            .filter(|id| scope.plans.iter().any(|plan| &plan.id == *id && !plan.archived))
+            .collect::<Vec<_>>();
+        if active.len() != scope.selected.len()
+            && super::item_write::task_has_writable_source(conn, entity)?
+        {
+            values[1] = serde_json::to_string(&active)?.into();
+        }
+    }
     values.extend([
         Value::from(entity.kind.clone()),
         Value::from(entity.id.clone()),

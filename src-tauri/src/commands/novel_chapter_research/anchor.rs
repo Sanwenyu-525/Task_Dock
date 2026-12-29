@@ -16,7 +16,7 @@ fn utf16_byte_offset(value: &str, target: u32) -> Option<usize> {
     (units == target).then_some(value.len())
 }
 
-pub(super) fn validate_anchor(
+pub(in crate::commands) fn validate_anchor(
     stored_content: &str,
     mut anchor: ChapterResearchAnchor,
 ) -> AppResult<ChapterResearchAnchor> {

@@ -329,7 +329,44 @@ describe("FilesLite Ctrl+V 粘贴：非文件 / 失败 / 边界", () => {
     expect(bridge.fsCopyJobStart).not.toHaveBeenCalled();
   });
 
-  it("复制启动失败：内联提示错误原因，保留原列表与筛选/滚动/操作条", async () => {
+  it("明确入队拒绝：内联提示真实队列上限，保留原列表与筛选/滚动/操作条", async () => {
+    await openDir([entry("a.txt")]);
+    const filter = screen.getByLabelText("筛选当前目录条目") as HTMLInputElement;
+    fireEvent.change(filter, { target: { value: "a.txt" } });
+    fireEvent.click(screen.getByRole("button", { name: "「a.txt」的更多操作" }));
+    const listBefore = document.querySelector(".cap-fs-list") as HTMLElement;
+    listBefore.scrollTop = 90;
+
+    bridge.clipboardReadFilesForPaste.mockResolvedValue({ sequence: 5, files: [SRC] });
+    bridge.fsStat.mockImplementation(async (paths: string[]) =>
+      paths.map((p) => (p === SRC ? stat(p) : stat(p, { exists: false, kind: "missing" }))),
+    );
+    // scheduler.rs::enqueue 队列满在 push_back 前返回 AppError::Validation；
+    // error.rs::ErrorPayload 的实际结构及 MAX_PENDING=32，不模拟写过程错误为明确拒绝。
+    bridge.fsCopyJobStart.mockRejectedValue({
+      code: "VALIDATION_ERROR", category: "validation", severity: "warning", retryable: true,
+      message: "文件操作任务过多（排队上限 32），请等待已有任务完成",
+    });
+    const listCallsBefore = bridge.fsListDir.mock.calls.length;
+    const queueCallsBefore = bridge.fsJobs.mock.calls.length;
+
+    pressPaste();
+    await waitFor(() =>
+      expect(document.querySelector(".cap-file-notice")?.textContent).toBe("文件操作任务过多（排队上限 32），请等待已有任务完成"),
+    );
+    // 不伪造成功：只出内联错误，不弹全局 toast、不刷新列表、原行仍可见。
+    expect(toastMessages()).toEqual([]);
+    expect(bridge.fsListDir.mock.calls.length).toBe(listCallsBefore);
+    expect(bridge.fsJobs.mock.calls.length).toBe(queueCallsBefore);
+    expect(bridge.fsCopyJobStart).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("a.txt")).toBeTruthy();
+    expect(filter.value).toBe("a.txt");
+    expect(screen.getByRole("group", { name: "「a.txt」的操作" })).toBeTruthy();
+    expect(document.querySelector(".cap-fs-list")).toBe(listBefore);
+    expect((document.querySelector(".cap-fs-list") as HTMLElement).scrollTop).toBe(90);
+  });
+
+  it("复制回执未知：legacy 磁盘满不推断未执行，仅重读队列与有效目录并保留状态", async () => {
     await openDir([entry("a.txt")]);
     const filter = screen.getByLabelText("筛选当前目录条目") as HTMLInputElement;
     fireEvent.change(filter, { target: { value: "a.txt" } });
@@ -343,14 +380,21 @@ describe("FilesLite Ctrl+V 粘贴：非文件 / 失败 / 边界", () => {
     );
     bridge.fsCopyJobStart.mockRejectedValue(new Error("目标磁盘已满"));
     const listCallsBefore = bridge.fsListDir.mock.calls.length;
+    const queueCallsBefore = bridge.fsJobs.mock.calls.length;
 
     pressPaste();
     await waitFor(() =>
-      expect(document.querySelector(".cap-file-notice")?.textContent).toBe("目标磁盘已满"),
+      expect(document.querySelector(".cap-file-notice")?.textContent).toBe("文件操作状态未确认（目标磁盘已满），请检查任务队列和文件，不要直接重试。"),
     );
-    // 不伪造成功：只出内联错误，不弹全局 toast、不刷新列表、原行仍可见。
+    // 无结构化前置拒绝证据：只出内联未确认提示，不猜任务；读取现有队列和原受影响目录。
+    // 不自动重发，不弹全局 toast，原有列表、筛选、滚动和操作条保持。
     expect(toastMessages()).toEqual([]);
-    expect(bridge.fsListDir.mock.calls.length).toBe(listCallsBefore);
+    await waitFor(() => expect(bridge.fsListDir.mock.calls.length).toBe(listCallsBefore + 1));
+    expect(bridge.fsListDir.mock.calls.slice(listCallsBefore).map(([path]) => path)).toEqual([WORK]);
+    expect(bridge.fsJobs.mock.calls.length).toBe(queueCallsBefore + 1);
+    expect(bridge.fsCopyJobStart).toHaveBeenCalledTimes(1);
+    expect(bridge.fsMoveJobStart).not.toHaveBeenCalled();
+    expect(bridge.fsJobReport).not.toHaveBeenCalled();
     expect(screen.getByText("a.txt")).toBeTruthy();
     expect(filter.value).toBe("a.txt");
     expect(screen.getByRole("group", { name: "「a.txt」的操作" })).toBeTruthy();

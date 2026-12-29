@@ -1,10 +1,15 @@
 /*! 笔记引用暂存（收集与暂存 V2）（原 notes.css 825–939 行，按域拆分） */
 /* ── 笔记引用暂存（收集与暂存 V2，2026-12-02）──────────────────── */
+/* 引用暂存以紧凑胶囊跟在属性行下方；不再单独占一行「标签 + 添加」表单。 */
 .notes-shelf-links {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-2);
   align-items: flex-start;
-  padding: 0 var(--space-3) var(--space-2);
+  min-width: 0;
+}
+
+.notes-shelf-chips-row {
+  align-items: center;
 }
 
 .notes-shelf-link-chips {
@@ -20,7 +25,7 @@
   display: inline-flex;
   align-items: center;
   max-width: 100%;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: 999px;
   background: var(--surface-raised);
   overflow: hidden;
@@ -82,7 +87,7 @@
   align-items: center;
   width: 100%;
   padding: 7px 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
   color: var(--text-primary);
@@ -108,8 +113,4 @@
   color: var(--text-tertiary);
   font-size: 10px;
   font-style: normal;
-}
-
-@container notes-panel (max-width: 560px) {
-  .notes-shelf-links { flex-direction: column; }
 }

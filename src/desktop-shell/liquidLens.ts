@@ -33,14 +33,18 @@ export function liquidLensScales(spec: LiquidLensSpec): { r: number; g: number; 
   };
 }
 
-/** 生成胶囊圆角矩形的 RGBA 位移贴图字节（宽度 × 高度 × 4）。 */
-export function computeLensMapData(width: number, height: number, bezel: number): Uint8ClampedArray {
+/** 生成与外层圆角矩形一致的 RGBA 位移贴图；省略 radius 保留旧胶囊形状。 */
+export function computeLensMapData(width: number, height: number, bezel: number, radius?: number): Uint8ClampedArray {
   const w = Math.max(1, Math.round(width));
   const h = Math.max(1, Math.round(height));
   const data = new Uint8ClampedArray(w * h * 4);
   const hx = w / 2;
   const hy = h / 2;
-  const r = Math.min(hx, hy);
+  // CSS 圆角在超过半边长度时同样夹紧；外观调节 12–30px 不改变折射强度。
+  const maxRadius = Math.min(hx, hy);
+  const r = radius !== undefined && Number.isFinite(radius)
+    ? Math.min(maxRadius, Math.max(0, radius))
+    : maxRadius;
   const band = Math.max(0, bezel);
 
   for (let y = 0; y < h; y++) {
@@ -81,7 +85,7 @@ export function computeLensMapData(width: number, height: number, bezel: number)
 }
 
 /** 用 canvas 把位移场编码为 data URL；无 2D canvas 的环境（如 jsdom）返回 null。 */
-export function createLiquidLensMapUrl(width: number, height: number, bezel: number): string | null {
+export function createLiquidLensMapUrl(width: number, height: number, bezel: number, radius?: number): string | null {
   if (typeof document === "undefined") return null;
   try {
     const canvas = document.createElement("canvas");
@@ -92,7 +96,7 @@ export function createLiquidLensMapUrl(width: number, height: number, bezel: num
       return null;
     }
     const image = ctx.createImageData(canvas.width, canvas.height);
-    image.data.set(computeLensMapData(canvas.width, canvas.height, bezel));
+    image.data.set(computeLensMapData(canvas.width, canvas.height, bezel, radius));
     ctx.putImageData(image, 0, 0);
     return canvas.toDataURL("image/png");
   } catch {

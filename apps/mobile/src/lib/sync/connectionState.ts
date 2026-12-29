@@ -19,3 +19,13 @@ export function isLegacyConnection(connection: ConnectionLike | null | undefined
   if (connection.baseUrl.startsWith("http://")) return true;
   return !SPKI_HEX.test((connection.tlsFingerprint ?? "").trim());
 }
+
+export function isPrivateNovelEndpoint(connection: (ConnectionLike & {host:string;port:number}) | null | undefined): boolean {
+  if (!connection || isLegacyConnection(connection)) return false;
+  const {host,port,baseUrl}=connection;
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || baseUrl.replace(/\/$/, "") !== `https://${host}:${port}`) return false;
+  const octets=host.split(".").map(Number);
+  if (octets.some((n,index)=>!Number.isInteger(n)||n<0||n>255||String(n)!==host.split(".")[index])) return false;
+  const [a,b]=octets;
+  return a===10 || (a===172&&b>=16&&b<=31) || (a===192&&b===168);
+}

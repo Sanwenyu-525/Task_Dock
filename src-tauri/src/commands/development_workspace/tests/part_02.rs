@@ -352,3 +352,27 @@ fn probe_uses_explicit_project_root_only_without_a_formal_repository() {
     assert!(linked.repos[0].root_path.is_empty());
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+#[test]
+fn untracked_public_path_filter_does_not_mark_unrelated_ignored_or_empty_paths() {
+    if !require_git() {
+        return;
+    }
+    let root = temp_dir("hidden-public-paths");
+    git_in(&root, &["init", "-q"]);
+    std::fs::create_dir_all(root.join("src/lib")).unwrap();
+    std::fs::create_dir_all(root.join("src/styles-ui")).unwrap();
+    std::fs::write(root.join("src/lib/other.ts"), "ordinary").unwrap();
+    std::fs::write(root.join(".gitignore"), "src/lib/bridge.ts\n").unwrap();
+    std::fs::write(root.join("src/lib/bridge.ts"), "excluded").unwrap();
+    let targets = ["src/lib/bridge.ts", "src/styles-ui"];
+    let (none, cut) = git::untracked_at_paths(&root.to_string_lossy(), &targets).unwrap();
+    assert!(!cut && none.is_empty());
+    std::fs::write(root.join(".gitignore"), "").unwrap();
+    std::fs::write(root.join("src/styles-ui/test.css"), "p{}").unwrap();
+    let (mut observed, cut) = git::untracked_at_paths(&root.to_string_lossy(), &targets).unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    observed.sort();
+    assert!(!cut);
+    assert_eq!(observed, ["src/lib/bridge.ts", "src/styles-ui/"]);
+}

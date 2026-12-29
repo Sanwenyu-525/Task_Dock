@@ -1,6 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreativeModuleProps, CreativeNavigationTarget } from "../types";
 import { NovelNoteAdoptionHistory } from "./NovelNoteAdoptionHistory";
+import { researchCapabilities,saveDurableResearch } from "./researchPendingJournal";
+import { ResearchPendingLine } from "./ResearchPendingLine";
+import { matchesResearchSourceReceipt, verifiedResearchSave } from "./researchSaveReceipt";
 import { NovelNoteExcerpt, type NoteExcerptField, type NoteExcerptSelection } from "./NovelNoteExcerpt";
 import { novelObjectResearchList, novelObjectResearchNote, novelObjectResearchSave, type ObjectResearchKind } from "./objectResearchIpc";
 
@@ -30,7 +33,8 @@ export function ObjectResearchHistory({ projectId, targetKind, targetId = null, 
     return { ...page, items: page.items.filter(item => (!targetKind || item.targetKind === targetKind) && (!targetId || item.targetId === targetId)).map(item => ({
       ...item, fieldLabel: KIND_LABELS[item.targetKind], versionLabel: item.targetTitle, appliedLabel: "作者的调研说明",
       renderContext: (close: () => void) => {
-        if (!item.targetAvailable) return <p className="novel-meta">原对象已删除，仍可查看当时的调研记录。</p>;
+        if (item.targetAvailable !== true) return <p className="novel-meta">{item.targetAvailable === false
+          ? "原对象当前不可用，历史已保留。" : "原对象状态未核实，历史已保留。"}</p>;
         const target = !targetId && navigation.current && navigationTarget(item.targetKind, item.targetId);
         if (!target) return null;
         return <button type="button" className="novel-btn-ghost" onClick={() => { close(); navigation.current?.(target); }}>打开原对象</button>;
@@ -57,12 +61,28 @@ export function ObjectResearchControls(props: ControlsProps) {
 
 function ScopedControls({ projectId, targetKind, targetId, targetTitle, disabled, onNotice }: ControlsProps) {
   const [feedback, setFeedback] = useState<string | null>(null);
+  const current = useRef(false), readOnly = useRef(disabled);
+  readOnly.current = disabled;
+  useEffect(() => { current.current = true; return () => { current.current = false; }; }, []);
   const kindLabel = KIND_LABELS[targetKind];
   async function save(selection: NoteExcerptSelection<"reference">) {
     const { linkId, noteId, noteRevision, sourceExcerpts, appliedText } = selection;
-    const saved = await novelObjectResearchSave(projectId, targetKind, targetId, { linkId, noteId, noteRevision, sourceExcerpts, appliedText });
-    if (saved.targetId !== targetId || saved.targetKind !== targetKind) throw new Error("保存返回的对象与当前对象不一致，请重新查看调研记录。");
-    setFeedback(`已保存「${saved.noteTitle || "未命名笔记"}」的调研记录。`);
+    const source = { linkId, noteId, noteRevision, sourceExcerpts: [...sourceExcerpts], appliedText };
+    const exactScope={projectId,targetKind,targetId,parentId:""};
+    const capabilities=await researchCapabilities(exactScope);
+    const supportsRequestId=capabilities.requestId;
+    if (!current.current || readOnly.current) throw new Error("当前对象无法登记调研记录");
+    const allowed=()=>current.current && !readOnly.current;
+    if(capabilities.durable){
+      await saveDurableResearch({projectId,targetKind,targetId,source},allowed);
+      if(current.current)setFeedback(`已保存「${selection.noteTitle || "未命名笔记"}」的调研记录。`);
+      return;
+    }
+    const requestId = supportsRequestId ? crypto.randomUUID() : undefined;
+    const saved = await verifiedResearchSave(() => novelObjectResearchSave(projectId, targetKind, targetId, source, requestId),
+      result => matchesResearchSourceReceipt(result, source) && result.targetId === targetId
+        && result.targetKind === targetKind && typeof result.targetAvailable === "boolean", supportsRequestId, async()=>allowed() && (await researchCapabilities(exactScope)).requestId && allowed());
+    if (current.current) setFeedback(`已保存「${saved.noteTitle || "未命名笔记"}」的调研记录。`);
   }
 
   return <div className="novel-form-actions" role="group" aria-label={`${kindLabel}调研`}>
@@ -70,6 +90,7 @@ function ScopedControls({ projectId, targetKind, targetId, targetTitle, disabled
       disabled={disabled} onNotice={onNotice} record={{ field: "reference", onSave: save,
         onOpen: () => setFeedback(null), context: () => <p className="novel-meta">关联到{kindLabel}「{targetTitle}」。</p> }} />
     <ObjectResearchHistory projectId={projectId} targetKind={targetKind} targetId={targetId} />
+    <ResearchPendingLine scope={{projectId,targetKind,targetId,parentId:""}} disabled={disabled} />
     {feedback && <p className="novel-meta" role="status">{feedback}</p>}
   </div>;
 }

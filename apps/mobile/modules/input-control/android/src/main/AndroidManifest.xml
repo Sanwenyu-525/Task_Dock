@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 本模块只声明无障碍服务（由用户手动在系统设置中开启）；不新增危险权限，不读取界面文字。 -->
+    <application>
+        <service
+            android:name="dev.taskdock.modules.inputcontrol.TaskDockAccessibilityService"
+            android:exported="true"
+            android:label="@string/taskdock_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/taskdock_accessibility_service" />
+        </service>
+    </application>
+</manifest>

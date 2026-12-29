@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatLocalizedDateTime } from "../../../i18n/format";
 import { revealInScroller } from "../../../lib/revealInScroller";
 import { compareExports } from "./compareExports";
@@ -79,18 +79,21 @@ function ComparisonResults({ base, current }: { base: NovelExportDetail; current
     () => compareExports(base, current), [base, current],
   );
   const pageCount = Math.ceil(changes.length / PAGE_SIZE);
-  const start = page * PAGE_SIZE;
+  const lastPage=Math.max(0,pageCount-1);
+  const currentPage=Math.min(page,lastPage);
+  useEffect(()=>{if(page!==currentPage){setPage(currentPage);setExpandedId(null);}},[page,currentPage]);
+  const start = currentPage * PAGE_SIZE;
   if (!changes.length) return <p role="status">两份交付稿的章节与版本无差异（共 {unchanged} 章）。</p>;
   return <>
     <p role="status">需核对 {changes.length} 章 · 正文改动 {modified} 章 · 仅基准稿 {onlyBefore} 章 · 仅选中稿 {onlyAfter} 章 · 无变化 {unchanged} 章</p>
     {pageCount > 1 && <nav className="novel-text-export-tools" aria-label="交付差异分页">
-      <span className="novel-meta" role="status">共 {changes.length} 项差异 · 第 {page + 1} / {pageCount} 页</span>
+      <span className="novel-meta" role="status">共 {changes.length} 项差异 · 第 {currentPage + 1} / {pageCount} 页</span>
       <button type="button" className="novel-btn-ghost" aria-label="交付差异上一页"
-        disabled={!page} onClick={() => changePage(page - 1)}>上一页</button>
+        disabled={!currentPage} onClick={() => changePage(currentPage - 1)}>上一页</button>
       <button type="button" className="novel-btn-ghost" aria-label="交付差异下一页"
-        disabled={page + 1 >= pageCount} onClick={() => changePage(page + 1)}>下一页</button>
+        disabled={currentPage + 1 >= pageCount} onClick={() => changePage(currentPage + 1)}>下一页</button>
     </nav>}
-    <ul key={page} ref={list} className="novel-text-export-versions" aria-label="交付差异"
+    <ul key={currentPage} ref={list} className="novel-text-export-versions" aria-label="交付差异"
       tabIndex={0} data-paged={pageCount > 1 || undefined}>
       {changes.slice(start, start + PAGE_SIZE).map(({ before, after, labels }) => {
         const expanded = expandedId === after?.chapterId;

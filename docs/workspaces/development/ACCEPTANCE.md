@@ -894,4 +894,27 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 
 **证据位置**：`tmp/acceptance/dev-deep-20261220/`（`deep.mjs`、`migrate-backup.mjs`、`out/result.json`、`out/migrate-result.json`、46 张截图、`data-deep/`、`data-v167/`、`data-restore/`；均为临时验收证据，未入库）。
 
+## 12. 2026-12-24 开发概览加载性能与加载态修复
+
+范围：真实 Dev 大仓库项目 `taskdock`（`D:\Develop\task_dock`，未关联开发仓库）上的概览加载慢、加载影响操作与同页加载状态问题。隔离数据 `tmp/acceptance/loading-audit-20261224/data`。
+
+**根因与修复**
+
+- 加载慢：`OverviewPanel` 挂载无条件调用 `dws_git_risk_probe`，后端在未关联开发项目时回退到工作目录根，对 `D:\Develop\task_dock` 执行 `git status --porcelain -z -uall`（实测 3.04s、11.2MB，超过 Rust 单步 2s 超时并截断）；重复进概览、并发切换会叠加。现仅当关联开发项目且 `devStatus === "ready"` 才触发 Git 风险探测；未关联项目不再执行 Git。
+- 风险探测口径：`devwork/git.rs` 新增 `probe_detailed_fast` / `probe_detailed_exact_fast`，以 `--untracked-files=normal` 将未跟踪目录折叠为一个目录条目（实测同仓库 `git status --porcelain -z --untracked-files=normal` 约 213ms、约 11KB）；`development_workspace/risk.rs` 的 `path_overlaps` 先去掉路径尾斜杠，保证目录条目与台账文件路径仍能前缀匹配。
+- 状态矛盾与闪烁：`OverviewPanel` 的下一步不再在无关联仓库时显示「正在读取仓库状态」，而是直接提示「关联开发仓库」；计划、台账、Agent 接续、仓库状态首帧统一保持加载态，避免先闪「未读取/未完整读取/暂无接续记录/未找到台账」；仓库「改动」在加载中显示「读取中…」。加载期间导航、新建事项、查看全部事项与最近事项表体占位保持可点击。
+
+**验证记录**
+
+- 真实 WebView2（隔离桌面，`tmp/acceptance/loading-audit-20261224/run-fixed2.log`）：未关联仓库项目加载时 `initialNextSteps` 首帧即「01 关联开发仓库」，无「正在读取仓库状态」；加载稳定后 `settledNextSteps` 为「关联开发仓库 / 构建台账不可用 / 推进未收口事项」；切走再回概览 134ms 稳定；加载期间点击侧栏「研发管理」约 167ms 完成切换；本次 IPC 无耗时超过 100ms 的调用。截图：`out/loading-real.png`、`out/loaded-real.png`。
+- 前端回归：`npx vitest run src/workbench/creative/development/BuildTraceOverview.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx` → 2 文件 / 103 项全部通过（新增「未关联开发仓库时不探测 Git」「首帧显示加载态不闪空态」）；`npm run typecheck` 通过。
+- `projectSwitchIsolation.test.tsx` 的 Overview 用例全部通过；同文件 ItemsPanel「完整阶段和分拆标签都正确筛选」1 项失败（`d1-ranking-row` 未找到，属于同工作树其他开发事项并行改动，未修改该模块）。
+- **Rust 单元测试未执行（ENVIRONMENT BLOCKED）**：`cargo test --lib devwork::git::tests` 因同工作树其他模块既有测试编译错误失败（`src/navigation/target_resolver/tests/part_3.rs` 找不到 `NavigationResult`/`save_window_shortcut_for_window`，`src/desktop_layer/commands.rs` 的 `enable_only.contains` 类型不匹配），与本任务改动无关；新增的 `probe_detailed_fast_collapses_untracked_directory` 与 `path_overlaps_handles_collapsed_untracked_directories` 尚未取得执行结果。
+- **调试可执行文件未更新（ENVIRONMENT BLOCKED）**：`cargo build --bin task-dock` 已成功编译 `task-dock` 库（144 条既有警告，无错误），但覆盖 `target/debug/task-dock.exe` 时因其他会话运行的 Dev 实例占用返回 `os error 5`；因此本轮真机证据使用旧调试二进制加载当前前端，验证了未关联仓库不再触发 Git 探测与首帧状态；关联仓库的快速风险探测后端改动仅完成编译级验证，待可执行文件解除占用后复测。
+- `npm run docs:check`：本轮文档链接有效；仍有既有 `src-tauri/src/db/migrations.rs` 迁移装配解析错误与其他文档警告，未由本轮引入。
+
+**未覆盖**：关联开发项目（含大仓库）下真实 Dev 的快速风险探测耗时/目录条目重叠判定、Rust 新增 2 项单测执行、深浅色/多视口视觉复核（本轮无样式改动，沿用上一轮证据）。
+
+**证据位置**：`tmp/acceptance/loading-audit-20261224/`（`probe-timing.mjs`、`run-fixed.log`、`run-fixed2.log`、`out/probe.json`、`out/loading-real.png`、`out/loaded-real.png`、隔离 `data/`；均为临时证据，未入库）。
+
 

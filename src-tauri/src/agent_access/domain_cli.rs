@@ -122,12 +122,75 @@ fn optional_i64_flag(args: &mut Vec<String>, flag: &str) -> AppResult<Option<i64
     }
 }
 
-fn content_from_args(args: &mut Vec<String>) -> AppResult<String> {
-    if let Some(path) = take_flag(args, "--file") {
-        return std::fs::read_to_string(&path)
-            .map_err(|err| AppError::Validation(format!("读取正文文件 {path} 失败：{err}")));
+/// Parse the entire chapter-content write before opening its business
+/// transaction. Otherwise unknown or duplicate flags can survive until the
+/// outer CLI validates its arguments *after* a legitimate write has committed.
+struct ChapterContentArgs {
+    project: String,
+    chapter: String,
+    expected_revision: i64,
+    content: String,
+}
+
+fn chapter_content_args(args: &mut Vec<String>) -> AppResult<ChapterContentArgs> {
+    let mut project = None;
+    let mut chapter = None;
+    let mut revision = None;
+    let mut inline = None;
+    let mut file = None;
+    let mut argv = std::mem::take(args).into_iter();
+    while let Some(token) = argv.next() {
+        let (flag, attached) = token.split_once('=').map_or((token.as_str(), None), |(k,v)| (k, Some(v)));
+        let slot = match flag {
+            "--project-id" | "--project" => &mut project,
+            "--chapter-id" => &mut chapter,
+            "--expected-revision" => &mut revision,
+            "--content" => &mut inline,
+            "--file" => &mut file,
+            _ => return Err(usage("更新正文包含未识别的额外参数")),
+        };
+        if slot.is_some() {
+            return Err(usage(&format!("{flag} 不能重复指定")));
+        }
+        let value = match attached {
+            Some(value) => value.to_owned(),
+            None => {
+                let value = argv.next().ok_or_else(|| usage(&format!("{flag} 缺少参数值")))?;
+                // Do not consume a following option as正文. Markdown front
+                // matter such as --- and multi-line text remain valid; use
+                // --content=--literal for a single option-shaped body.
+                let option_like = value.strip_prefix("--").is_some_and(|v| {
+                    v.as_bytes().first().is_some_and(|c| c.is_ascii_alphabetic())
+                        && !v.chars().any(char::is_whitespace)
+                });
+                if option_like {
+                    return Err(usage(&format!("{flag} 缺少参数值；以选项形式开头的正文请使用 --content=TEXT")));
+                }
+                value
+            }
+        };
+        if flag != "--content" && value.trim().is_empty() {
+            return Err(usage(&format!("{flag} 缺少参数值")));
+        }
+        *slot = Some(value);
     }
-    required(args, "--content")
+    let project = project.ok_or_else(|| usage("缺少参数 --project-id"))?;
+    let chapter = chapter.ok_or_else(|| usage("缺少参数 --chapter-id"))?;
+    let expected_revision = revision.ok_or_else(|| usage("缺少参数 --expected-revision"))?
+        .trim().parse::<i64>().map_err(|_| usage("--expected-revision 必须是整数"))?;
+    let limit = registry::find_operation("novel.chapter.content.update")
+        .and_then(|op| op.max_payload_bytes)
+        .ok_or_else(|| AppError::Unavailable("正文操作大小限制不可用".into()))?;
+    let content = match (inline, file) {
+        (Some(content), None) => content,
+        (None, Some(path)) => String::from_utf8(payload::read_payload_file(limit, &path)?)
+            .map_err(|_| AppError::Validation("正文文件必须为 UTF-8".into()))?,
+        _ => return Err(usage("必须且只能提供 --content TEXT 或 --file PATH")),
+    };
+    if content.len() > limit {
+        return Err(AppError::Validation(format!("正文超过 {limit} 字节上限")));
+    }
+    Ok(ChapterContentArgs { project, chapter, expected_revision, content })
 }
 
 /// 解析并执行领域 CLI 命令。返回 `(data, page)`；

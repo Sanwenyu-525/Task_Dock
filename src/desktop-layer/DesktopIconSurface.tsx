@@ -8,6 +8,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
@@ -15,6 +16,7 @@ import {
   desktopLayerSetHidden,
   type DesktopFileItem,
   type DesktopFiles,
+  type DesktopPartitionId,
 } from "../lib/bridge/desktopLayer";
 import {
   fsOpen,
@@ -25,12 +27,14 @@ import {
 import { shelfAddPaths } from "../lib/bridge/shelf";
 import { desktopShellSystemAction } from "../lib/bridge/desktopShell";
 import { reportError } from "../lib/errorReport";
+import { errorMessage } from "../lib/errors";
 import { useLocale } from "../hooks/useLocale";
-import { CABIN_ZONES, visibleCabinZones } from "./cabin/cabinModel";
+import { partitionCatalog, visiblePartitions } from "./partitionCatalog";
 import DesktopIconDialogs from "./DesktopIconDialogs";
 import DesktopIconMenus from "./DesktopIconMenus";
 import DesktopIconZones from "./DesktopIconZones";
 import { useIconFileActions } from "./useIconFileActions";
+import { layoutSnapshotUnavailable } from "./desktopLayoutContract";
 import { useIconDrag } from "./useIconDrag";
 import { useIconKeyboard } from "./useIconKeyboard";
 import { useIconMarquee } from "./useIconMarquee";
@@ -54,12 +58,14 @@ import type { DragState } from "./iconSurfaceModel";
 interface Props {
   /** 当前桌面场景：决定显示哪些分区（对齐原型场景分区）。 */
   scene?: string;
+  collapsedByScene?: ReadonlySet<string>;
+  onTogglePartition?: (key: string) => void;
   files: DesktopFiles | null;
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
   /** 归类命令直接返回最新桌面文件时立即应用（省略时退回 onRefresh）。 */
-  onFiles?: (files: DesktopFiles) => void;
+  onFiles?: (files: DesktopFiles, origin?: DesktopFiles) => void;
   /** 每次重载递增：用于刷新 Shell 叠标缓存。 */
   refreshKey?: number;
   /** 拖拽态同步给桌面层外层（左侧分区胶囊 / 暂存胶囊可作落点并高亮）。 */
@@ -68,6 +74,8 @@ interface Props {
 
 export default function DesktopIconSurface({
   scene = "daily",
+  collapsedByScene,
+  onTogglePartition,
   files,
   loading,
   error,
@@ -77,6 +85,7 @@ export default function DesktopIconSurface({
   onDragChange,
 }: Props) {
   const { t } = useLocale();
+  const unavailable = layoutSnapshotUnavailable(files);
   const {
     selected,
     selectItem,
@@ -97,6 +106,7 @@ export default function DesktopIconSurface({
   const {
     busy,
     toast,
+    showToast,
     deleteConfirm,
     tidyPreview,
     dismissToast,
@@ -122,7 +132,7 @@ export default function DesktopIconSurface({
     createNewFolder,
     copyPath,
   } = actions;
-  const menus = useIconMenus(files);
+  const menus = useIconMenus(unavailable ? null : files);
   const {
     menu,
     blankMenu,
@@ -138,49 +148,64 @@ export default function DesktopIconSurface({
   } = menus;
 
   const viewPrefs = useMemo(() => resolveViewPrefs(files), [files]);
-  const overlays = useIconOverlays(files, refreshKey);
-  const visibleZones = useMemo(() => {
-    const visible = visibleCabinZones(scene);
-    return CABIN_ZONES.filter((zone) => visible.includes(zone.key));
-  }, [scene]);
+  const overlays = useIconOverlays(unavailable ? null : files, refreshKey);
+  const catalog = useMemo(() => partitionCatalog(files), [files]);
+  const visibleZones = useMemo(() => visiblePartitions(scene, catalog.entries), [scene, catalog]);
+  const [localCollapsed, setLocalCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const collapsed = collapsedByScene ?? localCollapsed;
+  const collapsedZones = useMemo(() => new Set(visibleZones.filter(zone =>
+    collapsed.has(scene + ":" + zone.key)).map(zone => zone.key)), [visibleZones, collapsed, scene]);
+  const togglePartition = (id: DesktopPartitionId) => {
+    closeAllMenus();
+    const key = scene + ":" + id;
+    if (onTogglePartition) onTogglePartition(key);
+    else setLocalCollapsed(current => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
   const orderedItems = useMemo(() => {
     const output: DesktopFileItem[] = [];
-    for (const zone of visibleZones) output.push(...zoneItems(files, zone.key));
+    for (const zone of visibleZones) if (!collapsedZones.has(zone.key)) output.push(...zoneItems(files, zone.key));
     return output;
-  }, [files, visibleZones]);
+  }, [files, visibleZones, collapsedZones]);
   const orderedIds = useMemo(() => orderedItems.map((item) => item.id), [orderedItems]);
-  const interactionEnabled = !busy && !deleteConfirm && !tidyPreview;
+  const interactionEnabled = !unavailable && !busy && !deleteConfirm && !tidyPreview;
 
   const openItem = useCallback(async (item: DesktopFileItem) => {
+    if (unavailable) return;
     try {
       await fsOpen(item.path);
     } catch (cause) {
+      showToast(errorMessage(cause), { kind: "error" });
       reportError(cause, { operation: t("desktopLayer.cabin.openError") });
     }
-  }, [t]);
+  }, [showToast, t, unavailable]);
 
   const dragApi = useIconDrag({
     files,
-    enabled: !busy,
+    enabled: !busy && !unavailable,
     resolvePaths: (item) =>
       selected.has(item.id)
         ? orderedItems.filter((candidate) => selected.has(candidate.id)).map((candidate) => candidate.path)
         : [item.path],
     onDragStart: closeAllMenus,
+    onStaleLayout: () => { showToast(t("desktopLayer.layout.selectionChanged"), { kind: "warning" }); onRefresh(); },
     onReorder: (paths, target, placement) => {
-      void reorderItems(paths, target, placement);
+      if (!unavailable) void reorderItems(paths, target, placement);
     },
     onMoveFolder: (paths, folder) => {
-      void moveToFolder(paths, folder);
+      if (!unavailable) void moveToFolder(paths, folder);
     },
     onMoveZone: (paths, zone) => {
-      void movePathsToZone(paths, zone);
+      if (!unavailable) void movePathsToZone(paths, zone);
     },
     onShelf: (paths) => {
-      void addPathsToShelf(paths);
+      if (!unavailable) void addPathsToShelf(paths);
     },
     onDragOut: (paths) => {
-      void dragOutPaths(paths);
+      if (!unavailable) void dragOutPaths(paths);
     },
   });
 
@@ -338,8 +363,18 @@ export default function DesktopIconSurface({
     pruneSelection(viewPrefs.show_icons ? orderedItems : []);
   }, [orderedItems, pruneSelection, viewPrefs.show_icons]);
 
+  useEffect(() => {
+    if (!unavailable) return;
+    closeAllMenus();
+    clearSelection();
+    setDeleteConfirm(null);
+    setTidyPreview(null);
+    lastItemClick.current = null;
+  }, [unavailable, closeAllMenus, clearSelection, setDeleteConfirm, setTidyPreview]);
+
   function onItemClick(item: DesktopFileItem, event: ReactMouseEvent) {
     event.stopPropagation();
+    if (unavailable) return;
     if (dragApi.shouldSuppressClick(item.id)) return;
     closeAllMenus();
     const now = Date.now();
@@ -355,6 +390,7 @@ export default function DesktopIconSurface({
   function onItemContextMenu(item: DesktopFileItem, event: ReactMouseEvent) {
     event.preventDefault();
     event.stopPropagation();
+    if (unavailable) return;
     const alreadySelected = selected.has(item.id);
     if (!alreadySelected) selectItem(item.id, orderedIds, {});
     const nextSelected = alreadySelected ? selected : new Set([item.id]);
@@ -383,6 +419,7 @@ export default function DesktopIconSurface({
 
   function onSurfaceContextMenu(event: ReactMouseEvent) {
     event.preventDefault();
+    if (unavailable) return;
     const target = event.target as HTMLElement;
     if (target.closest(".dli-item, .dli-menu, .dli-confirm, .dli-toast")) return;
     clearSelection();
@@ -390,19 +427,20 @@ export default function DesktopIconSurface({
   }
 
   async function runMenuAction(action: () => Promise<unknown>) {
-    if (busy) return;
+    if (busy || unavailable) return;
     closeAllMenus();
     await runFileAction(action, t("settings.desktopLayer.iconsFileOpError"));
   }
 
   function requestDelete(paths: string[]) {
+    if (unavailable) return;
     closeAllMenus();
     setTidyPreview(null);
     setDeleteConfirm({ paths });
   }
 
   function handleNewItem(session: string, entry: NewMenuItem) {
-    if (entry.id == null || entry.disabled) return;
+    if (unavailable || entry.id == null || entry.disabled) return;
     markNewSessionConsumed(session);
     const id = entry.id;
     void runMenuAction(() => createFromNewMenu(session, id));
@@ -416,22 +454,27 @@ export default function DesktopIconSurface({
       data-icon-size={viewPrefs.icon_size}
       data-show-icons={viewPrefs.show_icons ? "true" : "false"}
       data-loading={loading ? true : undefined}
+      data-many-zones={visibleZones.length > 4 ? true : undefined}
       onClick={onSurfaceClick}
       onContextMenu={onSurfaceContextMenu}
       onPointerDown={marquee.onSurfacePointerDown}
     >
       <DesktopIconZones
         zones={visibleZones}
+        collapsedZones={collapsedZones}
+        onTogglePartition={togglePartition}
+        scene={scene}
         files={files}
         loading={loading}
         error={error}
-        busy={busy}
+        busy={busy || unavailable}
         selected={selected}
         drag={dragApi.drag}
         viewPrefs={viewPrefs}
         overlays={overlays}
         onRefresh={onRefresh}
         onTidy={() => {
+          if (unavailable) return;
           closeAllMenus();
           openTidyPreview();
         }}
@@ -449,8 +492,9 @@ export default function DesktopIconSurface({
       ) : null}
 
       <DesktopIconMenus
-        menu={menu}
-        blankMenu={blankMenu}
+        zones={catalog.entries}
+        menu={unavailable ? null : menu}
+        blankMenu={unavailable ? null : blankMenu}
         busy={busy}
         menuLeft={menuLeft}
         menuTop={menuTop}
@@ -499,7 +543,7 @@ export default function DesktopIconSurface({
         onOpenPersonalizationSettings={() =>
           void runMenuAction(() => desktopShellSystemAction("open_personalization_settings"))
         }
-        onActivateShell={(entry) => void activateShellItem(entry)}
+        onActivateShell={(entry) => { if (!unavailable) void activateShellItem(entry); }}
         onRefresh={() => void runMenuAction(async () => onRefresh())}
         canUndo={canUndo}
         onUndo={() => {
@@ -512,18 +556,18 @@ export default function DesktopIconSurface({
       />
 
       <DesktopIconDialogs
-        deleteConfirm={deleteConfirm}
-        tidyPreview={tidyPreview}
+        deleteConfirm={unavailable ? null : deleteConfirm}
+        tidyPreview={unavailable ? null : tidyPreview}
         toast={toast}
         busy={busy}
         onCancelDelete={() => setDeleteConfirm(null)}
-        onConfirmDelete={() => void confirmDelete()}
+        onConfirmDelete={() => { if (!unavailable) void confirmDelete(); }}
         onCancelTidy={() => setTidyPreview(null)}
-        onConfirmTidy={() => void confirmTidy()}
+        onConfirmTidy={() => { if (!unavailable) void confirmTidy(); }}
         onToastAction={() => {
           const action = toast?.onAction;
           dismissToast();
-          action?.();
+          if (!unavailable) action?.();
         }}
         onDismissToast={dismissToast}
       />

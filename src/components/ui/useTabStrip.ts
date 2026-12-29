@@ -11,11 +11,14 @@
 //!
 //! 设计取舍：
 //! - **不假设等宽**：几何靠测量选中项，所以文字长短、图标有无、滚动位置都不会错位；
+//! - 下划线变体只量选中项里的 `.ui-horizontal-tab-label` 标签内容，与悬停短横线、
+//!   静态选中线共用同一宽度与左右位置；普通变体仍量整项；
 //! - 首帧在 `useLayoutEffect` 里同步定位，不会从左上角滑入；后续切换走 CSS 过渡；
-//! - 轨道或项尺寸变化（容器缩放、计数从 228 变 231、字体加载完成）用 `ResizeObserver`
+//! - 轨道、项或标签内容尺寸变化（容器缩放、计数变化、字体加载完成）用 `ResizeObserver`
 //!   重测，避免指示条停在旧宽度；
 //! - 没有选中项时摘掉 `data-tab-pill`，指示条不显示；
-//! - jsdom 里 `offsetLeft/offsetWidth` 都是 0，测试只断言属性与变量，不断言像素坐标。
+//! - jsdom 里 `offsetLeft/offsetWidth` 与 `getBoundingClientRect()` 都是 0，测试只断言
+//!   属性与变量，不断言真实像素观感。
 
 import { useLayoutEffect, useRef } from "react";
 import type { MutableRefObject } from "react";
@@ -45,12 +48,36 @@ export interface TabStripHandle<T extends HTMLElement> {
 
 const DEFAULT_ACTIVE_SELECTOR = '[role="tab"][aria-selected="true"]';
 
-/** 写几何变量；`offsetLeft/Top` 是相对轨道 padding 边的坐标，与绝对定位基准一致。 */
-function applyGeometry(strip: HTMLElement, active: HTMLElement): void {
-  strip.style.setProperty("--ui-tab-pill-x", `${active.offsetLeft}px`);
-  strip.style.setProperty("--ui-tab-pill-y", `${active.offsetTop}px`);
-  strip.style.setProperty("--ui-tab-pill-w", `${active.offsetWidth}px`);
-  strip.style.setProperty("--ui-tab-pill-h", `${active.offsetHeight}px`);
+/**
+ * 写几何变量。
+ * - x / 宽：下划线变体量标签内容（相对轨道 padding 边，补齐滚动偏移），其余量整项；
+ * - y / 高：始终是整项外框，用亚像素矩形测量，保证滑动指示条与静态/悬停短横线
+ *   在小数像素高度（字体行高、内边距）下也完全重合。
+ */
+function applyGeometry(strip: HTMLElement, active: HTMLElement, variant: TabStripVariant): void {
+  const stripRect = strip.getBoundingClientRect();
+  const label = variant === "underline"
+    ? active.querySelector<HTMLElement>(".ui-horizontal-tab-label")
+    : null;
+  const labelRect = label?.getBoundingClientRect();
+  if (label && labelRect && labelRect.width > 0) {
+    const x = labelRect.left - stripRect.left - strip.clientLeft + strip.scrollLeft;
+    strip.style.setProperty("--ui-tab-pill-x", `${x}px`);
+    strip.style.setProperty("--ui-tab-pill-w", `${labelRect.width}px`);
+  } else {
+    strip.style.setProperty("--ui-tab-pill-x", `${active.offsetLeft}px`);
+    strip.style.setProperty("--ui-tab-pill-w", `${active.offsetWidth}px`);
+  }
+  const activeRect = active.getBoundingClientRect();
+  if (activeRect.height > 0) {
+    const y = activeRect.top - stripRect.top - strip.clientTop + strip.scrollTop;
+    strip.style.setProperty("--ui-tab-pill-y", `${y}px`);
+    strip.style.setProperty("--ui-tab-pill-h", `${activeRect.height}px`);
+  } else {
+    // jsdom 没有布局：退回 offsetTop/offsetHeight（与旧行为一致）。
+    strip.style.setProperty("--ui-tab-pill-y", `${active.offsetTop}px`);
+    strip.style.setProperty("--ui-tab-pill-h", `${active.offsetHeight}px`);
+  }
   strip.setAttribute("data-tab-pill", "ready");
 }
 
@@ -93,7 +120,7 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(
       if (previous?.strip !== strip) strip.removeAttribute("data-tab-motion");
       else if (previous.item !== active) strip.setAttribute("data-tab-motion", "slide");
       lastPosition.current = { strip, item: active };
-      applyGeometry(strip, active);
+      applyGeometry(strip, active, variant);
     };
 
     // 首帧同步：避免挂载后可见的「从 0 滑到目标」。
@@ -116,6 +143,9 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(
       observer.observe(strip);
       Array.from(strip.children).forEach((item) => {
         if (!item.classList.contains("ui-tab-pill")) observer.observe(item);
+      });
+      strip.querySelectorAll<HTMLElement>(".ui-horizontal-tab-label").forEach((label) => {
+        observer.observe(label);
       });
     };
     observeItems();
@@ -140,7 +170,7 @@ export function useTabStrip<T extends HTMLElement = HTMLDivElement>(
       observer?.disconnect();
       mutations.disconnect();
     };
-  }, [activeKey, activeSelector, enabled]);
+  }, [activeKey, activeSelector, enabled, variant]);
 
   return {
     stripRef,

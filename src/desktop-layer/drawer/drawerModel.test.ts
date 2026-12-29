@@ -12,7 +12,7 @@ import {
   zonePreview,
 } from "./drawerModel";
 
-function file(id: string, zone: DesktopFileItem["zone"]): DesktopFileItem {
+function file(id: string, zone: NonNullable<DesktopFileItem["auto_zone"]>): DesktopFileItem {
   return {
     id,
     name: `${id}.txt`,

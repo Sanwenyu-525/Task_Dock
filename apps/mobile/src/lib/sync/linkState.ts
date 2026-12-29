@@ -18,7 +18,7 @@
 import { useSyncExternalStore } from "react";
 
 import { deleteSetting, getSetting, setSetting } from "../../db/kv";
-import { loadConnection, readToken } from "../../db/syncConnection";
+import { connectionSignal, loadConnection, readToken, withLocalConnectionQueue, withSyncConnection, type PairedConnection } from "../../db/syncConnection";
 
 import { isLegacyConnection } from "./connectionState";
 
@@ -56,6 +56,39 @@ const AUTH_FLAG_KEY = "sync.link.auth.v1";
 const LAST_SUCCESS_KEY = "sync.link.last_success.v1";
 
 type AuthFlag = "invalid" | "security";
+
+const authOwner = (connection: PairedConnection) => JSON.stringify([connection.pairingId ?? "", connection.pairedAt, connection.deviceId, connection.instanceId, connection.tlsFingerprint]);
+// Same scoped deny state in memory if the KV write fails; never reassign it to another pair.
+let syncInvalidOwner: string | null = null;
+let syncInvalidSignal: AbortSignal | null = null;
+
+function scopedSyncInvalid(raw: string | null, connection: PairedConnection | null): boolean {
+  if (!raw || !connection) return false;
+  try {
+    const flag = JSON.parse(raw);
+    return flag?.version === 1 && flag?.flag === "invalid" && flag?.owner === authOwner(connection);
+  } catch { return false; }
+}
+
+export async function hasSyncAuthInvalid(connection: PairedConnection | null): Promise<boolean> {
+  if (!connection) return false;
+  if (syncInvalidOwner === authOwner(connection)) return true;
+  return scopedSyncInvalid(await getSetting(AUTH_FLAG_KEY), connection);
+}
+
+/** Exact authenticated sync response. Pair switch and DB persistence share the connection queue. */
+export function reportSyncAuthInvalid(signal: AbortSignal, expected: PairedConnection, message: string): Promise<boolean> {
+  return withSyncConnection(signal, expected, async current => {
+    const owner = authOwner(current);
+    syncInvalidOwner = owner;
+    syncInvalidSignal = signal;
+    let stored = true;
+    try { await setSetting(AUTH_FLAG_KEY, JSON.stringify({version:1,flag:"invalid",owner})); }
+    catch { stored = false; }
+    if (!signal.aborted) emit({ authorization:"auth_invalid",connection:"unknown",lastError:stored ? message : message+"；授权状态保存失败，本次运行已暂停自动同步",lastFailure:"auth",loaded:true });
+    return stored;
+  });
+}
 
 function initialState(): LinkState {
   return {
@@ -98,19 +131,36 @@ export function useLinkState(): LinkState {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-async function readAuthFlag(): Promise<AuthFlag | null> {
-  const raw = (await getSetting(AUTH_FLAG_KEY))?.trim();
+async function readAuthFlag(connection: PairedConnection | null, signal: AbortSignal): Promise<AuthFlag | null> {
+  const raw = (await getSetting(AUTH_FLAG_KEY))?.trim() ?? null;
+  if (connection && (syncInvalidOwner === authOwner(connection) || scopedSyncInvalid(raw, connection))) {
+    if (!signal.aborted) {
+      syncInvalidOwner = authOwner(connection);
+      syncInvalidSignal = signal;
+    }
+    return "invalid";
+  }
   return raw === "invalid" || raw === "security" ? raw : null;
 }
 
-async function writeAuthFlag(flag: AuthFlag | null): Promise<void> {
-  try {
-    if (flag) await setSetting(AUTH_FLAG_KEY, flag);
-    else await deleteSetting(AUTH_FLAG_KEY);
-  } catch {
-    // 标记写入失败只影响「重启后能否记住授权异常」，不影响本次会话状态；
-    // 绝不因为写标记失败去删除配对凭据。
-  }
+function writeAuthFlag(flag: AuthFlag | null): Promise<boolean> {
+  const signal = connectionSignal();
+  return withLocalConnectionQueue(async () => {
+    if (signal.aborted) return false;
+    try {
+      const current = await loadConnection();
+      if (signal.aborted) return false;
+      // Existing generic link failures cannot downgrade a proven scoped revocation.
+      if (flag && await hasSyncAuthInvalid(current)) return true;
+      if (flag) await setSetting(AUTH_FLAG_KEY, flag);
+      else {
+        await deleteSetting(AUTH_FLAG_KEY);
+        syncInvalidOwner = null;
+        syncInvalidSignal = null;
+      }
+      return !signal.aborted;
+    } catch { return false; }
+  });
 }
 
 /**
@@ -124,12 +174,16 @@ export function hydrateLinkState(): Promise<void> {
   if (hydrateTask) return hydrateTask;
 
   hydrateTask = (async () => {
-    const [connection, token, flag, lastSuccess] = await Promise.all([
+    const signal = connectionSignal();
+    const rev = state.rev;
+    const [connection, token, lastSuccess] = await Promise.all([
       loadConnection().catch(() => null),
       readToken().catch(() => null),
-      readAuthFlag().catch(() => null),
       getSetting(LAST_SUCCESS_KEY).catch(() => null),
     ]);
+    if (signal.aborted || state.rev !== rev) return;
+    const flag = await readAuthFlag(connection, signal).catch(() => null);
+    if (signal.aborted || state.rev !== rev) return;
 
     let authorization: PairAuthorization;
     if (!connection || !token) authorization = "unpaired";
@@ -153,6 +207,21 @@ export function hydrateLinkState(): Promise<void> {
   return hydrateTask;
 }
 
+/** A successful authenticated sync is itself a valid manual recheck. Clear only the matching revoke marker. */
+export function clearSyncAuthInvalidAfterVerifiedSync(signal: AbortSignal, expected: PairedConnection): Promise<void> {
+  return withSyncConnection(signal, expected, async current => {
+    if (!await hasSyncAuthInvalid(current)) return;
+    try {
+      await deleteSetting(AUTH_FLAG_KEY);
+      syncInvalidOwner=null; syncInvalidSignal=null;
+    } catch {
+      if (!signal.aborted) emit({authorization:"auth_invalid",lastError:"同步已成功，但授权状态保存失败；自动同步仍暂停"});
+      return;
+    }
+    if (!signal.aborted) emit({authorization:"paired",connection:"online",lastSuccessAt:new Date().toISOString(),lastError:null,lastFailure:null,loaded:true});
+  });
+}
+
 /** 开始一次连接检测：只改连接状态，不动授权 */
 export function reportLinkChecking(): void {
   emit({ connection: "checking" });
@@ -163,15 +232,17 @@ export function reportLinkChecking(): void {
  * 授权回到「已配对」并清掉持久标记；记录最近成功时间。
  */
 export function reportLinkOnline(at: string = new Date().toISOString()): void {
-  void writeAuthFlag(null);
-  void setSetting(LAST_SUCCESS_KEY, at).catch(() => undefined);
-  emit({
-    authorization: "paired",
-    connection: "online",
-    lastSuccessAt: at,
-    lastError: null,
-    lastFailure: null,
-  });
+  const signal = connectionSignal();
+  const online = () => {
+    if (signal.aborted) return;
+    void setSetting(LAST_SUCCESS_KEY, at).catch(() => undefined);
+    emit({ authorization:"paired",connection:"online",lastSuccessAt:at,lastError:null,lastFailure:null });
+  };
+  const cleared = writeAuthFlag(null);
+  if (syncInvalidSignal === signal || !state.loaded) {
+    // Do not claim recovery while the authoritative revoke marker could still be present.
+    void cleared.then(ok => { if (ok) online(); });
+  } else online();
 }
 
 /**
@@ -307,5 +378,7 @@ export function failureKindFromError(error: unknown): LinkFailureKind {
 export function __resetLinkState(): void {
   state = initialState();
   hydrateTask = null;
+  syncInvalidOwner = null;
+  syncInvalidSignal = null;
   for (const listener of [...listeners]) listener();
 }

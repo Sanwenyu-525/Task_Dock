@@ -9,27 +9,27 @@
 //! 不影响主屏壳层与设置开关。
 
 use std::sync::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
 use super::{lock_state, secondary, windows};
-use super::geometry::RectPx;
-use super::secondary::{SecondaryMonitor, SecondarySetup};
+use super::secondary::{SecondaryMonitor, SecondaryNativeWindow, SecondarySetup};
 
 const WATCH_INTERVAL: Duration = Duration::from_secs(1);
 const ERROR_LOG_INTERVAL: Duration = Duration::from_secs(30);
 
 /// 一次协调需要更新的原生副屏任务栏句柄。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NativeHandleUpdate {
+pub(crate) struct NativeHandleUpdate {
     pub index: usize,
-    pub hwnd: Option<isize>,
+    pub window: Option<SecondaryNativeWindow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReconcilePlan {
+pub(crate) enum ReconcilePlan {
     None,
     RefreshNative(Vec<NativeHandleUpdate>),
     Rebuild,
@@ -47,20 +47,20 @@ fn monitor_topology_matches(active: &[SecondarySetup], desired: &[SecondaryMonit
 }
 
 /// 纯函数：按副任务栏窗口中心点归属显示器，返回与当前记录不一致的句柄更新。
-pub fn match_taskbar_handles(
+pub(crate) fn match_taskbar_handles(
     active: &[SecondarySetup],
-    taskbars: &[(isize, RectPx)],
+    taskbars: &[SecondaryNativeWindow],
 ) -> Vec<NativeHandleUpdate> {
     let mut updates = Vec::new();
     for setup in active {
         let desired = taskbars
             .iter()
-            .find(|(_, rect)| secondary::belongs_to_monitor(*rect, setup.monitor.rect))
-            .map(|(hwnd, _)| *hwnd);
-        if desired != setup.native_hwnd {
+            .find(|window| secondary::belongs_to_monitor(window.rect, setup.monitor.rect))
+            .copied();
+        if desired != setup.native_window {
             updates.push(NativeHandleUpdate {
                 index: setup.monitor.index,
-                hwnd: desired,
+                window: desired,
             });
         }
     }
@@ -68,10 +68,10 @@ pub fn match_taskbar_handles(
 }
 
 /// 纯函数：根据当前 setups、最新副屏计划与原生副任务栏列表决定协调动作。
-pub fn plan_reconcile(
+pub(crate) fn plan_reconcile(
     active: &[SecondarySetup],
     desired: &[SecondaryMonitor],
-    taskbars: &[(isize, RectPx)],
+    taskbars: &[SecondaryNativeWindow],
     window_missing: bool,
 ) -> ReconcilePlan {
     if !monitor_topology_matches(active, desired) || window_missing {
@@ -86,6 +86,9 @@ pub fn plan_reconcile(
 }
 
 static OP_LOCK: Mutex<()> = Mutex::new(());
+// Exiting preview may race Explorer startup. Keep reapply pending until
+// current verified windows were hidden and our own secondaries shown.
+static PREVIEW_REAPPLY_PENDING: AtomicBool = AtomicBool::new(false);
 static WATCHER: Mutex<Option<WatcherHandle>> = Mutex::new(None);
 static LAST_ERROR: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
@@ -151,6 +154,7 @@ pub fn stop_watcher() {
 pub fn start(app: &AppHandle) {
     stop_watcher();
     let _guard = lock_ops();
+    PREVIEW_REAPPLY_PENDING.store(false, Ordering::Release);
     #[cfg(windows)]
     match imp::spawn_watcher(app.clone()) {
         Ok(handle) => {
@@ -175,8 +179,15 @@ pub fn reconcile_now(app: &AppHandle) -> Result<bool, String> {
 /// 进入原生任务栏预览：原子化置位预览标志、隐藏副屏任务栏并恢复原生副屏任务栏。
 pub fn enter_preview(app: &AppHandle) {
     let _guard = lock_ops();
-    lock_state().native_preview = true;
-    let setups = lock_state().secondary.clone();
+    PREVIEW_REAPPLY_PENDING.store(false, Ordering::Release);
+    let mut tooltip_transition = super::tray_tip::begin_transition();
+    let setups = {
+        let mut state = lock_state();
+        tooltip_transition.invalidate();
+        state.native_preview = true;
+        state.secondary.clone()
+    };
+    tooltip_transition.finish(app);
     windows::set_secondary_windows_visible(app, &setups, false);
     secondary::restore_native(&setups);
 }
@@ -185,9 +196,10 @@ pub fn enter_preview(app: &AppHandle) {
 pub fn exit_preview(app: &AppHandle) -> Result<bool, String> {
     let _guard = lock_ops();
     lock_state().native_preview = false;
-    let setups = lock_state().secondary.clone();
-    secondary::hide_native(&setups);
-    windows::set_secondary_windows_visible(app, &setups, true);
+    // Never hide by cached pre-preview HWND. Explorer can have restarted
+    // while the watcher deliberately skipped preview. Fresh observation,
+    // identity-gated mutation, then show only the confirmed replacement.
+    PREVIEW_REAPPLY_PENDING.store(true, Ordering::Release);
     reconcile_locked(app)
 }
 
@@ -200,43 +212,67 @@ fn reconcile_locked(app: &AppHandle) -> Result<bool, String> {
         return Ok(false);
     }
     let active = lock_state().secondary.clone();
-    let desired = secondary::detect_secondary_monitors(app);
+    let mut desired = secondary::detect_secondary_monitors(app);
     let taskbars = if active.is_empty() && desired.is_empty() {
         Vec::new()
     } else {
-        secondary::secondary_taskbar_windows()
+        secondary::secondary_taskbar_windows()?
     };
+    // A monitor with no verified native Shell_SecondaryTrayWnd must not be
+    // covered by our custom taskbar. An enumeration error above is not an
+    // empty successful observation and does not mutate current ownership.
+    desired.retain(|monitor| taskbars.iter().any(|window| secondary::belongs_to_monitor(window.rect, monitor.rect)));
     let window_missing = active.iter().any(|setup| {
-        app.get_webview_window(&secondary::label(setup.monitor.index))
-            .is_none()
+        app.get_webview_window(&secondary::label(setup.monitor.index)).is_none()
     });
-    match plan_reconcile(&active, &desired, &taskbars, window_missing) {
-        ReconcilePlan::None => Ok(false),
-        ReconcilePlan::RefreshNative(updates) => {
-            for update in &updates {
-                if let Some(hwnd) = update.hwnd {
-                    secondary::hide_taskbar_hwnd(hwnd);
+    let reapply = PREVIEW_REAPPLY_PENDING.load(Ordering::Acquire);
+    let result = match plan_reconcile(&active, &desired, &taskbars, window_missing) {
+        ReconcilePlan::None if !reapply => Ok(false),
+        ReconcilePlan::Rebuild => rebuild_secondary(app, &active),
+        plan => {
+            let updates = if reapply {
+                // Preview restored native regions even when the same window
+                // identity survived. Reapply using this fresh observation.
+                active.iter().map(|setup| NativeHandleUpdate {
+                    index: setup.monitor.index,
+                    window: taskbars.iter().find(|window| secondary::belongs_to_monitor(window.rect, setup.monitor.rect)).copied(),
+                }).collect()
+            } else if let ReconcilePlan::RefreshNative(updates) = plan { updates } else { Vec::new() };
+            apply_native_updates(app, &active, &updates)
+        }
+    };
+    if result.is_ok() { PREVIEW_REAPPLY_PENDING.store(false, Ordering::Release); }
+    result
+}
+
+fn apply_native_updates(app: &AppHandle, active: &[SecondarySetup], updates: &[NativeHandleUpdate]) -> Result<bool, String> {
+    let mut updated = active.to_vec();
+    // Release only our previously confirmed identity before reassigning a
+    // surviving shell window to another display; never clear an arbitrary HWND.
+    for update in updates {
+        if let Some(setup) = active.iter().find(|setup| setup.monitor.index == update.index) {
+            if let Some(old) = setup.native_window {
+                if !update.window.is_some_and(|new| old.same_identity(&new)) {
+                    secondary::restore_taskbar_window(old);
                 }
             }
-            let updated = {
-                let mut state = lock_state();
-                for update in &updates {
-                    if let Some(setup) = state
-                        .secondary
-                        .iter_mut()
-                        .find(|setup| setup.monitor.index == update.index)
-                    {
-                        setup.native_hwnd = update.hwnd;
-                    }
-                }
-                state.secondary.clone()
-            };
-            // Explorer 重启后重新显示一次，确保副屏任务栏仍位于新原生任务栏之上。
-            windows::set_secondary_windows_visible(app, &updated, true);
-            Ok(true)
         }
-        ReconcilePlan::Rebuild => rebuild_secondary(app, &active),
     }
+    let mut failed = false;
+    for update in updates {
+        if let Some(setup) = updated.iter_mut().find(|setup| setup.monitor.index == update.index) {
+            setup.native_window = update.window.filter(|window| {
+                let confirmed = secondary::hide_taskbar_window(*window, setup.monitor.rect);
+                if !confirmed { failed = true; }
+                confirmed
+            });
+            // Do not cover a still-visible native bar, even when a hide
+            // attempt was rejected or the identity changed mid-operation.
+            windows::set_secondary_windows_visible(app, std::slice::from_ref(setup), setup.native_window.is_some());
+        }
+    }
+    lock_state().secondary = updated;
+    if failed { Err("副屏原生任务栏接管未确认，将重新枚举".into()) } else { Ok(!updates.is_empty()) }
 }
 
 fn rebuild_secondary(app: &AppHandle, active: &[SecondarySetup]) -> Result<bool, String> {

@@ -77,3 +77,14 @@ it("旧项目晚到的辅助数据不能串入新项目，卸载后的 reload �
   await reload();
   expect(api.novelCharacterArcSnapshot).toHaveBeenCalledTimes(calls);
 });
+
+it("A-B-A 后旧 A 回调不可刷新新会话，当前目录核验仍可使用", async () => {
+  const { result, rerender } = renderHook((project) => useArcData(project), { initialProps: "p1" });
+  await waitFor(() => expect(result.current.auxLoading).toBe(false));
+  const old = result.current;
+  rerender("p2"); await waitFor(() => expect(result.current.arcs[0]?.id).toBe(nextArc.id));
+  rerender("p1"); await waitFor(() => expect(result.current.arcs[0]?.id).toBe(arc.id));
+  const calls = api.novelCharacterArcSnapshot.mock.calls.length;
+  await act(async () => { await old.reload(); expect(await old.readCore()).toBeNull(); });
+  expect(api.novelCharacterArcSnapshot.mock.calls).toHaveLength(calls);
+});

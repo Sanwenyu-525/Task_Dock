@@ -1,4 +1,5 @@
 import { InlineDisclosure } from "../../../components/ui";
+import { CodeReviewPanel } from "./CodeReviewPanel";
 import type { GitReviewPage, GitReviewSnapshot } from "../../../lib/developmentGitReview";
 import { formatDateTime } from "./ui";
 
@@ -39,16 +40,17 @@ export function GitReviewEvidence({ snapshot, operationId }: { snapshot: GitRevi
   </div>;
 }
 
-export function GitReviewHistory({ page, savedId }: { page: GitReviewPage; savedId?: string }) {
+export function GitReviewHistory({ page, savedId, readOnly }: { page: GitReviewPage; savedId?: string; readOnly?: boolean }) {
   return <section className="git-review-group">
     <h4>{page.target.reportId ? "此报告" : "本任务"}的核对记录 · {page.history.length}{page.historyTruncated ? "+" : ""}</h4>
-    {page.historyTruncated && <p>历史记录已截断，仅显示最近 20 条。</p>}
+    {page.historyTruncated && <p>还有更早的核对记录，可在下方继续加载。</p>}
     {!page.history.length ? <p>还没有核对记录。</p> : <div className="git-review-history">
       {page.history.map(({ snapshot, operationId, confirmedAt }) => {
         const { candidate, target, repository } = snapshot;
         return <InlineDisclosure key={operationId} defaultExpanded={operationId === savedId}
           title={`${formatDateTime(confirmedAt)} · ${repository.name} · ${candidate.integrationTaskId} · ${candidate.toCommit.slice(0, 10)} · ${target.reportId ? "报告 " + target.reportId.slice(0, 8) : "任务"}`}>
           <GitReviewEvidence snapshot={snapshot} operationId={operationId} />
+          <CodeReviewPanel reviewKey={{ target, receiptId: operationId }} readOnly={!!readOnly || page.readOnly} />
         </InlineDisclosure>;
       })}
     </div>}

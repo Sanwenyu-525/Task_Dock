@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GraphCanvas, useGraphViewport } from "../../../../components/graph-canvas";
 import { InlineDisclosure, Select, WorkspaceState } from "../../../../components/ui";
-import { lifecycleRefKey, type EntityRef, type LifecycleRequest, type WorkItem } from "../../../../lib/developmentLifecycle";
+import { lifecycleRefKey, type EntityRef, type LifecyclePlan, type LifecycleRequest, type WorkItem } from "../../../../lib/developmentLifecycle";
 import { queryLifecycleGraph, LIFECYCLE_RELATION_LABELS, type LifecycleGraphArtifact, type LifecycleTraceEdge } from "../../../../lib/developmentLifecycleTrace";
 import { errorMessage } from "../../../../lib/errors";
 import { LifecycleRelationDialog, LifecycleUnlinkDialog } from "./LifecycleRelationDialog";
@@ -15,8 +15,8 @@ const TYPE_LABEL: Record<string, string> = { issue: "需求 / Bug", feature: "�
 const ARTIFACT_LABELS = { review: "功能人工验收", release: "版本清单", collab: "协作证据", retro: "复盘",
   build: "构建关联", acceptance: "任务人工验收", agent_operation: "Agent 操作" } as const;
 
-export default function LifecycleGraphView({ request, center, items, active, revision, readOnly, onSelect, onOpen, onList, onChanged, onVersion }: {
-  request: LifecycleRequest; center: EntityRef | null; items: readonly WorkItem[]; active: boolean; revision: number; readOnly: boolean;
+export default function LifecycleGraphView({ request, center, items, active, revision, readOnly, plans, onSelect, onOpen, onList, onChanged, onVersion }: {
+  request: LifecycleRequest; center: EntityRef | null; items: readonly WorkItem[]; active: boolean; revision: number; readOnly: boolean; plans?: readonly LifecyclePlan[];
   onSelect: (ref: EntityRef, trigger?: HTMLElement) => void; onOpen: (ref: EntityRef, trigger?: HTMLElement) => void;
   onList: () => void; onChanged: () => void;
   onVersion?: (id: string) => void;
@@ -261,7 +261,11 @@ export default function LifecycleGraphView({ request, center, items, active, rev
             onClick={() => onVersion(record.kind === "release" ? record.id : record.sourceContext)}>打开来源版本</button>}
           <button className="btn ghost small" type="button" onClick={() => setRecord(null)}>关闭来源记录</button>
         </section>)}
-    {connect && editable && <LifecycleRelationDialog source={connect.source} initialTarget={connect.target}
+    {connect && active && connect.source.ref.workspaceProjectId === request.workspaceProjectId
+      && <LifecycleRelationDialog source={lookup.get(lifecycleRefKey(connect.source.ref)) ?? connect.source} initialTarget={connect.target} plans={plans}
+      readOnly={!editable || graph.busy || connect.source.archived || !lookup.has(lifecycleRefKey(connect.source.ref))
+        || Boolean(lookup.get(lifecycleRefKey(connect.source.ref))?.archived)
+        || Boolean(plans?.some(plan => plan.id === connect.source.ref.planningProjectId && plan.archived))}
       onClose={() => setConnect(null)} onChanged={onChanged} />}
     {remove && editable && <LifecycleUnlinkDialog edge={remove} onClose={() => setRemove(null)}
       onChanged={() => { setEdge(null); onChanged(); }} />}

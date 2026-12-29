@@ -6,8 +6,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageKey, MessageParams } from "../i18n";
-import { desktopLayerDesktopFiles, desktopLayerZoneOverridesReplace } from "../lib/bridge/desktopLayer";
-import { errorMessage } from "../lib/errors";
+import { desktopLayerDesktopFiles, type DesktopFiles } from "../lib/bridge/desktopLayer";
+import { replaceLayoutZones, layoutTicket, layoutUndoTicket, layoutWriteError, type DesktopLayoutTicket } from "./desktopLayoutContract";
 import { applyTidyPreview, buildTidyPreview, type TidyPreviewState } from "./iconSurfaceModel";
 
 const TIDY_UNDO_MS = 10_000;
@@ -20,6 +20,7 @@ export interface LayerTidyToast {
 
 interface PendingTidy {
   preview: TidyPreviewState;
+  origin: DesktopFiles;
   previous: Record<string, string>;
 }
 
@@ -81,13 +82,14 @@ export function useLayerTidy({ enabled, onFilesChanged, t }: Options): LayerTidy
 
   useEffect(() => () => clearTimer(), []);
 
-  async function restoreOverrides(previous: Record<string, string>) {
+  async function restoreOverrides(previous: Record<string, string>, undo: DesktopLayoutTicket) {
     try {
-      await desktopLayerZoneOverridesReplace(previous);
+      await replaceLayoutZones(previous, undo);
       onFilesChanged();
       showToast({ text: t("desktopLayer.search.tidyUndone") });
     } catch (cause) {
-      showToast({ text: t("desktopLayer.search.tidyFailed", { reason: errorMessage(cause) }) });
+      onFilesChanged();
+      showToast({ text: t("desktopLayer.search.tidyFailed", { reason: layoutWriteError(cause, t) }) });
     }
   }
 
@@ -97,14 +99,15 @@ export function useLayerTidy({ enabled, onFilesChanged, t }: Options): LayerTidy
     try {
       const files = await desktopLayerDesktopFiles();
       if (!enabledRef.current) return;
+      layoutTicket(files, "zone_overrides");
       const preview = buildTidyPreview(files);
       if (!preview || preview.entries.length === 0) {
         showToast({ text: t("desktopLayer.search.tidyEmpty") });
         return;
       }
-      setPending({ preview, previous: files.zone_overrides ?? {} });
+      setPending({ preview, origin: files, previous: { ...(files.zone_overrides ?? {}) } });
     } catch (cause) {
-      showToast({ text: t("desktopLayer.search.tidyFailed", { reason: errorMessage(cause) }) });
+      showToast({ text: t("desktopLayer.search.tidyFailed", { reason: layoutWriteError(cause, t) }) });
     } finally {
       setBusy(false);
     }
@@ -116,20 +119,23 @@ export function useLayerTidy({ enabled, onFilesChanged, t }: Options): LayerTidy
     if (!pending || busy) return;
     setBusy(true);
     try {
-      const { preview, previous } = pending;
+      const { preview, previous, origin } = pending;
+      const ticket = layoutTicket(origin, "zone_overrides");
       const next = applyTidyPreview(previous, preview);
-      await desktopLayerZoneOverridesReplace(next);
+      const fresh = await replaceLayoutZones(next, ticket);
       onFilesChanged();
       setPending(null);
-      showToast({
-        text: t("desktopLayer.search.tidyApplied", { count: preview.entries.length }),
-        actionLabel: t("desktopLayer.search.tidyUndo"),
-        onAction: () => {
-          void restoreOverrides(previous);
-        },
-      });
+      const undo = layoutUndoTicket(ticket, fresh, "zone_overrides");
+      const text = t("desktopLayer.search.tidyApplied", { count: preview.entries.length });
+      showToast(undo ? {
+        text, actionLabel: t("desktopLayer.search.tidyUndo"),
+        onAction: () => { void restoreOverrides(previous, undo); },
+      } : { text: text + " · " + t("desktopLayer.layout.undoUnavailable") });
     } catch (cause) {
-      showToast({ text: t("desktopLayer.search.tidyFailed", { reason: errorMessage(cause) }) });
+      // Stale preview becomes invalid; reopening is a deliberate fresh preview, not automatic replay.
+      setPending(null);
+      onFilesChanged();
+      showToast({ text: t("desktopLayer.search.tidyFailed", { reason: layoutWriteError(cause, t) }) });
     } finally {
       setBusy(false);
     }

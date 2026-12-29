@@ -226,6 +226,21 @@ impl MigrationTable {
                 table.push(crate::mobile_sync::sync::MIGRATION_172);
                 // v173：阅读接力、手机进度、每日目标与每日写作字数。
                 table.push(crate::mobile_sync::sync::MIGRATION_173);
+                table.push((174, include_str!("migrations/development_schedule.sql")));
+                // v175：手机小说批注待处理收件表 + 提交所有权映射（mobile_sync/novel_intake_sync.rs）。
+                table.push(crate::mobile_sync::sync::MIGRATION_175);
+                table.push(crate::mobile_sync::sync::MIGRATION_176);
+                table.push(crate::commands::novel_material_reviews::MIGRATION_177);
+                table.push(crate::commands::novel_annotation_revision_request::MIGRATION_178);
+                table.push((179, include_str!("migrations/novel_draft_pre_apply.sql")));
+                table.push(crate::commands::novel_annotation_revision_response::MIGRATION_180);
+                table.push(crate::commands::novel_annotation_revision_apply::MIGRATION_181);
+                table.push(crate::commands::novel_material_proposals::MIGRATION_182);
+                table.push(crate::commands::novel_creative_rules::MIGRATION_183);
+                table.push((184, include_str!("migrations/novel_research_ui_requests.sql")));
+                table.push(crate::mobile_sync::sync::MIGRATION_185);
+                table.push((186, include_str!("migrations/novel_pending_operations.sql")));
+                table.push((187, include_str!("migrations/novel_pending_retain.sql")));
                 table
             });
         TABLE.as_slice()
@@ -247,6 +262,18 @@ pub fn migrations_for_test() -> &'static [(i64, &'static str)] {
     MIGRATIONS.as_slice()
 }
 
+/// Reject a database from a newer application rather than opening it for writes.
+pub(super) fn ensure_schema_supported(current: i64, migrations: &[(i64, &str)]) -> AppResult<()> {
+    if let Some(latest) = migrations.iter().map(|(version, _)| *version).max() {
+        if current > latest {
+            return Err(AppError::Unavailable(format!(
+                "数据库版本 v{current} 高于本程序支持的 v{latest}，请使用更新版本的 Task Dock。"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// 按序应用迁移：每一步迁移 SQL 与 user_version 更新在同一个事务内原子提交。
 ///
 /// 修复缺陷：此前 execute_batch 与 pragma_update 是两条独立语句，迁移中途失败
@@ -258,29 +285,86 @@ pub fn apply_migrations(
     current: i64,
     migrations: &[(i64, &str)],
 ) -> AppResult<()> {
+    if migrations.is_empty() {
+        return Ok(());
+    }
+    ensure_schema_supported(current, migrations)?;
+    let mut observed: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    ensure_schema_supported(observed, migrations)?;
+    if observed < current {
+        return Err(AppError::Conflict("数据库版本在迁移前发生变化，请重新打开数据库。".into()));
+    }
     for (version, sql) in migrations {
-        if *version > current {
-            conn.execute_batch("BEGIN IMMEDIATE")?;
-            let applied = if *version == 132
-                && *sql == include_str!("../mobile_sync/files/upload_schema.sql")
-            {
-                upload_schema_compat::migrate(conn)
-            } else {
-                conn.execute_batch(sql)
+        if *version <= observed {
+            continue;
+        }
+        conn.execute_batch("BEGIN IMMEDIATE")?;
+        let applied = (|| -> AppResult<(i64, bool)> {
+            // Read again with the writer lock: another process may already have migrated.
+            let actual: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+            ensure_schema_supported(actual, migrations)?;
+            if actual < observed {
+                return Err(AppError::Conflict("数据库版本在迁移过程中发生变化，请重新打开数据库。".into()));
             }
-            .and_then(|_| conn.pragma_update(None, "user_version", *version));
-            match applied {
-                Ok(()) => {
-                    conn.execute_batch("COMMIT")?;
+            if *version <= actual {
+                return Ok((actual, false));
+            }
+            if *version == 132 && *sql == include_str!("../mobile_sync/files/upload_schema.sql") {
+                upload_schema_compat::migrate(conn)?;
+            } else {
+                conn.execute_batch(sql)?;
+            }
+            conn.pragma_update(None, "user_version", *version)?;
+            Ok((*version, true))
+        })();
+        match applied {
+            Ok((actual, changed)) => {
+                if let Err(error) = conn.execute_batch("COMMIT") {
+                    let _ = conn.execute_batch("ROLLBACK");
+                    return Err(error.into());
+                }
+                observed = actual;
+                if changed {
                     tracing::info!("数据库迁移至 v{}", version);
                 }
-                Err(e) => {
-                    // 回滚失败的迁移：schema 与 user_version 均保持迁移前状态
-                    let _ = conn.execute_batch("ROLLBACK");
-                    return Err(AppError::from(e));
-                }
+            }
+            Err(error) => {
+                // A failed migration or incompatible version leaves schema and version intact.
+                let _ = conn.execute_batch("ROLLBACK");
+                return Err(error);
             }
         }
     }
+    let actual: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    ensure_schema_supported(actual, migrations)?;
+    if actual < observed {
+        return Err(AppError::Conflict("数据库版本在迁移后发生变化，请重新打开数据库。".into()));
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod version_guard_tests {
+    use super::*;
+
+    const FIXTURE: &[(i64, &str)] = &[(1, "CREATE TABLE one(id INTEGER);"), (2, "CREATE TABLE two(id INTEGER);")];
+
+    #[test]
+    fn future_schema_is_rejected_before_any_ddl_even_with_stale_caller_version() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "user_version", 3_i64).unwrap();
+        assert!(matches!(apply_migrations(&conn, 0, FIXTURE), Err(AppError::Unavailable(_))));
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 3);
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table'", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+    }
+
+    #[test]
+    fn stale_caller_does_not_replay_applied_ddl_or_lower_version() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE one(id INTEGER); PRAGMA user_version=1;").unwrap();
+        assert!(matches!(apply_migrations(&conn, 2, FIXTURE), Err(AppError::Conflict(_))));
+        apply_migrations(&conn, 0, FIXTURE).unwrap();
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 2);
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table'", [], |row| row.get::<_, i64>(0)).unwrap(), 2);
+    }
 }

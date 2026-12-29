@@ -74,7 +74,6 @@ export default function SectionNavigation<T extends string = string>({
 }: SectionNavigationProps<T>) {
   const horizontal = orientation === "horizontal";
   const activeIndex = items.findIndex((item) => item.id === activeId);
-  const verticalItems = horizontal ? undefined : items;
   const { stripRef: navRef, pillProps } = useTabStrip<HTMLElement>(activeId, {
     variant: "underline",
     activeSelector: '[aria-current="page"]',
@@ -88,8 +87,9 @@ export default function SectionNavigation<T extends string = string>({
     );
     if (horizontal) revealWithinScroller(navRef.current, active);
     else active?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  // An unchanged horizontal selection must not snap back on a parent refresh.
-  }, [activeId, activeIndex, activeRole, horizontal, verticalItems, navRef]);
+  // 无论横向还是纵向，父级刷新若只重建同一批入口且选中位置不变，
+  // 不应把用户刚刚浏览到的其他位置拽回当前页。真实路由或顺序变化仍就近定位。
+  }, [activeId, activeIndex, activeRole, horizontal, navRef]);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -163,15 +163,17 @@ export default function SectionNavigation<T extends string = string>({
             }`}
             onClick={() => onSelect(item.id)}
           >
-            {Icon ? (
-              <Icon
-                size={size === "sm" ? 13 : 14}
-                strokeWidth={1.8}
-                className="section-nav-icon"
-                aria-hidden="true"
-              />
-            ) : null}
-            <span className="section-nav-text">{item.label}</span>
+            <span className={`section-nav-label${horizontal ? " ui-horizontal-tab-label" : ""}`}>
+              {Icon ? (
+                <Icon
+                  size={size === "sm" ? 13 : 14}
+                  strokeWidth={1.8}
+                  className="section-nav-icon"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span className="section-nav-text">{item.label}</span>
+            </span>
           </button>
         );
       })}

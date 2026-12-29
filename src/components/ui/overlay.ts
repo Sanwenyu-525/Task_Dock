@@ -78,7 +78,7 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function focusableWithin(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => !el.closest("[hidden]"));
 }
 
 // 嵌套 Dialog 的遮罩可分别挂到 body。焦点已在栈顶对话框时，下层不能再抢首帧或拦截 Tab。
@@ -112,7 +112,7 @@ export function useFocusTrap(
     const raf = requestAnimationFrame(() => {
       const rootEl = root.current;
       if (!rootEl || hasFocusInHigherDialog(rootEl)) return;
-      const explicit = opts?.initial?.current ?? rootEl.querySelector<HTMLElement>("[data-autofocus]");
+      const explicit = opts?.initial?.current ?? rootEl.querySelector<HTMLElement>("[data-autofocus]:not([hidden] *)");
       const current = document.activeElement as HTMLElement | null;
       if (explicit) {
         // 已聚焦在同一元素时不重复调用 focus（避免收起用户刚建立的选区）。

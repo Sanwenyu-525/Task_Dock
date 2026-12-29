@@ -9,6 +9,8 @@ pub struct MobileSyncState {
     pub(super) supervisor: Arc<Mutex<Option<tauri::async_runtime::JoinHandle<()>>>>,
     /// 手机投屏（3A）状态：票据与会话快照。与监听任务共享同一实例。
     cast: cast::CastState,
+    /// 手机被控（3B）桌面侧状态：会话门禁、授权消费与输入发送。
+    control: control::ControlState,
     /// 远程动作通道（S4.1）：白名单动作的进程内记录与限流状态。
     remote_actions: crate::mobile_sync::remote_actions::RemoteActions,
 }
@@ -147,6 +149,7 @@ impl MobileSyncState {
             files_root,
             supervisor: Arc::new(Mutex::new(None)),
             cast: cast::CastState::new(),
+            control: control::ControlState::new(),
             remote_actions: crate::mobile_sync::remote_actions::RemoteActions::new(),
         }
     }
@@ -154,6 +157,11 @@ impl MobileSyncState {
     /// 手机投屏状态（票据 + 会话快照）；命令层与监听任务共用同一实例。
     pub fn cast_state(&self) -> cast::CastState {
         self.cast.clone()
+    }
+
+    /// 手机被控状态；命令层、HTTP 路由与投屏监听共用同一实例。
+    pub fn control_state(&self) -> control::ControlState {
+        self.control.clone()
     }
 
     /// 远程动作状态（白名单动作的提交/查询）；HTTP 路由与执行线程共用同一实例。
@@ -413,10 +421,14 @@ pub fn cancel_pairing(state: &MobileSyncState) {
 }
 
 /// 列出未撤销设备。
+///
+/// `last_seen_at` 对旧配对记录（配对成功时写 NULL、之后从未 ping/同步）回落到
+/// `created_at`：配对请求本身来自该手机且已通过配对码校验，那一次就是它的首次连接，
+/// 不能让刚配对成功的设备在桌面端显示成「尚未连接」。
 pub fn list_active_devices(db: &Db) -> AppResult<Vec<MobileDevice>> {
     db.with_conn(|conn| {
         let mut stmt = conn.prepare(
-            "SELECT id, name, platform, created_at, last_seen_at, last_ip, revoked_at
+            "SELECT id, name, platform, created_at, COALESCE(last_seen_at, created_at) AS last_seen_at, last_ip, revoked_at
              FROM mobile_devices
              WHERE revoked_at IS NULL
              ORDER BY created_at DESC",
@@ -541,7 +553,7 @@ pub(crate) fn complete_pairing_inner(
         conn.execute(
             "INSERT INTO mobile_devices
                (id, name, platform, token_hash, created_at, last_seen_at, last_ip, revoked_at, device_uid)
-             VALUES (?1, ?2, ?3, ?4, ?5, NULL, ?6, NULL, ?7)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, NULL, ?7)",
             rusqlite::params![
                 device_id,
                 name,
@@ -610,7 +622,9 @@ pub(crate) fn complete_pairing_inner(
         }
     }
 
-    // last_ip 已在插入时记录配对来源；后续 ping 会刷新 last_seen_at。
+    // 配对请求本身就是该手机的一次已确认连接：last_seen_at 初值记 paired_at，
+    // 桌面端在 2 分钟在线窗口内显示「在线」，超窗回落「最近连接 <配对时间>」，
+    // 不再出现「手机端已配对、桌面端尚未连接」；后续 ping/同步鉴权继续刷新 last_seen_at。
 
     Ok(PairOutcome {
         token,
@@ -630,6 +644,21 @@ pub fn authenticate_device(
     token: &str,
     peer_ip: Option<&str>,
 ) -> AppResult<Option<MobileDevice>> {
+    Ok(authenticate_device_snapshot(db,token,peer_ip,false)?.map(|(device,_)|device))
+}
+
+/// TLS sync only: capture the verified device and restore epoch atomically.
+pub(crate) fn authenticate_sync_device(
+    db: &Db, token: &str, peer_ip: Option<&str>,
+) -> AppResult<Option<sync::RemoteSyncPermit>> {
+    Ok(authenticate_device_snapshot(db,token,peer_ip,true)?.map(|(device,epoch)| {
+        sync::RemoteSyncPermit::new(device.id,hash_token(token.trim()),epoch)
+    }))
+}
+
+fn authenticate_device_snapshot(
+    db: &Db, token: &str, peer_ip: Option<&str>, with_epoch: bool,
+) -> AppResult<Option<(MobileDevice,Option<String>)>> {
     let token = token.trim();
     // 令牌固定 64 位十六进制；格式不符直接拒绝，避免无意义的哈希查询。
     if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -639,16 +668,19 @@ pub fn authenticate_device(
     let hash = hash_token(token);
     let device = db.with_conn(|conn| {
         let mut stmt = conn.prepare(
-            "SELECT id, name, platform, created_at, last_seen_at, last_ip, revoked_at
+            "SELECT id, name, platform, created_at, last_seen_at, last_ip, revoked_at,
+              CASE WHEN ?2 THEN (SELECT value FROM application_settings WHERE key=?3) ELSE NULL END
              FROM mobile_devices
              WHERE token_hash = ?1 AND revoked_at IS NULL",
         )?;
-        stmt.query_row(rusqlite::params![hash], map_device_row)
+        stmt.query_row(rusqlite::params![hash,with_epoch,crate::commands::backup::NOVEL_PREVIEW_EPOCH_KEY], |row| {
+            Ok((map_device_row(row)?,row.get::<_,Option<String>>(7)?))
+        })
             .optional()
             .map_err(AppError::from)
     })?;
 
-    if let Some(device) = device.as_ref() {
+    if let Some((device,_)) = device.as_ref() {
         let now = now_iso();
         let ip = peer_ip.unwrap_or("").to_string();
         let _ = db.with_conn(|conn| {

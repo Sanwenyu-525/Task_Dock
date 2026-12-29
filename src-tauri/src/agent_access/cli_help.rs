@@ -45,6 +45,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock agent activity [--agent ID] [--interface cli|mcp|rest|file] [--limit N]
   taskdock agent handoff list [--status pending] [--project ID]
   taskdock agent handoff get <handoff_id>
+  taskdock agent handoff evidence <handoff_id>   # 仅指定 Agent 本人（有效 token 与当前授权）读取批注修改证据
+  taskdock agent handoff proposal-submit <handoff_id> --operation-id <uuid> --stdin [--json]   # 私有建议 JSON 经 stdin；不写正文
   taskdock agent handoff create --to <agent_id> --summary ... [--project ID] [--task-id ID]
   taskdock agent handoff accept <handoff_id> --base-revision N
   taskdock agent handoff reject <handoff_id> --base-revision N --reason ...
@@ -62,6 +64,12 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock domain ops
   taskdock novel volume list|get|save|delete-impact|delete --project-id ID [--volume-id ID] [--payload JSON]
   taskdock novel chapter list|get|save|delete-impact|delete|content|update-content --project-id ID [--chapter-id ID] [--payload JSON] [--content ... | --file path] [--expected-revision N]
+  taskdock novel rules get|list --project-id ID --json
+  创作规范：读取项目已保存的完整规则快照及 effectiveMarkdown（仅启用项）；AI 写作、审校或批注修改前先读取当前项目规范。
+  taskdock novel rules save --project-id ID (--payload JSON | --payload-file PATH) --request-id ID --json
+  规范保存需 projects.write 与当前小说项目；载荷 {expectedRevision,expectedVersionToken,rules:[{id,category,title,body,enabled,sortOrder}]}，提交完整规则文档，保留无关规则，不传来源字段。版本冲突重新读取，禁止自动覆盖。
+  taskdock novel chapter annotations --project-id ID --chapter-id ID [--limit N --offset N]
+  批注读取：仅当前授权项目的有效章节、不返回删除记录；每页最多 50 条，含实际批注原文、意见、版本及证据质量。仅 recordKind=annotation 且 verified_current 附带当前有效 evidence.packageId；摘录仅供参考，其他状态需人工核对。读取不修改正文。
   taskdock novel chapter goal-save --project-id ID (--payload JSON | --payload-file PATH) [--request-id ID]
   本章目标载荷：{id,targetWords,expectedRevision}；targetWords 为 1..50000000，0 清除；expectedRevision 取章节摘要的 goalRevision，独立于正文 revision。响应为章节摘要，targetWords=null 表示未设置。
   taskdock novel chapter research-save --project-id ID [--chapter-id ID] (--payload JSON | --payload-file PATH) [--request-id ID]

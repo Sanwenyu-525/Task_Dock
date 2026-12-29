@@ -379,6 +379,11 @@ pub fn delete_project_tx(conn: &Connection, project_id: &str) -> AppResult<Proje
             "工作空间项目不存在: {project_id}"
         )));
     }
+    // Local-only recovery checkpoints are not covered by portable backups.
+    // Protect the exact root inside the same transaction as its FK cascades.
+    crate::commands::novel_delete_impact::ensure_no_pending_project_recovery_in_conn(
+        conn, project_id,
+    )?;
     let deleted_plans: i64 = conn.query_row(
         &format!("SELECT COUNT(*) FROM planning_projects WHERE {OWNED_PLANS_WHERE}"),
         params![project_id],

@@ -6,6 +6,7 @@ import { queryLifecycleReleases, writeLifecycleRelease, type LifecycleRelease, t
 import { queryDevelopmentReleaseCandidates } from "../../../../lib/developmentReleaseCandidates";
 import { errorMessage } from "../../../../lib/errors";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
+import { usePendingReleaseFeedback } from "./releaseFeedbackPending";
 import { baselineAllowsDraft, type ReleaseCandidateBaseline } from "./releaseCandidateBaseline";
 import { formatItemReleaseDetail } from "./lifecycleStatus";
 import { missingArtifacts, ItemReviewHints, ReleaseArtifactDialog, ReleaseArtifactSummary } from "./ReleaseArtifactReview";
@@ -21,8 +22,11 @@ const SEARCH_HINTS: Record<LifecycleReleaseKind, string> = {
 const itemKey = (item: { kind: LifecycleReleaseKind; id: string }) => JSON.stringify([item.kind, item.id]);
 export type ReleaseOption = { kind: LifecycleReleaseKind; id: string; title: string; detail: string; review?: ReleaseReview };
 
-export function LifecycleReleaseEditor({ root, release, snapshot, candidateBaseline, initialItems, onRetryBaseline, onClose, onChanged }: {
+export function LifecycleReleaseEditor({ root, release, snapshot, snapshotBusy = false, active = true,
+  snapshotError, snapshotReadOnly = false, onRetrySnapshot, candidateBaseline, initialItems, onRetryBaseline, onClose, onChanged }: {
   root: string; release: LifecycleRelease | null; snapshot: LifecycleReleases; candidateBaseline: ReleaseCandidateBaseline;
+  snapshotBusy?: boolean;
+  active?: boolean; snapshotError?: string; snapshotReadOnly?: boolean; onRetrySnapshot?: () => void;
   /** 从交付物等外部入口带入的预选范围：只作为本次草稿的初始勾选，不写回任何业务记录。 */
   initialItems?: readonly ReleaseOption[];
   onRetryBaseline?: () => void;
@@ -39,6 +43,7 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
   const [knownIssues, setKnownIssues] = useState(release?.knownIssues ?? "");
   const [revision, setRevision] = useState(release?.revision ?? 0);
   const [stillDraft, setStillDraft] = useState(true);
+  const [recheckDenied, setRecheckDenied] = useState(false);
   const [chosen, setChosen] = useState<ReleaseOption[]>(() => {
     const seeded = [...(release?.items ?? []), ...(initialItems ?? [])];
     return [...new Map(seeded.map((item) => [itemKey(item), item])).values()];
@@ -66,7 +71,7 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
       kind, title: item.title, detail: item.nativeStatus.label })),
       total: page.coverage.total, nextCursor: page.nextCursor, readOnly: page.readOnly,
       partial: page.coverage.state === "partial" || page.coverage.truncated || Boolean(page.nextCursor) };
-  }, query !== null, refresh);
+  }, active && query !== null, refresh);
   const domainItems = (candidateBaseline.state === "ready" ? candidateBaseline.items : [])
     .filter((item) => item.ref.kind === "feature" || item.displayKind === "bug")
     .map((item) => ({ id: item.ref.id, kind: (item.ref.kind === "feature" ? "feature" : "bug") as LifecycleReleaseKind, title: item.title, detail: item.nativeStatus.label }));
@@ -79,7 +84,12 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
   const nextCandidateCursor = candidates.data?.nextCursor;
   const lookupFailed = query !== null && Boolean(candidates.error);
   const lookupBusy = query !== null && candidates.busy;
-  const writable = baselineAllowsDraft(candidateBaseline) && !snapshot.readOnly
+  const latest = release && snapshot.releases.find((item) => item.id === release.id);
+  const newerRevision = Boolean(latest && latest.revision > revision);
+  const noLongerDraft = Boolean(latest && latest.status !== "draft") || !stillDraft;
+  const inputDisabled = mutation.busy || snapshotReadOnly || snapshot.readOnly;
+  const writable = active && !snapshotBusy && !snapshotError && !snapshotReadOnly && !recheckDenied
+    && !newerRevision && !noLongerDraft && baselineAllowsDraft(candidateBaseline) && !snapshot.readOnly
     && !lookupFailed && !lookupBusy && !candidates.data?.readOnly;
   const selected = chosen.map(({ kind: itemKind, id, review }) => ({
     kind: itemKind, id, ...(itemKind === "feature" && review ? { reviewId: review.reviewId } : {}),
@@ -92,13 +102,18 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
     <header className="lifecycle-delivery-heading"><h3>{release ? "维护版本草稿" : "建立版本清单"}</h3>
       <span className="lifecycle-delivery-status" data-state="draft">草稿</span></header>
     <p className="lifecycle-delivery-hint">填写版本号并至少勾选一项范围后即可保存草稿。发布需另行登记。</p>
+    {snapshotBusy && <p role="status">正在刷新版本记录，草稿已保留，暂不能保存。</p>}
+    {snapshotError && <div role="alert"><p>{snapshotError}</p>
+      {onRetrySnapshot && <button className="btn small" type="button" disabled={!active || snapshotBusy || mutation.busy} onClick={onRetrySnapshot}>重试读取版本</button>}</div>}
+    {(snapshotReadOnly || snapshot.readOnly) && <p role="status">当前项目只读，草稿已保留，暂不能保存。</p>}
+    {newerRevision && <p role="alert">版本已在其他位置更新，草稿已保留。请读取最新版本后再保存。</p>}
     <div className="lifecycle-delivery-fields">
-    <label><span>版本号（必填）</span><input ref={versionField} aria-label="版本号" required className="input" value={version} disabled={mutation.busy} onChange={(event) => setVersion(event.target.value)} /></label>
-    <div><span>目标日期</span><DatePicker ariaLabel="目标日期" value={date} disabled={mutation.busy} onChange={setDate} /></div>
+    <label><span>版本号（必填）</span><input ref={versionField} aria-label="版本号" required className="input" value={version} disabled={inputDisabled} onChange={(event) => setVersion(event.target.value)} /></label>
+    <div><span>目标日期</span><DatePicker ariaLabel="目标日期" value={date} disabled={inputDisabled} onChange={setDate} /></div>
     </div>
-    <label>变更说明<textarea className="input" value={notes} disabled={mutation.busy} onChange={(event) => setNotes(event.target.value)} /></label>
-    <label>已知问题<textarea className="input" value={knownIssues} disabled={mutation.busy} onChange={(event) => setKnownIssues(event.target.value)} /></label>
-    <fieldset className="lifecycle-criterion" disabled={mutation.busy}><legend>版本范围（必选，至少一项）</legend>
+    <label>变更说明<textarea className="input" value={notes} disabled={inputDisabled} onChange={(event) => setNotes(event.target.value)} /></label>
+    <label>已知问题<textarea className="input" value={knownIssues} disabled={inputDisabled} onChange={(event) => setKnownIssues(event.target.value)} /></label>
+    <fieldset className="lifecycle-criterion" disabled={inputDisabled}><legend>版本范围（必选，至少一项）</legend>
       <p className="lifecycle-delivery-hint" role="status">已选择 {chosen.length} / 100 项；切换查找条件或翻页会保留选择。</p>
       {!!chosen.length && <section className="lifecycle-release-chosen" aria-label="已选择的版本范围"><ul className="lifecycle-records lifecycle-delivery-list">{chosen.map((item) =>
         <li key={itemKey(item)}><span className="lifecycle-delivery-record">{ITEM_LABELS[item.kind]} · {item.title}
@@ -160,16 +175,19 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
           setPreviousPages((pages) => [...pages, cursor]); setCursor(nextCandidateCursor); }}>下一页候选</button>}
       </div>}
     </fieldset>
-    {checking && <ReleaseArtifactDialog root={root} feature={checking} onClose={() => setChecking(null)}
+    {active && checking && <ReleaseArtifactDialog root={root} feature={checking} onClose={() => setChecking(null)}
       onChoose={review => {
         setChosen(previous => previous.map(row => row === checking ? { ...row, review } : row));
         setChecking(null);
       }} />}
     {mutation.error && <p role="alert">{errorMessage(mutation.error)}；当前草稿已保留。</p>}
-    {mutation.error && release && <button className="btn" type="button" disabled={mutation.busy} onClick={() => void mutation.run("refresh-draft",
+    {(mutation.error || newerRevision || recheckDenied) && release && <button className="btn" type="button"
+      disabled={mutation.busy || !active || snapshotBusy || Boolean(snapshotError) || snapshotReadOnly || snapshot.readOnly} onClick={() => void mutation.run("refresh-draft",
       () => queryLifecycleReleases(root, { releaseId: release.id }), (value) => { const latest = value.releases.find((row) => row.id === release.id);
-        if (latest) { setRevision(latest.revision); setStillDraft(latest.status === "draft"); } })}>读取最新版本并保留草稿</button>}
-    {!stillDraft && <p role="alert">版本已不再是草稿。当前输入已保留，可核对后返回查看已保存记录。</p>}
+        setRecheckDenied(value.readOnly || !latest);
+        if (latest && !value.readOnly) { setRevision(latest.revision); setStillDraft(latest.status === "draft"); } })}>读取最新版本并保留草稿</button>}
+    {recheckDenied && <p role="alert">重新核对发现版本不可用或项目已经只读。当前草稿已保留，不能保存。</p>}
+    {noLongerDraft && <p role="alert">版本已不再是草稿。当前输入已保留，可核对后返回查看已保存记录。</p>}
     <div className="lifecycle-actions"><button className="btn primary" type="button" disabled={!canSave}
       onClick={() => { if (!canSave) return; void mutation.run({ ...input, releaseId: release?.id, revision }, (operationId) => writeLifecycleRelease(root,
         release ? { kind: "edit", operationId, releaseId: release.id, expectedRevision: revision, ...input }
@@ -178,8 +196,8 @@ export function LifecycleReleaseEditor({ root, release, snapshot, candidateBasel
   </section>;
 }
 
-export function LifecyclePublishDialog({ root, release, kind, onClose, onChanged }: {
-  root: string; release: LifecycleRelease; kind: "publish" | "withdraw"; onClose: () => void; onChanged: () => void;
+export function LifecyclePublishDialog({ root, release, kind, snapshotBusy = false, onClose, onChanged }: {
+  root: string; release: LifecycleRelease; kind: "publish" | "withdraw"; snapshotBusy?: boolean; onClose: () => void; onChanged: () => void;
 }) {
   const [current, setCurrent] = useState(release);
   const [delivery, setDelivery] = useState<CheckedDelivery | null>(null);
@@ -191,7 +209,7 @@ export function LifecyclePublishDialog({ root, release, kind, onClose, onChanged
   const needsApproval = publish && current.items.some(item => item.review);
   const incomplete = publish && missingArtifacts(current).length > 0;
   const wrongStatus = current.status !== (publish ? "draft" : "published");
-  const valid = target.trim() && method.trim() && evidence.trim() && !wrongStatus && !incomplete
+  const valid = !snapshotBusy && target.trim() && method.trim() && evidence.trim() && !wrongStatus && !incomplete
     && !mutation.error && (!needsApproval || delivery);
   const title = kind === "publish" ? "登记发布" : "登记撤回";
   const action = { kind, releaseId: current.id, expectedRevision: current.revision, target, method, evidence,
@@ -204,6 +222,7 @@ export function LifecyclePublishDialog({ root, release, kind, onClose, onChanged
       }, onChanged)}>
       {mutation.busy ? "正在登记…" : `确认${title}`}</button>}>
     <div className="lifecycle-form"><p>版本 {current.version}。登记你已完成的发布或撤回事实，不执行远程部署。</p>
+      {snapshotBusy && <p role="status">正在刷新版本记录，填写内容已保留，暂不能登记。</p>}
       {wrongStatus && <p role="alert">版本状态已变化，无法继续{title}。请返回版本详情核对。</p>}
       <InlineDisclosure title={`版本范围 · ${current.items.length} 项`}>
         {current.items.map(item => <p key={itemKey(item)}>{ITEM_LABELS[item.kind]} · {item.title}</p>)}
@@ -229,32 +248,106 @@ export function LifecyclePublishDialog({ root, release, kind, onClose, onChanged
   </Dialog>;
 }
 
-export function LifecycleRetroDialog({ root, release, plans, onClose, onChanged }: {
-  root: string; release: LifecycleRelease; plans: readonly LifecyclePlan[]; onClose: () => void; onChanged: () => void;
+export function LifecycleRetroDialog({ root, release, plans, writable, snapshotBusy = false, onClose, onChanged }: {
+  root: string; release: LifecycleRelease; plans: readonly LifecyclePlan[]; writable: boolean; snapshotBusy?: boolean; onClose: () => void; onChanged: () => void;
 }) {
-  const writable = plans.filter((plan) => !plan.archived);
-  const [planId, setPlanId] = useState(writable.find((plan) => plan.active)?.id ?? (writable.length === 1 ? writable[0].id : ""));
+  const scope = { root, releaseId: release.id };
+  const { pending, store } = usePendingReleaseFeedback(scope);
+  const writablePlans = plans.filter(plan => !plan.archived);
+  const [planId, setPlanId] = useState(writablePlans.find(plan => plan.active)?.id ?? (writablePlans.length === 1 ? writablePlans[0].id : ""));
   const [problem, setProblem] = useState(""); const [cause, setCause] = useState(""); const [action, setAction] = useState("");
   const [issueKind, setIssueKind] = useState<"bug" | "improvement">("improvement");
   const [revision, setRevision] = useState(release.revision);
-  const mutation = useLifecycleMutation();
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [recordReadOnly, setRecordReadOnly] = useState(false);
+  const [reading, setReading] = useState(false);
+  const alive = useRef(false);
+  const readLock = useRef(false);
+  useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const input = { kind: "feedback" as const, releaseId: release.id, expectedRevision: revision,
     planningProjectId: planId, problem, cause, action, issueKind };
-  return <Dialog open title="复盘并回流需求" onClose={() => !mutation.busy && onClose()}
-    footer={<button className="btn primary" type="button" disabled={mutation.busy || !planId || !problem.trim() || !cause.trim() || !action.trim()}
-      onClick={() => void mutation.run(input, (operationId) => writeLifecycleRelease(root, { ...input, operationId }), onChanged)}>确认登记并建立反馈</button>}>
+  const shown = pending?.original ?? input;
+  const busy = reading || pending?.phase === "writing" || pending?.phase === "checking";
+  const writablePlan = (id: string) => writablePlans.some(plan => plan.id === id);
+  const canWrite = writable && !snapshotBusy && !recordReadOnly && release.status !== "draft";
+  const stale = needsRefresh || release.revision > revision;
+  const canSubmit = !pending && canWrite && !busy && !stale && writablePlan(planId)
+    && Boolean(problem.trim() && cause.trim() && action.trim());
+  const canRetry = pending?.phase === "unknown" && canWrite && !busy && writablePlan(pending.original.planningProjectId);
+  const locked = Boolean(pending) || busy || !canWrite;
+  async function readLatest() {
+    if (readLock.current) return;
+    readLock.current = true; setReading(true); setNeedsRefresh(true); setLocalError(null);
+    try {
+      const value = await queryLifecycleReleases(root, { releaseId: release.id });
+      const latest = value.releases.find(row => row.id === release.id);
+      if (!latest) throw new Error("本次未读取到原版本，请重新核对。");
+      if (!alive.current) return;
+      setRevision(latest.revision); setRecordReadOnly(value.readOnly || latest.status === "draft");
+      setNeedsRefresh(false);
+    } catch (cause) { if (alive.current) setLocalError(errorMessage(cause)); }
+    finally { readLock.current = false; if (alive.current) setReading(false); }
+  }
+  async function send(retry: boolean) {
+    setLocalError(null);
+    const result = retry ? await store.retry(scope) : await store.start(scope, input);
+    if (!alive.current) return;
+    if (result.state === "saved") {
+      store.acknowledge(scope, result.original.operationId);
+      onChanged();
+    } else if (result.state === "failed" && !result.uncertain) {
+      setLocalError(errorMessage(result.error));
+      if (result.error.code === "CONFLICT") setNeedsRefresh(true);
+    }
+  }
+  async function check() {
+    const original = pending?.original;
+    if (!original) return;
+    const result = await store.check(scope);
+    if (!alive.current) return;
+    if (result === "revisionChanged") {
+      // Exact retry conflict, newer CAS and repeated NotObserved proved the
+      // old revision cannot commit. Restore the original draft for an explicit
+      // NEW submit only after a separate successful authoritative read.
+      setPlanId(original.planningProjectId); setProblem(original.problem); setCause(original.cause);
+      setAction(original.action); setIssueKind(original.issueKind);
+      await readLatest();
+    }
+  }
+  function acknowledge() {
+    if (pending?.phase !== "committed") return;
+    store.acknowledge(scope, pending.original.operationId); onChanged();
+  }
+  const error = pending?.error ? errorMessage(pending.error) : localError;
+  return <Dialog open title="复盘并回流需求" onClose={() => !busy && onClose()}
+    footer={pending?.phase === "committed" ? <button className="btn primary" type="button" onClick={acknowledge}>返回版本</button>
+      : pending ? <button className="btn primary" type="button" disabled={!canRetry} onClick={() => void send(true)}>重试同一次反馈</button>
+      : <button className="btn primary" type="button" disabled={!canSubmit} onClick={() => void send(false)}>确认登记并建立反馈</button>}>
     <div className="lifecycle-form"><p>版本 {release.version} 的反馈会成为明确计划内的新需求或 Bug，并保留与版本的来源关系。</p>
-      <label>反馈计划<Select ariaLabel="复盘反馈计划" value={planId} disabled={mutation.busy} onChange={setPlanId}
-        options={writable.map((plan) => ({ value: plan.id, label: plan.title }))} placeholder="明确选择反馈计划" /></label>
-      <label>反馈类型<Select ariaLabel="复盘反馈类型" value={issueKind} disabled={mutation.busy} onChange={setIssueKind}
+      {snapshotBusy && <p role="status">正在刷新版本记录，复盘草稿已保留，暂不能提交。</p>}
+      {!canWrite && !snapshotBusy && <p role="status">当前版本不可写。已有原请求仍可只读核对。</p>}
+      {error && <p role="alert">{error}；复盘草稿已保留。</p>}
+      {pending && <p role="status">{pending.phase === "committed"
+        ? `已核对原提交的历史反馈标识：${pending.historicalReceipt?.issueId}。当前对象是否仍存在，请返回版本历史核对。`
+        : pending.phase === "writing" ? "正在提交本次反馈…"
+        : pending.phase === "checking" ? "正在核对原请求历史回执…"
+        : pending.notObserved ? "尚未观察到提交回执，不代表未提交。原请求保持不变。"
+        : "写入结果尚未确认。请核对本次回执，或在可写时精确重试。"} </p>}
+      {pending?.phase === "unknown" && <button className="btn" type="button" disabled={busy}
+        onClick={() => void check()}>核对本次反馈回执</button>}
+      {!pending && (stale || localError) && <button className="btn" type="button" disabled={busy}
+        onClick={() => void readLatest()}>读取最新版本并保留复盘草稿</button>}
+      <label>反馈计划<Select ariaLabel="复盘反馈计划" value={shown.planningProjectId} disabled={locked} onChange={setPlanId}
+        options={plans.filter(plan => !plan.archived || (Boolean(pending) && plan.id === shown.planningProjectId))
+          .map(plan => ({ value: plan.id, label: plan.title }))}
+        placeholder="明确选择反馈计划" /></label>
+      {pending && !plans.some(plan => plan.id === shown.planningProjectId) && <p>原反馈计划：{shown.planningProjectId}（历史标识）</p>}
+      <label>反馈类型<Select ariaLabel="复盘反馈类型" value={shown.issueKind} disabled={locked} onChange={setIssueKind}
         options={[{ value: "improvement", label: "改进需求" }, { value: "bug", label: "Bug" }]} /></label>
-      <label>问题<textarea className="input" value={problem} disabled={mutation.busy} onChange={(event) => setProblem(event.target.value)} /></label>
-      <label>原因<textarea className="input" value={cause} disabled={mutation.busy} onChange={(event) => setCause(event.target.value)} /></label>
-      <label>改进行动<textarea className="input" value={action} disabled={mutation.busy} onChange={(event) => setAction(event.target.value)} /></label>
-      {mutation.error && <p role="alert">{errorMessage(mutation.error)}；复盘草稿已保留。</p>}
-      {mutation.error && <button className="btn" type="button" disabled={mutation.busy} onClick={() => void mutation.run("refresh-feedback",
-        () => queryLifecycleReleases(root, { releaseId: release.id }), (value) => { const latest = value.releases.find((row) => row.id === release.id);
-          if (latest) setRevision(latest.revision); })}>读取最新版本并保留复盘草稿</button>}
+      <label>问题<textarea className="input" value={shown.problem} disabled={locked} onChange={(event) => setProblem(event.target.value)} /></label>
+      <label>原因<textarea className="input" value={shown.cause} disabled={locked} onChange={(event) => setCause(event.target.value)} /></label>
+      <label>改进行动<textarea className="input" value={shown.action} disabled={locked} onChange={(event) => setAction(event.target.value)} /></label>
     </div>
   </Dialog>;
 }

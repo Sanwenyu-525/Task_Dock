@@ -21,6 +21,8 @@ import {
 } from "./backgroundPull";
 import { isLegacyConnection } from "./connectionState";
 import { isSyncing, pullOnlyNow } from "./engine";
+import { hasSyncAuthInvalid } from "./linkState";
+import { AppError } from "../errors";
 
 export interface BackgroundPullRunOutcome {
   ran: boolean;
@@ -51,8 +53,14 @@ export async function runBackgroundPull(): Promise<BackgroundPullRunOutcome> {
   if (!decision.run) {
     return { ran: false, reason: decision.reason, pulled: 0, applied: 0 };
   }
-  const result = await pullOnlyNow();
-  return { ran: true, reason: "ok", pulled: result.pulled, applied: result.applied };
+  if (await hasSyncAuthInvalid(connection)) return {ran:false,reason:"auth_invalid",pulled:0,applied:0};
+  try {
+    const result = await pullOnlyNow();
+    return { ran: true, reason: "ok", pulled: result.pulled, applied: result.applied };
+  } catch (error) {
+    if (error instanceof AppError && error.code === "unauthorized") return {ran:true,reason:"auth_invalid",pulled:0,applied:0};
+    throw error;
+  }
 }
 
 /** 根据开关与配对状态注册/注销后台周期任务；返回最终是否应处于已注册状态。 */

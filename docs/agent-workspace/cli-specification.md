@@ -370,3 +370,11 @@ taskdock novel export get --project-id <小说项目ID> --export-id <导出记�
 注册 Agent 与本机 CLI 使用原 `requestId` 重放时返回原导出记录，不创建第二份文件；撤权或归档后的写重放仍拒绝。文件写入、正文快照、导出历史和成功响应由同一业务事务协调，提交失败回收本次创建的文件。文件系统和 SQLite 不具备跨介质事务，进程强制终止时的边界以导出实现与测试文档为准。
 
 Breaking Change: No（新增三个 CLI 操作和对应 IPC）。本批真实 CLI、桌面与文件失败场景的验证状态统一记录在[小说接入规范](../novel-workspace/10-Agent与外部接口接入规范.md)。
+
+### 小说正文批注（CLI-only，增量）
+
+`taskdock novel chapter annotations --project-id ID --chapter-id ID [--limit N --offset N] --json` 直接查询指定章节的已保存人工批注，使用既有项目读取权限，每页最多 50 条。质量状态、证据与写入/作者审阅边界的唯一详细契约见[正文批注 CLI 直读](../novel-workspace/10-Agent与外部接口接入规范.md#正文批注-cli-直读)。
+
+### 小说创作规范（CLI-only）
+
+`taskdock novel rules get --project-id ID --json`（`list` 同义）读取已保存的完整项目级规范，`data.effectiveMarkdown` 仅含启用规则。AI 进入项目写作、审校与批注修改前先读；作者明确授权且已有 `projects.write` 时，还可用 `taskdock novel rules save --project-id ID --payload-file PATH --request-id ID --json` 直接编辑，提交完整规则及当前版本和令牌；详细契约见[小说创作规范 CLI](../novel-workspace/10-Agent与外部接口接入规范.md#小说创作规范-cli)。

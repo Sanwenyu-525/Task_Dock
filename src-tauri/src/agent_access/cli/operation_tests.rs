@@ -25,6 +25,7 @@ fn write_commands_map_to_actions_and_reads_do_not() {
         classify_cli_write(&args(&["agent", "report", "create", "--summary", "s"])),
         Some(("report.create", "report", String::new()))
     );
+    assert_eq!(classify_cli_write(&args(&["agent", "handoff", "evidence", "h1"])), None);
     assert_eq!(classify_cli_write(&args(&["task", "list"])), None);
     assert_eq!(classify_cli_write(&args(&["status"])), None);
     assert_eq!(

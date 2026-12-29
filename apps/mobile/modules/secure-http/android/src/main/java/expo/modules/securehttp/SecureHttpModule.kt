@@ -74,7 +74,7 @@ class SecureHttpModule : Module() {
     Function("cancel") { requestId: Int ->
       // 不删除登记：任务线程负责清理，避免旧任务未结束时同 ID 被重新登记。
       val slot = inFlight.cancel(requestId) ?: return@Function
-      slot.future?.cancel(true)
+      slot.cancelWork(executor)
       try {
         slot.connection?.disconnect()
       } catch (_: Exception) {
@@ -138,6 +138,11 @@ class SecureHttpModule : Module() {
       val work = FutureTask(
         {
           try {
+            if (slot.cancelled || Thread.currentThread().isInterrupted) {
+              throw InterruptedException("请求已取消")
+            }
+            slot.started = true
+            // Cover cancel racing between the first check and entering the running state.
             if (slot.cancelled || Thread.currentThread().isInterrupted) {
               throw InterruptedException("请求已取消")
             }

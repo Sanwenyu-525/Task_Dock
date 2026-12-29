@@ -22,6 +22,7 @@ dist/
 # 本地验收/调试/原型临时区（不入库；2026-12-25 精简后统一排除）
 /.tmp/
 /output/
+/prototypes/
 /apps/mobile/tmp/
 /.playwright-cli/
 /.sessions/

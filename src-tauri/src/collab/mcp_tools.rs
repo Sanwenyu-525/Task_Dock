@@ -592,6 +592,7 @@ fn issue_input(args: &Value, kind: Option<&str>) -> Result<IssueInput, ToolError
 
 fn issue_patch(args: &Value) -> IssuePatch {
     IssuePatch {
+        change_reason: None,
         title: args
             .get("title")
             .and_then(|v| v.as_str())

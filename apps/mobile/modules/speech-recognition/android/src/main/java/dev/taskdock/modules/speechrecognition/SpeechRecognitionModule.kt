@@ -15,14 +15,19 @@
 package dev.taskdock.modules.speechrecognition
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.RecognitionListener
+import android.util.Log
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import expo.modules.kotlin.Promise
@@ -33,25 +38,42 @@ class SpeechRecognitionModule : Module() {
   /** SpeechRecognizer 只能在创建它的主线程上调用；JS 线程一律 post 回主线程。 */
   private val main = Handler(Looper.getMainLooper())
 
+  private val tag = "TaskDockSpeech"
+
   private var recognizer: SpeechRecognizer? = null
   private var pending: Promise? = null
   private var finished = true
   private var onDevice = false
 
-  private val timeout = Runnable { finishWithError("timeout", "识别超时，请缩短一次说话的长度后重试") }
+  // 真机诊断：仅写 logcat（不写文件、不上传），用于定位“无音频/无 partial/错误码”。
+  private var sessionId = 0
+  private var partialCount = 0
+  private var lastRmsLogAt = 0L
+
+  private val timeout = Runnable {
+    Log.w(tag, "session=$sessionId native timeout")
+    finishWithError("timeout", "识别超时，请缩短一次说话的长度后重试")
+  }
 
   private val listener = object : RecognitionListener {
     override fun onReadyForSpeech(params: Bundle?) {
+      Log.i(tag, "session=$sessionId onReadyForSpeech")
       emitState("ready")
     }
 
     override fun onBeginningOfSpeech() {
+      Log.i(tag, "session=$sessionId onBeginningOfSpeech")
       emitState("speech")
     }
 
     @Deprecated("接口保留，音量条在 JS 侧用动画替代")
     override fun onRmsChanged(rmsdB: Float) {
-      // 不回传音量：JS 侧不需要用它判断「是否在录」，避免多一路高频事件。
+      // 不回传音量；仅做节流诊断，用于确认麦克风是否真的采到声音。
+      val now = System.currentTimeMillis()
+      if (now - lastRmsLogAt >= 500) {
+        lastRmsLogAt = now
+        Log.d(tag, "session=$sessionId rms=$rmsdB")
+      }
     }
 
     override fun onBufferReceived(buffer: ByteArray?) {
@@ -59,15 +81,26 @@ class SpeechRecognitionModule : Module() {
     }
 
     override fun onEndOfSpeech() {
+      Log.i(tag, "session=$sessionId onEndOfSpeech partialCount=$partialCount")
       emitState("processing")
     }
 
     override fun onError(error: Int) {
+      Log.w(
+        tag,
+        "session=$sessionId onError code=$error mapped=${codeOf(error)} " +
+          "partialCount=$partialCount",
+      )
       finishWithError(codeOf(error), messageOf(error))
     }
 
     override fun onResults(results: Bundle?) {
       val text = bestText(results)
+      Log.i(
+        tag,
+        "session=$sessionId onResults len=${text.length} partialCount=$partialCount " +
+          "text=${text.take(80)}",
+      )
       if (text.isEmpty()) {
         finishWithError("no-match", "没有识别出内容，请靠近麦克风再说一次")
       } else {
@@ -77,6 +110,12 @@ class SpeechRecognitionModule : Module() {
 
     override fun onPartialResults(partialResults: Bundle?) {
       val text = bestText(partialResults)
+      partialCount += 1
+      Log.d(
+        tag,
+        "session=$sessionId onPartialResults #$partialCount len=${text.length} " +
+          "text=${text.take(80)}",
+      )
       if (text.isNotEmpty()) {
         sendEvent("onSpeechPartial", Bundle().apply { putString("text", text) })
       }
@@ -105,12 +144,36 @@ class SpeechRecognitionModule : Module() {
     // 用户点「说完了」：stopListening 之后系统仍会回调 onResults，
     // 已识别的部分不会丢；超时/无匹配才走 reject。
     Function("stopListening") {
-      main.post { recognizer?.stopListening() }
+      main.post {
+        Log.i(tag, "session=$sessionId stopListening requested")
+        recognizer?.stopListening()
+      }
     }
 
     // 用户点「取消」：立即结束并销毁，丢弃未完成的结果。
     Function("cancelListening") {
-      main.post { finishWithError("cancelled", "已取消语音识别") }
+      main.post {
+        Log.i(tag, "session=$sessionId cancelListening requested")
+        finishWithError("cancelled", "已取消语音识别")
+      }
+    }
+
+    // 打开「系统语音识别服务」所属应用的详情/权限页（不是 TaskDock 自己的设置页）。
+    // 包名缺失或无法拉起时 resolve(false)，由 JS 侧降级为手动路径提示。
+    AsyncFunction("openAppSettingsAsync") { packageName: String, promise: Promise ->
+      main.post {
+        val context = appContext.reactContext
+        if (context == null || packageName.isBlank()) {
+          promise.resolve(false)
+          return@post
+        }
+        val intent = Intent(
+          Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+          Uri.parse("package:$packageName"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launched = runCatching { context.startActivity(intent) }.isSuccess
+        promise.resolve(launched)
+      }
     }
   }
 
@@ -121,6 +184,7 @@ class SpeechRecognitionModule : Module() {
         "onDevice" to false,
         "permission" to false,
         "sdkInt" to Build.VERSION.SDK_INT,
+        "servicePackage" to null,
         "reason" to "应用上下文不可用，请重启应用",
       )
     val available = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
@@ -130,10 +194,11 @@ class SpeechRecognitionModule : Module() {
       false
     }
     val permission = hasAudioPermission(context)
+    // 联网标准识别是默认路径，因此“不支持离线”不再作为不可用原因；
+    // 只有完全没有识别服务或缺少麦克风权限时才阻断。
     val reason = when {
       !available -> "这台设备没有可用的语音识别服务（部分机型需先在系统里安装语音服务）"
       !permission -> "缺少麦克风权限，无法语音识别"
-      !onDeviceAvailable -> "当前系统只能联网识别，结果会经过系统语音服务"
       else -> null
     }
     return mapOf(
@@ -141,8 +206,32 @@ class SpeechRecognitionModule : Module() {
       "onDevice" to onDeviceAvailable,
       "permission" to permission,
       "sdkInt" to Build.VERSION.SDK_INT,
+      "servicePackage" to resolveServicePackage(context),
       "reason" to reason,
     )
+  }
+
+  /**
+   * 当前系统语音识别服务的应用包名。
+   * 优先读默认语音服务组件（如 com.vivo.ai.copilot/.framework.wakeup.CopilotRecognitionService），
+   * 读不到时回退到查询 RecognitionService 的第一个服务；都没有则 null。
+   */
+  private fun resolveServicePackage(context: Context): String? {
+    runCatching {
+      val flattened = Settings.Secure.getString(
+        context.contentResolver,
+        "voice_recognition_service",
+      )
+      ComponentName.unflattenFromString(flattened)?.packageName
+    }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+
+    return runCatching {
+      val intent = Intent(RecognitionService.SERVICE_INTERFACE)
+      context.packageManager.queryIntentServices(intent, 0)
+        .firstOrNull()
+        ?.serviceInfo
+        ?.packageName
+    }.getOrNull()?.takeIf { it.isNotBlank() }
   }
 
   private fun startListening(options: Map<String, Any?>, promise: Promise) {
@@ -165,12 +254,25 @@ class SpeechRecognitionModule : Module() {
     }
 
     val language = (options["language"] as? String)?.trim().takeUnless { it.isNullOrEmpty() } ?: "zh-CN"
-    val preferOnDevice = options["preferOnDevice"] as? Boolean ?: true
+    // 默认不强制离线：部分厂商（如 vivo）的离线识别服务在 EXTRA_PREFER_OFFLINE /
+    // createOnDeviceSpeechRecognizer 下不回调 partial 或直接无结果。
+    // 只有调用方显式要求且设备确实支持时才走本机识别。
+    val preferOnDevice = options["preferOnDevice"] as? Boolean ?: false
     val maxDurationMs = ((options["maxDurationMs"] as? Number)?.toLong() ?: 60_000L)
       .coerceIn(5_000L, 180_000L)
     val wantOnDevice = preferOnDevice &&
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+
+    sessionId += 1
+    partialCount = 0
+    lastRmsLogAt = 0L
+    Log.i(
+      tag,
+      "session=$sessionId start language=$language preferOnDevice=$preferOnDevice " +
+        "wantOnDevice=$wantOnDevice sdk=${Build.VERSION.SDK_INT} " +
+        "service=${resolveServicePackage(context)}",
+    )
 
     val instance = try {
       if (wantOnDevice) {
@@ -179,6 +281,7 @@ class SpeechRecognitionModule : Module() {
         SpeechRecognizer.createSpeechRecognizer(context)
       }
     } catch (error: Exception) {
+      Log.e(tag, "session=$sessionId create failed", error)
       promise.reject("E_CREATE", "无法初始化语音识别：${error.message ?: "系统服务不可用"}", error)
       return
     }
@@ -195,8 +298,10 @@ class SpeechRecognitionModule : Module() {
       putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
       putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
       putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-      // 有离线识别包时优先走本机；系统仍可自行决定联网。
-      putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+      // 仅在显式选择本机识别时携带离线 hint；标准联网识别不要强制 EXTRA_PREFER_OFFLINE。
+      if (wantOnDevice) {
+        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+      }
       putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
     }
 
@@ -227,6 +332,7 @@ class SpeechRecognitionModule : Module() {
 
   private fun finishWithText(text: String) {
     if (finished) return
+    Log.i(tag, "session=$sessionId finishText len=${text.length} onDevice=$onDevice")
     val promise = pending
     pending = null
     finished = true
@@ -244,6 +350,7 @@ class SpeechRecognitionModule : Module() {
 
   private fun finishWithError(code: String, message: String) {
     if (finished) return
+    Log.w(tag, "session=$sessionId finishError code=$code message=$message")
     val promise = pending
     pending = null
     finished = true

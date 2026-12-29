@@ -27,7 +27,8 @@ mod life_sync;
 #[path = "novel_draft_sync.rs"]
 mod novel_draft_sync;
 pub(crate) use novel_draft_sync::{
-    apply_novel_draft_op, draft_has_conflict, load_original_chapters, load_rows,
+    apply_novel_draft_op, draft_has_conflict, draft_receipt_in_conn,
+    load_original_chapters, load_rows,
     parse_review_issue_ids, DraftInboxRow, MIGRATION_171, MIGRATION_172, OriginalChapter,
 };
 
@@ -36,6 +37,21 @@ mod novel_handoff_sync;
 pub(crate) use novel_handoff_sync::{
     apply_novel_progress_op, local_day, parse_time_ms, MIGRATION_173,
 };
+
+#[path = "novel_intake_sync.rs"]
+mod novel_intake_sync;
+pub(crate) use novel_intake_sync::{
+    load_intake_in_conn, load_intake_page_in_conn, load_submission_owner_in_conn, IntakeResolution,
+    IntakeRow, INTAKE_KIND_EXCERPT, MAX_EXCERPT_CHARS, MAX_IDEA_CHARS, MIGRATION_175,
+    resolve_intake_in_conn,
+};
+
+#[path = "novel_annotation_sync.rs"]
+mod novel_annotation_sync;
+#[path = "remote_sync_permit.rs"]
+mod remote_sync_permit;
+pub(crate) use remote_sync_permit::{RemoteSyncPermit, PermitRejection, permit_rejection};
+pub(crate) use novel_annotation_sync::{list as list_annotations, restore_snapshot as restore_annotations, restore_rollback_snapshot as restore_annotations_rollback, annotation_kind_version, parse_annotation_kind, MIGRATION_176, MIGRATION_185};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -150,6 +166,10 @@ pub struct SyncChange {
 #[derive(Debug, Serialize)]
 pub struct PullPage {
     pub cursor: String,
+    #[serde(rename = "supportedEntities", skip_serializing_if = "Vec::is_empty")]
+    pub supported_entities: Vec<String>,
+    #[serde(rename="annotationKindVersion",skip_serializing_if="Option::is_none")]
+    pub annotation_kind_version: Option<u32>,
     pub changes: Vec<SyncChange>,
     /// 跨端链路 ID（JSON 字段名 `traceId`）：由 server.rs 按设备会话解析后显式传入。
     /// 同一设备一次同步周期内的分页 pull / push / 后续 pull 共用同一 trace_id；
@@ -239,13 +259,32 @@ pub fn pull_with_entities(
     trace_id: Option<&str>,
     extra_entities: &[String],
 ) -> AppResult<PullPage> {
+    pull_with_entities_impl(db,since,limit,trace_id,extra_entities,None)
+}
+
+pub(crate) fn pull_with_remote_permit(
+    db:&Db,since:i64,limit:usize,trace_id:Option<&str>,extra_entities:&[String],permit:&RemoteSyncPermit,
+)->AppResult<PullPage> {
+    pull_with_entities_impl(db,since,limit,trace_id,extra_entities,Some(permit))
+}
+
+fn pull_with_entities_impl(
+    db:&Db,since:i64,limit:usize,trace_id:Option<&str>,extra_entities:&[String],permit:Option<&RemoteSyncPermit>,
+)->AppResult<PullPage> {
     let limit = limit.clamp(1, MAX_PULL_LIMIT) as i64;
     let trace_id = trace_id.map(str::to_string);
+    let annotations_enabled = extra_entities.iter().any(|entity| entity == "novel_annotation");
     let novels_enabled = extra_entities
         .iter()
         .any(|entity| super::novel_sync::is_entity(entity));
     let started = std::time::Instant::now();
     let result = db.with_conn(|conn| {
+        // The permit check and every page/payload read share one SQLite read
+        // snapshot under the existing writer mutex. The read-only transaction
+        // ends on drop; unguarded local callers retain their prior behavior.
+        let read_tx = if permit.is_some() { Some(conn.unchecked_transaction()?) } else { None };
+        let conn = read_tx.as_deref().unwrap_or(conn);
+        if let Some(permit)=permit { permit.require(conn)?; }
         let mut stmt = conn.prepare(
             "SELECT seq, entity, id, deleted FROM sync_changes
              WHERE seq > ?1 ORDER BY seq ASC LIMIT ?2",
@@ -279,6 +318,18 @@ pub fn pull_with_entities(
 
         let mut changes = Vec::new();
         for (seq, entity, id, deleted) in raw {
+            if entity == "novel_annotation" {
+                if annotations_enabled {
+                    if let Some(change) = novel_annotation_sync::load_change(conn, &id)? {
+                        changes.push(change);
+                    }
+                }
+                continue;
+            }
+            // 原始游标已推进。未声明小说能力的旧设备也不能收到小说墓碑。
+            if !novels_enabled && super::novel_sync::is_entity(&entity) {
+                continue;
+            }
             if deleted != 0 {
                 changes.push(tombstone(&entity, &id, seq));
                 continue;
@@ -311,6 +362,8 @@ pub fn pull_with_entities(
         }
         Ok(PullPage {
             cursor: cursor.to_string(),
+            supported_entities: if annotations_enabled || novels_enabled { vec!["novel_annotation".into()] } else { vec![] },
+            annotation_kind_version: if annotations_enabled || novels_enabled { annotation_kind_version(conn)? } else { None },
             changes,
             trace_id: trace_id.clone(),
         })
@@ -374,6 +427,16 @@ pub fn apply_push_with_trace(
     ops: &[SyncOp],
     trace_id: Option<&str>,
 ) -> AppResult<PushResponse> {
+    apply_push_impl(db,device_id,ops,trace_id,None)
+}
+
+pub(crate) fn apply_push_with_remote_permit(
+    db:&Db,ops:&[SyncOp],trace_id:Option<&str>,permit:&RemoteSyncPermit,
+)->AppResult<PushResponse> {
+    apply_push_impl(db,permit.device_id(),ops,trace_id,Some(permit))
+}
+
+fn apply_push_impl(db:&Db,device_id:&str,ops:&[SyncOp],trace_id:Option<&str>,permit:Option<&RemoteSyncPermit>)->AppResult<PushResponse> {
     if ops.len() > MAX_PUSH_OPS {
         return Err(AppError::Validation(format!(
             "单批操作不能超过 {MAX_PUSH_OPS} 条"
@@ -383,6 +446,9 @@ pub fn apply_push_with_trace(
     let started = std::time::Instant::now();
     let result = db.with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
+        // Revalidate before even reading an idempotency receipt or an entity.
+        // The same write transaction serializes revoke/restore with the batch.
+        if let Some(permit)=permit { permit.require(&tx)?; }
         let mut ack = Vec::new();
         let mut conflicts = Vec::new();
 
@@ -397,12 +463,23 @@ pub fn apply_push_with_trace(
                 conflicts.push(conflict(op, "invalid_patch", None));
                 continue;
             }
-            if op_id_applied(&tx, &op.op_id)? {
+            // Novel drafts and mobile novel intakes verify payload against the
+            // durable row before ACK. The generic transient op-id shortcut
+            // otherwise accepts a changed payload without calling their stricter
+            // idempotency guard.
+            if op.entity != "novel_annotation" && novel_annotation_sync::owns_receipt(&tx, &op.op_id)? {
+                conflicts.push(conflict(op, "invalid_patch", None));
+                continue;
+            }
+            if !matches!(op.entity.as_str(), "novel_draft" | "novel_mobile_intake" | "novel_annotation")
+                && op_id_applied(&tx, &op.op_id)?
+            {
                 ack.push(op.op_id.clone());
                 continue;
             }
 
             let outcome = match op.entity.as_str() {
+                "novel_annotation" => novel_annotation_sync::apply(&tx, device_id, op, &mut ack, &mut conflicts),
                 "task" => apply_task_op(&tx, device_id, op, &mut ack, &mut conflicts),
                 "note" => apply_note_op(&tx, device_id, op, &mut ack, &mut conflicts),
                 "capture" => apply_capture_op(&tx, device_id, op, &mut ack, &mut conflicts),
@@ -434,6 +511,14 @@ pub fn apply_push_with_trace(
                 "novel_progress" => {
                     apply_novel_progress_op(&tx, device_id, op, &mut ack, &mut conflicts)
                 }
+                // 手机小说批注：只进待处理收件表，由桌面端用户显式收入资料 / 忽略。
+                "novel_mobile_intake" => novel_intake_sync::apply_novel_intake_op(
+                    &tx,
+                    device_id,
+                    op,
+                    &mut ack,
+                    &mut conflicts,
+                ),
                 // 小说空间只读：手机端不应产生任何小说写操作，一律拒绝且不落库、不 ack。
                 // novel_companion 是桌面 → 手机的设定快照，同样禁止手机 push。
                 "novel_project" | "novel_volume" | "novel_chapter" | "novel_companion" => {
@@ -2339,13 +2424,37 @@ mod tests {
         assert_eq!(result.conflicts.len(), 1);
         assert_eq!(result.conflicts[0].reason, "invalid_patch");
 
-        let rev = pull(&db, 0, 500)
-            .unwrap()
+        assert!(result.ack.is_empty());
+        // v123 assigns ingest_seq in an AFTER INSERT trigger, which also fires
+        // the capture update trigger. Pull exposes both ordered change rows;
+        // the phone processes both and keeps the last server revision.
+        let page = pull(&db, 0, 500).unwrap();
+        let revisions: Vec<_> = page
             .changes
             .iter()
-            .find(|c| c.id == "c1")
-            .unwrap()
-            .rev;
+            .filter(|c| c.entity == "capture" && c.id == "c1")
+            .map(|c| c.rev)
+            .collect();
+        let first_rev = *revisions.first().expect("capture insert revision");
+        let rev = *revisions.last().expect("capture current revision");
+        assert!(
+            rev > first_rev,
+            "ingest assignment also generates a revision"
+        );
+
+        // Do not weaken the production compare-and-delete guard to satisfy a
+        // stale test fixture: an earlier pull revision must still conflict.
+        let mut stale = op_for("capture", "op-c3-stale", "c1", first_rev, json!({}));
+        stale.deleted = true;
+        let rejected = apply_push(&db, "device-1", &[stale]).unwrap();
+        assert!(rejected.ack.is_empty());
+        assert_eq!(rejected.conflicts.len(), 1);
+        assert_eq!(rejected.conflicts[0].reason, "revision_mismatch");
+        let current = rejected.conflicts[0].server_record.as_ref().unwrap();
+        assert_eq!(current.rev, rev);
+        assert_eq!(current.fields["content"], "手机收集");
+        assert!(!current.deleted);
+
         let mut delete = op_for("capture", "op-c3", "c1", rev, json!({}));
         delete.deleted = true;
         assert_eq!(
@@ -2362,6 +2471,14 @@ mod tests {
             })
             .unwrap();
         assert_eq!(exists, 0);
+        let deleted = pull(&db, rev, 500).unwrap();
+        let tombstone = deleted
+            .changes
+            .iter()
+            .find(|c| c.entity == "capture" && c.id == "c1")
+            .unwrap();
+        assert!(tombstone.deleted);
+        assert!(tombstone.rev > rev);
     }
 
     #[test]

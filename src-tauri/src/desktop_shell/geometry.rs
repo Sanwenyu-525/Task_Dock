@@ -196,6 +196,36 @@ pub fn dock_pill_rect(
     }
 }
 
+/// Visual-pillar free corridor in CSS px (not the larger transparent HWND).
+/// Center keeps the monitor centre, Left and Right use the free corridor.
+/// Never move the centre to gain capacity or return a negative budget.
+pub fn dock_pill_width_budget_css(
+    monitor: RectPx, scale: f64, position: DockPosition,
+    weather_w_css: f64, tray_w_css: f64, max_capture_width_css: f64,
+) -> Option<f64> {
+    if !scale.is_finite() || scale <= 0.0 || monitor.width() <= 0
+        || !weather_w_css.is_finite() || !tray_w_css.is_finite()
+        || !max_capture_width_css.is_finite() || max_capture_width_css <= 0.0 {
+        return None;
+    }
+    let gap = (DOCK_SIDE_GAP * scale).round().max(0.0) as i32;
+    let pad = scale_px(ISLAND_SHADOW_PAD_X, scale);
+    // Keep the Dock's outer edge within the monitor and its visible pillar
+    // clear of the neighbours. Existing transparent shadow geometry stays.
+    let left = (weather_pill_rect(monitor, scale, weather_w_css, WEATHER_HEIGHT).right + gap)
+        .max(monitor.left + pad);
+    let right = (tray_pill_rect(monitor, scale, tray_w_css, DOCK_HEIGHT).left - gap)
+        .min(monitor.right - pad);
+    let available_px = match position {
+        DockPosition::Center => {
+            let center = monitor.left + monitor.width() / 2;
+            2 * (center - left).min(right - center).max(0)
+        }
+        DockPosition::Left | DockPosition::Right => (right - left).max(0),
+    };
+    Some((available_px as f64 / scale).floor().min(max_capture_width_css))
+}
+
 /// Dock 窗口：按胶囊可视尺寸与水平位置 + 底部留白，外围再扩透明投影边距（窗口底边贴主屏底边）。
 pub fn dock_window_rect_at(
     monitor: RectPx,
@@ -331,6 +361,19 @@ pub fn weather_window_rect(monitor: RectPx, scale: f64, width_css: f64, height_c
         scale_px(ISLAND_SHADOW_PAD_TOP, scale),
         scale_px(ISLAND_SHADOW_PAD_BOTTOM, scale),
     )
+}
+
+/// A fixed right/bottom-anchored tooltip surface, independent of tray
+/// measurements. Same transparent padding as the tray window; clip to the
+/// physical monitor while retaining its right/bottom anchor.
+pub fn tray_tip_window_rect(monitor: RectPx, scale: f64) -> RectPx {
+    let frame = tray_window_rect(monitor, scale, TRAY_MAX_WIDTH, DOCK_STAGE_MAX_HEIGHT);
+    RectPx {
+        left: frame.left.max(monitor.left),
+        top: frame.top.max(monitor.top),
+        right: frame.right.min(monitor.right),
+        bottom: frame.bottom.min(monitor.bottom),
+    }
 }
 
 /// 右侧托盘胶囊在屏幕上的可视矩形（不含窗口透明投影边距）。
@@ -535,6 +578,54 @@ mod tests {
         let tiny = RectPx { left: 0, top: 0, right: 300, bottom: 200 };
         let pill = dock_pill_rect(tiny, 1.0, 536.0, DOCK_HEIGHT, DockPosition::Center, WEATHER_WIDTH, 486.0);
         assert!(pill.left >= tiny.left);
+    }
+
+    #[test]
+    fn real_corridor_is_center_symmetric_and_capture_capped() {
+        let m = RectPx { left: -1920, right: 0, top: 0, bottom: 1080 };
+        assert_eq!(dock_pill_width_budget_css(m, 1.0, DockPosition::Center, 158., 486., 800.), Some(800.));
+        assert_eq!(dock_pill_width_budget_css(m, 1.0, DockPosition::Center, 158., 760., 800.), Some(360.));
+        assert_eq!(dock_pill_width_budget_css(m, 1.0, DockPosition::Left, 158., 760., 800.), Some(800.));
+        let tiny = RectPx { left: 0, right: 960, top: 0, bottom: 720 };
+        assert_eq!(dock_pill_width_budget_css(tiny, 1.0, DockPosition::Center, 158., 486., 800.), Some(0.));
+        assert_eq!(dock_pill_width_budget_css(m, 0.0, DockPosition::Center, 158., 486., 800.), None);
+    }
+
+    #[test]
+    fn corridor_matches_native_geometry_on_dpi_and_position() {
+        for &scale in &[1.0, 1.25, 1.5, 2.0] {
+            let m = monitor_1080(scale);
+            for position in [DockPosition::Center, DockPosition::Left, DockPosition::Right] {
+                let (weather, tray) = (158.0, 486.0);
+                let width = dock_pill_width_budget_css(m, scale, position, weather, tray, 800.).unwrap();
+                if width == 0.0 { continue; }
+                let pill = dock_pill_rect(m, scale, width, DOCK_HEIGHT, position, weather, tray);
+                let gap = (DOCK_SIDE_GAP * scale).round() as i32;
+                assert!(pill.left >= weather_pill_rect(m, scale, weather, WEATHER_HEIGHT).right + gap);
+                assert!(pill.right <= tray_pill_rect(m, scale, tray, DOCK_HEIGHT).left - gap);
+                assert!(width <= 800.0);
+            }
+        }
+    }
+
+    #[test]
+    fn measured_first_show_width_keeps_both_safety_edges_at_multiple_dpi_and_origins() {
+        for &scale in &[1.0, 1.25, 1.5, 2.0] {
+            for &origin_x in &[-1920, 0, 1920] {
+                let m = RectPx { left: origin_x, right: origin_x + 2560,
+                    top: -240, bottom: 1200 };
+                let expected_width = 648.0;
+                let default_rect = dock_window_rect(m, scale, 560.0, DOCK_HEIGHT);
+                let measured_rect = dock_window_rect(m, scale, expected_width, DOCK_HEIGHT);
+                let pill = dock_pill_rect(m, scale, expected_width, DOCK_HEIGHT,
+                    DockPosition::Center, WEATHER_WIDTH, TRAY_WIDTH);
+                let shadow_pad = scale_px(ISLAND_SHADOW_PAD_X, scale);
+                assert!(default_rect.width() < measured_rect.width());
+                assert_eq!(measured_rect.left, pill.left - shadow_pad);
+                assert_eq!(measured_rect.right, pill.right + shadow_pad);
+                assert_eq!(measured_rect.bottom, m.bottom);
+            }
+        }
     }
 
     #[test]
@@ -837,5 +928,23 @@ mod tests {
             // 水平中心对齐胶囊。
             assert_eq!((pop.left + pop.right) / 2, (pill.left + pill.right) / 2);
         }
+    }
+}
+#[cfg(test)]
+#[test]
+fn passive_tray_tip_rect_is_fixed_and_clipped_to_negative_origin_monitor() {
+    for scale in [1.0, 1.25, 2.0] {
+        let monitor = RectPx { left: -1920, top: -1080, right: 0, bottom: 0 };
+        let frame = tray_tip_window_rect(monitor, scale);
+        let maximal = tray_window_rect(monitor, scale, TRAY_MAX_WIDTH, DOCK_STAGE_MAX_HEIGHT);
+        assert_eq!(frame.right, maximal.right.min(monitor.right));
+        assert_eq!(frame.bottom, maximal.bottom.min(monitor.bottom));
+        assert_eq!(frame.left, maximal.left.max(monitor.left));
+        assert_eq!(frame.top, maximal.top.max(monitor.top));
+        assert!(frame.width() > 0 && frame.height() > 0);
+        // Neither actual tray measurements nor tooltip text participate.
+        let compact = tray_window_rect(monitor, scale, 210.0, DOCK_HEIGHT);
+        assert_ne!(frame, compact);
+        assert_eq!(frame, tray_tip_window_rect(monitor, scale));
     }
 }

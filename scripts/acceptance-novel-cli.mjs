@@ -29,7 +29,7 @@ import { runGraphLocation } from "./acceptance/novel-graph-location-run.mjs";
 
 const { values } = parseArgs({ options: {
   "lifecycle-only": { type: "boolean" },
-  cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, "embedded-cli": { type: "boolean" },
+  cli: { type: "string" }, gui: { type: "string" }, origin: { type: "string" }, "embedded-cli": { type: "boolean" }, "embedded-assets": { type: "boolean" },
   "authoring-only": { type: "boolean" }, "export-only": { type: "boolean" },
   "export-desktop-only": { type: "boolean" }, "notes-only": { type: "boolean" },
   "candidate-only": { type: "boolean" }, "daily-writing-only": { type: "boolean" },
@@ -65,7 +65,7 @@ if (values.help) {
   console.log("--writing-activity-only 验证正文活动、日历、重开和清除。提供 --cli 加测独立 CLI 和旧确认保护。");
   console.log("--file-research-only 从正文的本书资料记下摘录和作者结论，到企划采纳并重开回查原文件。");
   console.log("--embedded-cli 使用当前 Debug 桌面程序的 --cli 无头入口；独立 CLI 程序使用 --cli <taskdock.exe>。");
-  console.log("先启动与 Dev 二进制匹配的 Vite。验收只使用新建的隔离数据库，在 tmp/acceptance/novel-cli 留下证据。");
+  console.log("Dev 模式先启动匹配 Vite；修订验收也可 --gui <嵌入资源 exe> --embedded-assets --revision-flow-only，无需 Vite，自动识别真实 Tauri 协议。验收仅使用新建隔离数据库。");
   console.log("--graph-location-only 验证图谱对象精准打开、同名双卷章节、原章返回与正常重开，允许省略 --cli。");
   process.exit(0);
 }
@@ -78,17 +78,32 @@ for (const special of ["graph-location-only", "faction-membership-only"]) {
 }
 assert(!values["faction-membership-only"] || values.cli, "势力归属验收需要 --cli 指定独立 CLI 程序");
 assert(!(values.cli && values["embedded-cli"]), "--cli 和 --embedded-cli 只能选一个");
-assert(values.gui && values.origin && (values.cli || values["embedded-cli"] || desktopOnlyModes.some((mode) => values[mode])), "必须指定 Dev 二进制与前端 origin；此模式还需要 CLI 入口");
-const origin = new URL(values.origin);
-assert.equal(origin.protocol, "http:");
-assert(["localhost", "127.0.0.1"].includes(origin.hostname), "仅允许本机隔离 Dev 服务");
-assert.equal(origin.href, `${origin.origin}/`, "origin 不能包含路径、凭据或查询参数");
+const embeddedAssets = Boolean(values["embedded-assets"]);
+assert(!embeddedAssets || values["revision-flow-only"], "--embedded-assets 目前仅支持修订原生验收");
+assert(!(embeddedAssets && values.origin), "嵌入资源自动识别 Tauri 原生协议，请不要再指定 --origin");
+assert(values.gui && (embeddedAssets || values.origin) && (values.cli || values["embedded-cli"] || desktopOnlyModes.some((mode) => values[mode])),
+  "必须指定 GUI 二进制与嵌入资源模式或隔离 Dev origin；此模式还需要 CLI 入口");
+const origin = embeddedAssets ? null : new URL(values.origin);
+if (origin) {
+  assert.equal(origin.protocol, "http:");
+  assert(["localhost", "127.0.0.1"].includes(origin.hostname), "仅允许本机隔离 Dev 服务");
+  assert.equal(origin.href, `${origin.origin}/`, "origin 不能包含路径、凭据或查询参数");
+}
+function isEmbeddedAppUrl(value) {
+  try {
+    const u = new URL(value);
+    return !u.username && !u.password && !u.port &&
+      ((["http:", "https:"].includes(u.protocol) && u.hostname === "tauri.localhost") ||
+        (u.protocol === "tauri:" && u.hostname === "localhost"));
+  } catch { return false; }
+}
 const guiBin = path.resolve(values.gui);
 const cliBin = values["embedded-cli"] ? guiBin : values.cli ? path.resolve(values.cli) : null;
 const cliPrefix = values["embedded-cli"] ? ["--cli"] : [];
-const workspaceUrl = new URL("workspace.html", origin).href;
+let workspaceUrl = origin ? new URL("workspace.html", origin).href : null;
 const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
-const evidence = { origin: origin.origin, binaries: { ...(cliBin ? { cli: digest(cliBin) } : {}), gui: digest(guiBin) }, steps: [] };
+const evidence = { origin: origin?.origin ?? null, assetMode: embeddedAssets ? "embedded-custom-protocol" : "vite-dev",
+  binaries: { ...(cliBin ? { cli: digest(cliBin) } : {}), gui: digest(guiBin) }, steps: [] };
 if (values["project-resources-only"] || values["file-research-only"]) {
   const files = values["project-resources-only"] ? ["src/workspace/ProjectWorkspaceExtras.tsx", "src/workspace/ProjectResourceRows.tsx",
     "src/workspace/ProjectResourceSource.tsx", "src/workspace/projectResourceSource.css",
@@ -138,8 +153,12 @@ if (values["daily-writing-only"]) {
 if (values["revision-flow-only"]) {
   const sources = ["src/workbench/ProjectWorkspacePanel.tsx", "src/workbench/NovelManuscriptPanel.tsx",
     "src/workbench/useWorkspaceCreativeNavigation.ts",
-    ...["RevisionPanel.tsx", "useRevisionActions.ts", "useRevisionData.ts", "manuscriptIpc.ts", "ManuscriptChapterNavigation.tsx"].map((file) => "src/workbench/creative/novel/" + file),
-    "scripts/acceptance/novel-revision-flow.mjs"];
+    ...["RevisionPanel.tsx", "useRevisionActions.ts", "useRevisionData.ts", "manuscriptIpc.ts", "ManuscriptChapterNavigation.tsx",
+      "RevisionImpactPanel.tsx", "MaterialEvidencePanel.tsx", "MaterialReviewAction.tsx", "MaterialReviewHistory.tsx",
+      "materialEvidenceIpc.ts", "materialReviewIpc.ts", "revisionOverview.css", "materialEvidencePanel.css"].map((file) => "src/workbench/creative/novel/" + file),
+    "src-tauri/src/commands/novel_revisions.rs", "src-tauri/src/commands/novel_revisions/revision_impact.rs",
+    "src-tauri/src/commands/novel_revisions/material_evidence.rs",
+    "scripts/acceptance/novel-revision-flow.mjs", "scripts/acceptance/novel-material-impact-flow.mjs", "scripts/acceptance-novel-cli.mjs"];
   evidence.sources = Object.fromEntries(sources.map((file) => [file, digest(file)]));
 }
 if (values["review-flow-only"] || values["review-workflow-only"]) {
@@ -304,8 +323,10 @@ async function identify(page) {
 }
 
 async function launchDev() {
-  const verified = await fetch(workspaceUrl, { signal: AbortSignal.timeout(5000) });
-  assert(verified.ok, `工作台 Dev 页面 HTTP ${verified.status}`);
+  if (!embeddedAssets) {
+    const verified = await fetch(workspaceUrl, { signal: AbortSignal.timeout(5000) });
+    assert(verified.ok, `工作台 Dev 页面 HTTP ${verified.status}`);
+  }
   const port = await freePort();
   const log = ++launchCount === 1 ? "gui.log" : `gui-restart-${launchCount - 1}.log`;
   const output = createWriteStream(path.join(runDir, log));
@@ -337,7 +358,7 @@ async function launchDev() {
     }
   }
   const pages = () => browser.contexts().flatMap((context) => context.pages())
-    .filter((page) => page.url().startsWith(`${origin.origin}/`));
+    .filter((page) => embeddedAssets ? isEmbeddedAppUrl(page.url()) : page.url().startsWith(`${origin.origin}/`));
   const main = await attachMainWindow({ port, deadlineMs: 60000, log: (entry) => pageLog.push(entry),
     probe: (target) => {
       const candidate = pages().find((page) => page.url() === target.url);
@@ -345,6 +366,14 @@ async function launchDev() {
     },
   });
   assert(main.ok, main.reason);
+  if (embeddedAssets) {
+    assert(isEmbeddedAppUrl(main.target.url), "嵌入资源必须由实际 Tauri 协议提供");
+    const actual = new URL(main.target.url);
+    const actualOrigin = actual.protocol + "//" + actual.host;
+    assert(evidence.origin === null || evidence.origin === actualOrigin, "重启后原生资源协议不能变化");
+    evidence.origin = actualOrigin;
+    workspaceUrl = new URL("/workspace.html", actual).href;
+  }
   return { mainPage: pages().find((page) => page.url() === main.target.url), pages };
 }
 

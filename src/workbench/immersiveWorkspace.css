@@ -68,6 +68,20 @@
   padding: var(--space-4) var(--space-5);
 }
 
+/* 小说项目「推进」组（写作事项 / 任务关联）按统一原型（round37/round38）：
+   页头已在 Panel 中隐藏，内容区直接从页卡开始，主列四边内边距跟原型一致
+   （≥1400 视口 12px，更窄 10px），页卡可用高度 = 主列高度 − 上下内边距。
+   其他 kind / 模块仍走上面的 16/20px。 */
+.wb-project.wb-project-immersive.wb-project-novel-progress > .wb-project-main {
+  padding: var(--space-3);
+}
+
+@media (max-width: 1399px) {
+  .wb-project.wb-project-immersive.wb-project-novel-progress > .wb-project-main {
+    padding: var(--space-2-5);
+  }
+}
+
 /* 主列才是页内容器查询的测量对象：项目面板宽度包含侧栏，若用它做断点，
    1280 窗口的「内容区」会被判成 930px 而不是真实的 694px。
    这里声明后，`@container ui-page` 在模块内部量到的是内容列宽度。

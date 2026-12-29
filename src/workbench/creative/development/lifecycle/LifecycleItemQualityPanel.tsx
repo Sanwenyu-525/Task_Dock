@@ -21,10 +21,10 @@ const draftRows = (previous?: LifecycleItemCriterionResult[]): DraftRow[] =>
   previous?.length
     ? previous.map((row) => ({ criterion: row.criterion, verdict: "", note: "" }))
     : [{ criterion: "", verdict: "", note: "" }];
-const clearDecisions = (rows: DraftRow[]): DraftRow[] => rows.map((row) => ({ criterion: row.criterion, verdict: "", note: "" }));
+const clearDecisions = (rows: DraftRow[]): DraftRow[] => rows.map((row) => ({ ...row, verdict: "" }));
 
-function ItemAcceptanceForm({ quality, base, onAdoptLatest, workspaceProjectId, onClose, onChanged }: {
-  quality: LifecycleItemQuality; base: LifecycleItemQuality;
+function ItemAcceptanceForm({ quality, base, readOnly, onAdoptLatest, workspaceProjectId, onClose, onChanged }: {
+  quality: LifecycleItemQuality; base: LifecycleItemQuality; readOnly: boolean;
   onAdoptLatest: (latest: LifecycleItemQuality) => void;
   workspaceProjectId: string; onClose: () => void; onChanged: () => void;
 }) {
@@ -33,10 +33,18 @@ function ItemAcceptanceForm({ quality, base, onAdoptLatest, workspaceProjectId, 
   const [snapshot, setSnapshot] = useState(base.codeSnapshot ?? "");
   const [notice, setNotice] = useState("");
   const mutation = useLifecycleMutation();
+  // 显式读取不是一次写操作。同范围超时重试必须保留原写入幂等键。
+  const recheck = useLifecycleMutation();
+  const [checkedError, setCheckedError] = useState<typeof mutation.error>(null);
+  const writeError = mutation.error === checkedError ? null : mutation.error;
+  const busy = mutation.busy || recheck.busy;
+  const readError = recheck.error;
+  const needsRecheck = writeError?.code === "CONFLICT" || writeError?.code === "PERMISSION_DENIED" || Boolean(readError);
   const stale = quality.revision !== base.revision || quality.scopeVersion !== base.scopeVersion;
+  const locked = readOnly || base.readOnly || quality.readOnly;
   const trimmed = rows.map((row) => ({ ...row, criterion: row.criterion.trim(), note: row.note.trim() }));
   const uniqueCriteria = new Set(trimmed.map((row) => row.criterion).filter(Boolean)).size === trimmed.filter((row) => row.criterion).length;
-  const valid = Boolean(snapshot.trim()) && !base.readOnly && !stale && trimmed.length > 0 && trimmed.length <= 100
+  const valid = Boolean(snapshot.trim()) && !locked && !stale && !needsRecheck && trimmed.length > 0 && trimmed.length <= 100
     && trimmed.every((row) => row.criterion && row.criterion.length <= 500 && row.verdict
       && (row.verdict === "pass" || row.note.length > 0)) && uniqueCriteria;
   useLayoutEffect(() => { form.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus({ preventScroll: true }); }, []);
@@ -44,14 +52,17 @@ function ItemAcceptanceForm({ quality, base, onAdoptLatest, workspaceProjectId, 
     setRows((current) => current.map((row, position) => position === index ? { ...row, ...patch } : row));
   }
   function readLatest() {
-    void mutation.run("refresh-item-quality", () => queryLifecycleItemQuality(workspaceProjectId, base.itemId), (latest) => {
+    if (busy) return;
+    setNotice("");
+    void recheck.run("refresh-item-quality", () => queryLifecycleItemQuality(workspaceProjectId, base.itemId), (latest) => {
       if (latest.itemId !== base.itemId) throw new Error("质量记录与当前事项不一致");
       if (latest.revision !== base.revision || latest.scopeVersion !== base.scopeVersion) {
         setRows((current) => clearDecisions(current));
         setNotice("事项范围已变化。已保留验收条目与说明，请重新核对结论。");
-      } else {
+      } else if (!readOnly && !latest.readOnly) {
         setNotice("事项范围没有变化，可以继续登记。");
       }
+      setCheckedError(mutation.error);
       onAdoptLatest(latest);
     });
   }
@@ -60,11 +71,11 @@ function ItemAcceptanceForm({ quality, base, onAdoptLatest, workspaceProjectId, 
   return <section ref={form} className="lq-form lifecycle-delivery-form" aria-label="事项人工验收登记">
     <header className="lq-section-head"><h4><ListChecks size={15} aria-hidden="true" />登记人工验收</h4>
       <p className="lq-section-note">事项修订 {formatLocalizedDateTime(base.revision)} · 验收条目由本次登记人列出并逐条给出结论；通过可不填说明，其他结论必须填写理由。</p></header>
-    <label className="lq-field lq-field-wide">适用代码或构建快照<input className="input" value={snapshot} disabled={mutation.busy}
+    <label className="lq-field lq-field-wide">适用代码或构建快照<input className="input" value={snapshot} disabled={busy}
       placeholder="明确填写提交号或构建快照" onChange={(event) => setSnapshot(event.target.value)} /></label>
     {notice && <p className="lq-banner" role="status">{notice}</p>}
     <ol className="lq-criterion-list">{rows.map((row, index) => <li key={index}>
-      <fieldset className="lq-criterion" disabled={mutation.busy}>
+      <fieldset className="lq-criterion" disabled={busy}>
         <legend><span aria-hidden="true">{index + 1}. </span>验收条目</legend>
         <label className="lq-field lq-field-wide">验收条目<input className="input" aria-label={`第 ${index + 1} 项验收条目`} value={row.criterion}
           placeholder="写明可核对的验收要求" onChange={(event) => update(index, { criterion: event.target.value })} /></label>
@@ -78,32 +89,41 @@ function ItemAcceptanceForm({ quality, base, onAdoptLatest, workspaceProjectId, 
         {rows.length > 1 && <button className="btn ghost small" type="button" aria-label={`移除第 ${index + 1} 项验收条目`}
           onClick={() => setRows((current) => current.filter((_, position) => position !== index))}><Trash2 size={13} aria-hidden="true" />移除条目</button>}
       </fieldset></li>)}</ol>
-    <button className="btn small" type="button" disabled={mutation.busy || rows.length >= 100}
+    <button className="btn small" type="button" disabled={busy || rows.length >= 100}
       onClick={() => setRows((current) => [...current, { criterion: "", verdict: "", note: "" }])}><Plus size={13} aria-hidden="true" />添加验收条目</button>
-    {mutation.error && <p className="lq-banner is-error" role="alert"><span>{errorMessage(mutation.error)}，当前输入已保留。</span></p>}
+    {(readError || writeError) && <p className="lq-banner is-error" role="alert"><span>{errorMessage(readError || writeError)}，当前输入已保留。</span></p>}
     {stale && <p className="lq-banner is-warning" role="status"><span>事项内容或修订已变化。草稿仍保留，请读取最新范围后再次核对。</span></p>}
-    {(mutation.error || stale) && <button className="btn" type="button" disabled={mutation.busy} onClick={readLatest}>读取最新范围后重新核对</button>}
-    {base.readOnly && <p className="lq-banner is-warning" role="status"><span>当前事项只读，不能登记人工验收。</span></p>}
-    <div className="lq-form-actions"><button className="btn primary" type="button" disabled={!valid || mutation.busy}
-      onClick={() => { if (!valid || mutation.busy) return;
+    {(writeError || readError || stale || recheck.busy) && <button className="btn" type="button" disabled={busy} onClick={readLatest}>
+      {recheck.busy ? "正在读取最新范围…" : "读取最新范围后重新核对"}</button>}
+    {locked && <p className="lq-banner is-warning" role="status"><span>当前事项只读，不能登记人工验收。</span></p>}
+    <div className="lq-form-actions"><button className="btn primary" type="button" disabled={!valid || busy}
+      onClick={() => { if (!valid || busy) return;
         void mutation.run(payload, (operationId) => acceptLifecycleItem(workspaceProjectId, base.itemId, { ...payload, operationId }), onChanged); }}>
       {mutation.busy ? "正在登记…" : "确认登记人工验收"}</button>
-      <button className="btn" type="button" disabled={mutation.busy} onClick={onClose}>取消登记</button></div>
+      <button className="btn" type="button" disabled={busy} onClick={onClose}>取消登记</button></div>
   </section>;
 }
 
-export default function LifecycleItemQualityPanel({ workspaceProjectId, itemId, readOnly, onClose, onChanged }: {
+export default function LifecycleItemQualityPanel({ workspaceProjectId, itemId, readOnly, onClose, onChanged, onNavigationLockChange }: {
   workspaceProjectId: string; itemId: string; readOnly: boolean; onClose: () => void; onChanged: () => void;
+  onNavigationLockChange?: (locked: boolean) => void;
 }) {
   const [refresh, setRefresh] = useState(0);
   const [editing, setEditing] = useState(false);
+  useLayoutEffect(() => {
+    onNavigationLockChange?.(editing);
+  }, [editing, onNavigationLockChange]);
   const [base, setBase] = useState<LifecycleItemQuality | null>(null);
-  const resource = useLifecycleResource(JSON.stringify([workspaceProjectId, itemId]), async () => {
+  const scope = JSON.stringify([workspaceProjectId, itemId]);
+  const [adopted, setAdopted] = useState<{ scope: string; previous: LifecycleItemQuality | null; latest: LifecycleItemQuality } | null>(null);
+  const resource = useLifecycleResource(scope, async () => {
     const result = await queryLifecycleItemQuality(workspaceProjectId, itemId);
     if (result.itemId !== itemId) throw new Error("质量记录与当前事项不一致");
     return result;
   }, true, refresh);
-  const data = resource.data;
+  // 一次显式重核同时更新详情与表单基线。后续实际资源读取若有更新则优先使用它，
+  // 不能用显式重核结果覆盖后来确认的不同快照。
+  const data = adopted?.scope === scope && adopted.previous === resource.data ? adopted.latest : resource.data;
   const lastReview = data?.history[0];
   const reviewState: ReviewState = lastReview?.current ? "current" : lastReview ? "stale" : "unrecorded";
   const state = QUALITY_STATES[reviewState];
@@ -158,8 +178,8 @@ export default function LifecycleItemQualityPanel({ workspaceProjectId, itemId, 
           : "当前事项只读，不能登记新的验收结论。"}</p>
           {writable && !editing && <button className="btn primary small" type="button" onClick={() => { setBase(data); setEditing(true); }}>登记人工验收</button>}</div>
       </section>
-      {editing && base && <ItemAcceptanceForm quality={data} base={base} workspaceProjectId={workspaceProjectId}
-        onAdoptLatest={(latest) => { setBase(latest); onChanged(); }}
+      {editing && base && <ItemAcceptanceForm quality={data} base={base} readOnly={readOnly} workspaceProjectId={workspaceProjectId}
+        onAdoptLatest={(latest) => { setAdopted({ scope, previous: resource.data, latest }); setBase(latest); onChanged(); }}
         onClose={() => setEditing(false)} onChanged={() => { setEditing(false); setRefresh((value) => value + 1); onChanged(); }} />}
       <section className="lq-section" aria-label="事项人工验收历史">
         <header className="lq-section-head"><h4><HistoryIcon size={15} aria-hidden="true" />人工验收历史</h4>

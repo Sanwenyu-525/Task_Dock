@@ -21,7 +21,7 @@ export function compareExports(base: NovelExportDetail, current: NovelExportDeta
     else if (before.contentSha256 !== after.contentSha256) {
       labels.push("正文改动");
       modified++;
-    } else if (before.revisionId !== after.revisionId) labels.push("版本变化，正文一致");
+    } else if (before.revisionId !== after.revisionId || before.revisionNo !== after.revisionNo) labels.push("版本变化，正文一致");
     if (before.chapterTitle !== after.chapterTitle) labels.push("章名变化");
     if (before.volumeId !== after.volumeId) labels.push("所属卷变化");
     else if (before.volumeTitle !== after.volumeTitle) labels.push("卷名变化");

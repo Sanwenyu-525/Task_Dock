@@ -26,7 +26,6 @@ import {
   listTasks,
   workspaceInstanceGet,
   workspaceInstanceSave,
-  workspaceItemDelete,
   workspaceItemList,
   workspaceItemSave,
   workspaceTaskLinkAdd,
@@ -127,6 +126,8 @@ export function useWorkspaceProjectContext(
   stateRef.current = state;
   /** 模块保存串行链：同一项目的连续切换按点击顺序落库，最后一次点击生效。 */
   const moduleSaveChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  /** 实例本地写入代次：加载中的旧读取结果不得覆盖用户在加载期间保存的新布局。 */
+  const instanceEpochRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -145,6 +146,7 @@ export function useWorkspaceProjectContext(
         | { status: "pending" }
         | { status: "ready"; value: T }
         | { status: "error"; message: string };
+      const instanceEpochAtStart = instanceEpochRef.current;
       const outcomes: {
         instance: Outcome<{ instance: WorkspaceInstance }>;
         items: Outcome<{ items: WorkspaceItem[] }>;
@@ -184,8 +186,12 @@ export function useWorkspaceProjectContext(
         const linksOutcome = outcomes.links;
         setState((s) => {
           const sameProject = s.projectId === pid;
+          // 加载期间用户已保存过更新的模块布局：迟到的加载结果不能把实例回滚到旧布局。
+          const hasNewerInstance =
+            sameProject && instanceEpochRef.current !== instanceEpochAtStart && s.instance !== null;
+          const instanceReady = instanceOutcome.status === "ready" || hasNewerInstance;
           const instance =
-            instanceOutcome.status === "ready"
+            instanceOutcome.status === "ready" && !hasNewerInstance
               ? instanceOutcome.value.instance
               : sameProject
                 ? s.instance
@@ -196,23 +202,31 @@ export function useWorkspaceProjectContext(
             error,
             errorCode: null,
             errorScope: error ? "load" : null,
-            navStatus:
-              instanceOutcome.status === "ready"
-                ? "ready"
-                : instanceOutcome.status === "error"
-                  ? "error"
-                  : "loading",
-            navError:
-              instanceOutcome.status === "error" ? instanceOutcome.message : null,
+            navStatus: instanceReady
+              ? "ready"
+              : instanceOutcome.status === "error"
+                ? "error"
+                : "loading",
+            navError: instanceReady
+              ? null
+              : instanceOutcome.status === "error"
+                ? instanceOutcome.message
+                : null,
             errorSource,
-            instanceStatus:
-              instanceOutcome.status === "pending" ? "loading" : instanceOutcome.status,
+            instanceStatus: instanceOutcome.status === "pending"
+              ? "loading"
+              : instanceReady
+                ? "ready"
+                : instanceOutcome.status,
             itemsStatus:
               itemsOutcome.status === "pending" ? "loading" : itemsOutcome.status,
             linksStatus:
               linksOutcome.status === "pending" ? "loading" : linksOutcome.status,
-            instanceError:
-              instanceOutcome.status === "error" ? instanceOutcome.message : null,
+            instanceError: instanceReady
+              ? null
+              : instanceOutcome.status === "error"
+                ? instanceOutcome.message
+                : null,
             itemsError: itemsOutcome.status === "error" ? itemsOutcome.message : null,
             linksError: linksOutcome.status === "error" ? linksOutcome.message : null,
             instance,
@@ -562,6 +576,7 @@ export function useWorkspaceProjectContext(
             if (!isCurrent(gen, pid)) return;
             if (!saved || !saved.instance) throw new Error("项目实例保存失败：返回为空");
             // 串行链里的下一次 saveModule 会立刻读 stateRef：同步更新，不等渲染。
+            instanceEpochRef.current += 1;
             stateRef.current = { ...stateRef.current, instance: saved.instance };
             setState((s) => (s.projectId === pid ? { ...s, instance: saved.instance } : s));
           },
@@ -605,6 +620,7 @@ export function useWorkspaceProjectContext(
             if (!isCurrent(gen, pid)) return;
             if (!saved || !saved.instance) throw new Error("项目布局保存失败：返回为空");
             // 与 saveModule 共用串行链：同步写入 ref，下一次保存立即读到新布局。
+            instanceEpochRef.current += 1;
             stateRef.current = { ...stateRef.current, instance: saved.instance };
             setState((s) => (s.projectId === pid ? { ...s, instance: saved.instance } : s));
           },
@@ -743,13 +759,11 @@ export function useWorkspaceProjectContext(
   );
 
   const removeItem = useCallback(
-    async (item: WorkspaceItem, preview?: WorkspaceItemDeletePreview): Promise<WorkspaceActionResult> => {
+    async (item: WorkspaceItem, preview: WorkspaceItemDeletePreview): Promise<WorkspaceActionResult> => {
       const { pid, gen } = snapshot();
       if (!pid || item.projectId !== pid) return "stale";
-      if (preview && (preview.projectId !== pid || preview.target.id !== item.id)) return "stale";
-      return runWrite("删除事项", pid, gen, () => preview
-        ? confirmWorkspaceItemDeletion(preview)
-        : workspaceItemDelete(item.id), { items: true });
+      if (!preview || preview.projectId !== pid || preview.target.id !== item.id) return "stale";
+      return runWrite("删除事项", pid, gen, () => confirmWorkspaceItemDeletion(preview), { items: true });
     },
     [runWrite, snapshot],
   );

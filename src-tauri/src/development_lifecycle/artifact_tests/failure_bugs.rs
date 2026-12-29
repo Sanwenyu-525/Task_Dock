@@ -48,8 +48,7 @@ impl FailureRef {
             .filter(|a| a.name == self.assertion_name);
         if run.operation_id != self.run_id
             || s.target.workspace_project_id != *root
-            || run.target_binding != "operator_declared"
-            || run.provenance != "operator_imported_report"
+            || !run.valid_source()
             || s.report.verdict != "fail"
             || s.report.failed == 0
             || !matches.next().is_some_and(|a| a.status == "failed")

@@ -38,6 +38,8 @@ export function BottomSheet({
   keyboardAware = false,
   maxHeightRatio = 0.86,
   accessibilityLabel,
+  /** 小说暖纸弹层：浅色模式使用原型纸色 #f8f1e3，深色仍走主题。 */
+  paper = false,
 }: {
   visible: boolean;
   onRequestClose: () => void;
@@ -47,6 +49,7 @@ export function BottomSheet({
   /** 内容最高占屏比例，避免长列表把标题顶出屏幕 */
   maxHeightRatio?: number;
   accessibilityLabel: string;
+  paper?: boolean;
 }) {
   const { tokens, scheme } = useTheme();
   const reduceMotion = useReduceMotion();
@@ -155,8 +158,8 @@ export function BottomSheet({
       style={[
         styles.panel,
         {
-          backgroundColor: tokens.sheet,
-          borderColor: tokens.cardBorder,
+          backgroundColor: paper && scheme === "light" ? "#f8f1e3" : tokens.sheet,
+          borderColor: paper && scheme === "light" ? "#e4d6bc" : tokens.cardBorder,
           paddingBottom: insets.bottom + space.md,
           maxHeight: `${Math.round(maxHeightRatio * 100)}%`,
           transform: [{ translateY }],

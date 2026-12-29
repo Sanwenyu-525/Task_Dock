@@ -18,7 +18,7 @@ export function useManuscriptChapterEntry(projectId: string, entry: Entry) {
   const applied = useRef(false);
   const initialFocusRef = useRef(Boolean(entry.initialChapterId));
   const selectFromDirectory = useCallback((chapters: NovelChapterSummary[], selected: string | null,
-    setSelected: Dispatch<SetStateAction<string | null>>) => {
+    setSelected: Dispatch<SetStateAction<string | null>>, preserveCurrent?: (chapterId: string) => boolean) => {
     const { initialChapterId, issueReturn, onNotice, onInitialChapterApplied } = latest.current;
     const requested = applied.current ? null : initialChapterId;
     if (requested) {
@@ -58,7 +58,7 @@ export function useManuscriptChapterEntry(projectId: string, entry: Entry) {
     const rememberedId = readManuscriptResume(projectId)?.chapterId;
     const remembered = chapters.find(row => row.projectId === projectId && row.id === rememberedId);
     if (!selected && remembered) initialFocusRef.current = true;
-    setSelected(current => current && chapters.some(chapter => chapter.id === current)
+    setSelected(current => current && (chapters.some(chapter => chapter.id === current) || preserveCurrent?.(current))
       ? current : remembered?.id ?? chapters[0]?.id ?? null);
   }, [projectId]);
   return { initialFocusRef, selectFromDirectory };

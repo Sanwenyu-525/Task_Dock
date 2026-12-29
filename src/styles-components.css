@@ -317,8 +317,13 @@
      32px 高、13px 字号、白底 1px 中性边框；聚焦只加品牌色边框 + 3px 柔光环，
      不做整框发光。禁用态使用明确的中性底色，不压透明度。
      `.input-embedded` 必须排除：内嵌输入由容器负责表面，若这里再画一遍，
-     就会出现「搜索框里套着一个小输入框」的第二层边框/白底（已回归多次）。 */
-  input:not(.input-embedded):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+     就会出现「搜索框里套着一个小输入框」的第二层边框/白底（已回归多次）。
+     `.ui-number-input` 也必须排除：NumberInput 自带表面（.ui-number 负责边框/底色）
+     与更紧凑的 12px 数字密度，本层晚于 @layer ui 生效，不排除会把 default / pill
+     的输入框撑到 32px、左右内距 6→10px、字号 12→13px（island 已另外用 !important 保住）。
+     悬停 / 聚焦 / 禁用规则保留：其 border-color / box-shadow 已被 .ui-number-input 的
+     `border: none !important` / `box-shadow: none !important` 压住，禁用态字色与光标仍需生效。 */
+  input:not(.input-embedded):not(.ui-number-input):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
   select,
   textarea {
     min-height: var(--control-height);
@@ -366,35 +371,47 @@
     box-shadow: none;
   }
 
-  /* 选择器 / 组合框：与输入框同高同字号；包装容器负责焦点环 */
-  .ui-select-trigger,
-  .ui-combobox,
-  .ui-search {
-    min-height: var(--control-height);
-    padding: 0 var(--space-2-5);
+  /* 选择器 / 组合框 / 搜索框：与输入框同高同字号；包装容器负责焦点环。
+     classic 规则不得命中外观变体（Select appearance-island / chips、Combobox
+     appearance-command、SearchField 的 capsule / outline / pill）：变体在 @layer ui
+     里有自己的高度、圆角、底色与焦点环，本层晚于 ui 层生效，未排除时会把变体整组
+     压回 classic。SearchField compact 只压缩高度与内边距（见下方几何规则），
+     表面 / 字号 / 焦点环仍沿用这里的统一值。 */
+  .ui-select-trigger:not(.appearance-island):not(.appearance-chips),
+  .ui-combobox:not(.appearance-command),
+  .ui-search:not(.ui-search--capsule):not(.ui-search--outline):not(.ui-search--pill) {
     font-size: var(--font-size-secondary);
     border-radius: var(--radius-control);
     background: var(--field-bg);
     box-shadow: var(--control-shadow);
   }
 
-  .ui-select-trigger.size-sm,
-  .ui-combobox.size-sm,
-  .ui-search.size-sm {
+  /* 触发器与搜索框的几何尺寸：SearchField compact 在 ui 层自带 26px 高度与更紧的
+     内边距，这里必须一并排除，否则本层晚声明的 32px / 0 10px 会把 compact 压回默认档。 */
+  .ui-select-trigger:not(.appearance-island):not(.appearance-chips),
+  .ui-combobox:not(.appearance-command),
+  .ui-search:not(.ui-search--compact):not(.ui-search--capsule):not(.ui-search--outline):not(.ui-search--pill) {
+    min-height: var(--control-height);
+    padding: 0 var(--space-2-5);
+  }
+
+  .ui-select-trigger.size-sm:not(.appearance-island):not(.appearance-chips),
+  .ui-combobox.size-sm:not(.appearance-command),
+  .ui-search.size-sm:not(.ui-search--compact):not(.ui-search--capsule):not(.ui-search--outline):not(.ui-search--pill) {
     min-height: var(--btn-height-sm);
     font-size: var(--font-size-caption);
   }
 
-  .ui-select-trigger:hover:not(:disabled),
-  .ui-combobox:hover {
+  .ui-select-trigger:not(.appearance-island):not(.appearance-chips):hover:not(:disabled),
+  .ui-combobox:not(.appearance-command):hover {
     box-shadow: var(--control-shadow-hover);
   }
 
-  .ui-select-trigger.is-open,
-  .ui-select-trigger:focus-visible,
-  .ui-combobox.is-open,
-  .ui-combobox:focus-within,
-  .ui-search:focus-within {
+  .ui-select-trigger:not(.appearance-island):not(.appearance-chips).is-open,
+  .ui-select-trigger:not(.appearance-island):not(.appearance-chips):focus-visible,
+  .ui-combobox:not(.appearance-command).is-open,
+  .ui-combobox:not(.appearance-command):focus-within,
+  .ui-search:not(.ui-search--capsule):not(.ui-search--outline):not(.ui-search--pill):focus-within {
     outline: none;
     box-shadow: 0 0 0 1px var(--color-brand), 0 0 0 3px rgba(79, 70, 229, 0.14);
   }
@@ -465,27 +482,36 @@
     line-height: 1.2;
   }
 
-  /* ── 浮层：统一 10px 圆角；菜单/弹窗的边框与阴影由 Token 控制 ── */
-  .ui-popover,
-  .ui-menu-popover,
-  .ui-select-popover,
-  .ui-combobox-popover,
+  /* ── 浮层：classic 统一 10px 圆角；菜单/弹窗的边框与阴影由 Token 控制。
+     外观变体（Popover --island / --glass、DropdownMenu appearance-island / grid、
+     Select appearance-island / chips、Combobox appearance-command）的圆角由
+     @layer ui 自己声明，这里同样不能命中，否则变体大圆角会被压回 10px。 ── */
+  .ui-popover:not(.ui-popover--island):not(.ui-popover--glass),
+  .ui-menu-popover:not(.appearance-island):not(.appearance-grid),
+  .ui-select-popover:not(.appearance-island):not(.appearance-chips),
+  .ui-combobox-popover:not(.appearance-command),
   .ui-dtp-popover,
   .ui-pointer-menu {
     border-radius: var(--menu-radius);
   }
 
-  .ui-option {
+  /* classic 弹层内的选项统一圆角/字号与选中底色；变体弹层（Select island / chips、
+     Combobox command）的选项外观由 @layer ui 的变体规则接管（圆角、字号、强调底色）。 */
+  .ui-select-popover:not(.appearance-island):not(.appearance-chips) .ui-option,
+  .ui-combobox-popover:not(.appearance-command) .ui-option {
     border-radius: var(--radius-xs);
     font-size: var(--font-size-secondary);
   }
 
-  .ui-option.is-active,
-  .ui-option:active:not(.is-disabled) {
+  .ui-select-popover:not(.appearance-island):not(.appearance-chips) .ui-option.is-active,
+  .ui-select-popover:not(.appearance-island):not(.appearance-chips) .ui-option:active:not(.is-disabled),
+  .ui-combobox-popover:not(.appearance-command) .ui-option.is-active,
+  .ui-combobox-popover:not(.appearance-command) .ui-option:active:not(.is-disabled) {
     background: var(--menu-hover);
   }
 
-  .ui-option.is-selected {
+  .ui-select-popover:not(.appearance-island):not(.appearance-chips) .ui-option.is-selected,
+  .ui-combobox-popover:not(.appearance-command) .ui-option.is-selected {
     background: var(--menu-active-face);
     color: var(--menu-active-text);
   }

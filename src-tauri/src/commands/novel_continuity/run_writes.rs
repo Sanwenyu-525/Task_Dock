@@ -63,11 +63,10 @@ pub fn continuity_run_in_conn(
     let mut scoped: Vec<Candidate> = candidates
         .into_iter()
         .filter(|candidate| {
-            scope_matches(
-                &scope_kind,
-                scope_id.as_deref(),
-                candidate.scope_chapter_id.as_deref(),
-                candidate.scope_scene_id.as_deref(),
+            rule_scope_matches(
+                &data, &scope_kind, scope_id.as_deref(), &candidate.rule_id, &candidate.target_id,
+                candidate.scope_chapter_id.as_deref(), candidate.scope_scene_id.as_deref(),
+                candidate.evidence.iter().filter(|e| e.ref_type=="timeline_event").map(|e| e.ref_id.as_str()),
             )
         })
         .collect();
@@ -108,8 +107,18 @@ pub fn continuity_run_in_conn(
 
     let mut stale_count = 0i64;
     let mut versioned = matched.clone();
+    let mut event_refs: HashMap<String,Vec<String>> = HashMap::new();
+    {
+        let mut stmt=conn.prepare("SELECT finding_id,ref_id FROM novel_continuity_finding_evidence
+            WHERE project_id=?1 AND ref_type='timeline_event'")?;
+        let rows=stmt.query_map([project_id], |row| Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?)))?;
+        for row in rows {
+            let (finding_id,event_id)=row?;
+            event_refs.entry(finding_id).or_default().push(event_id);
+        }
+    }
     let mut stmt = conn.prepare(
-        "SELECT id, status, fingerprint, rule_id, scope_chapter_id, scope_scene_id
+        "SELECT id, status, fingerprint, rule_id, scope_chapter_id, scope_scene_id,target_id
          FROM novel_continuity_findings WHERE project_id = ?1",
     )?;
     let rows = stmt.query_map(params![project_id], |row| {
@@ -120,20 +129,20 @@ pub fn continuity_run_in_conn(
             row.get::<_, String>(3)?,
             row.get::<_, Option<String>>(4)?,
             row.get::<_, Option<String>>(5)?,
+            row.get::<_, String>(6)?,
         ))
     })?;
     let selected_rule_ids: HashSet<&str> = selected.iter().map(|rule| rule.id).collect();
     let mut stale_targets = Vec::new();
     for row in rows {
-        let (id, status, fp, rule_id, chapter_id, scene_id) = row?;
+        let (id, status, fp, rule_id, chapter_id, scene_id,target_id) = row?;
         if matched.contains(&fp)
             || !selected_rule_ids.contains(rule_id.as_str())
             || !matches!(status.as_str(), "new" | "accepted")
-            || !scope_matches(
-                &scope_kind,
-                scope_id.as_deref(),
-                chapter_id.as_deref(),
-                scene_id.as_deref(),
+            || !rule_scope_matches(
+                &data, &scope_kind, scope_id.as_deref(), &rule_id, &target_id,
+                chapter_id.as_deref(), scene_id.as_deref(),
+                event_refs.get(&id).into_iter().flatten().map(String::as_str),
             )
         {
             continue;

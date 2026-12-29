@@ -18,7 +18,10 @@ import { BackButton } from "../components/BackButton";
 import { BottomSheet } from "../components/BottomSheet";
 import { ConfirmSheet } from "../components/ConfirmSheet";
 import { NovelSettingSheet } from "../components/NovelSettingSheet";
-import { NovelDraftHistorySheet } from "../components/NovelDraftHistorySheet";
+import { NovelDraftReceiptHistory } from "../components/NovelDraftReceiptHistory";
+import { useEditorDraftReceipt } from "../lib/useEditorDraftReceipt";
+import { draftReceiptLabel, draftReceiptDetail, draftReceiptTone } from "../lib/novelDraftReceiptUi";
+import { NovelDraftHistorySheet, draftHistoryProtectionMessage, type NovelDraftHistoryRestoreIntent } from "../components/NovelDraftHistorySheet";
 import { VoiceDraftingSheet } from "../components/VoiceDraftingSheet";
 import { ReadAloudBar, ReadAloudEntryGlyph } from "../components/ReadAloudBar";
 import { AppIcon } from "../components/icons/AppIcon";
@@ -29,27 +32,33 @@ import {
   getNovelDraftHistorySettings,
   markNovelDraftHistorySent,
   recordNovelDraftHistoryVersion,
+  type DraftHistoryOriginProof,
 } from "../db/novelDraftHistory";
 import { shouldAutoSnapshot } from "../lib/novelDraftHistory";
 import {
-  deleteNovelDraftOutboxRecord,
+  createNovelCompanionScope,
   getNovel,
   getNovelChapter,
   getNovelCompanionSnapshot,
   getNovelDraftOutbox,
   getNovelEditDrafts,
+  getNovelReaderSettings,
   getNovelSettingAck,
   listNovelChapters,
-  saveNovelDraftOutboxRecord,
   saveNovelEditDraft,
   setNovelSettingAck,
+  type NovelCompanionScope,
 } from "../db/novels";
 import { parseNovelCompanionSnapshot, type CompanionData } from "../lib/novelCompanion";
-import { describeError } from "../lib/errors";
+import { describeError, isAppError } from "../lib/errors";
+import { DEFAULT_NOVEL_READER_SETTINGS, normalizeNovelReaderSettings, type NovelReaderSettings } from "../lib/novelReaderSettings";
+import { novelEditorBodyHeight, novelReadingSurface, novelReadingTypography } from "../lib/novelReadingSurface";
+import { novelProgressFailureLabel, novelProgressOutcomeLabel } from "../lib/novelProgressFeedback";
 import { isLegacyConnection } from "../lib/sync/connectionState";
 import { notifyLocalChange } from "../lib/sync/localChange";
-import { queueNovelDraftSync, removeNovelDraftSync } from "../db/sync";
-import { loadConnection } from "../db/syncConnection";
+import { loadNovelMirrorDestination, queueNovelDraftSync, removeNovelDraftSync } from "../db/sync";
+import { connectionSignal, loadConnection, type PairedConnection } from "../db/syncConnection";
+import { novelDraftDestination } from "../lib/sync/novelDraftDestination";
 import { useWindowInsets } from "../lib/insets";
 import { useKeyboardHeight } from "../lib/keyboard";
 import {
@@ -57,6 +66,7 @@ import {
   getNovelDraftOutboxRecord,
   type NovelDraftOutboxRecord,
 } from "../lib/novelDraftOutbox";
+import { sameLegacyDraftOutboxRecord } from "../lib/legacyNovelDraftOutboxRaw";
 import {
   countNovelDraftWords,
   DRAFT_CONTENT_MAX,
@@ -67,7 +77,7 @@ import {
 } from "../lib/novelEditDrafts";
 import { formatNovelExportTime } from "../lib/novelExport";
 import { consumePendingHandoffTarget, type PendingHandoffTarget } from "../lib/novelHandoffLaunch";
-import { formatParagraphLabel } from "../lib/novelHandoff";
+import { formatChapterLabel, formatParagraphLabel } from "../lib/novelHandoff";
 import { paragraphIndexAtOffset, splitReadAloudParagraphs } from "../lib/readAloud";
 import { useEditorReadAloud } from "../lib/useReadAloud";
 import {
@@ -77,9 +87,15 @@ import {
   type VoiceInsertMode,
   type VoiceTextSelection,
 } from "../lib/voiceDrafting";
-import { recordNovelDailyWordsDelta, reportNovelProgress } from "../db/novelProgress";
+import {
+  captureNovelProgressPermit,
+  recordNovelDailyWordsDeltaDetailed,
+  reportNovelProgress,
+  type NovelProgressPermit,
+} from "../db/novelProgress";
 import type { Nav } from "../lib/nav";
 import { useTheme } from "../theme/ThemeProvider";
+import { novelCompanionPalette } from "../theme/novelCompanionPalette";
 import { font, radius, space } from "../theme/tokens";
 
 type EditorStatus = "pristine" | "dirty" | "saved" | "failed";
@@ -89,20 +105,34 @@ interface Snapshot {
   content: string;
 }
 
+/** Keep the exact observed prior record, including independent review IDs.
+ * A same-timestamp change is not permission to replace another snapshot. */
+function capturePreviousOutboxRecord(record: NovelDraftOutboxRecord | null): NovelDraftOutboxRecord | null {
+  return record ? { ...record, reviewIssueIds: [...record.reviewIssueIds] } : null;
+}
+
 const STATUS_META: Record<EditorStatus, { text: string; tone: "muted" | "warn" | "ok" | "danger" }> = {
-  pristine: { text: "未修改 · 当前为电脑原稿", tone: "muted" },
-  dirty: { text: "未保存修改 · 仅在本机", tone: "warn" },
-  saved: { text: "已保存到本机 · 尚未同步", tone: "ok" },
-  failed: { text: "保存失败 · 修改还在编辑器里", tone: "danger" },
+  pristine: { text: "未修改", tone: "muted" },
+  dirty: { text: "未保存", tone: "warn" },
+  saved: { text: "已存本机", tone: "ok" },
+  failed: { text: "保存失败", tone: "danger" },
 };
 
 function collapseTitle(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-function formatDraftClock(timestamp: number): string {
-  const full = formatNovelExportTime(timestamp);
-  return full ? full.slice(-5) : "";
+/** A retention proof may only derive from the original editor permit and the
+ * exact saved basis. It is never reacquired from a newly paired computer. */
+function historyOriginProof(
+  permit: NovelProgressPermit | null | undefined,
+  baseContent: string | undefined,
+  baseUpdatedAt: number,
+  draftSavedAt?: number,
+): DraftHistoryOriginProof | undefined {
+  if (!permit || permit.signal.aborted || baseContent === undefined ||
+      !Number.isSafeInteger(baseUpdatedAt) || baseUpdatedAt <= 0) return undefined;
+  return { permit, baseContent, baseUpdatedAt, ...(draftSavedAt ? { draftSavedAt } : {}) };
 }
 
 export function NovelEditorScreen({
@@ -127,7 +157,8 @@ export function NovelEditorScreen({
   reviewEvidence?: string;
   reviewSuggestion?: string;
 }) {
-  const { tokens } = useTheme();
+  const { tokens, scheme } = useTheme();
+  const outboxTokens = novelCompanionPalette(scheme, tokens);
   const insets = useWindowInsets();
   const keyboardHeight = useKeyboardHeight();
   const { showToast } = useToast();
@@ -139,11 +170,26 @@ export function NovelEditorScreen({
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [readerSettings, setReaderSettings] = useState<NovelReaderSettings>(DEFAULT_NOVEL_READER_SETTINGS);
+  const [bodyHeight, setBodyHeight] = useState(240);
+  const editorLayoutOwner = useRef({ projectId, chapterId });
+  editorLayoutOwner.current = { projectId, chapterId };
+  const editorTypography = useMemo(() => novelReadingTypography(readerSettings), [readerSettings]);
+  useEffect(() => {
+    let alive = true;
+    // 排版设置只读；失败时保留默认设置，不阻塞稿件载入或保存。
+    void Promise.resolve().then(() => getNovelReaderSettings()).then((value) => {
+      if (alive) setReaderSettings(normalizeNovelReaderSettings(value));
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  useEffect(() => { setBodyHeight(240); }, [projectId, chapterId]);
   const [status, setStatus] = useState<EditorStatus>("pristine");
   const [titleError, setTitleError] = useState<string | null>(null);
   const [contentError, setContentError] = useState<string | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingWrites, setPendingWrites] = useState(0);
   // 草稿回传电脑端待接收（v2.0）：本机待接收快照、发送确认 / 状态 / 撤回面板
   const [outboxRecord, setOutboxRecord] = useState<NovelDraftOutboxRecord | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
@@ -151,22 +197,66 @@ export function NovelEditorScreen({
   const [statusOpen, setStatusOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+  const withdrawIntentRef = useRef<{
+    projectId: string; chapterId: string; signal: AbortSignal; generation: number;
+    record: NovelDraftOutboxRecord;
+  } | null>(null);
+  const withdrawBusyRef = useRef(false);
   const [paired, setPaired] = useState(false);
+  const [editProgressFeedback, setEditProgressFeedback] = useState<{
+    permit: NovelProgressPermit | null; label: string; warning: boolean;
+  } | null>(null);
+  const editProgressRequest = useRef(0);
+  const editProgressWarningRef = useRef<string | null>(null);
+  const dailyWordsWarningRef = useRef<string | null>(null);
+  const editorLoadSignalRef = useRef<AbortSignal | null>(null);
+  const receiptLoadedOwner = useRef<{ projectId: string; chapterId: string; signal: AbortSignal } | null>(null);
   const pairedRef = useRef(false);
   pairedRef.current = paired;
+  // Open-editor authorization does not move to a new pairing by itself.
+  const editorConnectionRef = useRef<{ signal: AbortSignal; connection: PairedConnection } | null>(null);
+  const autoGrantedRef = useRef(false);
+  const progressPermitRef = useRef<NovelProgressPermit | null>(null);
+  const loadGenerationRef = useRef(0);
+  const freshSourceRef = useRef(false);
+  const editorRouteRef = useRef({ projectId, chapterId });
+  editorRouteRef.current = { projectId, chapterId };
+  const sendRequestRef = useRef<object | null>(null);
+  const confirmRef = useRef<{
+    projectId: string; chapterId: string; generation: number;
+    signal: AbortSignal; connection: PairedConnection; title: string; content: string;
+    savedAt: number; previousSentAt: number | null; previousRecord: NovelDraftOutboxRecord | null;
+    historySource?: DraftHistoryOriginProof;
+  } | null>(null);
+  const [sendTargetLabel, setSendTargetLabel] = useState("");
 
   // 设定速查（E）与审校上下文（G）
-  const [companion, setCompanion] = useState<CompanionData | null>(null);
-  const [settingAck, setSettingAck] = useState<number | null>(null);
+  const [companionRead, setCompanionRead] = useState<{
+    projectId: string;
+    signal: AbortSignal;
+    data: CompanionData;
+    scope: NovelCompanionScope | null;
+    ack: number | null;
+  } | null>(null);
+  const visibleCompanion = companionRead?.projectId === projectId && !companionRead.signal.aborted
+    ? companionRead : null;
+  const companion = visibleCompanion?.data ?? null;
+  const settingAck = visibleCompanion?.ack ?? null;
+  const companionScope = visibleCompanion?.scope ?? null;
+  const companionScopeRef = useRef<NovelCompanionScope | null>(null);
+  companionScopeRef.current = companionScope;
   const [settingOpen, setSettingOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const historyProtectionRef = useRef<number | null>(null);
   const [reviewExpanded, setReviewExpanded] = useState(false);
   const [cursor, setCursor] = useState<{ start: number; end: number } | undefined>(undefined);
 
   // J 口述续写：打开面板时锁定选区；替换撤销仅保留一级。
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [voiceSelection, setVoiceSelection] = useState<VoiceTextSelection>({ start: 0, end: 0 });
-  const [voiceUndo, setVoiceUndo] = useState<{ content: string; selection: VoiceTextSelection } | null>(null);
+  const [voiceUndo, setVoiceUndo] = useState<{ content: string; replacement: string; selection: VoiceTextSelection; generation:number } | null>(null);
+  const voiceIntentRef = useRef<{generation:number;signal:AbortSignal;content:string;selection:VoiceTextSelection}|null>(null);
 
   // I 电脑接力：消费一次性 pending target 后展示可收起的定位条。
   const [handoffTarget, setHandoffTarget] = useState<PendingHandoffTarget | null>(null);
@@ -174,33 +264,32 @@ export function NovelEditorScreen({
   const [locatedParagraph, setLocatedParagraph] = useState<number | null>(null);
 
   const cursorRef = useRef<VoiceTextSelection | undefined>(undefined);
-  const titleRef = useRef(title);
+  // Update synchronously at every input/restoration; timer callbacks must never
+  // save a previous render's content.
+  const liveSnapshotRef = useRef<Snapshot>({ title: "", content: "" });
   const editProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastEditProgressAtRef = useRef(0);
   const editProgressInitializedRef = useRef(false);
   const voiceAutosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const readAloud = useEditorReadAloud(content);
-  const locatedParagraphText = useMemo(() => {
-    if (locatedParagraph === null) return "";
-    return splitReadAloudParagraphs(content)[locatedParagraph]?.text ?? "";
-  }, [content, locatedParagraph]);
-  titleRef.current = title;
 
   // 已落盘的草稿快照（进入时已有的草稿或最近一次保存）；null 表示当前对照的是电脑原稿。
   const savedRef = useRef<Snapshot | null>(null);
   const savedAtRef = useRef(0);
   const outboxRecordRef = useRef<NovelDraftOutboxRecord | null>(null);
-  outboxRecordRef.current = outboxRecord;
-  // 进入编辑时的原稿基线（标题 / 正文 / updatedAt），预留未来写回冲突判断。
+  // Update this acknowledgement ref only when a load or write actually succeeds.
+  // A render may still carry state from before the serialized write completed.
+  // 标题、正文用于当前镜像显示/对照；更新时间保留已保存草稿的编辑基线。
   const baseRef = useRef<Snapshot & { updatedAt: number }>({ title: "", content: "", updatedAt: 0 });
-  // 编辑基线正文：优先已有草稿记录的 baseContent，否则为进入时的电脑原稿。
-  const baseContentRef = useRef("");
+  // 旧稿缺失基线与明确的空基线都不能从当前镜像补写。
+  const baseContentRef = useRef<string | undefined>(undefined);
   // 本次保存 / 发送关联的审校意见：进入时携带的 issue + 已入队记录里的历史关联（去重）。
   const activeReviewIssueIds = useMemo(() => {
     const ids = new Set<string>();
-    for (const id of outboxRecord?.reviewIssueIds ?? []) {
-      if (id) ids.add(id);
+    const grant = novelDraftDestination(editorConnectionRef.current?.connection);
+    if (grant && outboxRecord?.destination === grant && !outboxRecord.held) {
+      for (const id of outboxRecord.reviewIssueIds) if (id) ids.add(id);
     }
     if (reviewIssueId) ids.add(reviewIssueId);
     return [...ids];
@@ -211,6 +300,24 @@ export function NovelEditorScreen({
   const dirtyRef = useRef(false);
   const autoSavedRef = useRef(false);
   const mountedRef = useRef(true);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingWritesRef = useRef(0);
+  const enqueueEditorWrite = useCallback(<T,>(write: () => Promise<T>): Promise<T> => {
+    pendingWritesRef.current += 1;
+    if (mountedRef.current) setPendingWrites(pendingWritesRef.current);
+    const result = writeQueueRef.current.then(write).finally(() => {
+      pendingWritesRef.current -= 1;
+      if (mountedRef.current) setPendingWrites(pendingWritesRef.current);
+    });
+    writeQueueRef.current = result.then(() => undefined, () => undefined);
+    return result;
+  }, []);
+  const replaceDisplayedSnapshot = useCallback((snapshot: Snapshot) => {
+    if (liveSnapshotRef.current.content !== snapshot.content) setVoiceUndo(null);
+    liveSnapshotRef.current = snapshot;
+    setTitle(snapshot.title);
+    setContent(snapshot.content);
+  }, []);
 
   const exit = useCallback(() => {
     Keyboard.dismiss();
@@ -221,23 +328,86 @@ export function NovelEditorScreen({
   // 载入原稿与已有草稿。
   useEffect(() => {
     mountedRef.current = true;
+    const generation = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && loadGenerationRef.current === generation;
+    const loadedSignal = connectionSignal();
+    editorLoadSignalRef.current = loadedSignal;
+    receiptLoadedOwner.current = null;
+    ++editProgressRequest.current;
+    setEditProgressFeedback(null);
+    editProgressWarningRef.current = null;
+    dailyWordsWarningRef.current = null;
+    companionScopeRef.current = null;
+    setCompanionRead(null);
+    const invalidateCompanion = () => {
+      if (!isCurrent()) return;
+      companionScopeRef.current = null;
+      setCompanionRead(previous => previous?.signal === loadedSignal ? null : previous);
+      ++editProgressRequest.current;
+      setEditProgressFeedback(null);
+      editProgressWarningRef.current = null;
+    };
+    loadedSignal.addEventListener("abort", invalidateCompanion, { once: true });
+    setLoading(true);
+    setMissing(false);
+    setSaving(false);
+    voiceIntentRef.current = null;
+    setVoiceOpen(false);
+    setVoiceUndo(null);
+    setCursor(undefined);
+    cursorRef.current = undefined;
+    editProgressInitializedRef.current = false;
+    lastEditProgressAtRef.current = 0;
+    if (editProgressTimerRef.current) clearTimeout(editProgressTimerRef.current);
+    if (voiceAutosaveTimerRef.current) clearTimeout(voiceAutosaveTimerRef.current);
+    progressPermitRef.current = null;
+    historyProtectionRef.current = null;
+    editorConnectionRef.current = null;
+    autoGrantedRef.current = false;
+    freshSourceRef.current = false;
+    confirmRef.current = null;
+    sendRequestRef.current = null;
+    setSendOpen(false);
+    setSending(false);
+    withdrawIntentRef.current = null;
+    setWithdrawOpen(false);
+    setStatusOpen(false);
     void (async () => {
       try {
-        const [project, chapter, drafts, chapters, outbox, connection, snapshotRow, ack] =
+        const [project, chapter, drafts, chapters, outbox, connection, snapshotRow, mirrorDestination, progressPermit] =
           await Promise.all([
-            getNovel(projectId),
-            getNovelChapter(chapterId),
+            getNovel(projectId, loadedSignal),
+            getNovelChapter(chapterId, { projectId, signal: loadedSignal }),
             getNovelEditDrafts(),
-            listNovelChapters(projectId),
+            listNovelChapters(projectId, loadedSignal),
             getNovelDraftOutbox(),
-            loadConnection().catch(() => null),
+            loadConnection().catch(() => undefined),
             getNovelCompanionSnapshot(projectId).catch(() => null),
-            getNovelSettingAck(projectId).catch(() => null),
+            loadNovelMirrorDestination().catch(() => null),
+            captureNovelProgressPermit(loadedSignal).catch(() => null),
           ]);
-        if (!mountedRef.current) return;
-        setPaired(Boolean(connection) && !isLegacyConnection(connection));
-        setCompanion(snapshotRow ? parseNovelCompanionSnapshot(snapshotRow.payload) : null);
-        setSettingAck(ack);
+        if (!isCurrent()) return;
+        if (loadedSignal.aborted || connectionSignal() !== loadedSignal) {
+          setMissing(true);
+          return;
+        }
+        const destination = novelDraftDestination(connection);
+        const verifiedConnection = !loadedSignal.aborted && connection && destination && !isLegacyConnection(connection);
+        setPaired(Boolean(verifiedConnection));
+        if (verifiedConnection) editorConnectionRef.current = { signal: loadedSignal, connection };
+        // 不阻塞正文载入：来源范围只从本轮实际读取的快照、连接和镜像创建。
+        const scope = createNovelCompanionScope(projectId, snapshotRow, connection, mirrorDestination, loadedSignal);
+        const localData = !scope && connection === null && snapshotRow?.projectId === projectId
+          ? parseNovelCompanionSnapshot(snapshotRow.payload) : null;
+        const data = scope?.data ?? (localData?.projectId === projectId ? localData : null);
+        if (data && !loadedSignal.aborted) {
+          void (async () => {
+            const ack = scope ? await getNovelSettingAck(projectId, scope).catch(() => null) : null;
+            if (!isCurrent() || loadedSignal.aborted || connectionSignal() !== loadedSignal) return;
+            companionScopeRef.current = scope;
+            setCompanionRead({ projectId, signal: loadedSignal, data, scope, ack });
+          })();
+        }
         if (!project || !chapter || chapter.projectId !== projectId) {
           setMissing(true);
           setLoading(false);
@@ -246,29 +416,45 @@ export function NovelEditorScreen({
         setBookName(project.name);
         const ordinal = chapters.findIndex((item) => item.id === chapterId);
         setChapterNo(ordinal >= 0 ? ordinal + 1 : 1);
-        setOutboxRecord(getNovelDraftOutboxRecord(outbox, projectId, chapterId));
+        const prior = getNovelDraftOutboxRecord(outbox, projectId, chapterId);
+        receiptLoadedOwner.current = { projectId, chapterId, signal: loadedSignal };
+        outboxRecordRef.current = prior;
+        setOutboxRecord(prior);
 
         const existing = getNovelDraft(drafts, projectId, chapterId);
-        baseRef.current = { title: chapter.title, content: chapter.content, updatedAt: chapter.updatedAt };
-        baseContentRef.current = existing?.baseContent || chapter.content || "";
+        // Trusted mirror is cleared on switch before re-pull. Existing local
+        // drafts without the exact authorized snapshot cannot inherit consent.
+        freshSourceRef.current = Boolean(verifiedConnection && !existing && destination === mirrorDestination);
+        autoGrantedRef.current = freshSourceRef.current ||
+          Boolean(verifiedConnection && destination && prior?.destination === destination && !prior.held &&
+            draftOutboxRecordMatchesDraft(prior, existing));
+        // Only the editor's original verified source authorizes progress. An
+        // explicit later draft submission does not automatically grant this scope.
+        if (autoGrantedRef.current && verifiedConnection && progressPermit &&
+            progressPermit.signal === loadedSignal && !loadedSignal.aborted &&
+            novelDraftDestination(progressPermit.connection) === destination &&
+            destination === mirrorDestination) {
+          progressPermitRef.current = progressPermit;
+        }
+        baseRef.current = { title: chapter.title, content: chapter.content,
+          updatedAt: existing ? existing.baseUpdatedAt : chapter.updatedAt };
+        baseContentRef.current = existing ? existing.baseContent : chapter.content;
         const initialTitle = existing?.title || chapter.title;
-        const initialContent = existing?.content || chapter.content || "";
+        const initialContent = existing?.content ?? chapter.content ?? "";
+        replaceDisplayedSnapshot({ title: initialTitle, content: initialContent });
+        dirtyRef.current = false;
         if (existing) {
           savedRef.current = { title: existing.title, content: existing.content };
           savedAtRef.current = existing.savedAt;
-          setTitle(initialTitle);
-          setContent(initialContent);
           setStatus("saved");
         } else {
           savedRef.current = null;
           savedAtRef.current = 0;
-          setTitle(initialTitle);
-          setContent(initialContent);
           setStatus("pristine");
         }
 
         // I：一次性消费书架接力目标。匹配章节才定位；消费后立即清除，重复进入不重复高亮。
-        const handoff = consumePendingHandoffTarget(projectId, chapterId);
+        const handoff = consumePendingHandoffTarget(projectId, chapterId, loadedSignal, "edit");
         if (handoff) {
           const paragraphs = splitReadAloudParagraphs(initialContent);
           const safeParagraph = Math.max(
@@ -276,7 +462,8 @@ export function NovelEditorScreen({
             Math.min(handoff.paragraphIndex, Math.max(0, paragraphs.length - 1)),
           );
           const located = paragraphs[safeParagraph];
-          setHandoffTarget({ ...handoff, paragraphIndex: safeParagraph });
+          // 提示条保留电脑/本机的原始段号；定位高亮按当前正文可用段安全收敛。
+          setHandoffTarget(handoff);
           setHandoffDismissed(false);
           setLocatedParagraph(safeParagraph);
           if (located) {
@@ -292,18 +479,26 @@ export function NovelEditorScreen({
         }
         editProgressInitializedRef.current = false;
       } catch (loadError) {
-        if (mountedRef.current) {
+        if (isCurrent()) {
           setMissing(true);
           showToast(`读取章节失败：${describeError(loadError)}`, "danger");
         }
       } finally {
-        if (mountedRef.current) setLoading(false);
+        if (isCurrent()) setLoading(false);
       }
     })();
     return () => {
       mountedRef.current = false;
+      ++loadGenerationRef.current;
+      loadedSignal.removeEventListener("abort", invalidateCompanion);
+      if (editorLoadSignalRef.current === loadedSignal) editorLoadSignalRef.current = null;
+      ++editProgressRequest.current;
+      companionScopeRef.current = null;
+      progressPermitRef.current = null;
+      if (editProgressTimerRef.current) clearTimeout(editProgressTimerRef.current);
+      if (voiceAutosaveTimerRef.current) clearTimeout(voiceAutosaveTimerRef.current);
     };
-  }, [projectId, chapterId, showToast]);
+  }, [projectId, chapterId, replaceDisplayedSnapshot, showToast]);
 
   const syncDirty = useCallback((nextTitle: string, nextContent: string) => {
     const snapshot = savedRef.current ?? baseRef.current;
@@ -316,28 +511,32 @@ export function NovelEditorScreen({
 
   const applyTitle = useCallback(
     (value: string) => {
+      liveSnapshotRef.current = { ...liveSnapshotRef.current, title: value };
       setTitle(value);
       setTitleError(null);
-      const dirty = syncDirty(value, content);
+      const dirty = syncDirty(value, liveSnapshotRef.current.content);
       setStatus((prev) => (dirty ? (prev === "failed" ? "failed" : "dirty") : savedRef.current ? "saved" : "pristine"));
     },
-    [content, syncDirty],
+    [syncDirty],
   );
 
   const applyContent = useCallback(
     (value: string) => {
+      // Undo belongs to exactly one replacement; any following body mutation
+      // (typing, mention insertion, history restore) must preserve its text.
+      if (liveSnapshotRef.current.content !== value) setVoiceUndo(null);
+      liveSnapshotRef.current = { ...liveSnapshotRef.current, content: value };
       setContent(value);
       setContentError(null);
-      const dirty = syncDirty(title, value);
+      const dirty = syncDirty(liveSnapshotRef.current.title, value);
       setStatus((prev) => (dirty ? (prev === "failed" ? "failed" : "dirty") : savedRef.current ? "saved" : "pristine"));
     },
-    [syncDirty, title],
+    [syncDirty],
   );
 
   // 用户手动改正文时：关闭上一次口述替换的一级撤销，并让听稿按修改后的当前段重读。
   const handleBodyChange = useCallback(
     (value: string) => {
-      setVoiceUndo(null);
       readAloud.pauseForEdit();
       applyContent(value);
     },
@@ -349,16 +548,16 @@ export function NovelEditorScreen({
     (name: string) => {
       const insert = name.trim();
       if (!insert) return;
-      const start = cursor?.start ?? content.length;
-      const end = cursor?.end ?? content.length;
-      const next = `${content.slice(0, start)}${insert}${content.slice(end)}`;
+      const current = liveSnapshotRef.current.content;
+      const { start, end } = clampSelection(cursorRef.current ?? { start: current.length, end: current.length }, current.length);
+      const next = `${current.slice(0, start)}${insert}${current.slice(end)}`;
       applyContent(next);
       const position = start + insert.length;
       setCursor({ start: position, end: position });
       cursorRef.current = { start: position, end: position };
       showToast(`已把「${insert}」插入正文`);
     },
-    [applyContent, content, cursor, showToast],
+    [applyContent, showToast],
   );
 
   const scheduleEditProgress = useCallback(
@@ -366,21 +565,45 @@ export function NovelEditorScreen({
       if (!projectId || !chapterId || !editProgressInitializedRef.current) return;
       const now = Date.now();
       const wait = Math.max(0, 800 - (now - lastEditProgressAtRef.current));
+      const generation = loadGenerationRef.current;
+      const request = ++editProgressRequest.current;
+      const loadedSignal = editorLoadSignalRef.current;
+      const permit = autoGrantedRef.current ? progressPermitRef.current : null;
+      const chapterTitle = liveSnapshotRef.current.title || baseRef.current.title || "";
+      // A changed position is not the one whose queue result was reported before.
+      setEditProgressFeedback(null);
       if (editProgressTimerRef.current) clearTimeout(editProgressTimerRef.current);
       editProgressTimerRef.current = setTimeout(() => {
+        if (!mountedRef.current || loadGenerationRef.current !== generation) return;
         lastEditProgressAtRef.current = Date.now();
+        const requestPermit = autoGrantedRef.current && progressPermitRef.current === permit ? permit : null;
+        const isLatest = () => mountedRef.current && loadGenerationRef.current === generation &&
+          editProgressRequest.current === request && editorLoadSignalRef.current === loadedSignal &&
+          !loadedSignal?.aborted && !requestPermit?.signal.aborted &&
+          requestPermit === (autoGrantedRef.current ? progressPermitRef.current : null);
         void reportNovelProgress(projectId, {
           chapterId,
-          chapterTitle: titleRef.current || baseRef.current.title || "",
+          chapterTitle,
           paragraphIndex,
           mode: "edit",
           percent: 0,
-        }).catch(() => {
-          // 位置上报失败不影响编辑与本机保存；outbox/网络恢复后由同步流程兜底。
+        }, requestPermit ?? undefined).then(outcome => {
+          if (!isLatest()) return;
+          editProgressWarningRef.current = null;
+          setEditProgressFeedback({ permit: requestPermit, label: novelProgressOutcomeLabel(outcome, "edit"), warning: false });
+        }).catch(error => {
+          if (!isLatest()) return;
+          const label = novelProgressFailureLabel(error);
+          setEditProgressFeedback({ permit: requestPermit, label, warning: true });
+          // One hint for a consecutive failure streak, never a repeated save or delta.
+          if (editProgressWarningRef.current !== label) {
+            editProgressWarningRef.current = label;
+            showToast(label, "warn", "top");
+          }
         });
       }, wait);
     },
-    [chapterId, projectId],
+    [chapterId, projectId, showToast],
   );
 
   // I：编辑时段落或光标位置变化节流上报；编辑态 percent 固定 0，不伪造阅读百分比。
@@ -402,59 +625,94 @@ export function NovelEditorScreen({
     };
   }, []);
 
-  const handleConfirmSettingAck = useCallback(
-    async (generatedAt: number) => {
-      setSettingAck(generatedAt);
-      try {
-        await setNovelSettingAck(projectId, generatedAt);
-      } catch {
+  const handleConfirmSettingAck = useCallback(async (generatedAt: number) => {
+    const scope = companionScope;
+    if (!scope || scope.signal.aborted || companionScopeRef.current !== scope || generatedAt !== scope.data.generatedAt) {
+      showToast("快照来源未核实或已变化，请同步后重新确认", "warn");
+      return;
+    }
+    try {
+      await setNovelSettingAck(projectId, generatedAt, scope);
+      if (companionScopeRef.current === scope && !scope.signal.aborted) {
+        setCompanionRead(previous => previous?.scope === scope ? { ...previous, ack: generatedAt } : previous);
+      }
+    } catch {
+      if (companionScopeRef.current === scope && !scope.signal.aborted) {
         showToast("确认状态保存失败，下次打开仍会提示更新", "danger");
       }
-    },
-    [projectId, showToast],
-  );
+    }
+  }, [companionScope, projectId, showToast]);
 
   /** 本机草稿历史自动留痕：按保留设置频率（默认每 3 分钟，0=关闭）在保存后补一条 auto 版本；失败不影响草稿保存。 */
   const maybeAutoHistorySnapshot = useCallback(
-    async (nextTitle: string, nextContent: string, at: number) => {
+    async (nextTitle: string, nextContent: string, at: number, source?: DraftHistoryOriginProof) => {
+      const generation = loadGenerationRef.current;
+      const isCurrent = () => mountedRef.current && loadGenerationRef.current === generation;
       try {
         const settings = await getNovelDraftHistorySettings();
         if (settings.autoIntervalMin <= 0) return;
         const versions = await getChapterDraftHistory(projectId, chapterId);
         const lastSavedAt = versions[0]?.savedAt ?? 0;
         if (!shouldAutoSnapshot(lastSavedAt, at, settings.autoIntervalMin)) return;
-        await recordNovelDraftHistoryVersion({
+        const result = await recordNovelDraftHistoryVersion({
           projectId,
           chapterId,
           title: nextTitle,
           content: nextContent,
           trigger: "auto",
           savedAt: at,
+          source,
         });
+        if (!isCurrent()) return;
+        if (!result.added && result.reason === "protected_history") {
+          const cap = result.settings.maxVersions;
+          if (historyProtectionRef.current !== cap) {
+            historyProtectionRef.current = cap;
+            showToast(`草稿已存本机；${draftHistoryProtectionMessage(cap)}`, "warn", "top");
+          }
+        } else if (result.added || result.reason === "duplicate") {
+          historyProtectionRef.current = null;
+        }
       } catch {
         // 留痕写盘失败不拖垮保存主流程。
       }
     },
-    [chapterId, projectId],
+    [chapterId, projectId, showToast],
   );
 
   /** K：本机保存成功后，只累计相对上一保存快照的正净增；删除/持平不写、不倒扣。 */
   const recordWordsDeltaAfterLocalSave = useCallback(
-    async (previousContent: string, nextContent: string) => {
+    async (previousContent: string, nextContent: string, savedAt: number, permit?: NovelProgressPermit) => {
       const delta = calculateVoiceWordDelta(previousContent, nextContent);
       if (delta <= 0) return;
+      const generation = loadGenerationRef.current;
+      const isCurrent = () => mountedRef.current && loadGenerationRef.current === generation;
+      const warnOnce = (message: string) => {
+        if (!isCurrent() || dailyWordsWarningRef.current === message) return;
+        dailyWordsWarningRef.current = message;
+        showToast(message, "warn", "top");
+      };
       try {
-        await recordNovelDailyWordsDelta(projectId, delta);
-      } catch {
-        // 每日字数 KV 失败不阻断草稿保存；下一次有净增的保存会继续累计。
+        const result = await recordNovelDailyWordsDeltaDetailed(projectId, delta, savedAt, permit ? { permit, chapterId } : undefined);
+        if (result.scope === "failed" && !permit?.signal.aborted) {
+          warnOnce("本机新增字数已记录；电脑接力统计未确认，请核对今日目标。");
+        } else if (isCurrent()) {
+          dailyWordsWarningRef.current = null;
+        }
+      } catch (error) {
+        // The draft has already been durably saved. An uncertain non-idempotent
+        // positive delta must never be replayed merely by saving the same text.
+        warnOnce(isAppError(error) && error.code === "stale_day"
+          ? "草稿已存本机；本次字数属于较早日期，今日统计已保留。"
+          : "草稿已存本机；今日新增字数记录未确认，本次可能少计，请核对今日目标。");
       }
     },
-    [projectId],
+    [chapterId, projectId, showToast],
   );
 
   /** 校验当前输入；非法就地报错并聚焦标题，返回 false。 */
-  const validate = useCallback((): boolean => {
-    const trimmed = collapseTitle(title);
+  const validate = useCallback((snapshot: Snapshot): boolean => {
+    const trimmed = collapseTitle(snapshot.title);
     if (!trimmed) {
       setTitleError("请填写章节标题");
       titleInputRef.current?.focus();
@@ -465,129 +723,158 @@ export function NovelEditorScreen({
       titleInputRef.current?.focus();
       return false;
     }
-    if (normalizeNovelDraftContent(content).length > DRAFT_CONTENT_MAX) {
+    if (normalizeNovelDraftContent(snapshot.content).length > DRAFT_CONTENT_MAX) {
       setContentError("正文过长，暂未保存");
       return false;
     }
     setTitleError(null);
     setContentError(null);
     return true;
-  }, [content, title]);
+  }, []);
 
   /** 落盘本机草稿；成功更新快照与状态，失败保持未保存态并返回 false。 */
   const persist = useCallback(
     async (silent: boolean): Promise<boolean> => {
-      if (!validate()) return false;
-      const cleanedTitle = collapseTitle(title);
-      const cleanedContent = normalizeNovelDraftContent(content);
-      const previousSavedContent = savedRef.current?.content ?? baseContentRef.current ?? "";
-      const savedAt = Date.now();
-      try {
-        await saveNovelEditDraft(projectId, chapterId, {
-          title: cleanedTitle,
-          content: cleanedContent,
-          savedAt,
-          baseUpdatedAt: baseRef.current.updatedAt,
-          baseContent: baseContentRef.current,
-        });
-        if (!mountedRef.current) return true;
-
-        // K：仅在本机保存成功后累计净增；outbox/send 流程仍在后面原样执行。
-        await recordWordsDeltaAfterLocalSave(previousSavedContent, cleanedContent);
-
-        savedRef.current = { title: cleanedTitle, content: cleanedContent };
-        savedAtRef.current = savedAt;
-        dirtyRef.current = false;
-        setStatus("saved");
-        onDataChanged?.();
-        await maybeAutoHistorySnapshot(cleanedTitle, cleanedContent, savedAt);
-        const pending = outboxRecordRef.current;
-        if (
-          !silent &&
-          !pairedRef.current &&
-          pending &&
-          !draftOutboxRecordMatchesDraft(pending, {
+      const snapshot = liveSnapshotRef.current;
+      if (!validate(snapshot)) return false;
+      const cleanedTitle = collapseTitle(snapshot.title);
+      const cleanedContent = normalizeNovelDraftContent(snapshot.content);
+      const requestedAt = Date.now();
+      const generation = loadGenerationRef.current;
+      const sourceSignal = editorLoadSignalRef.current;
+      const permit = autoGrantedRef.current ? progressPermitRef.current ?? undefined : undefined;
+      const capturedTarget = autoGrantedRef.current ? editorConnectionRef.current : null;
+      const originalUpdatedAt = baseRef.current.updatedAt;
+      const originalContent = baseContentRef.current;
+      const reviewIssueIds = reviewIssueIdsRef.current;
+      const isCurrent = () => mountedRef.current && loadGenerationRef.current === generation;
+      return enqueueEditorWrite(async () => {
+        if (!isCurrent()) return false;
+        const previousSavedContent = savedRef.current?.content ?? baseRef.current.content;
+        const savedAt = Math.max(requestedAt, savedAtRef.current + 1);
+        try {
+          if (!sourceSignal || sourceSignal.aborted) throw new Error("草稿来源已变化，请重新核对；原有数据已保留");
+          // The serialized editor queue may have just completed another
+          // save of this same draft. Compare the actual acknowledged baseline,
+          // never re-read and adopt a competing writer's current slot.
+          const expectedDraft = savedRef.current ? {
+            ...savedRef.current, savedAt: savedAtRef.current,
+            baseUpdatedAt: originalUpdatedAt, baseContent: originalContent,
+          } : null;
+          await saveNovelEditDraft(projectId, chapterId, {
             title: cleanedTitle,
             content: cleanedContent,
             savedAt,
-          })
-        ) {
-          showToast("本机草稿已更新，电脑端仍是上次发送的版本", "warn", "top");
-        }
-        // 已配对桌面端：保存本机草稿后自动更新同章待接收快照并入队，
-        // 由前台自动同步合并防抖上传；断线时留在本机、重连后补传。
-        const baseUpdatedAt =
-          baseRef.current.updatedAt > 0 ? baseRef.current.updatedAt : null;
-        const sameSnapshot =
-          pending &&
-          pending.title === cleanedTitle &&
-          pending.content === cleanedContent &&
-          pending.baseUpdatedAt === baseUpdatedAt;
-        if (pairedRef.current && !sameSnapshot) {
-          try {
-            const next = await saveNovelDraftOutboxRecord(projectId, chapterId, {
+            baseUpdatedAt: originalUpdatedAt,
+            baseContent: originalContent,
+          }, { projectId, chapterId, signal: sourceSignal, expectedDraft });
+          if (!isCurrent()) return false;
+
+          // A successful write certifies only the exact snapshot it wrote, not
+          // text typed while it was waiting. Update the persisted baseline now.
+          savedRef.current = { title: cleanedTitle, content: cleanedContent };
+          savedAtRef.current = savedAt;
+          setStatus(syncDirty(liveSnapshotRef.current.title, liveSnapshotRef.current.content) ? "dirty" : "saved");
+          // K：按串行实际已保存快照累计净增，冻结请求时的许可。
+          await recordWordsDeltaAfterLocalSave(previousSavedContent, cleanedContent, savedAt, permit);
+          if (!isCurrent()) return false;
+          onDataChanged?.();
+          await maybeAutoHistorySnapshot(cleanedTitle, cleanedContent, savedAt,
+            historyOriginProof(permit, originalContent, originalUpdatedAt, savedAt));
+          if (!isCurrent()) return false;
+          // Read the last acknowledged receipt in the serialized editor queue,
+          // not a stale render or a newly fetched competing writer's value.
+          const pending = capturePreviousOutboxRecord(outboxRecordRef.current);
+          if (
+            !silent &&
+            !pairedRef.current &&
+            pending &&
+            !draftOutboxRecordMatchesDraft(pending, {
               title: cleanedTitle,
               content: cleanedContent,
-              draftSavedAt: savedAt,
-              baseUpdatedAt,
-              sentAt: savedAt,
-              baseContent: baseContentRef.current,
-              reviewIssueIds: reviewIssueIdsRef.current,
-            });
-            const record = getNovelDraftOutboxRecord(next, projectId, chapterId);
-            if (record) {
-              await queueNovelDraftSync(record);
-              outboxRecordRef.current = record;
-              if (mountedRef.current) setOutboxRecord(record);
-              notifyLocalChange();
-            }
-          } catch {
-            // 自动同步入队失败不影响本机草稿已保存；下次保存或手动发送会重试。
+              savedAt,
+            })
+          ) {
+            showToast("本机草稿已更新，待接收队列仍是上次提交的版本", "warn", "top");
           }
+          // Unknown/legacy drafts remain local until an explicit destination is confirmed.
+          // New edits in a freshly scoped mirror and already-authorized snapshots
+          // retain the existing auto-submit workflow (including offline queueing).
+          const target = capturedTarget;
+          const route = target && novelDraftDestination(target.connection);
+          const baseUpdatedAt = originalUpdatedAt > 0 ? originalUpdatedAt : null;
+          const sameSnapshot = Boolean(pending && !pending.held && pending.destination === route &&
+            pending.title === cleanedTitle && pending.content === cleanedContent);
+          if (autoGrantedRef.current && target && editorConnectionRef.current === target && !target.signal.aborted && !sameSnapshot) {
+            try {
+              const record = await queueNovelDraftSync({
+                projectId, chapterId, title: cleanedTitle, content: cleanedContent,
+                draftSavedAt: savedAt, baseUpdatedAt, sentAt: savedAt,
+                baseContent: originalContent,
+                reviewIssueIds: freshSourceRef.current
+                  ? reviewIssueIds : pending?.reviewIssueIds ?? [],
+              }, {
+                ...target, mode: "auto", freshSource: freshSourceRef.current,
+                previousSentAt: pending?.sentAt ?? null, previousRecord: pending,
+              });
+              if (isCurrent()) {
+                freshSourceRef.current = false;
+                outboxRecordRef.current = record;
+                setOutboxRecord(record);
+              }
+              notifyLocalChange();
+            } catch {
+              // Local draft was already saved. No false "sent" status.
+              if (!silent) showToast("草稿已存本机，发送未提交，请核对电脑后重试", "warn", "top");
+            }
+          }
+          return isCurrent() && !dirtyRef.current;
+        } catch (saveError) {
+          if (isCurrent()) {
+            const dirty = syncDirty(liveSnapshotRef.current.title, liveSnapshotRef.current.content);
+            setStatus(dirty ? "failed" : savedRef.current ? "saved" : "pristine");
+            if (!silent) showToast(`保存失败：${describeError(saveError)}`, "danger");
+          }
+          return false;
         }
-        return true;
-      } catch (saveError) {
-        if (mountedRef.current) {
-          setStatus("failed");
-          if (!silent) showToast(`保存失败：${describeError(saveError)}`, "danger");
-        }
-        return false;
-      }
+      });
     },
-    [
-      chapterId,
-      content,
-      maybeAutoHistorySnapshot,
-      onDataChanged,
-      projectId,
-      recordWordsDeltaAfterLocalSave,
-      showToast,
-      title,
-      validate,
-    ],
+    [chapterId, enqueueEditorWrite, maybeAutoHistorySnapshot, onDataChanged, projectId,
+      recordWordsDeltaAfterLocalSave, showToast, syncDirty, validate],
   );
 
   const handleSave = useCallback(async () => {
     if (saving) return;
+    if (voiceAutosaveTimerRef.current) clearTimeout(voiceAutosaveTimerRef.current);
+    const generation = loadGenerationRef.current;
     setSaving(true);
     await persist(false);
-    setSaving(false);
+    if (mountedRef.current && loadGenerationRef.current === generation) setSaving(false);
   }, [persist, saving]);
 
   const scheduleVoiceAutoSave = useCallback(() => {
     if (voiceAutosaveTimerRef.current) clearTimeout(voiceAutosaveTimerRef.current);
+    const generation = loadGenerationRef.current;
     voiceAutosaveTimerRef.current = setTimeout(() => {
-      if (dirtyRef.current) void persist(true);
+      if (mountedRef.current && loadGenerationRef.current === generation &&
+          (dirtyRef.current || pendingWritesRef.current > 0)) void persist(true);
     }, 1200);
   }, [persist]);
 
   const handleOpenVoiceDrafting = useCallback(() => {
-    const fallback = { start: content.length, end: content.length };
-    const selection = clampSelection(cursorRef.current ?? cursor ?? fallback, content.length);
+    const signal = editorLoadSignalRef.current;
+    if (!signal || signal.aborted) {
+      showToast("当前编辑来源已变化，请重新打开章节后口述", "warn");
+      return;
+    }
+    const body = liveSnapshotRef.current.content;
+    const fallback = { start: body.length, end: body.length };
+    const selection = clampSelection(cursorRef.current ?? cursor ?? fallback, body.length);
+    voiceIntentRef.current = {generation:loadGenerationRef.current,signal,content:body,selection};
     setVoiceSelection(selection);
     setVoiceOpen(true);
     Keyboard.dismiss();
-  }, [content.length, cursor]);
+  }, [cursor, showToast]);
 
   const handleVoiceInsert = useCallback(
     (
@@ -596,32 +883,45 @@ export function NovelEditorScreen({
       selection: VoiceTextSelection,
       meta?: { onDevice?: boolean },
     ) => {
-      const result = insertVoiceTranscript(content, text, selection, mode);
+      const intent = voiceIntentRef.current;
+      if (!intent || !mountedRef.current || intent.generation!==loadGenerationRef.current ||
+          intent.signal.aborted || editorLoadSignalRef.current!==intent.signal) {
+        showToast("口述来源已变化，未修改正文", "warn");
+        return;
+      }
+      const previousContent = liveSnapshotRef.current.content;
+      if (mode!=="end" && (previousContent!==intent.content ||
+          selection.start!==intent.selection.start || selection.end!==intent.selection.end)) {
+        showToast("正文或选区已变化，可改为插入到文末，原文未修改", "warn");
+        return;
+      }
+      const result = insertVoiceTranscript(previousContent, text, intent.selection, mode);
       if (!result.insertedText) return;
 
       if (voiceAutosaveTimerRef.current) clearTimeout(voiceAutosaveTimerRef.current);
-      const previousContent = content;
       applyContent(result.content);
       setCursor(result.selection);
       cursorRef.current = result.selection;
       if (mode === "replace") {
-        setVoiceUndo({ content: previousContent, selection });
+        setVoiceUndo({ content: previousContent, replacement:result.content, selection:intent.selection,generation:intent.generation });
       } else {
         setVoiceUndo(null);
       }
+      voiceIntentRef.current=null;
       setVoiceOpen(false);
-      showToast(
-        meta?.onDevice
-          ? "已插入口述内容，草稿将在联网后同步"
-          : "已插入口述内容",
-      );
+      showToast(meta?.onDevice ? "已插入口述内容，将自动保存本机草稿" : "已插入口述内容");
       scheduleVoiceAutoSave();
     },
-    [applyContent, content, scheduleVoiceAutoSave, showToast],
+    [applyContent, scheduleVoiceAutoSave, showToast],
   );
 
   const handleUndoVoiceReplace = useCallback(() => {
     if (!voiceUndo) return;
+    if (voiceUndo.generation!==loadGenerationRef.current || voiceUndo.replacement!==liveSnapshotRef.current.content) {
+      setVoiceUndo(null);
+      showToast("正文已继续编辑，不能覆盖后续改动", "warn");
+      return;
+    }
     applyContent(voiceUndo.content);
     setCursor(voiceUndo.selection);
     cursorRef.current = voiceUndo.selection;
@@ -645,11 +945,13 @@ export function NovelEditorScreen({
       if (nextState === "active") {
         if (autoSavedRef.current) {
           autoSavedRef.current = false;
-          showToast("已自动保存本机草稿");
+          if (!dirtyRef.current) showToast("已自动保存本机草稿");
         }
         return;
       }
-      if (!dirtyRef.current) return;
+      // Returning to the previous baseline looks clean until an older in-flight
+      // save commits. Queue the current intent behind it before leaving foreground.
+      if (!dirtyRef.current && pendingWritesRef.current === 0) return;
       void (async () => {
         const ok = await persist(true);
         if (ok) autoSavedRef.current = true;
@@ -660,7 +962,7 @@ export function NovelEditorScreen({
   }, [persist, showToast]);
 
   const requestExit = useCallback(() => {
-    if (!dirtyRef.current) {
+    if (!dirtyRef.current && pendingWritesRef.current === 0) {
       exit();
       return;
     }
@@ -677,8 +979,11 @@ export function NovelEditorScreen({
   }, [requestExit]);
 
   const handleLeaveSave = useCallback(async () => {
-    const ok = await persist(false);
-    if (ok) {
+    if (pendingWritesRef.current > 0) return;
+    if (voiceAutosaveTimerRef.current) clearTimeout(voiceAutosaveTimerRef.current);
+    const generation = loadGenerationRef.current;
+    const ok = !dirtyRef.current || await persist(false);
+    if (ok && mountedRef.current && loadGenerationRef.current === generation && !dirtyRef.current && pendingWritesRef.current === 0) {
       setLeaveOpen(false);
       exit();
     }
@@ -686,16 +991,17 @@ export function NovelEditorScreen({
 
   const handleLeaveDiscard = useCallback(() => {
     // 放弃只丢未保存部分：回到已落盘草稿（或原稿基线），之前保存的草稿仍在。
+    if (pendingWritesRef.current > 0) return;
+    if (voiceAutosaveTimerRef.current) clearTimeout(voiceAutosaveTimerRef.current);
     const snapshot = savedRef.current ?? baseRef.current;
-    setTitle(snapshot.title);
-    setContent(snapshot.content);
+    replaceDisplayedSnapshot({ title: snapshot.title, content: snapshot.content });
     dirtyRef.current = false;
     setStatus(savedRef.current ? "saved" : "pristine");
     setTitleError(null);
     setContentError(null);
     setLeaveOpen(false);
     exit();
-  }, [exit]);
+  }, [exit, replaceDisplayedSnapshot]);
 
   const words = useMemo(() => countNovelDraftWords(content), [content]);
   const paragraphs = useMemo(() => splitNovelDraftParagraphs(content).length, [content]);
@@ -736,7 +1042,7 @@ export function NovelEditorScreen({
       }),
   );
   const canSendDraft =
-    !sendInvalidReason && savedSnapshot !== null && savedMatchesEditor && !sending;
+    !sendInvalidReason && savedSnapshot !== null && savedMatchesEditor && !sending && pendingWrites === 0;
   let sendHint = "";
   if (sendInvalidReason) sendHint = sendInvalidReason;
   else if (!savedSnapshot) sendHint = "还没有本机草稿，保存后可发送到电脑";
@@ -744,138 +1050,243 @@ export function NovelEditorScreen({
   else if (outboxRecord && draftChangedSinceSend) {
     sendHint = "点「重新发送」更新同一条待接收快照与发送时间";
   } else if (outboxRecord) {
-    sendHint = "电脑端仍是上次发送的版本；再次发送只更新同一条待接收快照";
+    sendHint = "发送队列仍是上次提交的版本；再次发送只更新同一条待接收快照";
   } else {
     sendHint = "仅进入电脑端「待接收草稿」收件箱，不会直接覆盖原稿";
   }
   const sendButtonLabel = outboxRecord && draftChangedSinceSend ? "重新发送" : "发送到电脑";
-  const reviewWaitingSuffix =
-    outboxRecord && activeReviewIssueIds.length > 0 && !draftChangedSinceSend
-      ? " · 等待电脑复核"
-      : "";
-  const sendTitleText = outboxRecord
-    ? draftChangedSinceSend
-      ? "本机草稿已更新，电脑端仍是上次发送的版本"
-      : `已发送到电脑 · 待接收${formatDraftClock(outboxRecord.sentAt) ? ` · ${formatDraftClock(outboxRecord.sentAt)}` : ""}${reviewWaitingSuffix}`
-    : "草稿回传电脑端 · 待接收";
+  const currentDestination = novelDraftDestination(editorConnectionRef.current?.connection);
+  const receiptSignal = editorConnectionRef.current?.signal ?? null;
+  const receiptPairingId = editorConnectionRef.current?.connection.pairingId;
+  const receiptOwnerMatches = receiptLoadedOwner.current?.projectId === projectId &&
+    receiptLoadedOwner.current.chapterId === chapterId;
+  const historyScopeReady = !loading && !missing && receiptOwnerMatches && Boolean(currentDestination && receiptSignal && receiptPairingId &&
+    receiptLoadedOwner.current?.signal === receiptSignal && !receiptSignal.aborted && receiptSignal === connectionSignal());
+  const receiptRead = useEditorDraftReceipt({ projectId, chapterId, signal: receiptSignal,
+    record: outboxRecord, pairingId: receiptPairingId, enabled: historyScopeReady });
+  const receiptTone = draftReceiptTone(receiptRead);
+  const receiptColor = receiptTone === "info" ? tokens.accentText : tokens[receiptTone];
+  // A receipt for the previous saved/submitted snapshot must not identify
+  // unsaved edits, a different basis, or a newly linked review as accepted.
+  const currentMatchesSubmission = Boolean(receiptOwnerMatches && outboxRecord && outboxRecord.projectId === projectId &&
+    outboxRecord.chapterId === chapterId && savedMatchesEditor && !draftChangedSinceSend &&
+    outboxRecord.baseUpdatedAt === baseRef.current.updatedAt && outboxRecord.baseContent === baseContentRef.current &&
+    JSON.stringify(outboxRecord.reviewIssueIds) === JSON.stringify(activeReviewIssueIds));
+  const oldDestinationRecord = Boolean(outboxRecord &&
+    (outboxRecord.held || !currentDestination || outboxRecord.destination !== currentDestination || editorConnectionRef.current?.signal.aborted));
+  if (oldDestinationRecord) sendHint = "旧发送记录仅保留本机，请确认当前电脑后重新发送";
+  const sendTitleText = oldDestinationRecord
+    ? "旧发送记录 · 本机保留"
+    : outboxRecord
+    ? !currentMatchesSubmission
+      ? "当前草稿未提交 · 查看原发送记录"
+      : draftReceiptLabel(receiptRead)
+    : "草稿回传电脑端";
   const sendSavedWords = savedSnapshot ? countNovelDraftWords(savedSnapshot.content) : 0;
   const sendSavedParas = savedSnapshot ? splitNovelDraftParagraphs(savedSnapshot.content).length : 0;
   const outboxWords = outboxRecord ? countNovelDraftWords(outboxRecord.content) : 0;
   const outboxParas = outboxRecord ? splitNovelDraftParagraphs(outboxRecord.content).length : 0;
 
   const openSendConfirm = useCallback(() => {
-    if (!canSendDraft) {
+    if (!canSendDraft || dirtyRef.current || pendingWritesRef.current > 0) {
       if (sendHint) showToast(sendHint, "warn", "top");
       return;
     }
+    const target = editorConnectionRef.current;
+    const snapshot = savedRef.current;
+    if (!target || target.signal.aborted || target.signal !== editorLoadSignalRef.current ||
+        target.signal !== connectionSignal() || !snapshot || !novelDraftDestination(target.connection)) {
+      showToast("电脑配对已变化，请重新打开章节核对发送目标", "warn", "top");
+      return;
+    }
+    const previousRecord = capturePreviousOutboxRecord(outboxRecordRef.current);
+    confirmRef.current = { ...target, ...snapshot, projectId, chapterId, generation: loadGenerationRef.current, savedAt: savedAtRef.current,
+      previousSentAt: previousRecord?.sentAt ?? null, previousRecord,
+      historySource: historyOriginProof(autoGrantedRef.current ? progressPermitRef.current : null,
+        baseContentRef.current, baseRef.current.updatedAt, savedAtRef.current),
+    };
+    setSendTargetLabel(`${target.connection.serverName} · ${target.connection.tlsFingerprint.slice(-8)}`);
     setSendOpen(true);
-  }, [canSendDraft, sendHint, showToast]);
+  }, [canSendDraft, sendHint, showToast, projectId, chapterId]);
 
   const handleConfirmSend = useCallback(async () => {
     const snapshot = savedRef.current;
-    if (!snapshot || sending) return;
+    const seen = confirmRef.current;
+    if (!snapshot || !seen || sendRequestRef.current) return;
+    const sameView = () => mountedRef.current && loadGenerationRef.current === seen.generation &&
+      editorRouteRef.current.projectId === seen.projectId && editorRouteRef.current.chapterId === seen.chapterId &&
+      projectId === seen.projectId && chapterId === seen.chapterId;
+    const sameSource = () => sameView() && !seen.signal.aborted && seen.signal === editorLoadSignalRef.current &&
+      seen.signal === connectionSignal();
+    const confirmStillCurrent = () => sameSource() &&
+      !dirtyRef.current && pendingWritesRef.current === 0 &&
+      savedRef.current?.title === seen.title && savedRef.current.content === seen.content &&
+      savedAtRef.current === seen.savedAt &&
+      sameLegacyDraftOutboxRecord(outboxRecordRef.current, seen.previousRecord);
+    if (!sameView()) return;
+    if (!confirmStillCurrent()) {
+      confirmRef.current = null;
+      setSendOpen(false);
+      showToast("草稿或电脑已变更，请重新核对并发送", "warn", "top");
+      return;
+    }
+    const request = {};
+    sendRequestRef.current = request;
     setSending(true);
     try {
-      // 发送前留痕：把当前待发送稿记为 before_send 版本，发送成功后打「已发送到电脑」标记。
-      const beforeSendAt = Date.now();
+      // 留痕可能去重、失败或被后续裁剪。只有这次明确返回的相同版本 ID 才能认领发送标记。
+      let historyId: string | null = null;
+      let historyProtection: string | null = null;
       try {
-        await recordNovelDraftHistoryVersion({
+        const captured = await recordNovelDraftHistoryVersion({
           projectId,
           chapterId,
           title: snapshot.title,
           content: snapshot.content,
           trigger: "before_send",
-          savedAt: beforeSendAt,
+          savedAt: Date.now(),
+          source: seen.historySource,
         });
+        if (!captured.added && captured.reason === "protected_history") {
+          historyProtection = draftHistoryProtectionMessage(captured.settings.maxVersions);
+        }
+        // Even identical legacy text may belong to a different origin; only the
+        // independently verified exact duplicate may be tagged by this send.
+        const version = captured.added ? captured.version : captured.reason === "duplicate" ? captured.duplicateVersion : null;
+        if (version?.id && version.projectId === projectId && version.chapterId === chapterId &&
+            version.title === snapshot.title && version.content === snapshot.content) {
+          historyId = version.id;
+        }
       } catch {
-        // 历史留痕失败不阻断发送。
+        // 历史留痕失败不阻断发送，也不根据时间或最近版本猜测标记。
       }
-      const next = await saveNovelDraftOutboxRecord(projectId, chapterId, {
-        title: snapshot.title,
-        content: snapshot.content,
-        draftSavedAt: savedAtRef.current,
+      if (!confirmStillCurrent()) {
+        // An earlier history write can finish after another chapter opens;
+        // only its original view may dismiss or update its confirmation.
+        if (sameView() && sendRequestRef.current === request) {
+          confirmRef.current = null;
+          setSendOpen(false);
+          showToast("草稿或电脑已变更，请重新核对并发送", "warn", "top");
+        }
+        return;
+      }
+      const pending = seen.previousRecord;
+      const record = await queueNovelDraftSync({
+        projectId, chapterId, title: seen.title, content: seen.content,
+        draftSavedAt: seen.savedAt,
         baseUpdatedAt: baseRef.current.updatedAt > 0 ? baseRef.current.updatedAt : null,
         baseContent: baseContentRef.current,
-        reviewIssueIds: reviewIssueIdsRef.current,
-      });
-      const record = getNovelDraftOutboxRecord(next, projectId, chapterId);
-      if (record) {
-        await queueNovelDraftSync(record);
+        reviewIssueIds: freshSourceRef.current
+          ? reviewIssueIdsRef.current : pending?.reviewIssueIds ?? [],
+      }, { connection: seen.connection, signal: seen.signal, mode: "explicit",
+        freshSource: freshSourceRef.current, previousSentAt: seen.previousSentAt, previousRecord: seen.previousRecord });
+      // This receipt belongs to the exact original (possibly now closed)
+      // chapter. Its durable success remains true, but it must never grant
+      // another editor generation permission or overwrite its displayed row.
+      if (sameSource() && sendRequestRef.current === request) {
+        freshSourceRef.current = false;
+        autoGrantedRef.current = true;
         outboxRecordRef.current = record;
         setOutboxRecord(record);
-        notifyLocalChange();
       }
-      try {
-        await markNovelDraftHistorySent(projectId, chapterId, beforeSendAt);
-      } catch {
-        // 已发送标记失败不影响发送结果。
+      notifyLocalChange();
+      if (historyId) {
+        try {
+          await markNovelDraftHistorySent(projectId, chapterId, undefined, historyId, {
+            title: snapshot.title, content: snapshot.content,
+          });
+        } catch {
+          // 本机已提交发送标记失败不影响实际入队结果。
+        }
       }
-      setSendOpen(false);
-      showToast("已发送到电脑，等待电脑端接收");
+      if (sameSource() && sendRequestRef.current === request) {
+        confirmRef.current = null;
+        setSendOpen(false);
+        showToast(historyProtection ? `已提交发送，等待电脑端接收；${historyProtection}` : "已提交发送，等待电脑端接收");
+      }
     } catch {
-      // 写盘失败保留确认面板与状态，不假装成功。
-      showToast("本机存储不可用，草稿未发送", "danger", "top");
+      // 写盘失败保留原确认面板与状态；不把旧章节结果显示在新章节。
+      if (sameView() && sendRequestRef.current === request) showToast("草稿已保留本机，发送未提交，请重新核对电脑", "danger", "top");
     } finally {
-      setSending(false);
+      if (sendRequestRef.current === request) {
+        sendRequestRef.current = null;
+        if (sameView()) setSending(false);
+      }
     }
-  }, [chapterId, projectId, sending, showToast]);
+  }, [chapterId, projectId, showToast]);
 
   /** 草稿历史「恢复此版本」：面板已把恢复前当前稿备份为 before_restore；这里写入本机草稿并同步编辑器状态。 */
   const handleHistoryRestore = useCallback(
-    async (nextTitle: string, nextContent: string) => {
+    async (nextTitle: string, nextContent: string, expected: NovelDraftHistoryRestoreIntent) => {
       const cleanedTitle = collapseTitle(nextTitle);
       const cleanedContent = normalizeNovelDraftContent(nextContent);
-      const previousSavedContent = savedRef.current?.content ?? baseContentRef.current ?? "";
-      const at = Date.now();
-      try {
-        await saveNovelEditDraft(projectId, chapterId, {
-          title: cleanedTitle,
-          content: cleanedContent,
-          savedAt: at,
-          baseUpdatedAt: baseRef.current.updatedAt,
-          baseContent: baseContentRef.current,
-        });
-      } catch {
-        showToast("恢复失败：本机存储不可用", "danger", "top");
-        return;
-      }
-      await recordWordsDeltaAfterLocalSave(previousSavedContent, cleanedContent);
-      setTitle(cleanedTitle);
-      setContent(cleanedContent);
-      setTitleError(null);
-      setContentError(null);
-      savedRef.current = { title: cleanedTitle, content: cleanedContent };
-      savedAtRef.current = at;
-      dirtyRef.current = false;
-      setStatus("saved");
-      setHistoryOpen(false);
-      onDataChanged?.();
-      showToast("已恢复到所选版本");
-      const baseUpdatedAt = baseRef.current.updatedAt > 0 ? baseRef.current.updatedAt : null;
-      if (pairedRef.current) {
+      const requestedAt = Date.now();
+      const generation = loadGenerationRef.current;
+      const sourceSignal = editorLoadSignalRef.current;
+      const intent = liveSnapshotRef.current;
+      const matchesIntent = () => expected.projectId === projectId && expected.chapterId === chapterId &&
+        !!sourceSignal && !sourceSignal.aborted && !expected.source?.permit.signal.aborted &&
+        (collapseTitle(liveSnapshotRef.current.title) || "未命名章节") === expected.currentTitle &&
+        normalizeNovelDraftContent(liveSnapshotRef.current.content) === expected.currentContent;
+      if (!matchesIntent()) throw new Error("当前草稿已变化，未恢复所选版本");
+      const originalUpdatedAt = baseRef.current.updatedAt;
+      const originalContent = baseContentRef.current;
+      const isCurrent = () => mountedRef.current && loadGenerationRef.current === generation;
+      if (voiceAutosaveTimerRef.current) clearTimeout(voiceAutosaveTimerRef.current);
+      await enqueueEditorWrite(async () => {
+        // A backup certifies only the draft visible at confirmation. Pending
+        // earlier writes or a changed editor must not turn it into permission for
+        // overwriting newer input when this queued restore starts.
+        if (!isCurrent() || !matchesIntent() || liveSnapshotRef.current !== intent) {
+          throw new Error("当前草稿已变化，未恢复所选版本");
+        }
+        // Historical text cannot inherit the current draft's permission.
+        autoGrantedRef.current = false;
+        freshSourceRef.current = false;
+        progressPermitRef.current = null;
+        if (editProgressTimerRef.current) clearTimeout(editProgressTimerRef.current);
+        const previousSavedContent = savedRef.current?.content ?? baseRef.current.content;
+        const at = Math.max(requestedAt, savedAtRef.current + 1);
         try {
-          const next = await saveNovelDraftOutboxRecord(projectId, chapterId, {
+          if (!sourceSignal || sourceSignal.aborted) throw new Error("草稿来源已变化，请重新核对；原有数据已保留");
+          // The serialized editor queue may have just completed another
+          // save of this same draft. Compare the actual acknowledged baseline,
+          // never re-read and adopt a competing writer's current slot.
+          const expectedDraft = savedRef.current ? {
+            ...savedRef.current, savedAt: savedAtRef.current,
+            baseUpdatedAt: originalUpdatedAt, baseContent: originalContent,
+          } : null;
+          await saveNovelEditDraft(projectId, chapterId, {
             title: cleanedTitle,
             content: cleanedContent,
-            draftSavedAt: at,
-            baseUpdatedAt,
-            sentAt: at,
-            baseContent: baseContentRef.current,
-            reviewIssueIds: reviewIssueIdsRef.current,
-          });
-          const record = getNovelDraftOutboxRecord(next, projectId, chapterId);
-          if (record) {
-            await queueNovelDraftSync(record);
-            outboxRecordRef.current = record;
-            if (mountedRef.current) setOutboxRecord(record);
-            notifyLocalChange();
-          }
-        } catch {
-          // 自动回传入队失败不影响本机恢复。
+            savedAt: at,
+            baseUpdatedAt: originalUpdatedAt,
+            baseContent: originalContent,
+          }, { projectId, chapterId, signal: sourceSignal, expectedDraft });
+        } catch (error) {
+          if (isCurrent()) showToast("恢复失败：本机存储不可用", "danger", "top");
+          // The history dialog must not flash a successful restore on failure.
+          throw error;
         }
-      }
+        if (!isCurrent()) return;
+        savedRef.current = { title: cleanedTitle, content: cleanedContent };
+        savedAtRef.current = at;
+        // If newer input arrived while restoring, preserve it as unsaved rather
+        // than overwriting what the user sees with an older async result.
+        if (liveSnapshotRef.current === intent) {
+          replaceDisplayedSnapshot({ title: cleanedTitle, content: cleanedContent });
+          setTitleError(null);
+          setContentError(null);
+        }
+        setStatus(syncDirty(liveSnapshotRef.current.title, liveSnapshotRef.current.content) ? "dirty" : "saved");
+        await recordWordsDeltaAfterLocalSave(previousSavedContent, cleanedContent, at);
+        if (!isCurrent()) return;
+        setHistoryOpen(false);
+        onDataChanged?.();
+        showToast(dirtyRef.current ? "已恢复所选版本，当前新修改尚未保存" : "已恢复到所选版本");
+      });
     },
-    [chapterId, onDataChanged, projectId, recordWordsDeltaAfterLocalSave, showToast],
+    [chapterId, enqueueEditorWrite, onDataChanged, projectId, recordWordsDeltaAfterLocalSave, replaceDisplayedSnapshot, showToast, syncDirty],
   );
 
   /** 草稿历史「另存为笔记」：落本机笔记，不改当前草稿。 */
@@ -883,24 +1294,74 @@ export function NovelEditorScreen({
     await createNote({ title: noteTitle, body: noteContent });
   }, []);
 
+  const openWithdrawConfirm = useCallback(() => {
+    const signal = editorLoadSignalRef.current;
+    // The displayed record is the user's selection. A newer acknowledged ref
+    // must not silently substitute a different confirmation target.
+    const record = capturePreviousOutboxRecord(outboxRecord);
+    if (!record || !signal || signal.aborted || signal !== connectionSignal() || withdrawBusyRef.current ||
+        !sameLegacyDraftOutboxRecord(outboxRecordRef.current, record)) {
+      showToast("发送记录或来源已变更，未移除，请重新打开章节核对", "warn", "top");
+      return;
+    }
+    withdrawIntentRef.current = { projectId, chapterId, signal, generation: loadGenerationRef.current, record };
+    setWithdrawOpen(true);
+  }, [projectId, chapterId, outboxRecord, showToast]);
+
+  const closeWithdrawConfirm = useCallback(() => {
+    if (withdrawBusyRef.current) return;
+    withdrawIntentRef.current = null;
+    setWithdrawOpen(false);
+  }, []);
+
   const handleConfirmWithdraw = useCallback(async () => {
-    if (withdrawing) return;
-    setWithdrawing(true);
-    try {
-      await deleteNovelDraftOutboxRecord(projectId, chapterId);
-      await removeNovelDraftSync(projectId, chapterId);
-      outboxRecordRef.current = null;
-      setOutboxRecord(null);
+    if (withdrawBusyRef.current) return;
+    const intent = withdrawIntentRef.current;
+    const sameScope = () => !!intent && mountedRef.current && intent.projectId === projectId && intent.chapterId === chapterId &&
+      loadGenerationRef.current === intent.generation && editorLoadSignalRef.current === intent.signal &&
+      !intent.signal.aborted && connectionSignal() === intent.signal;
+    if (!intent || !sameScope() || !sameLegacyDraftOutboxRecord(outboxRecordRef.current, intent.record)) {
+      withdrawIntentRef.current = null;
       setWithdrawOpen(false);
       setStatusOpen(false);
-      showToast("已撤回发送");
-    } catch {
-      setWithdrawOpen(false);
-      showToast("本机存储不可用，未能撤回发送", "danger", "top");
-    } finally {
-      setWithdrawing(false);
+      showToast("发送记录或来源已变更，未移除，请重新打开章节核对", "warn", "top");
+      return;
     }
-  }, [chapterId, projectId, showToast, withdrawing]);
+    withdrawBusyRef.current = true;
+    setWithdrawing(true);
+    try {
+      // DB also checks every observed receipt field and the captured connection
+      // generation in its own transaction, including changes outside this UI.
+      await removeNovelDraftSync(intent.projectId, intent.chapterId, intent.record);
+      if (!sameScope()) return;
+      if (sameLegacyDraftOutboxRecord(outboxRecordRef.current, intent.record)) {
+        autoGrantedRef.current = false;
+        freshSourceRef.current = false;
+        progressPermitRef.current = null;
+        if (editProgressTimerRef.current) clearTimeout(editProgressTimerRef.current);
+        outboxRecordRef.current = null;
+        setOutboxRecord(null);
+      }
+      setWithdrawOpen(false);
+      setStatusOpen(false);
+      showToast("已移除本机发送记录；电脑端记录不受影响");
+    } catch {
+      if (sameScope()) {
+        setWithdrawOpen(false);
+        showToast("未能确认原发送记录已完整移除，请重新打开章节核对", "danger", "top");
+      }
+    } finally {
+      if (withdrawIntentRef.current === intent) withdrawIntentRef.current = null;
+      withdrawBusyRef.current = false;
+      if (mountedRef.current) setWithdrawing(false);
+    }
+  }, [chapterId, projectId, showToast]);
+
+  const liveEditPermit = autoGrantedRef.current && !progressPermitRef.current?.signal.aborted ? progressPermitRef.current : null;
+  const visibleEditProgress = !editorLoadSignalRef.current?.aborted && editProgressFeedback?.permit === liveEditPermit
+    ? editProgressFeedback : null;
+  const editProgressLabel = visibleEditProgress?.label ??
+    (liveEditPermit ? "手机编辑位置可回传电脑" : "手机编辑位置仅本机记录");
 
   if (loading) {
     return (
@@ -938,15 +1399,6 @@ export function NovelEditorScreen({
             {bookName} · 第 {chapterNo} 章
           </Text>
         </View>
-        <View
-          style={[styles.devicePill, { backgroundColor: "#FFFDF7", borderColor: "#E6DAC2" }]}
-          accessibilityLabel={paired ? "手机编辑位置已同步" : "手机编辑位置保存在本机"}
-        >
-          <AppIcon name="smartphone" size={13} color={paired ? "#15803D" : "#B08968"} />
-          <Text style={[styles.deviceText, { color: "#6D5C43" }]} numberOfLines={1}>
-            {paired ? "已同步" : "本机"}
-          </Text>
-        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={readAloud.total === 0 ? "听稿，本章暂无正文可朗读" : "听稿"}
@@ -961,24 +1413,6 @@ export function NovelEditorScreen({
         >
           <ReadAloudEntryGlyph size={15} color={tokens.accentText} />
           <Text style={[styles.listenText, { color: tokens.accentText }]}>听稿</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="设定速查"
-          onPress={() => setSettingOpen(true)}
-          hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
-          style={({ pressed }) => [styles.settingButton, { opacity: pressed ? 0.55 : 1 }]}
-        >
-          <AppIcon name="book-open" size={19} color={tokens.text} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="草稿历史"
-          onPress={() => setHistoryOpen(true)}
-          hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
-          style={({ pressed }) => [styles.settingButton, { opacity: pressed ? 0.55 : 1 }]}
-        >
-          <AppIcon name="clock" size={19} color={tokens.text} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -999,7 +1433,71 @@ export function NovelEditorScreen({
             保存
           </Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="更多编辑操作"
+          onPress={() => setMoreOpen(true)}
+          hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
+          style={({ pressed }) => [
+            styles.moreButton,
+            { opacity: pressed ? 0.55 : 1 },
+          ]}
+        >
+          <AppIcon name="more" size={21} color={tokens.text} />
+        </Pressable>
       </View>
+
+      {moreOpen ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="关闭更多编辑操作"
+            onPress={() => setMoreOpen(false)}
+            style={styles.moreBackdrop}
+          />
+          <View
+            style={[
+              styles.moreMenu,
+              { backgroundColor: tokens.card, borderColor: tokens.cardBorder },
+            ]}
+          >
+            <View style={styles.moreStatus}>
+              <AppIcon
+                name="smartphone"
+                size={13}
+                color={visibleEditProgress?.warning ? tokens.warn : tokens.muted}
+              />
+              <Text style={[styles.moreStatusText, { color: tokens.muted }]}>
+                {editProgressLabel}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="设定速查"
+              onPress={() => {
+                setMoreOpen(false);
+                setSettingOpen(true);
+              }}
+              style={({ pressed }) => [styles.moreItem, { opacity: pressed ? 0.6 : 1 }]}
+            >
+              <AppIcon name="book-open" size={18} color={tokens.text} />
+              <Text style={[styles.moreItemText, { color: tokens.text }]}>设定速查</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="草稿历史"
+              onPress={() => {
+                setMoreOpen(false);
+                setHistoryOpen(true);
+              }}
+              style={({ pressed }) => [styles.moreItem, { opacity: pressed ? 0.6 : 1 }]}
+            >
+              <AppIcon name="clock" size={18} color={tokens.text} />
+              <Text style={[styles.moreItemText, { color: tokens.text }]}>草稿历史</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : null}
 
       {reviewIssueId ? (
         <View style={[styles.reviewContext, { backgroundColor: tokens.accentWash, borderColor: tokens.cardBorderStrong }]}>
@@ -1044,7 +1542,7 @@ export function NovelEditorScreen({
             </View>
           ) : null}
           <Text style={[styles.reviewContextHint, { color: tokens.muted }]}>
-            手机端只读，不能在此关闭或标记解决；保存并发送后，该意见在本机显示「已回传待复核」。
+            手机端只读。保存并提交稿件后，仅记录本机提交；电脑审校状态另行同步。
           </Text>
         </View>
       ) : null}
@@ -1053,24 +1551,14 @@ export function NovelEditorScreen({
         <View
           style={[styles.handoffBanner, { backgroundColor: "#EEF2FF", borderColor: "#DFE3FB" }]}
           accessibilityRole="alert"
-          accessibilityLabel={`已定位到${handoffTarget.source === "computer" ? "电脑" : "本机"}位置，${formatParagraphLabel(handoffTarget.paragraphIndex)}`}
+          accessibilityLabel={`已定位到${handoffTarget.source === "computer" ? "电脑" : "本机"}位置，${formatChapterLabel(baseRef.current.title, chapterNo)}，${formatParagraphLabel(handoffTarget.paragraphIndex)}`}
         >
           <AppIcon name="pin" size={15} color="#4338CA" />
-          <View style={styles.handoffCopy}>
-            <Text style={[styles.handoffTitle, { color: "#4338CA" }]} numberOfLines={1}>
-              已定位到{handoffTarget.source === "computer" ? "电脑" : "本机"}
-              {handoffTarget.mode === "edit" ? "编辑" : "阅读"}位置
-            </Text>
-            <Text style={[styles.handoffDesc, { color: "#4338CA" }]} numberOfLines={2}>
-              {bookName} · 第 {chapterNo} 章 · {formatParagraphLabel(handoffTarget.paragraphIndex)}
-              ；可直接从这里续写或修改。
-            </Text>
-            {locatedParagraphText ? (
-              <Text style={[styles.handoffExcerpt, { color: "#4338CA" }]} numberOfLines={2}>
-                {locatedParagraphText}
-              </Text>
-            ) : null}
-          </View>
+          <Text style={[styles.handoffTitle, { flex: 1, minWidth: 0, color: "#4338CA" }]} numberOfLines={1}>
+            已定位到{handoffTarget.source === "computer" ? "电脑" : "本机"}位置 ·{" "}
+            {formatChapterLabel(baseRef.current.title, chapterNo)} ·{" "}
+            {formatParagraphLabel(handoffTarget.paragraphIndex)}
+          </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="收起位置提示"
@@ -1087,106 +1575,122 @@ export function NovelEditorScreen({
       ) : null}
 
       {readAloud.status !== "idle" ? (
-        <View style={styles.readContext} accessibilityRole="region" accessibilityLabel="当前朗读段">
+        <View
+          style={[
+            styles.readContext,
+            readAloud.status === "paused"
+              ? { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }
+              : { backgroundColor: "#EEF2FF", borderColor: "#C7D2FE" },
+          ]}
+          role="region"
+          accessibilityLabel="当前朗读段"
+        >
           <View style={styles.readContextHead}>
-            <ReadAloudEntryGlyph size={14} color="#4338CA" />
-            <Text style={styles.readContextTitle} numberOfLines={1}>
+            <ReadAloudEntryGlyph
+              size={14}
+              color={readAloud.status === "paused" ? "#92400E" : "#4338CA"}
+            />
+            <Text
+              style={[
+                styles.readContextTitle,
+                { color: readAloud.status === "paused" ? "#92400E" : "#4338CA" },
+              ]}
+              numberOfLines={2}
+            >
               {readAloud.status === "finished"
                 ? "本章读完"
-                : `第 ${Math.min(readAloud.index + 1, readAloud.total)} / ${readAloud.total} 段`}
+                : readAloud.status === "paused" && readAloud.pausedByEdit
+                  ? readAloud.pausedHint
+                  : `正在朗读第 ${Math.min(readAloud.index + 1, readAloud.total)} 段`}
             </Text>
-            {readAloud.status === "paused" ? (
-              <Text style={styles.readContextHint} numberOfLines={1}>
-                {readAloud.pausedHint}
-              </Text>
-            ) : null}
           </View>
-          {readAloud.currentParagraphText ? (
-            <Text style={styles.readContextText} numberOfLines={3}>
-              {readAloud.currentParagraphText}
-            </Text>
-          ) : null}
-          {readAloud.pausedByEdit ? (
-            <Text style={styles.readContextEditHint}>
-              本段文字已修改，点「继续」会按新文字从本段开头重读。
-            </Text>
-          ) : null}
+          <Text style={styles.readContextText} numberOfLines={2}>
+            {readAloud.currentParagraphText || "（当前段暂无文字）"}
+          </Text>
         </View>
       ) : null}
 
-      <View style={[styles.notice, { backgroundColor: tokens.accentSoft }]}>
-        <AppIcon name="info" size={14} color={tokens.accentText} />
-        <Text style={[styles.noticeText, { color: tokens.accentText }]}>
-          草稿保存在这台手机，<Text style={{ fontWeight: "700" }}>不会自动写回电脑原稿</Text>
-          ；已配对时会自动同步到电脑「待接收草稿」。
-        </Text>
-      </View>
-
       <ScrollView
-        style={styles.scroll}
+        accessibilityLabel="正文编辑"
+        style={novelReadingSurface.scroll}
         contentContainerStyle={[
-          styles.scrollContent,
+          novelReadingSurface.scrollContent,
           readAloud.status !== "idle" ? { paddingBottom: space.xl } : null,
         ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        scrollEnabled
       >
-        <TextInput
-          ref={titleInputRef}
-          accessibilityLabel="章节标题"
-          accessibilityRole="text"
-          value={title}
-          onChangeText={applyTitle}
-          placeholder="章节标题"
-          placeholderTextColor={tokens.faint}
-          maxLength={DRAFT_TITLE_MAX}
-          underlineColorAndroid="transparent"
-          style={[
-            styles.titleInput,
-            { color: tokens.text, borderBottomColor: tokens.separator },
-            titleError ? { borderBottomColor: tokens.danger } : null,
-          ]}
-        />
-        {titleError ? (
-          <Text role="alert" style={[styles.fieldError, { color: tokens.danger }]}>
-            {titleError}
-          </Text>
-        ) : null}
-        {contentError ? (
-          <Text role="alert" style={[styles.fieldError, { color: tokens.danger }]}>
-            {contentError}
-          </Text>
-        ) : null}
-        <TextInput
-          accessibilityLabel={
-            locatedParagraph === null
-              ? "章节正文"
-              : `章节正文，已定位到${formatParagraphLabel(locatedParagraph)}`
-          }
-          accessibilityRole="text"
-          value={content}
-          onChangeText={handleBodyChange}
-          onSelectionChange={(event) => {
-            const nextSelection = event.nativeEvent.selection;
-            cursorRef.current = nextSelection;
-            setCursor(nextSelection);
-          }}
-          onFocus={() => {
-            // 进入正文编辑时若仍在朗读，自动暂停并保留当前段，避免打字与朗读争抢。
-            readAloud.pauseForEdit();
-          }}
-          onBlur={() => {
-            // 失焦后保留最后一次选区；重新打开口述面板时仍可替换/插入到原光标。
-            if (cursorRef.current) setCursor(cursorRef.current);
-          }}
-          selection={cursor}
-          placeholder="开始写正文…"
-          placeholderTextColor={tokens.faint}
-          multiline
-          textAlignVertical="top"
-          maxLength={DRAFT_CONTENT_MAX}
-          underlineColorAndroid="transparent"
-          style={[styles.bodyInput, { color: tokens.text }]}
-        />
+        <View style={[novelReadingSurface.readerCard, { backgroundColor: tokens.card, borderColor: tokens.cardBorder }]}>
+          <Text style={[styles.editingLabel, { color: tokens.accentText }]}>编辑中</Text>
+          <TextInput
+            ref={titleInputRef}
+            accessibilityLabel="章节标题"
+            accessibilityRole="text"
+            value={title}
+            onChangeText={applyTitle}
+            placeholder="章节标题"
+            placeholderTextColor={tokens.faint}
+            maxLength={DRAFT_TITLE_MAX}
+            underlineColorAndroid="transparent"
+            style={[
+              styles.titleInput,
+              editorTypography.title,
+              { color: tokens.text, borderBottomColor: tokens.separator },
+              titleError ? { borderBottomColor: tokens.danger } : null,
+            ]}
+          />
+          {titleError ? (
+            <Text role="alert" style={[styles.fieldError, { color: tokens.danger }]}>
+              {titleError}
+            </Text>
+          ) : null}
+          {contentError ? (
+            <Text role="alert" style={[styles.fieldError, { color: tokens.danger }]}>
+              {contentError}
+            </Text>
+          ) : null}
+          <TextInput
+            accessibilityLabel={
+              locatedParagraph === null
+                ? "章节正文"
+                : `章节正文，已定位到${formatParagraphLabel(locatedParagraph)}`
+            }
+            accessibilityRole="text"
+            value={content}
+            onChangeText={handleBodyChange}
+            onSelectionChange={(event) => {
+              const nextSelection = event.nativeEvent.selection;
+              cursorRef.current = nextSelection;
+              setCursor(nextSelection);
+            }}
+            onFocus={() => {
+              // 进入正文编辑时若仍在朗读，自动暂停并保留当前段，避免打字与朗读争抢。
+              readAloud.pauseForEdit();
+            }}
+            onBlur={() => {
+              // 失焦后保留最后一次选区；重新打开口述面板时仍可替换/插入到原光标。
+              if (cursorRef.current) setCursor(cursorRef.current);
+            }}
+            selection={cursor}
+            placeholder="开始写正文…"
+            placeholderTextColor={tokens.faint}
+            multiline
+            // 外层负责全文滚动；按原生全文排版高度撑开输入区，
+            // 而不是让内部输入区和外层滚动容器争抢手势。
+            scrollEnabled={false}
+            onContentSizeChange={(event) => {
+              const owner = editorLayoutOwner.current;
+              if (owner.projectId !== projectId || owner.chapterId !== chapterId) return;
+              const height = event.nativeEvent.contentSize.height;
+              setBodyHeight((previous) => novelEditorBodyHeight(height, previous));
+            }}
+            textAlignVertical="top"
+            maxLength={DRAFT_CONTENT_MAX}
+            underlineColorAndroid="transparent"
+            style={[styles.bodyInput, editorTypography.paragraph, { color: tokens.text, height: bodyHeight }]}
+          />
+        </View>
       </ScrollView>
 
       {voiceUndo ? (
@@ -1209,6 +1713,7 @@ export function NovelEditorScreen({
         </View>
       ) : null}
 
+      {savedSnapshot || outboxRecord || historyScopeReady ? (
       <View
         style={[
           styles.sendBar,
@@ -1219,23 +1724,14 @@ export function NovelEditorScreen({
           <Text
             style={[
               styles.sendTitle,
-              { color: outboxRecord ? tokens.accentText : tokens.text },
+              { color: !outboxRecord ? tokens.text : oldDestinationRecord || !currentMatchesSubmission ? tokens.muted : receiptColor },
             ]}
-            numberOfLines={2}
+            numberOfLines={1}
           >
             {sendTitleText}
           </Text>
-          <Text
-            style={[
-              styles.sendSub,
-              { color: draftChangedSinceSend ? tokens.warn : tokens.muted },
-            ]}
-            numberOfLines={2}
-          >
-            {sendHint}
-          </Text>
         </View>
-        {outboxRecord ? (
+        {outboxRecord || historyScopeReady ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="查看发送状态"
@@ -1245,7 +1741,7 @@ export function NovelEditorScreen({
             <Text style={[styles.sendLinkText, { color: tokens.accentText }]}>查看发送状态</Text>
           </Pressable>
         ) : null}
-        <Pressable
+        {savedSnapshot || outboxRecord ? <Pressable
           accessibilityRole="button"
           accessibilityLabel={sendButtonLabel}
           accessibilityState={{ disabled: !canSendDraft }}
@@ -1262,8 +1758,9 @@ export function NovelEditorScreen({
           <Text style={[styles.sendButtonText, { color: canSendDraft ? tokens.onAccent : tokens.muted }]}>
             {sendButtonLabel}
           </Text>
-        </Pressable>
+        </Pressable> : null}
       </View>
+      ) : null}
 
       <View
         style={[
@@ -1302,9 +1799,6 @@ export function NovelEditorScreen({
             <AppIcon name="mic" size={19} color={tokens.onAccent} />
             <Text style={[styles.voiceButtonText, { color: tokens.onAccent }]}>口述</Text>
           </Pressable>
-          <Text style={[styles.voiceHint, { color: tokens.faint }]} numberOfLines={2}>
-            语音转文字{"\n"}仅存入本机草稿
-          </Text>
         </View>
       </View>
 
@@ -1314,7 +1808,6 @@ export function NovelEditorScreen({
           index={readAloud.index}
           total={readAloud.total}
           rate={readAloud.rate}
-          pausedHint={readAloud.pausedHint}
           bottomInset={insets.bottom}
           onToggle={readAloud.toggle}
           onPrev={readAloud.prev}
@@ -1329,7 +1822,7 @@ export function NovelEditorScreen({
         chapterTitle={title}
         content={content}
         selection={voiceSelection}
-        onClose={() => setVoiceOpen(false)}
+        onClose={() => {voiceIntentRef.current=null;setVoiceOpen(false)}}
         onInsert={handleVoiceInsert}
       />
 
@@ -1338,7 +1831,7 @@ export function NovelEditorScreen({
         onRequestClose={readAloud.dismissEngineUnavailable}
         accessibilityLabel="朗读引擎不可用"
       >
-        <View accessibilityViewIsModal accessibilityRole="dialog" accessibilityLabel="暂无朗读引擎">
+        <View accessibilityViewIsModal role="dialog" accessibilityLabel="暂无朗读引擎">
           <Text style={[styles.sheetTitle, { color: tokens.text }]}>暂无朗读引擎</Text>
           <Text style={[styles.sheetDesc, { color: tokens.muted }]}>
             {readAloud.engineReason || "当前安装包没有可用的系统语音合成引擎。"}
@@ -1362,15 +1855,17 @@ export function NovelEditorScreen({
         onRequestClose={() => setLeaveOpen(false)}
         accessibilityLabel="离开确认"
       >
-        <View accessibilityViewIsModal accessibilityRole="dialog" accessibilityLabel="保存草稿并退出？">
+        <View accessibilityViewIsModal role="dialog" accessibilityLabel="保存草稿并退出？">
           <Text style={[styles.sheetTitle, { color: tokens.text }]}>保存草稿并退出？</Text>
           <Text style={[styles.sheetDesc, { color: tokens.muted }]}>
             《{bookName}》第 {chapterNo} 章 · {collapseTitle(title) || "未命名章节"}
-            {"\n"}修改只保存在这台手机上，不会自动写回电脑原稿。
+            {pendingWrites > 0 ? " · 正在写入本机，请等待" : ""}
           </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="保存草稿并退出"
+            disabled={pendingWrites > 0}
+            accessibilityState={{ disabled: pendingWrites > 0 }}
             onPress={handleLeaveSave}
             style={({ pressed }) => [
               styles.sheetPrimary,
@@ -1382,6 +1877,8 @@ export function NovelEditorScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="放弃本次修改"
+            disabled={pendingWrites > 0}
+            accessibilityState={{ disabled: pendingWrites > 0 }}
             onPress={handleLeaveDiscard}
             style={({ pressed }) => [
               styles.sheetDanger,
@@ -1409,7 +1906,7 @@ export function NovelEditorScreen({
         accessibilityLabel="发送到电脑待接收"
         maxHeightRatio={0.82}
       >
-        <View accessibilityViewIsModal accessibilityRole="dialog" accessibilityLabel="发送到电脑待接收">
+        <View accessibilityViewIsModal role="dialog" accessibilityLabel="发送到电脑待接收">
           <View style={styles.sheetHead}>
             <View style={styles.sheetHeadText}>
               <Text style={[styles.sheetTitle, { color: tokens.text }]}>发送到电脑待接收</Text>
@@ -1429,6 +1926,10 @@ export function NovelEditorScreen({
             </Pressable>
           </View>
           <View style={[styles.factList, { backgroundColor: tokens.track }]}>
+            <View style={styles.factRow}>
+              <Text style={[styles.factLabel, { color: tokens.muted }]}>接收电脑</Text>
+              <Text style={[styles.factValue, { color: tokens.text }]} numberOfLines={2}>{sendTargetLabel}</Text>
+            </View>
             <View style={styles.factRow}>
               <Text style={[styles.factLabel, { color: tokens.muted }]}>书名</Text>
               <Text style={[styles.factValue, { color: tokens.text }]} numberOfLines={2}>
@@ -1506,12 +2007,12 @@ export function NovelEditorScreen({
       </BottomSheet>
 
       <BottomSheet
-        visible={statusOpen && outboxRecord !== null && !withdrawOpen}
+        visible={statusOpen && receiptOwnerMatches && (outboxRecord !== null || historyScopeReady) && !withdrawOpen}
         onRequestClose={() => setStatusOpen(false)}
         accessibilityLabel="发送状态"
         maxHeightRatio={0.82}
       >
-        <View accessibilityViewIsModal accessibilityRole="dialog" accessibilityLabel="发送状态">
+        <View accessibilityViewIsModal role="dialog" accessibilityLabel="发送状态" style={styles.receiptSheetFrame}>
           <View style={styles.sheetHead}>
             <View style={styles.sheetHeadText}>
               <Text style={[styles.sheetTitle, { color: tokens.text }]}>发送状态</Text>
@@ -1529,46 +2030,61 @@ export function NovelEditorScreen({
               <AppIcon name="close" size={20} color={tokens.muted} />
             </Pressable>
           </View>
-          {outboxRecord ? (
+          <ScrollView style={styles.receiptStatusScroll} contentContainerStyle={styles.receiptStatusContent}>
+          {statusOpen && receiptOwnerMatches && !withdrawOpen && outboxRecord?.projectId === projectId && outboxRecord.chapterId === chapterId ? (
             <>
               <View
                 style={[
                   styles.outboxCard,
-                  { backgroundColor: tokens.card, borderColor: tokens.cardBorder },
+                  { backgroundColor: outboxTokens.card, borderColor: outboxTokens.cardBorder },
                 ]}
               >
                 <View style={styles.outboxCardHead}>
-                  <View style={[styles.outboxBadge, { backgroundColor: tokens.accentSoft }]}>
-                    <AppIcon name="clock" size={13} color={tokens.accentText} />
-                    <Text style={[styles.outboxBadgeText, { color: tokens.accentText }]}>
-                      待接收
+                  <View style={[styles.outboxBadge, { backgroundColor: outboxTokens.accentSoft }]}>
+                    <AppIcon name="clock" size={17} color={outboxTokens.accentText} />
+                  </View>
+                  <View style={styles.outboxStatusCopy}>
+                    <Text style={[styles.outboxBadgeText, { color: oldDestinationRecord ? outboxTokens.muted : receiptColor }]}>
+                      {oldDestinationRecord ? "本机保留" : draftReceiptLabel(receiptRead)}
+                    </Text>
+                    <Text style={[styles.outboxTime, { color: outboxTokens.muted }]}>
+                      原提交 · {formatNovelExportTime(outboxRecord.sentAt) || "时间未核实"}
                     </Text>
                   </View>
-                  <Text style={[styles.outboxTime, { color: tokens.muted }]}>
-                    发送于 {formatNovelExportTime(outboxRecord.sentAt) || "刚刚"}
-                  </Text>
                 </View>
-                <Text style={[styles.outboxTitle, { color: tokens.text }]}>
+                <Text style={[styles.outboxTitle, { color: outboxTokens.text }]}>
                   {outboxRecord.title}
                 </Text>
-                <Text style={[styles.outboxMeta, { color: tokens.muted }]}>
-                  {outboxWords} 字 · {outboxParas} 段 · 本机草稿保存于{" "}
-                  {formatNovelExportTime(outboxRecord.draftSavedAt) || "刚刚"}
-                </Text>
                 <View style={styles.outboxRowLine}>
-                  <Text style={[styles.outboxRowLabel, { color: tokens.muted }]}>状态</Text>
-                  <Text style={[styles.outboxRowValue, { color: tokens.textSoft }]}>
-                    已发送到电脑 · 待接收（pending）
+                  <Text style={[styles.outboxRowLabel, { color: outboxTokens.muted }]}>草稿</Text>
+                  <Text style={[styles.outboxRowValue, { color: outboxTokens.textSoft }]}>
+                    {outboxWords} 字 · {outboxParas} 段
+                  </Text>
+                </View>
+                <View style={styles.outboxRowLine}>
+                  <Text style={[styles.outboxRowLabel, { color: outboxTokens.muted }]}>本机保存</Text>
+                  <Text style={[styles.outboxRowValue, { color: outboxTokens.textSoft }]}>
+                    {formatNovelExportTime(outboxRecord.draftSavedAt) || "刚刚"}
+                  </Text>
+                </View>
+                <View style={styles.outboxRowLine}>
+                  <Text style={[styles.outboxRowLabel, { color: outboxTokens.muted }]}>状态</Text>
+                  <Text style={[styles.outboxRowValue, { color: outboxTokens.textSoft }]}>
+                    {oldDestinationRecord ? "旧记录不自动发送，请确认当前电脑" : draftReceiptDetail(receiptRead)}
                   </Text>
                 </View>
               </View>
-              {draftChangedSinceSend ? (
+              {receiptRead.state === "ready" && !oldDestinationRecord ? <View style={styles.outboxRowLine}>
+                <Text style={[styles.outboxRowLabel, { color: tokens.muted }]}>原提交指纹</Text>
+                <Text selectable style={[styles.outboxRowValue, { color: tokens.textSoft }]}>{receiptRead.evidence.payloadHash.slice(0, 16)}…</Text>
+              </View> : null}
+              {!currentMatchesSubmission && savedSnapshot ? (
                 <View style={[styles.outboxChanged, { backgroundColor: tokens.warnSoft }]}>
                   <Text style={[styles.outboxChangedTitle, { color: tokens.warn }]}>
-                    本机草稿已更新，电脑端仍是上次发送的版本
+                    当前稿与原提交不同；回执仅对应原提交
                   </Text>
                   <Text style={[styles.outboxChangedText, { color: tokens.warn }]}>
-                    当前本机草稿：{savedSnapshot?.title ?? ""} · {sendSavedWords} 字。关闭本面板后点编辑器里的「重新发送」可更新同一条待接收快照。
+                    当前已保存草稿：{savedSnapshot?.title ?? ""} · {sendSavedWords} 字。未保存改动与原提交处理结果分开保留。
                   </Text>
                 </View>
               ) : !savedSnapshot ? (
@@ -1577,35 +2093,36 @@ export function NovelEditorScreen({
                     本机草稿已移除，已发送快照仍保留
                   </Text>
                   <Text style={[styles.outboxChangedText, { color: tokens.warn }]}>
-                    当前没有可发送的本机草稿；保存新草稿后可再次发送，或撤回这条待接收快照。
+                    当前没有可发送的本机草稿；保存新草稿后可再次发送，或移除本机发送记录。
                   </Text>
                 </View>
               ) : (
-                <View style={styles.outboxRowLine}>
-                  <Text style={[styles.outboxRowLabel, { color: tokens.muted }]}>电脑端</Text>
-                  <Text style={[styles.outboxRowValue, { color: tokens.textSoft }]}>
-                    仍是这份待接收快照，未自动套用
-                  </Text>
-                </View>
+                <Text style={[styles.sendNoticeText, { color: tokens.muted }]}>原提交回执不覆盖当前本机稿件。</Text>
               )}
               <View style={[styles.sendNotice, { backgroundColor: tokens.track }]}>
                 <AppIcon name="info" size={14} color={tokens.faint} />
                 <Text style={[styles.sendNoticeText, { color: tokens.muted }]}>
-                  电脑端收到后只会落到「待接收草稿」收件箱，不会自动改原稿；你在电脑端对照后再决定套用或退回。撤回只删除本机待接收快照，不影响本机草稿、摘录、书签与阅读进度。
+                  电脑端收到后只会进入「待接收草稿」收件箱，不会自动改原稿。移除只影响本机发送队列；在途请求可能仍送达，电脑已收到的稿件不会撤回，需在电脑端处理。
                 </Text>
               </View>
-              <View style={styles.actionRow}>
-                <Pressable
+            </>
+          ) : null}
+          {statusOpen && !withdrawOpen && historyScopeReady && receiptSignal && currentDestination ?
+            <NovelDraftReceiptHistory projectId={projectId} chapterId={chapterId} signal={receiptSignal}
+              destination={currentDestination} pairingId={receiptPairingId} /> : null}
+          </ScrollView>
+          <View style={styles.actionRow}>
+                {outboxRecord ? <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="撤回发送"
-                  onPress={() => setWithdrawOpen(true)}
+                  accessibilityLabel="移除本机发送记录"
+                  onPress={openWithdrawConfirm}
                   style={({ pressed }) => [
                     styles.actionButton,
                     { backgroundColor: tokens.dangerSoft, opacity: pressed ? 0.8 : 1 },
                   ]}
                 >
-                  <Text style={[styles.actionButtonText, { color: tokens.danger }]}>撤回发送</Text>
-                </Pressable>
+                  <Text style={[styles.actionButtonText, { color: tokens.danger }]}>移除本机发送记录</Text>
+                </Pressable> : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="关闭"
@@ -1622,24 +2139,20 @@ export function NovelEditorScreen({
                 >
                   <Text style={[styles.actionButtonText, { color: tokens.textSoft }]}>关闭</Text>
                 </Pressable>
-              </View>
-            </>
-          ) : null}
+          </View>
         </View>
       </BottomSheet>
 
       <ConfirmSheet
         visible={withdrawOpen}
-        title="撤回发送？"
-        message={`将撤回《${bookName}》第 ${chapterNo} 章已发送到电脑的待接收草稿；电脑端「待接收草稿」收件箱里的这条记录会被移除，本机草稿不受影响。`}
-        confirmLabel="撤回发送"
+        title="移除本机发送记录？"
+        message={`移除《${bookName}》第 ${chapterNo} 章的本机发送记录和尚未发送的队列。已经在途的请求可能仍送达；电脑已收到的稿件不会撤回，请到电脑收件箱处理。本机草稿不受影响。`}
+        confirmLabel="移除本机发送记录"
         cancelLabel="保留"
         busy={withdrawing}
         onConfirm={() => void handleConfirmWithdraw()}
-        onRequestClose={() => {
-          if (!withdrawing) setWithdrawOpen(false);
-        }}
-        accessibilityLabel="撤回发送确认"
+        onRequestClose={closeWithdrawConfirm}
+        accessibilityLabel="移除本机发送记录确认"
       />
 
       <NovelDraftHistorySheet
@@ -1649,6 +2162,8 @@ export function NovelEditorScreen({
         currentTitle={collapseTitle(title)}
         currentContent={normalizeNovelDraftContent(content)}
         currentSavedAt={savedAtRef.current || undefined}
+        source={historyOriginProof(autoGrantedRef.current ? progressPermitRef.current : null,
+          baseContentRef.current, baseRef.current.updatedAt, savedAtRef.current || undefined)}
         onClose={() => setHistoryOpen(false)}
         onRestore={handleHistoryRestore}
         onSaveAsNote={handleHistorySaveNote}
@@ -1666,6 +2181,7 @@ export function NovelEditorScreen({
         data={companion}
         generatedAt={companion?.generatedAt ?? 0}
         ackGeneratedAt={settingAck}
+        snapshotIdentity={companionScope}
         onConfirmAck={handleConfirmSettingAck}
         onMention={handleMention}
       />
@@ -1735,21 +2251,19 @@ const styles = StyleSheet.create({
     borderRadius: radius.control,
   },
   noticeText: { flex: 1, fontSize: font.meta, lineHeight: 18 },
-  scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: space.lg, paddingBottom: space.lg },
+  editingLabel: { fontSize: 12, fontWeight: "700", letterSpacing: 1.9 },
   titleInput: {
     minHeight: 52,
-    fontSize: font.section + 1,
-    fontWeight: "700",
+    marginTop: 6,
+    letterSpacing: -0.2,
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingVertical: space.sm,
   },
   fieldError: { fontSize: font.meta, marginTop: space.xs },
   bodyInput: {
     minHeight: 240,
-    fontSize: font.reading,
-    lineHeight: 25,
-    paddingTop: space.md,
+    paddingHorizontal: 0,
+    paddingTop: 18,
     paddingBottom: space.md,
   },
   bottomBar: {
@@ -1873,6 +2387,9 @@ const styles = StyleSheet.create({
   },
   actionSecondary: { borderWidth: StyleSheet.hairlineWidth },
   actionButtonText: { fontSize: font.body, fontWeight: "700" },
+  receiptSheetFrame: { minHeight: 0, flexShrink: 1 },
+  receiptStatusScroll: { minHeight: 0, flexShrink: 1 },
+  receiptStatusContent: { gap: space.sm, paddingBottom: space.sm },
   outboxCard: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.row,
@@ -1882,18 +2399,18 @@ const styles = StyleSheet.create({
   outboxCardHead: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: 8,
   },
   outboxBadge: {
-    flexDirection: "row",
+    width: 32,
+    height: 32,
+    flexShrink: 0,
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: radius.chip,
+    justifyContent: "center",
+    borderRadius: 10,
   },
-  outboxBadgeText: { fontSize: font.label, fontWeight: "700" },
+  outboxStatusCopy: { flex: 1, minWidth: 0, gap: 2 },
+  outboxBadgeText: { fontSize: font.body, fontWeight: "800" },
   outboxTime: { fontSize: font.label, fontVariant: ["tabular-nums"] },
   outboxTitle: {
     marginTop: 10,
@@ -1901,14 +2418,13 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     lineHeight: 21,
   },
-  outboxMeta: { marginTop: 4, fontSize: font.label, lineHeight: 18 },
   outboxRowLine: {
     flexDirection: "row",
     alignItems: "baseline",
     gap: 8,
     marginTop: 8,
   },
-  outboxRowLabel: { width: 52, fontSize: font.label },
+  outboxRowLabel: { width: 68, fontSize: font.label },
   outboxRowValue: { flex: 1, minWidth: 0, fontSize: font.label, lineHeight: 18, fontWeight: "600" },
   outboxChanged: {
     padding: 10,
@@ -1937,19 +2453,67 @@ const styles = StyleSheet.create({
     borderRadius: radius.control,
   },
   listenText: { fontSize: font.meta, fontWeight: "800" },
+  moreButton: {
+    width: 40,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  moreBackdrop: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 60,
+  },
+  moreMenu: {
+    position: "absolute",
+    top: 52,
+    right: 12,
+    zIndex: 61,
+    minWidth: 196,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    paddingVertical: 4,
+    elevation: 6,
+    shadowColor: "#000000",
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  moreStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  moreStatusText: { fontSize: 11, lineHeight: 15 },
+  moreItem: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+  },
+  moreItemText: { fontSize: 13.5, fontWeight: "600" },
   handoffBanner: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    marginHorizontal: space.lg,
-    marginBottom: space.sm,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: radius.control,
-    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    gap: 9,
+    marginHorizontal: 12,
+    marginTop: 2,
+    marginBottom: 8,
+    paddingLeft: 11,
+    paddingRight: 2,
+    minHeight: 46,
+    borderRadius: 11,
+    borderWidth: 1,
   },
   handoffCopy: { flex: 1, minWidth: 0, gap: 2 },
-  handoffTitle: { fontSize: font.meta, fontWeight: "800", lineHeight: 18 },
+  handoffTitle: { fontSize: 12, fontWeight: "700", lineHeight: 18 },
   handoffDesc: { fontSize: font.label, lineHeight: 17 },
   handoffExcerpt: {
     fontSize: font.label,
@@ -1959,26 +2523,25 @@ const styles = StyleSheet.create({
   handoffClose: {
     width: 44,
     height: 44,
-    marginTop: -8,
-    marginRight: -10,
     alignItems: "center",
     justifyContent: "center",
   },
   readContext: {
-    marginHorizontal: space.lg,
-    marginBottom: space.sm,
-    paddingHorizontal: space.md,
-    paddingVertical: 10,
-    borderRadius: radius.control,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E7D9BD",
-    backgroundColor: "#FFF8E6",
+    marginHorizontal: 12,
+    marginTop: 2,
+    marginBottom: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#C7D2FE",
+    backgroundColor: "#EEF2FF",
     gap: 4,
   },
   readContextHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-  readContextTitle: { fontSize: font.meta, fontWeight: "800", color: "#8A5A12" },
+  readContextTitle: { flex: 1, minWidth: 0, fontSize: 10.5, lineHeight: 15, fontWeight: "800", letterSpacing: 0.3, color: "#4338CA" },
   readContextHint: { flex: 1, minWidth: 0, fontSize: 11, lineHeight: 15, color: "#8A6D3B", fontWeight: "700" },
-  readContextText: { fontSize: font.label, lineHeight: 18, color: "#4A3F2D" },
+  readContextText: { fontSize: 12, lineHeight: 19.8, color: "#312E81", fontWeight: "400" },
   readContextEditHint: { fontSize: 11, lineHeight: 16, color: "#9A6A12", fontWeight: "700" },
   micRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   voiceButton: {

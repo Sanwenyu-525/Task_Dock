@@ -7,6 +7,7 @@ import type { FocusSessionController } from "../useFocusSession";
 import { formatRemaining, type ClockLabel } from "../layerModel";
 import { isDoneStatus, todayTasks } from "./cabinModel";
 import CabinFileIcon from "./CabinFileIcon";
+import { desktopFileDisplayName } from "../desktopFileDisplayName";
 
 interface Props {
   clock: ClockLabel;
@@ -189,7 +190,7 @@ export default function CabinRight({
                 onClick={() => onOpenPath(item.path)}
               >
                 <CabinFileIcon item={item} />
-                <span className="dlc-recent-name">{item.name}</span>
+                <span className="dlc-recent-name">{desktopFileDisplayName(item)}</span>
                 <small>{modifiedText(item.modified_ms, locale)}</small>
               </button>
             ))}

@@ -18,6 +18,27 @@ pub(super) fn id(value: &str) -> AppResult<String> {
     Ok(value)
 }
 
+// 便携恢复即使还原完全相同的业务字段，也会旋转本机代次；旧确认不能跨越恢复。
+pub(super) fn review_restore_epoch(conn: &Connection) -> AppResult<Option<String>> {
+    let pending: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM application_settings WHERE key=?1)",
+        [crate::commands::backup::RESTORE_COMMIT_KEY],|row|row.get(0),
+    )?;
+    if pending {
+        return Err(AppError::Conflict("备份恢复尚未完成，请在恢复结束后重新预览转审校".into()));
+    }
+    let raw: Option<String> = conn.query_row(
+        "SELECT value FROM application_settings WHERE key=?1",
+        [crate::commands::backup::NOVEL_PREVIEW_EPOCH_KEY],|row|row.get(0),
+    ).optional()?;
+    raw.map(|value| {
+        let invalid=||AppError::Conflict("备份恢复代次无法核对，请检查恢复状态后重新预览".into());
+        let epoch: String=serde_json::from_str(&value).map_err(|_|invalid())?;
+        if epoch.trim().is_empty() { return Err(invalid()); }
+        Ok(epoch)
+    }).transpose()
+}
+
 pub(super) fn prepare(
     conn: &Connection,
     project: &str,
@@ -25,6 +46,7 @@ pub(super) fn prepare(
     round: &str,
 ) -> AppResult<Prepared> {
     ensure_project(conn, project, false)?;
+    let restore_epoch = review_restore_epoch(conn)?;
     let finding = read_versioned_finding(conn, project, &id(finding)?)?;
     let round = read_review_round_in_conn(conn, project, &id(round)?)?;
     let project_active: bool = conn.query_row(
@@ -52,7 +74,7 @@ pub(super) fn prepare(
         .as_deref()
         .map(|chapter| {
             conn.query_row(
-                "SELECT content,updated_at FROM novel_chapters WHERE project_id=?1 AND id=?2",
+                "SELECT content,updated_at FROM novel_active_chapters WHERE project_id=?1 AND id=?2",
                 params![project, chapter],
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
             )
@@ -109,7 +131,7 @@ pub(super) fn prepare(
             content.is_some(),
         )?
     };
-    let fingerprint = json!({"projectId":project,"finding":current,"findingRevision":finding.revision,
+    let fingerprint = json!({"projectId":project,"restoreEpoch":restore_epoch,"finding":current,"findingRevision":finding.revision,
         "round":round,"chapterBaseline":chapter_baseline,"chapterRevision":chapter_revision,"blockedReason":blocked_reason,
         "existing":existing.as_ref().map(|row|&row.id)});
     let preview_hash = crate::agent_access::domains::idempotency::fingerprint(
@@ -177,7 +199,7 @@ fn conversion_block(
         "volume" => match chapter {
             Some(chapter) => {
                 let volume: Option<String> = conn.query_row(
-                    "SELECT volume_id FROM novel_chapters WHERE project_id=?1 AND id=?2",
+                    "SELECT volume_id FROM novel_active_chapters WHERE project_id=?1 AND id=?2",
                     params![finding.project_id, chapter],
                     |r| r.get(0),
                 )?;

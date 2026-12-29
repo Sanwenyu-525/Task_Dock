@@ -1,10 +1,10 @@
 //! 胶囊 · 桌面面板的视图状态：桌面壳层（任务栏）与桌面层的状态回读、启停、
-//! 面板内确认与快捷动作。
+//! 快捷动作。
 //!
 //! 真实性约束：
 //! - 运行态一律来自后端 `desktop_shell_status` / `desktop_layer_status` 实时回读，
 //!   设置期望值只作未加载前的占位，绝不把「期望开启」说成「正在运行」；
-//! - 启用桌面壳层 / 桌面层前必须先经面板内确认条（胶囊被 Win32 区域裁剪，不用全局 Dialog）；
+//! - 任务栏和桌面层开关直接调用原启停接口；
 //! - 失败时保留后端回读到的 `last_error` 并在底栏 flash 真实原因，不伪造成功。
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -29,8 +29,6 @@ import { useLocale } from "../../hooks/useLocale";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { openWorkbenchPageWithToast } from "./actions";
 
-export type DesktopPendingConfirm = "shell" | "layer";
-
 export interface DesktopPanel {
   shellStatus: DesktopShellStatus | null;
   layerStatus: DesktopLayerStatus | null;
@@ -38,13 +36,10 @@ export interface DesktopPanel {
   layerLoadError: string | null;
   shellBusy: boolean;
   layerBusy: boolean;
-  confirm: DesktopPendingConfirm | null;
   notice: string | null;
   refresh: () => void;
   requestToggleShell: (next: boolean) => void;
   requestToggleLayer: (next: boolean) => void;
-  confirmPending: () => void;
-  cancelConfirm: () => void;
   restoreNative: () => Promise<void>;
   toggleWinKey: (next: boolean) => Promise<void>;
   toggleLayerHidden: (next: boolean) => Promise<void>;
@@ -61,8 +56,10 @@ export function useDesktopPanel(): DesktopPanel {
   const [shellLoadError, setShellLoadError] = useState<string | null>(null);
   const [layerLoadError, setLayerLoadError] = useState<string | null>(null);
   const [shellBusy, setShellBusy] = useState(false);
+  const shellBusyRef = useRef(false);
   const [layerBusy, setLayerBusy] = useState(false);
-  const [confirm, setConfirm] = useState<DesktopPendingConfirm | null>(null);
+  const layerBusyRef = useRef(false);
+  const layerReadSequence = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const noticeTimerRef = useRef<number | null>(null);
@@ -99,15 +96,19 @@ export function useDesktopPanel(): DesktopPanel {
     }
   }, []);
 
-  const refreshLayer = useCallback(async () => {
+  const refreshLayer = useCallback(async (recovering = false) => {
+    if (layerBusyRef.current && !recovering) return;
+    const sequence = ++layerReadSequence.current;
     try {
       const next = await desktopLayerStatus();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || sequence !== layerReadSequence.current) return;
       setLayerStatus(next);
       setLayerLoadError(null);
     } catch (error) {
       reportError(error, { operation: "desktop_layer_status" });
-      if (mountedRef.current) setLayerLoadError(errorMessage(error));
+      if (mountedRef.current && sequence === layerReadSequence.current) {
+        setLayerLoadError(errorMessage(error));
+      }
     }
   }, []);
 
@@ -198,6 +199,8 @@ export function useDesktopPanel(): DesktopPanel {
 
   const applyShellEnabled = useCallback(
     async (enabled: boolean) => {
+      if (shellBusyRef.current) return;
+      shellBusyRef.current = true;
       setShellBusy(true);
       try {
         const next = await desktopShellSetEnabled(enabled);
@@ -212,6 +215,7 @@ export function useDesktopPanel(): DesktopPanel {
         flash(t("capsule.desktop.actionFailed", { error: errorMessage(error) }));
         await refreshShell();
       } finally {
+        shellBusyRef.current = false;
         if (mountedRef.current) setShellBusy(false);
       }
     },
@@ -220,18 +224,25 @@ export function useDesktopPanel(): DesktopPanel {
 
   const applyLayerEnabled = useCallback(
     async (enabled: boolean) => {
+      if (layerBusyRef.current) return;
+      layerBusyRef.current = true;
+      ++layerReadSequence.current;
       setLayerBusy(true);
       try {
         const next = await desktopLayerSetEnabled(enabled);
-        if (mountedRef.current) setLayerStatus(next);
+        if (mountedRef.current) {
+          setLayerStatus(next);
+          setLayerLoadError(null);
+        }
         await reloadSettings();
       } catch (error) {
         reportError(error, {
           operation: t("capsule.desktop.layerTitle"),
         });
         flash(t("capsule.desktop.actionFailed", { error: errorMessage(error) }));
-        await refreshLayer();
+        await refreshLayer(true);
       } finally {
+        layerBusyRef.current = false;
         if (mountedRef.current) setLayerBusy(false);
       }
     },
@@ -240,40 +251,23 @@ export function useDesktopPanel(): DesktopPanel {
 
   const requestToggleShell = useCallback(
     (next: boolean) => {
-      if (shellBusy || !(shellStatus?.supported ?? true)) return;
-      if (next) {
-        setConfirm("shell");
-      } else {
-        setConfirm(null);
-        void applyShellEnabled(false);
-      }
+      if (shellBusy || shellBusyRef.current || !(shellStatus?.supported ?? true)) return;
+      void applyShellEnabled(next);
     },
     [applyShellEnabled, shellBusy, shellStatus],
   );
 
   const requestToggleLayer = useCallback(
     (next: boolean) => {
-      if (layerBusy || !(layerStatus?.supported ?? true)) return;
-      if (next) {
-        setConfirm("layer");
-      } else {
-        setConfirm(null);
-        void applyLayerEnabled(false);
-      }
+      if (layerBusy || layerBusyRef.current || !(layerStatus?.supported ?? true)) return;
+      void applyLayerEnabled(next);
     },
     [applyLayerEnabled, layerBusy, layerStatus],
   );
 
-  const confirmPending = useCallback(() => {
-    const pending = confirm;
-    setConfirm(null);
-    if (pending === "shell") void applyShellEnabled(true);
-    else if (pending === "layer") void applyLayerEnabled(true);
-  }, [applyLayerEnabled, applyShellEnabled, confirm]);
-
-  const cancelConfirm = useCallback(() => setConfirm(null), []);
-
   const restoreNative = useCallback(async () => {
+    if (shellBusyRef.current) return;
+    shellBusyRef.current = true;
     setShellBusy(true);
     try {
       const next = await desktopShellRestoreNative();
@@ -284,12 +278,15 @@ export function useDesktopPanel(): DesktopPanel {
       flash(t("capsule.desktop.actionFailed", { error: errorMessage(error) }));
       await refreshShell();
     } finally {
+      shellBusyRef.current = false;
       if (mountedRef.current) setShellBusy(false);
     }
   }, [flash, refreshShell, reloadSettings, t]);
 
   const toggleWinKey = useCallback(
     async (next: boolean) => {
+      if (shellBusyRef.current) return;
+      shellBusyRef.current = true;
       setShellBusy(true);
       try {
         await useSettingsStore.getState().update({ desktop_shell_win_key: next });
@@ -298,6 +295,7 @@ export function useDesktopPanel(): DesktopPanel {
         reportError(error, { operation: t("capsule.desktop.winKey") });
         flash(t("capsule.desktop.actionFailed", { error: errorMessage(error) }));
       } finally {
+        shellBusyRef.current = false;
         if (mountedRef.current) setShellBusy(false);
       }
     },
@@ -306,17 +304,24 @@ export function useDesktopPanel(): DesktopPanel {
 
   const toggleLayerHidden = useCallback(
     async (next: boolean) => {
+      if (layerBusyRef.current) return;
+      layerBusyRef.current = true;
+      ++layerReadSequence.current;
       setLayerBusy(true);
       try {
         const nextStatus = await desktopLayerSetHidden(next);
-        if (mountedRef.current) setLayerStatus(nextStatus);
+        if (mountedRef.current) {
+          setLayerStatus(nextStatus);
+          setLayerLoadError(null);
+        }
       } catch (error) {
         reportError(error, {
           operation: next ? t("capsule.desktop.hideLayer") : t("capsule.desktop.showLayer"),
         });
         flash(t("capsule.desktop.actionFailed", { error: errorMessage(error) }));
-        await refreshLayer();
+        await refreshLayer(true);
       } finally {
+        layerBusyRef.current = false;
         if (mountedRef.current) setLayerBusy(false);
       }
     },
@@ -338,13 +343,10 @@ export function useDesktopPanel(): DesktopPanel {
     layerLoadError,
     shellBusy,
     layerBusy,
-    confirm,
     notice,
     refresh,
     requestToggleShell,
     requestToggleLayer,
-    confirmPending,
-    cancelConfirm,
     restoreNative,
     toggleWinKey,
     toggleLayerHidden,

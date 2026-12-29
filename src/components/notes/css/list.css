@@ -72,15 +72,75 @@
   color: var(--text-primary);
 }
 
-.notes-empty-hint {
-  margin: 0;
-  font-size: var(--font-size-11-5);
-  line-height: 1.6;
+/* 列表为空但仍有搜索/筛选时，保留侧栏自身宽度，不让搜索/筛选控件拉满整页。 */
+.notes-panel--single {
+  grid-template-columns: minmax(200px, 280px);
 }
 
-/* 列表为空但仍有搜索/筛选时，只保留单栏，避免右侧空白编辑区。 */
-.notes-panel--single {
-  grid-template-columns: minmax(0, 1fr);
+/* 冷启动骨架：与真实卡片/空态卡同尺寸，避免加载完成时外框位移。 */
+.notes-list--skeleton {
+  overflow: hidden;
+}
+
+.notes-skeleton-card {
+  width: 100%;
+  gap: var(--space-1-5);
+  min-height: 76px;
+  cursor: default;
+}
+
+.notes-skel {
+  display: block;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-tertiary) 14%, var(--surface-hover));
+  animation: notes-skel-pulse 1.4s ease-in-out infinite;
+}
+
+.notes-skel--title {
+  width: 72%;
+  height: 12px;
+}
+
+.notes-skel--excerpt {
+  width: 92%;
+  height: 10px;
+}
+
+.notes-skel--meta {
+  width: 34%;
+  height: 10px;
+}
+
+.notes-main-skeleton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.notes-skel--icon {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+}
+
+.notes-skel--hint {
+  width: 196px;
+  max-width: 80%;
+  height: 12px;
+}
+
+.notes-skel--button {
+  width: 104px;
+  height: 26px;
+  border-radius: var(--radius-control);
+}
+
+@keyframes notes-skel-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 .notes-new-btn {

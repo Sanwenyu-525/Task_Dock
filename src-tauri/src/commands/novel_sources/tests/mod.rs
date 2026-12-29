@@ -17,11 +17,13 @@ use crate::db::Db;
 use super::*;
 
 mod chapter_files;
+mod conflict_lifecycle;
 mod duplicate_content;
 mod duplicate_updates;
 mod material_kinds;
 mod source_identity;
 mod source_identity_sections;
+mod source_overwrite_history;
 
 struct TempDir(PathBuf);
 
@@ -309,6 +311,18 @@ fn moved_file_rebinds_provenance_without_touching_chapter() {
         })
         .unwrap();
     assert_eq!(source_file_id, new_file_id);
+    let counts = db
+        .with_read(|conn| {
+            Ok(conn.query_row(
+                "SELECT old.imported_chapter_count, new.imported_chapter_count
+             FROM novel_source_files old JOIN novel_source_files new ON new.id=?2
+             WHERE old.id=?1",
+                params![file_id, new_file_id],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(counts, (0, 1), "溯源已转移，原路径已导入数必须归零");
     let plan = preview(&db, &project_id, vec![(&new_file_id, None)]);
     assert_eq!(plan.summary.skip, 1);
     assert_eq!(

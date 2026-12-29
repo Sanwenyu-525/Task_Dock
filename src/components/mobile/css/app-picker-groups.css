@@ -203,6 +203,12 @@
   border-color: var(--border-subtle);
 }
 
+/* 分页加载：按钮作为滚动列表末尾的整行项目，按页追加后续应用。 */
+.vd-app-grid .vd-app-more {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
 .vd-app-quiet {
   padding: var(--space-2) var(--space-2-5);
   border-radius: var(--radius-sm);

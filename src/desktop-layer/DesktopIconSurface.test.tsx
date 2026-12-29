@@ -124,6 +124,7 @@ vi.mock("./cabin/CabinFileIcon", () => ({
 }));
 
 import DesktopIconSurface from "./DesktopIconSurface";
+import { reportError } from "../lib/errorReport";
 import type { DesktopFiles } from "../lib/bridge/desktopLayer";
 
 const FILES: DesktopFiles = {
@@ -1179,6 +1180,25 @@ describe("DesktopIconSurface", () => {
     expect(await screen.findByText("已新建文件夹“新建文件夹”")).toBeTruthy();
   });
 
+  it("折叠只隐藏该分区且清理隐藏选中，Ctrl+A 仅作用于展开分区", async () => {
+    render(<DesktopIconSurface files={FILES} loading={false} error={null} onRefresh={() => {}} />);
+    const dev = screen.getByTestId("desktop-layer-zone-dev");
+    const toggle = dev.querySelector<HTMLButtonElement>(".dli-zone-disclosure")!;
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    expect(dev.querySelector("[data-selected=true]")).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(dev.querySelector("[data-item-id]")).toBeNull();
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    expect(screen.getAllByTestId("desktop-layer-desktop-item").every(item => item.getAttribute("data-selected") === "true")).toBe(true);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(dev.querySelector("[data-item-id]")).not.toBeNull();
+    expect(dev.querySelector("[data-selected=true]")).toBeNull();
+    expect(zoneReplace).not.toHaveBeenCalled();
+    expect(orderReplace).not.toHaveBeenCalled();
+  });
+
   it("待整理头部不再显示重复计数胶囊，其他分区保留计数", () => {
     const inboxFiles: DesktopFiles = {
       ...FILES,
@@ -1251,3 +1271,65 @@ function mockItemRects(rects: Record<string, [number, number, number, number]>) 
       }) as DOMRect;
   }
 }
+
+describe("shortcut-display R1 real desktop", () => {
+  const cases = [
+    { name: "中文 快捷方式.LNK", ext: "lnk", is_dir: false, visible: "中文 快捷方式" },
+    { name: "重复.lnk.lnk", ext: "lnk", is_dir: false, visible: "重复.lnk" },
+    { name: "目录.lnk", ext: "", is_dir: true, visible: "目录.lnk" },
+    { name: "Firefox.exe", ext: "exe", is_dir: false, visible: "Firefox.exe" },
+    { name: "站点.lnk.url", ext: "url", is_dir: false, visible: "站点.lnk.url" },
+    { name: ".lnk", ext: "lnk", is_dir: false, visible: ".lnk" },
+  ];
+  const items: DesktopFiles["items"] = cases.map((entry, index) => ({
+    name: entry.name, ext: entry.ext, is_dir: entry.is_dir, id: `shortcut-${index}`,
+    path: `C:/Desktop/${entry.name}`, size: 1, modified_ms: 100-index, zone: "apps",
+  }));
+  it("真实桌面图标只隐藏快捷方式显示后缀，普通文件和目录保持原名", () => {
+    render(<DesktopIconSurface files={{...FILES, items}} loading={false} error={null} onRefresh={() => {}} />);
+    const cells = screen.getAllByTestId("desktop-layer-desktop-item");
+    expect(cells).toHaveLength(cases.length);
+    for (const [index, entry] of cases.entries()) {
+      const cell = cells.find((candidate) => candidate.getAttribute("title")?.endsWith(items[index].path));
+      expect(cell, entry.name).toBeTruthy();
+      expect(cell!.querySelector(".dli-item-name")?.textContent, entry.name).toBe(entry.visible);
+      expect(cell!.getAttribute("title")).toBe(`${entry.visible}\n${items[index].path}`);
+    }
+  });
+  it("保留完整真实快捷方式身份：单击仅选中，双击原路径打开", async () => {
+    const original = {...items[0]};
+    render(<DesktopIconSurface files={{...FILES, items:[items[0]]}} loading={false} error={null} onRefresh={() => {}} />);
+    const cell = screen.getByTestId("desktop-layer-desktop-item");
+    fireEvent.click(cell);
+    expect(fsOpen).not.toHaveBeenCalled();
+    expect(cell.getAttribute("data-selected")).toBe("true");
+    fireEvent.click(cell);
+    await waitFor(() => expect(fsOpen).toHaveBeenCalledWith(original.path));
+    expect(fsOpen).toHaveBeenCalledTimes(1);
+    expect(items[0]).toEqual(original);
+  });
+  it("快捷方式打开被拒绝时在桌面层显示具体原因并保留原始路径", async () => {
+    const original = { ...items[0] };
+    const failure = {
+      code: "VALIDATION_ERROR",
+      category: "validation",
+      severity: "warning",
+      retryable: true,
+      message: "Windows 未能打开该快捷方式，请检查启动目标，必要时重新创建快捷方式。打开失败: No association (os error 1155)",
+    };
+    fsOpen.mockRejectedValueOnce(failure);
+    render(<DesktopIconSurface files={{ ...FILES, items: [original] }} loading={false} error={null} onRefresh={() => {}} />);
+    const cell = screen.getByTestId("desktop-layer-desktop-item");
+    fireEvent.click(cell);
+    expect(fsOpen).not.toHaveBeenCalled();
+    fireEvent.click(cell);
+    const toast = await screen.findByTestId("desktop-layer-toast");
+    expect(toast.getAttribute("data-kind")).toBe("error");
+    expect(toast.querySelector(".dli-toast-text")?.textContent).toBe(failure.message);
+    expect(fsOpen).toHaveBeenCalledTimes(1);
+    expect(fsOpen).toHaveBeenCalledWith(original.path);
+    expect(reportError).toHaveBeenCalledWith(failure, { operation: expect.any(String) });
+    expect(cell.getAttribute("data-selected")).toBe("true");
+    expect(items[0]).toEqual(original);
+  });
+});

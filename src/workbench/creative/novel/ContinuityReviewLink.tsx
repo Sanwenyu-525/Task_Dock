@@ -14,6 +14,8 @@ import { REVIEW_ROUND_SCOPE_LABELS, REVIEW_ROUND_STATUS_LABELS, type NovelReview
 import { errorText, Field } from "./shared";
 import type { NovelChapterSummary } from "./types";
 import { useNovelWriteSession } from "./useNovelWriteSession";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
+import { CONTINUITY_REVIEW_SOURCE_KINDS, matchesContinuityReviewSource } from "./continuityReviewSourceContract";
 
 type Props = {
   finding: NovelContinuityFinding;
@@ -32,6 +34,7 @@ export function ContinuityReviewLink(props: Props) {
 function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, navigateTo, onBusyChange }: Props) {
   const projectId = finding.projectId;
   const [source, setSource] = useState<ContinuityReviewSource | null>(null);
+  const knownSource = useRef<ContinuityReviewSource | null>(null);
   const [sourceLoading, setSourceLoading] = useState(true);
   const [sourceError, setSourceError] = useState("");
   const [rounds, setRounds] = useState<NovelReviewRound[]>([]);
@@ -60,11 +63,23 @@ function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, n
     setRoundLoading(true); setRoundError("");
     // 旧关联独立读取；归档、轮次失败或轮次为空均不能遮蔽不可变来源。
     void novelContinuityReviewSource(projectId, { findingId: finding.id }).then(value => {
-      if (active) setSource(value?.projectId === projectId && value.findingId === finding.id ? value : null);
+      if (!active) return;
+      if (value === null) {
+        if (knownSource.current) throw new Error("此前的来源凭证未返回，请重新核验");
+        setSource(null);
+      } else {
+        if (!value || !matchesContinuityReviewSource(value, projectId, { findingId: finding.id })) throw new Error("来源凭证与当前发现不一致");
+        knownSource.current = value; setSource(value);
+      }
     }).catch(cause => { if (active) setSourceError(errorText(cause)); })
       .finally(() => { if (active) setSourceLoading(false); });
     void novelReviewSnapshot(projectId).then(value => {
-      if (active) setRounds(value.rounds.filter(row => row.projectId === projectId && row.scopeValid && ["planned", "active"].includes(row.status)));
+      if (!active) return;
+      if (!Array.isArray(value?.rounds) || value.rounds.some(row => row.projectId !== projectId)) throw new Error("轮次列表不属于当前项目");
+      const available = value.rounds.filter(row => row.scopeValid && ["planned", "active"].includes(row.status));
+      setRounds(available);
+      // 只在未选择轮次时默认首项，CLI 删除明确选中的轮次不会偷偷改选。
+      setRoundId(current => current || available[0]?.id || "");
     }).catch(cause => { if (active) setRoundError(errorText(cause)); })
       .finally(() => { if (active) setRoundLoading(false); });
     return () => { active = false; };
@@ -76,11 +91,14 @@ function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, n
       isDirty: () => true, discard: () => { if (!locked.current) { setPreview(null); setRoundDialog(false); } } });
   }, [projectId, finding.id, preview, roundDialog, working]);
 
-  const selectedRound = rounds.find(row => row.id === roundId) ?? rounds[0];
+  const selectedRound = rounds.find(row => row.id === roundId);
+  useProjectOperationRefresh(projectId, CONTINUITY_REVIEW_SOURCE_KINDS, () => setAttempt(value => value + 1), working || busy);
   const chapter = chapters.find(row => row.projectId === projectId && row.id === finding.scopeChapterId) ?? null;
   const linkedIssueId = source?.issueId ?? conversion?.issueId;
   const issueAvailable = source ? source.issueAvailable && source.reviewRoundAvailable : Boolean(conversion);
-  const canWrite = !archived && !busy && !blocked && !sourceLoading && !sourceError && !linkedIssueId;
+  const canWrite = !archived && !busy && !blocked && !sourceLoading && !sourceError && !roundLoading && !roundError && !linkedIssueId;
+  const previewFresh = Boolean(preview && selectedRound && selectedRound.id === preview.reviewRound.id &&
+    selectedRound.revision === preview.reviewRound.revision);
 
   function finishWorking() {
     locked.current = false;
@@ -95,14 +113,22 @@ function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, n
       if (value.projectId !== projectId || value.finding.id !== finding.id || value.reviewRound.id !== selectedRound.id) {
         throw new Error("预览不属于当前发现与轮次，请重新读取后再试");
       }
-      if (value.existing) { setSource(value.existing); return; }
+      if (value.existing) {
+        if (!matchesContinuityReviewSource(value.existing, projectId, { findingId: finding.id })) throw new Error("预览返回的来源凭证与当前发现不一致");
+        knownSource.current = value.existing; setSource(value.existing); return;
+      }
       if (value.finding.revision !== finding.revision) throw new Error("连续性发现已更新，请刷新检查结果后重新预览，当前证据不会用于转换");
+      if (value.reviewRound.revision !== selectedRound.revision) {
+        setAttempt(version => version + 1);
+        throw new Error("审校轮次已更新，请重新预览");
+      }
       setPreview(value);
     } catch (cause) { if (alive.current) setError(errorText(cause)); }
     finally { finishWorking(); }
   }
   async function createRound(draft: NovelReviewRoundDraft) {
-    if (!canWrite || locked.current) return;
+    if (locked.current) return;
+    if (!canWrite) { setError("关联或轮次尚未核验，请等待刷新或取消后重试"); return; }
     const ticket = session.begin(); if (!ticket) return;
     locked.current = true; setWorking(true); setError(""); busyCallback.current?.(true);
     try {
@@ -114,7 +140,7 @@ function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, n
     finally { if (ticket.finish()) finishWorking(); }
   }
   async function confirmConversion() {
-    if (!canWrite || !preview?.canConvert || !preview.previewHash || locked.current) return;
+    if (!canWrite || !previewFresh || !preview?.canConvert || !preview.previewHash || locked.current) return;
     const ticket = session.begin(); if (!ticket) return;
     locked.current = true; setWorking(true); setError(""); busyCallback.current?.(true);
     try {
@@ -137,7 +163,7 @@ function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, n
       ? "已确认的转换结果仍保留，可重新读取来源凭证。" : "重新核验后才能转换。"}</p>}
     {linkedIssueId ? <>
       <p role="status">{conversion?.created ? "已转为审校问题，原发现与证据凭证均已保留。" : "此发现已关联审校问题，转换时的来源凭证仍保留。"}</p>
-      {issueAvailable && navigateTo ? <button type="button" className="novel-btn" disabled={busy || blocked}
+      {sourceLoading ? <p className="novel-meta">正在核验关联是否仍可打开…</p> : sourceError ? null : issueAvailable && navigateTo ? <button type="button" className="novel-btn" disabled={busy || blocked}
         onClick={() => navigateTo({ moduleId: "review", issueId: linkedIssueId })}>打开关联审校问题</button>
         : <p className="novel-meta">{issueAvailable ? "当前无法定位审校页，请稍后重试。" : "原审校问题或轮次已删除；已有来源凭证保留，不会再次转换。"}</p>}
       {source && <details><summary>查看转换时的来源凭证</summary>
@@ -152,6 +178,7 @@ function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, n
           options={rounds.map(row => ({ value: row.id, label: `${row.name} · ${REVIEW_ROUND_SCOPE_LABELS[row.scopeKind]}` }))}
           onChange={value => { setRoundId(value); setPreview(null); setError(""); }} />
       </Field> : !roundError && <p className="novel-meta">还没有可用的审校轮次，可以在此新建；已完成或已取消的轮次不能接收新问题。</p>}
+      {roundId && !selectedRound && !roundLoading && !roundError && <p className="novel-meta" role="status">原选轮次已不可用，请重新选择。</p>}
       <div className="novel-form-actions">
         <button type="button" className="novel-btn" disabled={!canWrite || working || roundLoading || !selectedRound}
           onClick={() => void readPreview()}>{working && !roundDialog ? "正在核对…" : "预览转为审校问题"}</button>
@@ -166,7 +193,7 @@ function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, n
       onClose={() => { if (!locked.current) { setRoundDialog(false); setError(""); } }} onSave={draft => void createRound(draft)} />}
     {preview && <Dialog open title="核对连续性转审校" size="lg" dismissOnScrim={!working}
       onClose={() => { if (!locked.current) setPreview(null); }} footer={<>
-        <button type="button" className="btn primary" disabled={!canWrite || working || !preview.canConvert || !preview.previewHash}
+        <button type="button" className="btn primary" disabled={!canWrite || !previewFresh || working || !preview.canConvert || !preview.previewHash}
           onClick={() => void confirmConversion()}>{working ? "正在转换…" : "确认转为审校问题"}</button>
         <button type="button" className="btn" disabled={working} onClick={() => setPreview(null)}>取消</button>
       </>}>
@@ -178,6 +205,7 @@ function ContinuityReviewContent({ finding, chapters, archived, busy, blocked, n
           ? "确认后将为关联章节生成审校基线快照，保留当前正文。"
           : "将关联已有正文快照作为审校基线。"
           : "本次保留发现及其证据，暂无可绑定的章节版本。"}</p>
+        {(!previewFresh || linkedIssueId) && !roundLoading && !sourceLoading && <p className="novel-field-error" role="status">轮次或关联已变化，请取消后重新核验。</p>}
         {!preview.canConvert && <p className="novel-field-error" aria-live="polite">{preview.blockedReason || "当前发现或轮次不可转换，请重新核对。"}</p>}
       </div>
     </Dialog>}

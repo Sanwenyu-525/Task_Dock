@@ -7,7 +7,7 @@ import { useRef } from "react";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import Popover from "./Popover";
 import CalendarGrid from "./CalendarGrid";
-import { DateTimeTrigger, useDateTimeVariantState } from "./dateTimeVariantShared";
+import { DateTimeTrigger, useDateTimeVariantState, usePanelInitialFocus } from "./dateTimeVariantShared";
 import { pad, type LocalDateParts } from "../../lib/datetime";
 import type { LocaleCode } from "../../i18n";
 import { useLocale } from "../../hooks/useLocale";
@@ -69,9 +69,11 @@ export default function DateTimeCapsulePicker({
 }: DateTimeCapsulePickerProps) {
   const { t, locale } = useLocale();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const state = useDateTimeVariantState({ value, onChange, onClear });
   const { open, setOpen, parts, viewYM, focusIso, setFocusIso } = state;
   const [viewYear, viewMonth] = viewYM.split("-").map(Number) as [number, number];
+  usePanelInitialFocus(open, panelRef, focusIso);
   const dateBig = parts ? formatMonthDay(locale, parts) : placeholder ?? t("dateTime.placeholder");
   const sub = parts ? `${parts.year} · ${formatWeekday(locale, parts)}` : "";
   const timeBig = parts ? `${pad(parts.hour)}:${pad(parts.minute)}` : "--:--";
@@ -102,7 +104,7 @@ export default function DateTimeCapsulePicker({
         role="dialog"
         ariaLabel={ariaLabel ?? t("dateTime.pickerAria")}
       >
-        <div className="ui-dtcap">
+        <div className="ui-dtcap" ref={panelRef}>
           <div className="ui-dtcap-head">
             <div>
               <div className="ui-dtcap-sub">{sub}</div>

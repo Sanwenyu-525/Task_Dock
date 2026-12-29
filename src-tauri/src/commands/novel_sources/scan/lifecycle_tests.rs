@@ -283,3 +283,152 @@ fn completed_scan_cannot_be_claimed_and_run_again() {
     assert_eq!(replay.bytes_read, result.bytes_read);
     assert_eq!(fixture.hash(), hash);
 }
+
+#[test]
+fn incomplete_directory_walk_is_partial_and_keeps_unverified_existing_rows() {
+    let fixture = Fixture::new(false);
+    let child = fixture.dir.join("source/temporarily-unreadable");
+    fs::create_dir_all(&child).unwrap();
+    fs::write(child.join("chapter.txt"), "第一章\n旧索引该内容").unwrap();
+    let removed = fixture.dir.join("source/removed.txt");
+    fs::write(&removed, "第二章\n确实被删除的文件").unwrap();
+    assert_eq!(fixture.run("full").status, "succeeded");
+    let chapter = crate::commands::project_workspace::novel_chapter_save_impl(
+        &fixture.db,
+        None,
+        "p".into(),
+        None,
+        "第一章".into(),
+        None,
+    )
+    .unwrap()
+    .id;
+    fixture.db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO novel_chapter_source_provenance
+             (id,project_id,chapter_id,source_file_id,relative_path,source_file_name,
+              section_key,last_imported_source_hash,last_synced_chapter_hash,imported_at,created_at,updated_at)
+             SELECT 'prov-test',project_id,?1,id,relative_path,file_name,'section-1',
+                    content_hash,content_hash,'1','1','1'
+             FROM novel_source_files WHERE file_name='chapter.txt'",
+            [&chapter],
+        )?;
+        Ok(())
+    }).unwrap();
+    // An unrelated real deletion is also postponed until the whole inventory is trustworthy.
+    fs::remove_file(&removed).unwrap();
+    let id = fixture.queue("full");
+    fixture
+        .db
+        .with_transaction(|conn| {
+            conn.execute(
+                "UPDATE novel_source_scan_runs SET status='running' WHERE id=?1",
+                [&id],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    run_claimed_scan_with_dir_reader(
+        &fixture.db,
+        "p",
+        &fixture.root_id,
+        &id,
+        &AtomicBool::new(false),
+        &|_| Ok(()),
+        &|path| {
+            if path.file_name().and_then(|name| name.to_str()) == Some("temporarily-unreadable") {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "synthetic access error",
+                ))
+            } else {
+                fs::read_dir(path)
+            }
+        },
+    )
+    .unwrap();
+    let settled = fixture
+        .db
+        .with_read(|conn| scan_lifecycle::read_scan_in_conn(conn, "p", &id))
+        .unwrap();
+    assert_eq!(settled.status, "partial");
+    assert_eq!(
+        settled.error_code.as_deref(),
+        Some("source_walk_incomplete")
+    );
+    assert!(!settled.budget_exceeded);
+    assert_eq!(settled.files_missing, 0);
+    fixture
+        .db
+        .with_read(|conn| {
+            assert_eq!(
+                conn.query_row(
+                    "SELECT COUNT(*) FROM novel_source_files WHERE parse_status='missing'",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )?,
+                0
+            );
+            assert_eq!(
+                conn.query_row(
+                    "SELECT COUNT(*) FROM novel_import_conflicts WHERE status='open'",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )?,
+                0
+            );
+            Ok(())
+        })
+        .unwrap();
+
+    // Access is restored: the next complete scan may correctly detect actual deletions.
+    let complete = fixture.run("full");
+    assert_eq!(complete.status, "succeeded");
+    assert_eq!(complete.files_missing, 1);
+    fixture
+        .db
+        .with_read(|conn| {
+            assert_eq!(
+                conn.query_row(
+                    "SELECT parse_status FROM novel_source_files WHERE file_name='chapter.txt'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )?,
+                "pending"
+            );
+            assert_eq!(
+                conn.query_row(
+                    "SELECT parse_status FROM novel_source_files WHERE file_name='removed.txt'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )?,
+                "missing"
+            );
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn oversized_file_counts_once() {
+    let fixture = Fixture::new(false);
+    let file = fs::File::create(fixture.dir.join("source/large.txt")).unwrap();
+    file.set_len(super::super::types::MAX_SOURCE_FILE_BYTES + 1)
+        .unwrap();
+    drop(file);
+    let result = fixture.run("full");
+    assert_eq!(result.files_seen, 1);
+    assert_eq!(result.files_failed, 1);
+    fixture
+        .db
+        .with_read(|conn| {
+            assert_eq!(
+                conn.query_row("SELECT parse_status FROM novel_source_files", [], |r| {
+                    r.get::<_, String>(0)
+                })?,
+                "too_large"
+            );
+            Ok(())
+        })
+        .unwrap();
+}

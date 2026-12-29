@@ -6,7 +6,7 @@
 //! - 目标日期过期只显示「已逾期」，绝不自动把里程碑标记为完成；
 //! - 操作：新建/编辑/删除、查看关联功能（跳转功能视图并预选该里程碑）。
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarDays, Flag, Pencil, Plus, Trash2 } from "lucide-react";
 import Spinner from "../ui/Spinner";
 import { ConfirmDialog } from "../ui";
@@ -17,6 +17,7 @@ import { usePlanningStore } from "../../store/usePlanningStore";
 import { useUiStore } from "../../store/useUiStore";
 import { MilestoneEditorView } from "./PlanningEditors";
 import { PlanningProgressBar, findScrollParent } from "./PlanningBits";
+import { usePlanningReadOnly } from "./planningAccess";
 
 export interface MilestonesViewProps {
   onOpenFeatures: (milestoneId: string) => void;
@@ -55,12 +56,13 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
   const milestonesLoading = usePlanningStore((s) => s.milestonesLoading);
   const milestonesError = usePlanningStore((s) => s.milestonesError);
   const activeProjectId = usePlanningStore((s) => s.activePlanId);
+  const readOnly = usePlanningReadOnly();
   const reloadMilestones = usePlanningStore((s) => s.loadMilestones);
   const deleteMilestone = usePlanningStore((s) => s.deleteMilestone);
   const showToast = useUiStore((s) => s.showToast);
 
   /** null = 列表态；非空 = 页面内编辑态（milestone 为 null 表示新建）。 */
-  const [editor, setEditor] = useState<{ milestone: PlanningMilestone | null } | null>(null);
+  const [editor, setEditor] = useState<{ milestone: PlanningMilestone | null; planId: string } | null>(null);
   const [deleting, setDeleting] = useState<PlanningMilestone | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   /** 进入编辑前列表的滚动位置：返回时恢复，避免用户回到列表顶部。 */
@@ -68,9 +70,10 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
 
   /** 进入编辑态前记住列表滚动位置；返回时一次性恢复（页面级单一滚动容器）。 */
   const openEditor = (milestone: PlanningMilestone | null) => {
+    if (readOnly || !activeProjectId || (milestone && milestone.project_id !== activeProjectId)) return;
     const sc = findScrollParent(rootRef.current);
     if (sc) listScrollTop.current = sc.scrollTop;
-    setEditor({ milestone });
+    setEditor({ milestone, planId: activeProjectId });
     window.requestAnimationFrame(() => {
       const container = findScrollParent(rootRef.current);
       if (container) container.scrollTop = 0;
@@ -84,6 +87,11 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
       if (container) container.scrollTop = listScrollTop.current;
     });
   };
+
+  // 归档或选中计划变更时取消旧的破坏性确认；恢复后不能自动复活旧意图。
+  useEffect(() => {
+    if (deleting && (readOnly || deleting.project_id !== activeProjectId)) setDeleting(null);
+  }, [readOnly, activeProjectId, deleting]);
 
   if (!activeProjectId) {
     return (
@@ -99,7 +107,7 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
   if (editor) {
     return (
       <div className="planning-projects planning-milestones-page planning-editor-page" ref={rootRef}>
-        <MilestoneEditorView milestone={editor.milestone} onClose={closeEditor} />
+        <MilestoneEditorView milestone={editor.milestone} readOnly={readOnly || editor.planId !== activeProjectId} onClose={closeEditor} />
       </div>
     );
   }
@@ -124,9 +132,10 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
             包含阶段和里程碑，完成率按关联功能计算。
           </span>
         </div>
-        <button className="btn sm primary" onClick={() => openEditor(null)}>
-          <Plus size={13} aria-hidden="true" /> 新建里程碑
-        </button>
+        {readOnly ? <span className="planning-muted" role="status">归档只读，可查看里程碑与关联功能</span> :
+          <button className="btn sm primary" onClick={() => openEditor(null)}>
+            <Plus size={13} aria-hidden="true" /> 新建里程碑
+          </button>}
       </div>
 
       {!milestonesError && (milestonesLoading && milestones.length === 0 ? (
@@ -136,10 +145,10 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
       ) : milestones.length === 0 ? (
         <div className="planning-empty-features">
           <h3>还没有里程碑</h3>
-          <p>新建里程碑后，可以关联功能并跟踪目标日期和完成率。</p>
-          <button className="btn primary" onClick={() => openEditor(null)}>
+          <p>{readOnly ? "当前归档计划没有里程碑记录。" : "新建里程碑后，可以关联功能并跟踪目标日期和完成率。"}</p>
+          {!readOnly && <button className="btn primary" onClick={() => openEditor(null)}>
             <Plus size={14} aria-hidden="true" /> 新建里程碑
-          </button>
+          </button>}
         </div>
       ) : (
         <ol className="planning-timeline" aria-label="里程碑时间轴">
@@ -184,7 +193,7 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
                     <button className="btn sm" onClick={() => onOpenFeatures(m.id)}>
                       查看关联功能
                     </button>
-                    <button
+                    {!readOnly && <><button
                       className="icon-btn sm"
                       data-tip="编辑计划节点"
                       aria-label={`编辑计划节点 ${m.name}`}
@@ -196,10 +205,10 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
                       className="icon-btn sm"
                       data-tip="删除计划节点（不会删除关联功能）"
                       aria-label={`删除计划节点 ${m.name}`}
-                      onClick={() => setDeleting(m)}
+                      onClick={() => { if (!readOnly && m.project_id === activeProjectId) setDeleting(m); }}
                     >
                       <Trash2 size={12} />
-                    </button>
+                    </button></>}
                   </div>
                 </article>
               </li>
@@ -209,7 +218,7 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
       ))}
 
       <ConfirmDialog
-        open={deleting !== null}
+        open={deleting !== null && !readOnly && deleting.project_id === activeProjectId}
         title="删除计划节点"
         detail={
           deleting
@@ -221,7 +230,7 @@ export default function MilestonesView({ onOpenFeatures }: MilestonesViewProps) 
         onConfirm={() => {
           const m = deleting;
           setDeleting(null);
-          if (!m) return;
+          if (!m || readOnly || m.project_id !== activeProjectId) return;
           deleteMilestone(m.id)
             .then(() => showToast(`计划节点「${m.name}」已删除`, { kind: "success" }))
             .catch((e) => showToast(`删除失败：${String(e)}`, { kind: "error" }));

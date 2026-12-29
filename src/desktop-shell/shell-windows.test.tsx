@@ -5,11 +5,11 @@
 //! 过滤、键盘导航、Enter 启动、Esc 收起与 Dock 按钮调用。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const handlers: {
-  menu?: (payload: { open: boolean; reason?: string; focusSearch?: boolean }) => void;
+  menu?: (payload: { open: boolean; reason?: string; focusSearch?: boolean; sessionId?: string | null; transitionSeq?: string }) => void;
   popSpec?: (spec: unknown) => void;
   popHover?: (payload: { hovering: boolean }) => void;
   popDismiss?: () => void;
@@ -36,8 +36,8 @@ vi.mock("../lib/bridge", async (importOriginal) => {
           is_foreground: true,
           is_pinned: true,
           windows: [
-            { hwnd: 101, title: "项目群", is_foreground: true, is_minimized: false },
-            { hwnd: 102, title: "文件传输助手", is_foreground: false, is_minimized: true },
+            { hwnd: 101, pid: 301, class_name: "WeChatWnd", title: "项目群", is_foreground: true, is_minimized: false },
+            { hwnd: 102, pid: 301, class_name: "WeChatWnd", title: "文件传输助手", is_foreground: false, is_minimized: true },
           ],
         },
         {
@@ -52,7 +52,7 @@ vi.mock("../lib/bridge", async (importOriginal) => {
           running: true,
           is_foreground: false,
           is_pinned: false,
-          windows: [{ hwnd: 201, title: "未命名 - 记事本", is_foreground: false, is_minimized: false }],
+          windows: [{ hwnd: 201, pid: 401, class_name: "Notepad", title: "未命名 - 记事本", is_foreground: false, is_minimized: false }],
         },
       ],
       pinned: [
@@ -132,7 +132,7 @@ vi.mock("../lib/bridge", async (importOriginal) => {
     desktopShellSetNativePreview: vi.fn(async () => ({})),
     desktopShellSetIslandMetrics: vi.fn(async () => true),
     onDesktopShellAppsChanged: vi.fn(async () => () => {}),
-    onDesktopShellMenuVisibility: vi.fn(async (cb: (payload: { open: boolean; reason?: string; focusSearch?: boolean }) => void) => {
+    onDesktopShellMenuVisibility: vi.fn(async (cb: (payload: { open: boolean; reason?: string; focusSearch?: boolean; sessionId?: string | null; transitionSeq?: string }) => void) => {
       handlers.menu = cb;
       return () => {};
     }),
@@ -147,7 +147,7 @@ vi.mock("../lib/bridge", async (importOriginal) => {
       return () => {};
     }),
     shelfStats: vi.fn(async () => ({ total: 2 })),
-    desktopShellSetDockOrder: vi.fn(async () => true),
+    desktopShellSetDockOrder: vi.fn(async (order, snapshot) => ({ order, snapshot: { ...snapshot, revision: "next" } })),
     desktopShellCloseAppWindows: vi.fn(async () => 1),
     desktopShellSetDockMetrics: vi.fn(async () => true),
     desktopShellSetDockPopInteractive: vi.fn(async () => true),
@@ -241,7 +241,8 @@ beforeEach(() => {
   restoreMock.mockClear();
   setVolumeMock.mockClear();
   actionMock.mockClear();
-  setDockOrderMock.mockClear();
+  setDockOrderMock.mockReset();
+  appsMock.mockReset();
   closeAppWindowsMock.mockClear();
   togglePanelMock.mockClear();
   openPanelMock.mockClear();
@@ -273,7 +274,7 @@ describe("Dock", () => {
 
     const appButton = await screen.findByRole("button", { name: "微信" });
     await user.click(appButton);
-    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("wechat"));
+    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("wechat", undefined, {running: true, windows: [expect.objectContaining({hwnd:101,pid:301,class_name:"WeChatWnd"}),expect.objectContaining({hwnd:102,pid:301,class_name:"WeChatWnd"})]}));
 
     await user.click(screen.getByRole("button", { name: /搜索应用/ }));
     await waitFor(() => expect(openPanelMock).toHaveBeenCalledWith("search"));
@@ -319,7 +320,7 @@ describe("Dock", () => {
     expect(screen.getAllByRole("button", { name: "微信" })).toHaveLength(1);
     await user.click(notesButton);
     await waitFor(() =>
-      expect(launchMock).toHaveBeenCalledWith("running:C:\\Windows\\System32\\notepad.exe"),
+      expect(launchMock).toHaveBeenCalledWith("running:C:\\Windows\\System32\\notepad.exe", undefined, {running:true, windows:[expect.objectContaining({hwnd:201,pid:401,class_name:"Notepad"})]}),
     );
   });
 
@@ -384,6 +385,19 @@ describe("Dock", () => {
     await waitFor(() => expect(launchMock).toHaveBeenCalledWith("running:hwnd:101"));
   });
 
+  it("旧菜单关闭事件不能回滚新版Dock展开状态，用户当前手动关闭仍生效", async () => {
+    render(<Dock />);
+    await waitFor(() => expect(handlers.menu).toBeTruthy());
+    const start = screen.getByRole("button",{name:"开始菜单"});
+    await act(async () => handlers.menu?.({open:true,sessionId:"B",transitionSeq:"102"}));
+    expect(start.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => handlers.menu?.({open:false,sessionId:"A",transitionSeq:"101"}));
+    expect(start.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => { fireEvent.click(start); });
+    expect(closeMock).toHaveBeenCalledWith("B");
+    expect(closeMock).toHaveBeenCalledTimes(1);
+  });
+
   it("拖拽固定项提交新的 Dock 顺序，只重排固定项", async () => {
     const pinned = [
       { target_id: "p1", display_name: "应用一", exe_path: "C:\\Apps\\One.exe", category: "工具", favorite: true, search_keys: [], last_used_at: null, use_count: 1, running: false, is_foreground: false, is_pinned: true },
@@ -391,13 +405,13 @@ describe("Dock", () => {
       { target_id: "p3", display_name: "应用三", exe_path: "C:\\Apps\\Three.exe", category: "工具", favorite: true, search_keys: [], last_used_at: null, use_count: 1, running: false, is_foreground: false, is_pinned: true },
     ];
     const running = { target_id: "running:C:\\Apps\\Run.exe", display_name: "运行中应用", exe_path: "C:\\Apps\\Run.exe", category: "运行中", favorite: false, search_keys: [], last_used_at: null, use_count: 0, running: true, is_foreground: false, is_pinned: false };
-    appsMock.mockResolvedValueOnce({ dock: [...pinned, running], pinned, recent: [], all: pinned, total_apps: 3 });
+    appsMock.mockResolvedValueOnce({ dock: [...pinned, running], pinned, recent: [], all: pinned, total_apps: 3, pin_source: "shell_complete", dock_order_snapshot: { source: "shell_complete", active_ids: pinned.map(app => app.target_id).sort(), revision: "base", can_reorder: true } });
     render(<Dock />);
     const first = await screen.findByRole("button", { name: "应用一" });
     fireEvent.pointerDown(first, { button: 0, pointerId: 7, clientX: 100 });
     fireEvent.pointerMove(window, { pointerId: 7, clientX: 260 });
     fireEvent.pointerUp(window, { pointerId: 7, clientX: 260 });
-    await waitFor(() => expect(setDockOrderMock).toHaveBeenCalledWith(["p2", "p3", "p1"]));
+    await waitFor(() => expect(setDockOrderMock).toHaveBeenCalledWith(["p2", "p3", "p1"], expect.objectContaining({source:"shell_complete", revision:"base", active_ids:["p1","p2","p3"]})));
     expect(launchMock).not.toHaveBeenCalled();
   });
 
@@ -433,7 +447,7 @@ describe("Dock", () => {
     await user.click(more);
     const reopened = await screen.findByRole("dialog", { name: "更多固定应用" });
     await user.click(within(reopened).getByRole("button", { name: "应用9" }));
-    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("p9"));
+    await waitFor(() => expect(launchMock).toHaveBeenCalledWith("p9", undefined, {running:false, windows:[]}));
     expect(screen.queryByRole("dialog", { name: "更多固定应用" })).toBeNull();
   });
 
@@ -465,6 +479,56 @@ describe("Dock", () => {
     await waitFor(() => expect(launchMock).toHaveBeenCalledWith("running:hwnd:901"));
   });
 
+  it("Dock 连续松手只串行写入，第一笔确认不覆盖第二笔，后续失败回到真实确认", async () => {
+    const ids = ["p1", "p2", "p3"];
+    const pinned = ids.map(id => ({ target_id: id, display_name: id, category: "工具", favorite: true,
+      search_keys: [], last_used_at: null, use_count: 1, running: false, is_foreground: false, is_pinned: true }));
+    let saved = [...ids];
+    let revision = 0;
+    const snapshot = () => ({ source: "shell_complete" as const, active_ids: [...ids], revision: String(revision), can_reorder: true });
+    appsMock.mockImplementation(async () => {
+      const ordered = saved.map(id => pinned.find(app => app.target_id === id)!);
+      return { dock: ordered, pinned, recent: [], all: pinned, total_apps: 3, pin_source: "shell_complete", dock_order_snapshot: snapshot() };
+    });
+    let releaseA!: () => void;
+    let rejectB!: (error: Error) => void;
+    const a = new Promise<void>(resolve => { releaseA = resolve; });
+    const b = new Promise<void>((_resolve, reject) => { rejectB = reject; });
+    setDockOrderMock.mockImplementationOnce(async (order, ticket) => {
+      expect(ticket.revision).toBe("0");
+      await a;
+      saved = order;
+      revision++;
+      return { order, snapshot: snapshot() };
+    }).mockImplementationOnce(async (order, ticket) => {
+      expect(ticket.revision).toBe("1");
+      await b;
+      return { order, snapshot: snapshot() };
+    });
+    render(<Dock />);
+    await screen.findByRole("button", { name: "p1" });
+    const current = () => Array.from(document.querySelectorAll<HTMLElement>("[data-dock-id]")).map(el => el.dataset.dockId);
+    const moveFirst = async (id: string, pointerId: number) => {
+      fireEvent.pointerDown(screen.getByRole("button", { name: id }), { button: 0, pointerId, clientX: 100 });
+      await act(async () => {
+        fireEvent.pointerMove(window, { pointerId, clientX: 260 });
+        fireEvent.pointerUp(window, { pointerId, clientX: 260 });
+      });
+    };
+    await moveFirst("p1", 77);
+    expect(current()).toEqual(["p2","p3","p1"]);
+    await moveFirst("p2", 78);
+    expect(current()).toEqual(["p3","p1","p2"]);
+    expect(setDockOrderMock).toHaveBeenCalledTimes(1);
+    await act(async () => releaseA());
+    expect(setDockOrderMock).toHaveBeenNthCalledWith(2, ["p3","p1","p2"], expect.objectContaining({revision:"1"}));
+    expect(current()).toEqual(["p3","p1","p2"]);
+    await act(async () => rejectB(new Error("save failed")));
+    expect(current()).toEqual(["p2","p3","p1"]);
+    expect(screen.getByRole("alert").textContent).toContain("排序未保存");
+    expect(launchMock).not.toHaveBeenCalled();
+  });
+
   it("溢出存在时拖拽仍保存包含溢出项的完整固定顺序", async () => {
     const pinned = Array.from({ length: 10 }, (_, index) => ({
       target_id: `p${index + 1}`,
@@ -479,7 +543,7 @@ describe("Dock", () => {
       is_foreground: false,
       is_pinned: true,
     }));
-    appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10 });
+    appsMock.mockResolvedValueOnce({ dock: pinned, pinned, recent: [], all: pinned, total_apps: 10, pin_source: "shell_complete", dock_order_snapshot: { source: "shell_complete", active_ids: pinned.map(app => app.target_id).sort(), revision: "base", can_reorder: true } });
     render(<Dock />);
     const first = await screen.findByRole("button", { name: "应用1" });
     fireEvent.pointerDown(first, { button: 0, pointerId: 9, clientX: 100 });
@@ -488,7 +552,7 @@ describe("Dock", () => {
     await waitFor(() =>
       expect(setDockOrderMock).toHaveBeenCalledWith([
         "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p1", "p9", "p10",
-      ]),
+      ], expect.objectContaining({source:"shell_complete", revision:"base", active_ids:pinned.map(app => app.target_id).sort()})),
     );
     expect(launchMock).not.toHaveBeenCalled();
   });

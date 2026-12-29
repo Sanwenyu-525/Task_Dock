@@ -64,6 +64,8 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("knowledge", "create", _) => ("knowledge.create", "knowledge"),
         ("knowledge", "update", _) => ("knowledge.update", "knowledge"),
         ("decision", "create", _) => ("decision.create", "decision"),
+        // Dedicated private route owns its durable receipt; never use generic logs.
+        ("agent", "handoff", Some("evidence" | "proposal-submit")) => return None,
         ("agent", "handoff", Some("accept")) => ("handoff.accept", "handoff"),
         ("agent", "handoff", Some("reject")) => ("handoff.reject", "handoff"),
         ("agent", "handoff", Some("complete")) => ("handoff.complete", "handoff"),
@@ -138,6 +140,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("novel", "scene", Some("delete")) => ("novel.scene.delete", "novel.scene"),
         ("novel", "scene", Some("reorder")) => ("novel.scene.reorder", "novel.scene"),
         ("novel", "scene", Some("links-set")) => ("novel.scene.links_set", "novel.scene"),
+        ("novel", "rules", Some("save")) => ("novel.rules.save", "novel.creative_rules"),
         ("novel", "brief", Some("save")) => ("novel.story_brief.save", "novel.story_brief"),
         ("novel", "brief", Some("save-with-adoptions")) => {
             ("novel.story_brief.save_with_adoptions", "novel.story_brief")
@@ -239,6 +242,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
                 | "novel.plotline.delete"
                 | "novel.plotline.reorder"
                 | "novel.story_brief.save"
+                | "novel.rules.save"
                 | "novel.story_brief.save_with_adoptions"
                 | "novel.project_goal.save"
                 | "novel.continuity.run"

@@ -13,8 +13,16 @@ import type {
   MobileCastFrameEvent,
   MobileCastStateEvent,
   MobileCastStatus,
+  MobileControlInput,
+  MobileControlSnapshot,
 } from "../../lib/contracts/models";
-import { mobileCastStatus, mobileCastStop } from "../../lib/bridge";
+import {
+  mobileCastStatus,
+  mobileCastStop,
+  mobileControlSend,
+  mobileControlStatus,
+  mobileControlStop,
+} from "../../lib/bridge";
 import { localizedErrorMessage } from "../../i18n/errors";
 import { CAST_STALE_AFTER_SECONDS } from "./mobileSyncCore";
 
@@ -30,6 +38,12 @@ export interface MobileCastCoreOptions {
    * 又不会让整块面板跟着手机推流的 24fps 重渲染。完整页投屏舞台不传（逐帧）。
    */
   frameThrottleMs?: number;
+  /**
+   * 是否订阅受控会话状态（3B）：为 true 时读取 `mobile_control_status`、监听
+   * `mobile-control-state` 并暴露 `control / sendControl / stopControl`。
+   * 默认 false：只读投屏的胶囊面板与旧调用方不触发任何控制 IPC。
+   */
+  subscribeControl?: boolean;
 }
 
 export interface MobileCastCore {
@@ -41,12 +55,21 @@ export interface MobileCastCore {
   /** 画面距最近一帧过去的秒数（无画面恒为 0）。 */
   staleSeconds: number;
   live: boolean;
+  /** 受控会话快照（仅 `subscribeControl: true` 时更新；默认 null）。 */
+  control: MobileControlSnapshot | null;
+  /** 控制输入/断开失败时的本地化错误文本（成功发送后清空）。 */
+  controlError: string | null;
   refresh: () => Promise<void>;
   stop: () => Promise<void>;
+  /** 发送一条归一化输入；失败返回 false 并写入 `controlError`。 */
+  sendControl: (input: MobileControlInput) => Promise<boolean>;
+  /** 断开受控会话（待认证 / 已授权 / 受控中）并刷新投屏与控制状态。 */
+  stopControl: () => Promise<void>;
 }
 
 export function useMobileCastCore(options: MobileCastCoreOptions = {}): MobileCastCore {
   const subscribeFrames = options.subscribeFrames ?? true;
+  const subscribeControl = options.subscribeControl ?? false;
   const frameThrottleMs = Math.max(0, Math.round(options.frameThrottleMs ?? 0));
   const [status, setStatus] = useState<MobileCastStatus | null>(null);
   const [frame, setFrame] = useState<MobileCastFrameEvent | null>(null);
@@ -54,6 +77,8 @@ export function useMobileCastCore(options: MobileCastCoreOptions = {}): MobileCa
   const [stopping, setStopping] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [staleSeconds, setStaleSeconds] = useState(0);
+  const [control, setControl] = useState<MobileControlSnapshot | null>(null);
+  const [controlError, setControlError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const pendingFrameRef = useRef<MobileCastFrameEvent | null>(null);
 
@@ -69,6 +94,17 @@ export function useMobileCastCore(options: MobileCastCoreOptions = {}): MobileCa
     }
   }, []);
 
+  const refreshControl = useCallback(async () => {
+    if (!subscribeControl) return;
+    try {
+      const next = await mobileControlStatus();
+      if (!mountedRef.current) return;
+      setControl(next);
+    } catch (error) {
+      if (mountedRef.current) setControlError(localizedErrorMessage(error));
+    }
+  }, [subscribeControl]);
+
   useEffect(() => {
     mountedRef.current = true;
     void refresh();
@@ -81,8 +117,23 @@ export function useMobileCastCore(options: MobileCastCoreOptions = {}): MobileCa
           pendingFrameRef.current = event.payload;
           return;
         }
-        setFrame(event.payload);
+        const payload = event.payload;
+        setFrame(payload);
         setEndedError(null);
+        // 会话统计：frames/fps 以后端帧事件为准，累计流量在上一份快照上逐帧累加（每帧事件只处理一次）。
+        setStatus((prev) => {
+          const current = prev?.session;
+          if (!current || current.session !== payload.session) return prev;
+          return {
+            ...prev,
+            session: {
+              ...current,
+              frames: payload.frames,
+              fps: payload.fps,
+              bytes: current.bytes + payload.bytes,
+            },
+          };
+        });
       }).then((un) => unlisteners.push(un));
     }
     void listen<MobileCastStateEvent>("mobile-cast-state", (event) => {
@@ -92,6 +143,7 @@ export function useMobileCastCore(options: MobileCastCoreOptions = {}): MobileCa
       if (phase === "ended") {
         pendingFrameRef.current = null;
         setFrame(null);
+        if (subscribeControl) void refreshControl();
       }
       setStatus((prev) => {
         if (!prev) return prev;
@@ -107,7 +159,31 @@ export function useMobileCastCore(options: MobileCastCoreOptions = {}): MobileCa
       pendingFrameRef.current = null;
       for (const un of unlisteners) un();
     };
-  }, [frameThrottleMs, refresh, subscribeFrames]);
+  }, [frameThrottleMs, refresh, refreshControl, subscribeControl, subscribeFrames]);
+
+  // 受控会话状态（3B）：只在显式订阅时读取并监听，胶囊等只读调用方不触发 IPC。
+  useEffect(() => {
+    if (!subscribeControl) {
+      setControl(null);
+      setControlError(null);
+      return;
+    }
+    void refreshControl();
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen<MobileControlSnapshot>("mobile-control-state", (event) => {
+      if (disposed || !mountedRef.current) return;
+      setControl(event.payload);
+      if (event.payload.phase === "ended") void refresh();
+    }).then((un) => {
+      if (disposed) un();
+      else unlisten = un;
+    });
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, [refresh, refreshControl, subscribeControl]);
 
   // 节流合并（胶囊缩略图 ≈2fps）：只把最新一帧落进 state，每一拍最多一次重渲染。
   useEffect(() => {
@@ -150,6 +226,38 @@ export function useMobileCastCore(options: MobileCastCoreOptions = {}): MobileCa
     }
   }, [refresh]);
 
+  const sendControl = useCallback(
+    async (input: MobileControlInput): Promise<boolean> => {
+      if (!subscribeControl) return false;
+      try {
+        await mobileControlSend(input);
+        if (mountedRef.current) {
+          setControlError(null);
+          setControl((prev) => (prev ? { ...prev, inputs_sent: prev.inputs_sent + 1 } : prev));
+        }
+        return true;
+      } catch (error) {
+        if (mountedRef.current) setControlError(localizedErrorMessage(error));
+        void refreshControl();
+        return false;
+      }
+    },
+    [refreshControl, subscribeControl],
+  );
+
+  const stopControl = useCallback(async () => {
+    setStopping(true);
+    try {
+      await mobileControlStop(control?.session_id ?? null);
+      await refresh();
+      await refreshControl();
+    } catch (error) {
+      if (mountedRef.current) setControlError(localizedErrorMessage(error));
+    } finally {
+      if (mountedRef.current) setStopping(false);
+    }
+  }, [control?.session_id, refresh, refreshControl]);
+
   const live = Boolean(status?.session) || Boolean(frame);
 
   return {
@@ -160,7 +268,11 @@ export function useMobileCastCore(options: MobileCastCoreOptions = {}): MobileCa
     stopping,
     staleSeconds,
     live,
+    control,
+    controlError,
     refresh,
     stop,
+    sendControl,
+    stopControl,
   };
 }

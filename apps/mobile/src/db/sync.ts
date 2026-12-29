@@ -13,8 +13,19 @@ import { buildPatchPayload } from "../lib/sync/protocol";
 
 import { getDatabase } from "./database";
 import { getSetting, setSetting } from "./kv";
-import { NOVEL_SEARCH_HISTORY_KEY } from "./novels";
+import { getNovelEditDrafts, NOVEL_DRAFT_OUTBOX_KEY, NOVEL_SEARCH_HISTORY_KEY, VISIBLE_CHAPTER } from "./novels";
+import { upsertNovelDraftOutboxRecord, type NovelDraftOutboxMap, type NovelDraftOutboxRecord } from "../lib/novelDraftOutbox";
+import { holdLegacyDraftOutboxRaw, readLegacyDraftOutboxSlot, sameLegacyDraftOutboxRecord } from "../lib/legacyNovelDraftOutboxRaw";
+import { compareAndSwapNovelLocalRaw } from "./novelLocalStore";
+import { getNovelDraft } from "../lib/novelEditDrafts";
+import { NOVEL_MIRROR_DESTINATION_KEY, novelDraftDestination, storedNovelDraftDestination } from "../lib/sync/novelDraftDestination";
+import { connectionSignal, isConnectionCancelled, loadConnection, readToken, withLocalConnectionQueue, withSyncConnection, type PairedConnection } from "./syncConnection";
+import { AppError } from "../lib/errors";
+import { NOVEL_INTAKE_ENTITY, novelIntakeSnapshotHash, parseNovelIntakePatch, settleNovelIntakeInTx, type NovelIntakePatch } from "./novelIntakeSubmissions";
+import { getNovelDailyWordsForDestination, getNovelProgressScopeChapter, saveNovelProgressForDestination,
+  withNovelProgressTransaction, type NovelProgressPermit, type NovelProgressReportOutcome } from "./novelProgress";
 import { pickBaseFields } from "./outboxBase";
+import { countCurrentAnnotationSyncWork } from "./novelAnnotationSync";
 import {
   applyLifeChange,
   buildLifePatch,
@@ -28,6 +39,7 @@ import {
   softDeleteLifeLocalCopy,
 } from "./lifeSync";
 import { newId } from "../lib/id";
+import { bindLegacyDraftReceiptInTx, acknowledgeLegacyDraftReceiptInTx } from "./legacyDraftReceipts";
 
 const CURSOR_KEY = "sync.cursor.v1";
 const LAST_RESULT_KEY = "sync.last_result.v1";
@@ -49,6 +61,8 @@ export interface SyncLastResult {
   skipped: number;
   pushed: number;
   conflicts: number;
+  /** true=已实际确认原始游标终点；false=页限或部分提交后失败、尚未确认终点；旧结果缺失。 */
+  pullComplete?: boolean;
   error?: string;
 }
 
@@ -87,12 +101,30 @@ export async function saveSyncCursor(cursor: string): Promise<void> {
   await setSetting(CURSOR_KEY, cursor);
 }
 
-export async function loadSyncResult(): Promise<SyncLastResult | null> {
+/** Only compare already-stored non-secret pairing metadata; never persist a token. */
+function pullResultOwner(connection: PairedConnection): string {
+  return JSON.stringify([
+    connection.pairingId ?? "", connection.instanceId, connection.deviceId,
+    connection.baseUrl, connection.tlsFingerprint, connection.pairedAt,
+  ]);
+}
+
+/** Historical/default reads retain legacy counters. A current-source UI must
+ * request exact pairing ownership, including for zero-progress failures. */
+export async function loadSyncResult(options: { currentSourceOnly?: boolean } = {}): Promise<SyncLastResult | null> {
   const raw = await getSetting(LAST_RESULT_KEY);
   if (!raw) return null;
   try {
-    const value = JSON.parse(raw) as Partial<SyncLastResult>;
+    const value = JSON.parse(raw) as Partial<SyncLastResult> & { pullOwner?: unknown };
     if (typeof value.at !== "number") return null;
+    // New completeness evidence cannot be inherited across pairing generations.
+    // Legacy counts remain readable, but never become confirmed complete.
+    const current = typeof value.pullOwner === "string"
+      ? await loadConnection().catch(() => null) : null;
+    const ownerMatches = !!current && value.pullOwner === pullResultOwner(current);
+    if (options.currentSourceOnly && (!ownerMatches || !current?.pairingId)) return null;
+    const pullComplete = ownerMatches && typeof value.pullComplete === "boolean"
+      ? value.pullComplete : undefined;
     return {
       at: value.at,
       pulled: typeof value.pulled === "number" ? value.pulled : 0,
@@ -105,6 +137,7 @@ export async function loadSyncResult(): Promise<SyncLastResult | null> {
       skipped: typeof value.skipped === "number" ? value.skipped : 0,
       pushed: typeof value.pushed === "number" ? value.pushed : 0,
       conflicts: typeof value.conflicts === "number" ? value.conflicts : 0,
+      ...(pullComplete === undefined ? {} : { pullComplete }),
       error: typeof value.error === "string" ? value.error : undefined,
     };
   } catch {
@@ -112,15 +145,71 @@ export async function loadSyncResult(): Promise<SyncLastResult | null> {
   }
 }
 
-export async function saveSyncResult(result: SyncLastResult): Promise<void> {
-  await setSetting(LAST_RESULT_KEY, JSON.stringify(result));
+export async function saveSyncResult(result: SyncLastResult, connection?: PairedConnection): Promise<void> {
+  await setSetting(LAST_RESULT_KEY, JSON.stringify(
+    connection
+      ? { ...result, pullOwner: pullResultOwner(connection) }
+      : result,
+  ));
+}
+
+/** 仅调用方持有同一配对串行门与数据库事务时调用。保留正文 KV 和所有旧信封。 */
+export async function holdNovelScopeQueue(db: SQLiteDatabase): Promise<void> {
+  await db.runAsync("UPDATE outbox SET state = 'held' WHERE entity='novel_progress' AND state <> 'held'");
+  await db.runAsync("DELETE FROM sync_conflicts WHERE entity='novel_progress'");
+  const draftRows = await db.getAllAsync<{op_id:string;target_id:string;payload:string;state:string}>(
+    "SELECT op_id,target_id,payload,state FROM outbox WHERE entity='novel_draft'",
+  );
+  const knownLegacyIds = new Set<string>();
+  for (const row of draftRows) {
+    // The independent scoped receipt owns its exact generation and state.
+    // Legacy pairing cleanup must neither rebind nor mutate its frozen row.
+    if (!isLegacyDraftRow(row)) continue;
+    knownLegacyIds.add(row.op_id);
+    if (row.state !== "held" &&
+      (await db.runAsync("UPDATE outbox SET state='held' WHERE op_id=?",[row.op_id])).changes!==1) {
+      throw new AppError("storage","未能完整隔离旧草稿发送队列，保留原记录");
+    }
+  }
+  const draftConflicts = await db.getAllAsync<{op_id:string}>("SELECT op_id FROM sync_conflicts WHERE entity='novel_draft'");
+  for (const conflict of draftConflicts) {
+    // Missing transport evidence cannot prove a draft conflict is legacy.
+    // Keep that unresolved record intact rather than assigning it a source.
+    if (knownLegacyIds.has(conflict.op_id)&&
+      (await db.runAsync("DELETE FROM sync_conflicts WHERE op_id=? AND entity='novel_draft'",[conflict.op_id])).changes!==1) {
+      throw new AppError("storage","未能完整隔离旧草稿冲突，保留原记录");
+    }
+  }
+  // A→B→A must not re-authorize a legacy receipt. Keep opaque or damaged
+  // raw map branches byte-exact, modifying only the held field of a valid
+  // identifiable record. A failed CAS rolls back this pairing transaction.
+  const raw = await readLegacyDraftOutboxRaw(db);
+  const held = holdLegacyDraftOutboxRaw(raw);
+  if (held !== null && held !== raw) await writeLegacyDraftOutboxRaw(db, raw, held);
+}
+
+export async function resetNovelMirrorForDestination(db: SQLiteDatabase, destination: string | null): Promise<void> {
+  await db.runAsync("DELETE FROM novel_projects");
+  await db.runAsync("DELETE FROM novel_volumes");
+  await db.runAsync("DELETE FROM novel_chapters");
+  await db.runAsync("DELETE FROM novel_companion_snapshots");
+  await db.runAsync("DELETE FROM kv WHERE key LIKE 'novel.lastRead.%' OR key = ?", [
+    NOVEL_SEARCH_HISTORY_KEY,
+  ]);
+  await setSetting(NOVEL_MIRROR_DESTINATION_KEY, destination ?? "");
+}
+
+export async function loadNovelMirrorDestination(): Promise<string | null> {
+  return (await getSetting(NOVEL_MIRROR_DESTINATION_KEY)) || null;
 }
 
 /** 解除配对时清空游标、最近结果与待处理冲突（本机不再保留对端同步状态）。 */
 export async function resetSyncState(): Promise<void> {
   const db = getDatabase();
   await db.withTransactionAsync(async () => {
-    await db.runAsync("DELETE FROM sync_conflicts");
+    // Novel drafts/progress are cleaned by holdNovelScopeQueue below; it
+    // preserves evidence attached to non-legacy draft envelopes exactly.
+    await db.runAsync("DELETE FROM sync_conflicts WHERE entity NOT IN ('novel_draft','novel_progress')");
     // 对端可能换成另一台桌面端：服务端 seq 不保证可比，全部清零后由下一次 pull 重建。
     await db.runAsync("UPDATE tasks SET server_rev = 0 WHERE server_rev <> 0");
     await db.runAsync("UPDATE notes SET server_rev = 0 WHERE server_rev <> 0");
@@ -130,15 +219,9 @@ export async function resetSyncState(): Promise<void> {
         WHERE entity IN ('task', 'note', 'capture', 'life_item', 'life_event',
                          'life_event_item', 'life_document_link') AND base_rev <> 0`,
     );
-    // 小说只读副本属于对端桌面端：解除配对后本机不再保留，换配对后由下一次 pull 重建。
-    await db.runAsync("DELETE FROM novel_projects");
-    await db.runAsync("DELETE FROM novel_volumes");
-    await db.runAsync("DELETE FROM novel_chapters");
-  await db.runAsync("DELETE FROM novel_companion_snapshots");
-    // 本机阅读进度与最近搜索按本机记录，解除配对后已无意义，一并清掉避免换配对后残留。
-    await db.runAsync("DELETE FROM kv WHERE key LIKE 'novel.lastRead.%' OR key = ?", [
-      NOVEL_SEARCH_HISTORY_KEY,
-    ]);
+    // 不删除旧草稿正文或发送快照；取消其自动投递资格。
+    await holdNovelScopeQueue(db);
+    await resetNovelMirrorForDestination(db, null);
     await resetLifeSyncState(db);
   });
   await setSetting(CURSOR_KEY, "");
@@ -763,6 +846,11 @@ export async function applyPullChanges(
 
   await db.withTransactionAsync(async () => {
     for (const change of ordered) {
+      // novel_mobile_intake 只 push 不 pull：即使服务端下发也按无操作处理，不占用 outbox 守卫或游标重放。
+      if (change.entity === NOVEL_INTAKE_ENTITY) {
+        result.skipped += 1;
+        continue;
+      }
       if (isLifeEntity(change.entity)) {
         const outcome = await applyLifeChange(db, change);
         if (outcome.status === "applied") {
@@ -869,6 +957,8 @@ type WritableSyncEntity = Exclude<
   | "novel_companion"
   | "novel_draft"
   | "novel_progress"
+  | "novel_mobile_intake"
+  | "novel_annotation"
 >;
 
 function isSyncEntity(value: string): value is WritableSyncEntity {
@@ -883,8 +973,11 @@ function isSyncEntity(value: string): value is WritableSyncEntity {
 /** 解析 novel_draft outbox 行中保存的快照补丁；结构损坏时跳过该条，绝不推半截数据。 */
 function parseNovelDraftSyncPatch(raw: string): SyncPatch | null {
   try {
-    const parsed = JSON.parse(raw) as { patch?: unknown };
-    if (!parsed || typeof parsed !== "object" || !parsed.patch) return null;
+    const parsed = JSON.parse(raw) as { type?: unknown; patch?: unknown };
+    // The top-level discriminator is reserved even when its value is null,
+    // unknown, or its v2 payload fails validation. Do not silently downcast.
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+        Object.prototype.hasOwnProperty.call(parsed,"scopedDraftVersion") || parsed.type !== "create" || !parsed.patch) return null;
     if (typeof parsed.patch !== "object" || Array.isArray(parsed.patch)) return null;
     const patch = buildPatchPayload(parsed.patch);
     if (
@@ -909,6 +1002,14 @@ function parseNovelDraftSyncPatch(raw: string): SyncPatch | null {
   } catch {
     return null;
   }
+}
+
+/** A valid legacy draft can be superseded, held or removed by its existing
+ * v1 workflow. Anything unparseable or scoped-versioned stays intact for
+ * independent recovery/receipt verification, never entering legacy groups. */
+function isLegacyDraftRow(row:{payload:string;target_id:string}):boolean {
+  const patch = parseNovelDraftSyncPatch(row.payload);
+  return patch !== null && row.target_id === `${patch.projectId}:${patch.chapterId}`;
 }
 
 const NOVEL_PROGRESS_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -948,6 +1049,17 @@ function parseNovelProgressSyncPatch(raw: string): SyncPatch | null {
   }
 }
 
+/** 解析 novel_mobile_intake outbox 行里冻结的提交载荷；结构损坏时跳过，绝不推半截数据。 */
+function parseNovelIntakeSyncPatch(raw: string): NovelIntakePatch | null {
+  try {
+    const parsed = JSON.parse(raw) as { type?: unknown; patch?: unknown };
+    if (!parsed || typeof parsed !== "object" || parsed.type !== "create") return null;
+    return parseNovelIntakePatch(parsed.patch);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 把小说接力位置写入同步 outbox。
  *
@@ -962,98 +1074,300 @@ export async function queueNovelProgressSync(input: {
   mode: "read" | "edit";
   percent: number;
   day: string;
-  todayWords: number;
   updatedAt: number;
-}): Promise<void> {
-  if (!input.projectId) throw new Error("projectId 不能为空");
-  if (input.chapterTitle.length > 240) {
-    throw new Error("chapterTitle 最长 240 字符");
+}, permit: NovelProgressPermit): Promise<Exclude<NovelProgressReportOutcome["delivery"], "local-only">> {
+  if (!input.projectId || !input.chapterId || !NOVEL_PROGRESS_DAY_RE.test(input.day)) {
+    throw new AppError("validation", "小说接力位置不合法");
   }
-  if (input.day && !NOVEL_PROGRESS_DAY_RE.test(input.day)) {
-    throw new Error("day 必须是 YYYY-MM-DD 或空字符串");
+  if (permit.signal.aborted || permit.signal !== connectionSignal()) return "protected-scope";
+  try {
+    return await withSyncConnection<Exclude<NovelProgressReportOutcome["delivery"], "local-only">>(permit.signal, permit.connection, async (connection) => {
+      const destination = novelDraftDestination(connection);
+      if (!destination || !(await readToken()) || permit.signal.aborted) return "protected-scope";
+      // One truly independent SQLite transaction for scope read-back and the
+      // transport snapshot. No reads/writes via the shared main connection.
+      const outcome = await withNovelProgressTransaction("接力位置", async (db) => {
+        const target = await getNovelProgressScopeChapter(db,destination,input.projectId,input.chapterId);
+        if (!target) return "protected-scope" as const;
+        const patch = buildPatchPayload({
+          projectId: input.projectId,
+          chapterId: input.chapterId,
+          chapterTitle: target.title.slice(0, 240),
+          paragraphIndex: input.paragraphIndex,
+          mode: input.mode,
+          percent: input.percent,
+          day: input.day,
+          todayWords: await getNovelDailyWordsForDestination(input.projectId, destination, input.day, db),
+          updatedAt: input.updatedAt,
+        });
+        const payload = JSON.stringify({ type: "create", patch, destination });
+        if (!parseNovelProgressSyncPatch(payload)) throw new AppError("validation", "小说接力位置不合法");
+        const applied = await saveNovelProgressForDestination(db,input.projectId,destination,{
+          chapterId: input.chapterId,
+          chapterTitle: target.title.slice(0, 240),
+          paragraphIndex: input.paragraphIndex,
+          mode: input.mode,
+          percent: input.percent,
+          updatedAt: input.updatedAt,
+        });
+        if (!applied) return "protected-newer" as const;
+
+        const rows = await db.getAllAsync<{ op_id: string; state: string; payload: string }>(
+          "SELECT op_id,state,payload FROM outbox WHERE entity='novel_progress' AND target_id=?",
+          [input.projectId],
+        );
+        for (const row of rows) {
+          if (row.state === "held") continue;
+          if (storedNovelDraftDestination(row.payload) === destination) {
+            const removed = await db.runAsync("DELETE FROM outbox WHERE op_id=?", [row.op_id]);
+            if (removed.changes !== 1) throw new AppError("storage", "原有接力队列未安全替换");
+            await db.runAsync("DELETE FROM sync_conflicts WHERE op_id=?", [row.op_id]);
+          } else {
+            const kept = await db.runAsync("UPDATE outbox SET state='held' WHERE op_id=?", [row.op_id]);
+            if (kept.changes !== 1) throw new AppError("storage", "原有其他电脑的接力队列未安全保留");
+          }
+        }
+        const opId = newId("op");
+        const inserted = await db.runAsync(
+          `INSERT INTO outbox (op_id,entity,target_id,base_rev,payload,created_at)
+           VALUES (?, 'novel_progress', ?, 0, ?, ?)`,
+          [opId, input.projectId, payload, Date.now()],
+        );
+        const queued = await db.getFirstAsync<{state:string;payload:string}>(
+          "SELECT state,payload FROM outbox WHERE op_id=? AND entity='novel_progress' AND target_id=?",[opId,input.projectId]);
+        if (inserted.changes !== 1 || queued?.state !== "pending" || queued.payload !== payload) {
+          throw new AppError("storage", "接力位置尚未实际加入发送队列");
+        }
+        return "queued" as const;
+      },permit.signal);
+      return permit.signal.aborted ? "protected-scope" : outcome;
+    });
+  } catch (error) {
+    if (isConnectionCancelled(error)) return "protected-scope";
+    throw error;
   }
-
-  const patch = buildPatchPayload({
-    projectId: input.projectId,
-    chapterId: input.chapterId,
-    chapterTitle: input.chapterTitle,
-    paragraphIndex: input.paragraphIndex,
-    mode: input.mode,
-    percent: input.percent,
-    day: input.day,
-    todayWords: input.todayWords,
-    updatedAt: input.updatedAt,
-  });
-
-  const db = getDatabase();
-  await db.withTransactionAsync(async () => {
-    await db.runAsync(
-      "DELETE FROM outbox WHERE entity = 'novel_progress' AND target_id = ?",
-      [input.projectId],
-    );
-    await db.runAsync(
-      `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
-       VALUES (?, 'novel_progress', ?, 0, ?, ?)`,
-      [newId("op"), input.projectId, JSON.stringify({ type: "create", patch }), Date.now()],
-    );
-  });
 }
 
-/**
- * 把本章待接收草稿快照写入同步 outbox。
- *
- * 同一章只保留一条待发送快照（覆盖旧行）：已连接后自动同步只上传最新版本，
- * 断线时留在本机，重连 / 回前台自动补传；桌面端只进入「待接收草稿」收件箱，
- * 不会直接覆盖原稿。notifyLocalChange 由调用方在写库后触发防抖自动同步。
- */
-export async function queueNovelDraftSync(input: {
+export interface NovelDraftSendPermit {
+  connection: PairedConnection;
+  signal: AbortSignal;
+  mode: "explicit" | "auto";
+  /** 仅来自可信新镜像的首次编辑。旧本机草稿/历史版本不得自行设置。 */
+  freshSource: boolean;
+  /** 已明确授权并被当前编辑器看到的上一条快照。防止旧回调覆盖更新后的快照。 */
+  previousSentAt: number | null;
+  /** Exact known record observed with the same source consent. Null means
+   * the user saw no prior record, not that a damaged slot may be replaced. */
+  previousRecord: Readonly<NovelDraftOutboxRecord> | null;
+}
+
+interface NovelDraftSendInput {
   projectId: string;
   chapterId: string;
   title: string;
   content: string;
   draftSavedAt: number;
   baseUpdatedAt: number | null;
-  sentAt: number;
-  /** 编辑时电脑原稿正文基线（冲突三栏合并用；缺省不发送该字段，桌面端按无基线降级） */
+  sentAt?: number;
   baseContent?: string;
-  /** 关联的电脑端审校意见 id（手机审改回传） */
   reviewIssueIds?: string[];
-}): Promise<void> {
-  const db = getDatabase();
-  const targetId = `${input.projectId}:${input.chapterId}`;
-  const patch = buildPatchPayload({
-    projectId: input.projectId,
-    chapterId: input.chapterId,
-    title: input.title,
-    content: input.content,
-    draftSavedAt: input.draftSavedAt,
-    baseUpdatedAt: input.baseUpdatedAt,
-    sentAt: input.sentAt,
-    ...(typeof input.baseContent === "string" && input.baseContent.length > 0
-      ? { baseContent: input.baseContent }
-      : {}),
-    ...(input.reviewIssueIds && input.reviewIssueIds.length > 0
-      ? { reviewIssueIds: input.reviewIssueIds }
-      : {}),
-  });
-  await db.withTransactionAsync(async () => {
-    await db.runAsync("DELETE FROM outbox WHERE entity = 'novel_draft' AND target_id = ?", [
-      targetId,
-    ]);
-    await db.runAsync(
-      `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
-       VALUES (?, 'novel_draft', ?, 0, ?, ?)`,
-      [newId("op"), targetId, JSON.stringify({ type: "create", patch }), Date.now()],
-    );
+}
+
+function assertDraftSource(signal:AbortSignal):void {
+  if(signal.aborted || signal!==connectionSignal()) {
+    throw new AppError("validation","配对已变化，原有草稿和发送记录已保留",undefined,"cancelled");
+  }
+}
+async function readLegacyDraftOutboxRaw(db:SQLiteDatabase):Promise<string|null> {
+  return (await db.getFirstAsync<{value:string}>("SELECT value FROM kv WHERE key=?",[NOVEL_DRAFT_OUTBOX_KEY]))?.value??null;
+}
+async function writeLegacyDraftOutboxRaw(db:SQLiteDatabase,previous:string|null,next:string):Promise<void> {
+  if(!await compareAndSwapNovelLocalRaw(db,NOVEL_DRAFT_OUTBOX_KEY,previous,next) ||
+    await readLegacyDraftOutboxRaw(db)!==next) {
+    throw new AppError("conflict","原有本机发送记录已变化，未覆盖已有数据，请重新核对");
+  }
+}
+function sameLegacyTransportSnapshot(patch:SyncPatch,record:Readonly<NovelDraftOutboxRecord>):boolean {
+  return patch.projectId===record.projectId&&patch.chapterId===record.chapterId&&
+    patch.title===record.title&&patch.content===record.content&&patch.draftSavedAt===record.draftSavedAt&&
+    patch.sentAt===record.sentAt&&(patch.baseUpdatedAt??null)===record.baseUpdatedAt&&
+    (patch.baseContent??"")===record.baseContent&&JSON.stringify(patch.reviewIssueIds??[])===JSON.stringify(record.reviewIssueIds);
+}
+
+/**
+ * 同一配对下验证真实本机镜像归属、草稿快照与授权；KV 发送记录与传输队列
+ * 同事务提交。旧信封/未知来源不自动投递，不猜测已经接收。
+ */
+export async function queueNovelDraftSync(input: NovelDraftSendInput, permit: NovelDraftSendPermit): Promise<NovelDraftOutboxRecord> {
+  if(permit.previousRecord===undefined)throw new AppError("validation","缺少已核对的发送记录，请重新打开草稿");
+  // Capture what the user actually saw before any FIFO wait.
+  input={...input,reviewIssueIds:input.reviewIssueIds?[...input.reviewIssueIds]:undefined};
+  permit={...permit,connection:{...permit.connection},previousRecord:permit.previousRecord?
+    {...permit.previousRecord,reviewIssueIds:[...permit.previousRecord.reviewIssueIds]}:null};
+  assertDraftSource(permit.signal);
+  return withSyncConnection(permit.signal, permit.connection, async (connection) => {
+    const destination = novelDraftDestination(connection);
+    if (!destination || !(await readToken())) {
+      throw new AppError("validation", "当前电脑授权不可用，草稿仅保留本机");
+    }
+    const db = getDatabase();
+    let record!: NovelDraftOutboxRecord;
+    await db.withTransactionAsync(async () => {
+      assertDraftSource(permit.signal);
+      // A volume tombstone can leave the raw chapter row alive. New sends
+      // must use the same visibility predicate as the actual chapter catalog.
+      const target = await db.getFirstAsync<{ id: string }>(
+        `SELECT c.id FROM novel_chapters c JOIN novel_projects p ON p.id=c.project_id
+          WHERE p.id=? AND c.id=? AND p.deleted_at IS NULL AND p.status='active' AND ${VISIBLE_CHAPTER}`,
+        [input.projectId, input.chapterId],
+      );
+      if (!target) throw new AppError("validation", "所选章节已不在当前电脑的有效小说目录中");
+      const draft = getNovelDraft(await getNovelEditDrafts(), input.projectId, input.chapterId);
+      if (!draft || draft.title !== input.title || draft.content !== input.content || draft.savedAt !== input.draftSavedAt) {
+        throw new AppError("validation", "本机草稿已改变，请重新核对并提交");
+      }
+      const raw=await readLegacyDraftOutboxRaw(db);
+      const slot=readLegacyDraftOutboxSlot(raw,input.projectId,input.chapterId);
+      const previous=slot.record;
+      if ((previous?.sentAt ?? null) !== permit.previousSentAt ||
+        !sameLegacyDraftOutboxRecord(previous,permit.previousRecord)) {
+        throw new AppError("validation", "发送记录已改变，请重新核对");
+      }
+      const priorAuthorized = previous?.destination === destination && previous.held !== true;
+      if(slot.hasUnknownFields&&!priorAuthorized) {
+        throw new AppError("validation","旧发送记录包含无法核验来源的扩展数据，已保留原记录，请先核对");
+      }
+      const freshVerified = permit.freshSource && (await loadNovelMirrorDestination()) === destination;
+      if (permit.mode === "auto" && !priorAuthorized && !freshVerified) {
+        throw new AppError("validation", "旧草稿仅保留本机，请先确认发送目标");
+      }
+      // 不把未知来源的基线正文及旧审校 ID 连同已确认发送的正文泄露到新授权。
+      const baseUpdatedAt = priorAuthorized ? previous!.baseUpdatedAt : freshVerified ? input.baseUpdatedAt : null;
+      const baseContent = priorAuthorized ? previous!.baseContent : freshVerified ? (input.baseContent ?? "") : "";
+      const reviewIssueIds = freshVerified || priorAuthorized ? input.reviewIssueIds ?? [] : [];
+      // This pure normalizer is used only on a fixed in-memory target, never
+      // the entire historic map. Opaque application IDs stay in raw spans.
+      const current:NovelDraftOutboxMap=previous?{slot:{chapter:{...previous,projectId:"slot",chapterId:"chapter"}}}:{};
+      const next=upsertNovelDraftOutboxRecord(current,{
+        ...input,projectId:"slot",chapterId:"chapter",destination,baseUpdatedAt,baseContent,reviewIssueIds,
+      });
+      const candidate=next?.slot?.chapter;
+      if(!candidate)throw new AppError("validation","草稿快照不合法");
+      record={...candidate,projectId:input.projectId,chapterId:input.chapterId};
+      const nextRaw=slot.replace(record);
+      assertDraftSource(permit.signal);
+      const targetId = `${input.projectId}:${input.chapterId}`;
+      const rows = await db.getAllAsync<{ op_id: string; payload: string; state: string }>(
+        "SELECT op_id,payload,state FROM outbox WHERE entity='novel_draft' AND target_id=?", [targetId],
+      );
+      // 只替换同授权尚可发送的快照；隔离/历史快照不删，不能跨身份合并。
+      for (const row of rows) {
+        const oldPatch=parseNovelDraftSyncPatch(row.payload);
+        if(!oldPatch)continue;
+        if(oldPatch.projectId!==input.projectId||oldPatch.chapterId!==input.chapterId){
+          // Distinct opaque chapter identities can have the same legacy
+          // colon-delimited target. Never merge them into a deliverable group.
+          if(row.state!=="held"&&storedNovelDraftDestination(row.payload)===destination)
+            throw new AppError("conflict","本机旧发送队列目标存在歧义，原记录已保留");
+          continue;
+        }
+        if (row.state !== "held" && storedNovelDraftDestination(row.payload) === destination) {
+          // A conflicting orphan or different version must not be deleted
+          // just because its composite target and computer ID happen to match.
+          if(!previous||!priorAuthorized||!sameLegacyTransportSnapshot(oldPatch,previous)){
+            throw new AppError("conflict","本机存在未核对的同章节发送记录，原有队列已保留");
+          }
+          if((await db.runAsync("DELETE FROM outbox WHERE op_id=?", [row.op_id])).changes!==1)
+            throw new AppError("storage","未能完整替换本机发送队列");
+          await db.runAsync("DELETE FROM sync_conflicts WHERE op_id=?", [row.op_id]);
+          if(await db.getFirstAsync("SELECT op_id FROM sync_conflicts WHERE op_id=?",[row.op_id]))
+            throw new AppError("storage","未能完整替换本机发送冲突");
+        } else if (row.state !== "held") {
+          if((await db.runAsync("UPDATE outbox SET state='held' WHERE op_id=?", [row.op_id])).changes!==1)
+            throw new AppError("storage","未能隔离原有发送队列");
+        }
+      }
+      const {projectId,chapterId,title,content,draftSavedAt,sentAt}=record;
+      const patch=buildPatchPayload({
+        projectId,chapterId,title,content,draftSavedAt,sentAt,baseUpdatedAt:record.baseUpdatedAt,
+        ...(record.baseContent?{baseContent:record.baseContent}:{}),
+        ...(record.reviewIssueIds.length?{reviewIssueIds:record.reviewIssueIds}:{}),
+      });
+      const opId=newId("op"),payload=JSON.stringify({type:"create",patch,destination});
+      const insert=await db.runAsync(
+        `INSERT INTO outbox (op_id,entity,target_id,base_rev,payload,created_at)
+         VALUES (?, 'novel_draft', ?, 0, ?, ?)`,
+        [opId,targetId,payload,Date.now()],
+      );
+      const inserted=await db.getFirstAsync<{payload:string;state:string}>(
+        "SELECT payload,state FROM outbox WHERE op_id=? AND entity='novel_draft' AND target_id=?",[opId,targetId]);
+      if(insert.changes!==1||inserted?.payload!==payload||inserted.state!=="pending")
+        throw new AppError("storage","草稿尚未实际进入发送队列");
+      await writeLegacyDraftOutboxRaw(db,raw,nextRaw);
+      // Bind the original operation while its verified payload and source still exist.
+      await bindLegacyDraftReceiptInTx(db,{op_id:opId,entity:"novel_draft",id:targetId,base_rev:0,patch},connection);
+      // A pairing invalidation can occur while the transaction awaited its
+      // native SQLite write. Throw before callback completion/COMMIT.
+      assertDraftSource(permit.signal);
+    });
+    return record;
   });
 }
 
-/** 本机撤回待接收快照时同时移除尚未发送的草稿同步操作（已到桌面端的记录不越权撤回）。 */
-export async function removeNovelDraftSync(projectId: string, chapterId: string): Promise<void> {
-  await getDatabase().runAsync(
-    "DELETE FROM outbox WHERE entity = 'novel_draft' AND target_id = ?",
-    [`${projectId}:${chapterId}`],
-  );
+/** 移除用户确认所见的本机发送记录；不可撤回电脑已收到的稿件。 */
+export async function removeNovelDraftSync(projectId: string, chapterId: string, expected: NovelDraftOutboxRecord): Promise<void> {
+  const signal=connectionSignal();
+  expected={...expected,reviewIssueIds:[...expected.reviewIssueIds]};
+  return withLocalConnectionQueue(async () => {
+    assertDraftSource(signal);
+    const db = getDatabase();
+    await db.withTransactionAsync(async () => {
+      assertDraftSource(signal);
+      const raw=await readLegacyDraftOutboxRaw(db);
+      const slot=readLegacyDraftOutboxSlot(raw,projectId,chapterId),current=slot.record;
+      if(!current||!sameLegacyDraftOutboxRecord(current,expected)){
+        throw new AppError("validation","发送记录已改变，请重新核对");
+      }
+      // Prepare deletion before touching any outbox rows, so unknown target
+      // fields never become collateral loss.
+      const nextRaw=slot.remove();
+      const targetId = `${projectId}:${chapterId}`;
+      const rows = await db.getAllAsync<{ op_id: string; payload: string; state:string }>(
+        "SELECT op_id,payload,state FROM outbox WHERE entity='novel_draft' AND target_id=?",
+        [targetId],
+      );
+      for (const row of rows) {
+        const patch=parseNovelDraftSyncPatch(row.payload);
+        if(!patch||patch.projectId!==projectId||patch.chapterId!==chapterId)continue;
+        if (storedNovelDraftDestination(row.payload) === (expected.destination ?? null)) {
+          if(!sameLegacyTransportSnapshot(patch,expected)){
+            // Returning to A can leave older A snapshots held. They are
+            // historic evidence, not the exact current version being removed.
+            if(row.state==="held")continue;
+            throw new AppError("conflict","本机存在未核对的同章节发送记录，原有队列已保留");
+          }
+          if(row.state==="held"&&expected.held!==true)continue;
+          const removed = await db.runAsync(
+            "DELETE FROM outbox WHERE op_id=? AND entity='novel_draft' AND target_id=?",
+            [row.op_id, targetId],
+          );
+          if (removed.changes !== 1) throw new AppError("storage", "未能完整移除本机发送队列");
+          // 冲突属于本次明确撤销的本机 op，不是整章或其他电脑的冲突。
+          // 有冲突则同事务删除；无冲突（尚未回执）也是合法状态。
+          await db.runAsync(
+            "DELETE FROM sync_conflicts WHERE op_id=? AND entity='novel_draft' AND target_id=?",
+            [row.op_id, targetId],
+          );
+          if (await db.getFirstAsync(
+            "SELECT op_id FROM sync_conflicts WHERE op_id=? AND entity='novel_draft' AND target_id=?",
+            [row.op_id, targetId],
+          )) throw new AppError("storage", "未能完整移除本机发送冲突");
+        }
+      }
+      await writeLegacyDraftOutboxRaw(db,raw,nextRaw);
+      assertDraftSource(signal);
+    });
+  });
 }
 
 /**
@@ -1063,23 +1377,30 @@ export async function removeNovelDraftSync(projectId: string, chapterId: string)
  * 追加编辑后会换键，避免桌面端把已提交但回执丢失的旧操作当作新内容的确认。
  * 删除/转任务（promote）统一映射为墓碑。
  */
-export async function buildPendingOps(): Promise<PendingOp[]> {
+export async function buildPendingOps(connection?: PairedConnection | null): Promise<PendingOp[]> {
+  const destination = novelDraftDestination(connection === undefined ? await loadConnection() : connection);
   const db = getDatabase();
   const rows = await db.getAllAsync<OutboxRow>(
     `SELECT op_id, entity, target_id, base_rev, payload
        FROM outbox
       WHERE entity IN ('task', 'note', 'capture', 'life_item', 'life_event',
                        'life_event_item', 'life_document_link', 'novel_draft',
-                       'novel_progress')
+                       'novel_progress', 'novel_mobile_intake')
         AND state IN ('pending', 'failed')
       ORDER BY rowid ASC`,
   );
 
   const groups = new Map<string, PendingGroup>();
   for (const row of rows) {
+    // Verify BEFORE grouping to avoid mixing scoped/frozen versions with v1
+    // rows at the same project:chapter, even when the newest row is valid v1.
+    if (row.entity === "novel_draft" && !isLegacyDraftRow(row)) continue;
+    if ((row.entity === "novel_draft" || row.entity === "novel_progress" || row.entity === NOVEL_INTAKE_ENTITY) &&
+        (!destination || storedNovelDraftDestination(row.payload) !== destination)) continue;
     if (
       row.entity !== "novel_draft" &&
       row.entity !== "novel_progress" &&
+      row.entity !== NOVEL_INTAKE_ENTITY &&
       !isSyncEntity(row.entity)
     ) {
       continue;
@@ -1148,7 +1469,7 @@ export async function buildPendingOps(): Promise<PendingOp[]> {
 
     if (group.entity === "novel_draft") {
       const draftPatch = parseNovelDraftSyncPatch(group.payload);
-      if (draftPatch) push(draftPatch);
+        if (draftPatch && group.targetId === `${draftPatch.projectId}:${draftPatch.chapterId}`) push(draftPatch);
       continue;
     }
 
@@ -1156,7 +1477,20 @@ export async function buildPendingOps(): Promise<PendingOp[]> {
       // queueNovelProgressSync 已按 projectId 覆盖旧行；这里仍解析最新完整 payload，
       // 损坏时跳过，不影响同批 novel_draft 与其他实体。
       const progressPatch = parseNovelProgressSyncPatch(group.payload);
-      if (progressPatch) push(progressPatch);
+      if (progressPatch && group.targetId === progressPatch.projectId) push(progressPatch);
+      continue;
+    }
+
+    if (group.entity === NOVEL_INTAKE_ENTITY) {
+      // op_id 即记录 id，载荷必须与记录内的冻结副本（payload_hash）一致，且记录仍在 queued：
+      // 换电脑后变 stale_pair 的记录即使重新配回原电脑也不再自动发出。
+      const intakePatch = group.outboxOpIds.length === 1 && group.outboxOpIds[0] === group.targetId
+        ? parseNovelIntakeSyncPatch(group.payload) : null;
+      if (!intakePatch || group.baseRev !== 0) continue;
+      const record = await db.getFirstAsync<{ payload_hash: string; delivery_state: string }>(
+        "SELECT payload_hash, delivery_state FROM novel_intake_submissions WHERE id = ?", [group.targetId],
+      );
+      if (record?.delivery_state === "queued" && record.payload_hash === novelIntakeSnapshotHash(intakePatch)) push({ ...intakePatch });
       continue;
     }
 
@@ -1285,6 +1619,14 @@ async function settleOutboxRows(
   for (let i = 0; i < ids.length; i += batchSize) {
     const batch = ids.slice(i, i + batchSize);
     const placeholders = batch.map(() => "?").join(",");
+    // Check physical rows again inside the settlement transaction. A stale or
+    // corrupted PendingOp must not acknowledge/delete a scoped draft row.
+    const drafts = await db.getAllAsync<{target_id:string;payload:string}>(
+      `SELECT target_id,payload FROM outbox WHERE entity='novel_draft' AND op_id IN (${placeholders})`,batch,
+    );
+    if (drafts.some(row => !isLegacyDraftRow(row))) {
+      throw new AppError("validation","受保护草稿不能由旧同步结算，原记录已保留",undefined,"scoped_draft_transport_guard");
+    }
     if (outcome === "ack") {
       // 解除配对可能留下没有冲突记录的旧守卫。仅在同目标的后续写入仍在本批且已确认时解除。
       await db.runAsync(
@@ -1296,7 +1638,7 @@ async function settleOutboxRows(
            SELECT old.rowid FROM sent JOIN outbox old
              ON old.entity = sent.entity AND old.target_id = sent.target_id AND old.rowid < sent.latest
              LEFT JOIN sync_conflicts c ON c.entity = old.entity AND c.target_id = old.target_id
-            WHERE old.state = 'conflict' AND c.op_id IS NULL
+            WHERE old.entity NOT IN ('novel_draft','novel_progress') AND old.state = 'conflict' AND c.op_id IS NULL
          )`,
         batch,
       );
@@ -1314,14 +1656,25 @@ async function settleOutboxRows(
 export async function settlePush(
   result: PushResult,
   pending: readonly PendingOp[],
-): Promise<void> {
+  connection?:PairedConnection,
+): Promise<number> {
   const db = getDatabase();
+  let confirmedDraftReceipts = 0;
   const byOpId = new Map(pending.map((item) => [item.op.op_id, item]));
 
   const acked = result.ack.flatMap((id) => byOpId.get(id)?.outboxOpIds ?? []);
 
   await db.withTransactionAsync(async () => {
     await settleOutboxRows(db, acked, "ack");
+    // novel_mobile_intake：ACK 只把同一 id 的 queued 记录转为 delivered（outbox 行照常删除，记录永不删除）。
+    for (const item of pending) {
+      if (item.entity === NOVEL_INTAKE_ENTITY && result.ack.includes(item.op.op_id)) {
+        await settleNovelIntakeInTx(db, item.op.op_id, "delivered", item.op.patch.clientSentAt);
+      }
+      if(connection && item.entity==="novel_draft" && item.outboxOpIds.length===1 &&
+        item.outboxOpIds[0]===item.op.op_id && result.ack.includes(item.op.op_id) &&
+        await acknowledgeLegacyDraftReceiptInTx(db,item.op,connection)) confirmedDraftReceipts++;
+    }
     for (const conflict of result.conflicts) {
       const item = byOpId.get(conflict.op_id);
       if (!item) continue;
@@ -1345,18 +1698,32 @@ export async function settlePush(
           Date.now(),
         ],
       );
+      if (item.entity === NOVEL_INTAKE_ENTITY) await settleNovelIntakeInTx(db, item.op.op_id, "conflict");
     }
   });
+  return confirmedDraftReceipts;
 }
 
 // 一条记录只展示最新可处理的冲突；同名商品关联有独立的解决路径。
+// An unexpected old conflict record for a protected draft is recovery
+// evidence, not a conflict the legacy page can safely resolve. Filter BEFORE
+// grouping so a later protected conflict cannot hide a valid v1 one.
 const CURRENT_CONFLICT_IDS = `SELECT MAX(rowid) FROM sync_conflicts
+  WHERE NOT (entity='novel_draft' AND op_id IN (SELECT value FROM json_each(?)))
   GROUP BY entity, target_id, reason = 'life_item_name_conflict'`;
+
+async function protectedDraftConflictIds(db:SQLiteDatabase):Promise<string> {
+  const rows=await db.getAllAsync<{op_id:string;target_id:string;payload:string}>(
+    "SELECT op_id,target_id,payload FROM outbox WHERE entity='novel_draft'",
+  );
+  return JSON.stringify(rows.filter(row=>!isLegacyDraftRow(row)).map(row=>row.op_id));
+}
 
 export async function listSyncConflicts(): Promise<SyncConflictRow[]> {
   const db = getDatabase();
   return db.getAllAsync<SyncConflictRow>(
     `SELECT * FROM sync_conflicts WHERE rowid IN (${CURRENT_CONFLICT_IDS}) ORDER BY rowid DESC`,
+    [await protectedDraftConflictIds(db)],
   );
 }
 
@@ -1364,21 +1731,60 @@ export async function countSyncConflicts(): Promise<number> {
   const db = getDatabase();
   const row = await db.getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM (${CURRENT_CONFLICT_IDS})`,
+    [await protectedDraftConflictIds(db)],
   );
   return row?.n ?? 0;
 }
 
-/** 统计本轮可发送的操作（任务 / 笔记 / 收集箱 / 生活记录）。 */
-export async function countPendingSyncOps(): Promise<number> {
+/** 可发送操作与已 ACK、待权威回读的批注分开统计。 */
+export async function countPendingSyncWork(): Promise<{
+  pendingOps: number; annotationSendable: number; annotationReadbackPending: number; annotationVerified: boolean;
+  annotationConflicts: number; annotationKindBlocked: number;
+  annotationKindCapability: "unknown" | "unsupported" | "supported"; protectedDrafts: number;
+}> {
+  const signal = connectionSignal();
   const db = getDatabase();
+  const destination = novelDraftDestination(await loadConnection());
   const row = await db.getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM outbox
       WHERE entity IN ('task', 'note', 'capture', 'life_item', 'life_event',
-                       'life_event_item', 'life_document_link', 'novel_draft',
-                       'novel_progress')
+                       'life_event_item', 'life_document_link')
         AND state IN ('pending', 'failed')`,
   );
-  return row?.n ?? 0;
+  const novelRows = await db.getAllAsync<{ entity: string; target_id: string; op_id: string; payload: string; state:string }>(
+    `SELECT entity,target_id,op_id,payload,state FROM outbox WHERE entity='novel_draft' OR
+      (entity IN ('novel_progress','novel_mobile_intake') AND state IN ('pending','failed'))`,
+  );
+  // Protected draft evidence belongs to local recovery, not the deliverable
+  // queue. Report its size separately even if its old destination is unknown.
+  const protectedDrafts=novelRows.filter(item=>item.entity==="novel_draft"&&!isLegacyDraftRow(item)).length;
+  const eligible = destination ? novelRows.filter((item) => {
+    if (item.state!=="pending" && item.state!=="failed") return false;
+    if (storedNovelDraftDestination(item.payload) !== destination) return false;
+    if (item.entity === "novel_progress") {
+      const progress = parseNovelProgressSyncPatch(item.payload);
+      return !!progress && progress.projectId === item.target_id;
+    }
+    if (item.entity === NOVEL_INTAKE_ENTITY) return !!parseNovelIntakeSyncPatch(item.payload) && item.op_id === item.target_id;
+    return isLegacyDraftRow(item);
+  }) : [];
+  const annotation = await countCurrentAnnotationSyncWork(signal).catch(error => {
+    if (signal.aborted || signal !== connectionSignal()) throw error;
+    // An unavailable annotation aggregate cannot erase already verified generic work.
+    return { verified: false, sendable: 0, awaitingReadback: 0, conflicts: 0, blockedKind: 0, kindCapability: "unknown" as const };
+  });
+  if (signal.aborted || signal !== connectionSignal()) {
+    throw new AppError("validation", "同步来源已变化", undefined, "cancelled");
+  }
+  return { pendingOps: (row?.n ?? 0) + eligible.length + annotation.sendable,
+    annotationSendable: annotation.sendable, annotationReadbackPending: annotation.awaitingReadback,
+    annotationVerified: annotation.verified, annotationConflicts: annotation.conflicts,
+    annotationKindBlocked: annotation.blockedKind, annotationKindCapability: annotation.kindCapability, protectedDrafts };
+}
+
+/** UI 的待发送计数不包含已确认发送、仅待回读的操作。 */
+export async function countPendingSyncOps(): Promise<number> {
+  return (await countPendingSyncWork()).pendingOps;
 }
 
 function parseServerRecord(raw: string | null): Change | null {
@@ -1721,6 +2127,18 @@ async function isLocalDeleted(db: SQLiteDatabase, entity: WritableSyncEntity, id
  */
 export async function resolveConflictWithLocal(conflict: SyncConflictRow): Promise<void> {
   const entity = conflict.entity;
+  // 小说草稿与接力位置是独立传输快照，不是 task/note 的可重建实体。
+  // 不能掉进未知遗留实体分支：删掉冲突但仍将 outbox 留在 conflict，调用方会虚报重发成功。
+  // 用户应从原小说功能重新核对当前来源和目标，原队列及冲突不得在此被更改。
+  if (entity === "novel_draft") {
+    throw new AppError("validation", "这里不能直接重发小说草稿，请在小说编辑器确认当前电脑和草稿后再次发送；本次未改动本机记录");
+  }
+  if (entity === "novel_progress") {
+    throw new AppError("validation", "这里不能直接重发小说接力位置，请先同步核对作品与章节，再从阅读或编辑页更新接力位置；本次未改动本机记录");
+  }
+  if (entity === NOVEL_INTAKE_ENTITY) {
+    throw new AppError("validation", "这里不能直接重发小说摘录提交，请在摘录页确认当前电脑后重新创建提交；本次未改动本机记录");
+  }
   if (!isSyncEntity(entity)) {
     // 未知实体（旧版本遗留）：没有可重建的本地写路径，只清掉冲突记录。
     await getDatabase().runAsync("DELETE FROM sync_conflicts WHERE op_id = ?", [conflict.op_id]);

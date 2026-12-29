@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, GitMerge, Inbox, RefreshCw, Smartphone } from "lucide-react";
 import { ConfirmDialog, Dialog } from "../../../components/ui";
 import Spinner from "../../../components/ui/Spinner";
@@ -24,6 +24,7 @@ const REJECT_NOTE_MAX = 80;
 type NoticeTone = "ok" | "error" | "info";
 type InboxTab = "pending" | "history";
 type ConfirmKind = "apply" | "conflict" | "reject";
+type InboxScope = { open: boolean; projectId: string };
 
 export interface NovelDraftInboxDialogProps {
   open: boolean;
@@ -39,6 +40,12 @@ export interface NovelDraftInboxDialogProps {
 }
 
 const AUTO_REFRESH_MS = 8_000;
+
+function unavailableOriginalLabel(item: NovelDraftInboxItem) {
+  if (item.originalAvailability === "retired") return "原章节已退役";
+  if (item.originalAvailability === "archived") return "项目已归档";
+  return "原章节已删除";
+}
 
 function formatInboxTime(ms: number | null | undefined): string {
   if (!ms) return "—";
@@ -86,20 +93,46 @@ export function NovelDraftInboxDialog({
   beforeApply,
   onApplied,
 }: NovelDraftInboxDialogProps) {
-  const [items, setItems] = useState<NovelDraftInboxItem[]>([]);
-  const [pairedDevices, setPairedDevices] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [listError, setListError] = useState<string | null>(null);
+  // One identity for the open session, including closing/reopening the same
+  // project. Late IPC results never acquire the new dialog's ownership.
+  const scope = useMemo<InboxScope>(() => ({ open, projectId }), [open, projectId]);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  const isCurrentScope = useCallback(() => mountedRef.current && scope.open && scopeRef.current === scope, [scope]);
+
+  const [listOwner, setListOwner] = useState<InboxScope | null>(null);
+  const [storedItems, setItems] = useState<NovelDraftInboxItem[]>([]);
+  const [storedPairedDevices, setPairedDevices] = useState(0);
+  const [storedLoading, setLoading] = useState(false);
+  const [storedListError, setListError] = useState<string | null>(null);
   const [tab, setTab] = useState<InboxTab>("pending");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<NovelDraftInboxDetail | null>(null);
+  const [storedSelectedId, setSelectedId] = useState<string | null>(null);
+  const [loadedDetail, setDetail] = useState<NovelDraftInboxDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<ConfirmKind | null>(null);
-  const [busyAction, setBusyAction] = useState<"apply" | "reject" | null>(null);
+  const [storedConfirmation, setConfirmation] = useState<{
+    kind: ConfirmKind;
+    target: NovelDraftInboxDetail;
+  } | null>(null);
+  const [storedBusyAction, setBusyAction] = useState<"apply" | "reject" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectNote, setRejectNote] = useState("");
+
+  const ownsList = listOwner === scope;
+  const items = ownsList ? storedItems : [];
+  const pairedDevices = ownsList ? storedPairedDevices : 0;
+  const loading = ownsList ? storedLoading : open;
+  const listError = ownsList ? storedListError : null;
+  const selectedId = ownsList ? storedSelectedId : null;
+  const detail = open && selectedId && loadedDetail?.id === selectedId && loadedDetail.projectId === projectId
+    ? loadedDetail : null;
+  const confirmation = detail && storedConfirmation?.target.id === detail.id &&
+    storedConfirmation.target.projectId === detail.projectId ? storedConfirmation : null;
+  const confirm = confirmation?.kind ?? null;
+  const busyAction = ownsList ? storedBusyAction : null;
 
   const tabRef = useRef<InboxTab>("pending");
   tabRef.current = tab;
@@ -107,197 +140,250 @@ export function NovelDraftInboxDialog({
   selectedRef.current = selectedId;
   const detailRef = useRef<NovelDraftInboxDetail | null>(null);
   detailRef.current = detail;
+  const pendingCountRef = useRef(onPendingCountChange);
+  pendingCountRef.current = onPendingCountChange;
+  const listRequestRef = useRef(0);
+  const listPendingRef = useRef<InboxScope | null>(null);
+  const detailRequestRef = useRef(0);
+  const actionOwnerRef = useRef<{ scope: InboxScope } | null>(null);
 
-  const applyListResult = useCallback(
-    (result: NovelDraftInboxList, preferred?: string | null) => {
-      setItems(result.items);
-      setPairedDevices(result.pairedDevices);
-      onPendingCountChange?.(result.items.filter((item) => item.status === "pending").length);
-      const selectable = (item: NovelDraftInboxItem) =>
-        tabRef.current === "pending" ? item.status === "pending" : item.status !== "pending";
-      setSelectedId((previous) => {
-        const target = preferred === undefined ? previous : preferred;
-        if (target && result.items.some((item) => item.id === target && selectable(item))) return target;
-        return result.items.find(selectable)?.id ?? null;
-      });
-    },
-    [onPendingCountChange],
-  );
+  const selectRecord = useCallback((id: string | null) => {
+    if (selectedRef.current === id) return;
+    selectedRef.current = id;
+    ++detailRequestRef.current;
+    setSelectedId(id);
+    setDetail(null);
+    setDetailError(null);
+    setDetailLoading(id !== null);
+    setActionError(null);
+    setConfirmation(null);
+    setRejectReason("");
+    setRejectNote("");
+  }, []);
 
-  const refreshList = useCallback(
-    async (options?: { preferred?: string | null; silent?: boolean }) => {
-      if (!options?.silent) {
-        setLoading(true);
-        setListError(null);
+  const applyListResult = useCallback((result: NovelDraftInboxList, preferred?: string | null) => {
+    // The IPC is already project scoped, but the UI must not accept a foreign
+    // row if a response is malformed or an older request completed late.
+    const scopedItems = result.items.filter(item => item.projectId === projectId);
+    setItems(scopedItems);
+    setPairedDevices(result.pairedDevices);
+    pendingCountRef.current?.(scopedItems.filter(item => item.status === "pending").length);
+    const selectable = (item: NovelDraftInboxItem) =>
+      tabRef.current === "pending" ? item.status === "pending" : item.status !== "pending";
+    const target = preferred === undefined ? selectedRef.current : preferred;
+    selectRecord(target && scopedItems.some(item => item.id === target && selectable(item))
+      ? target : scopedItems.find(selectable)?.id ?? null);
+  }, [projectId, selectRecord]);
+
+  const refreshList = useCallback(async (options?: { preferred?: string | null; silent?: boolean }) => {
+    if (!isCurrentScope() || (options?.silent && listPendingRef.current === scope)) return;
+    const request = ++listRequestRef.current;
+    listPendingRef.current = scope;
+    const current = () => isCurrentScope() && listRequestRef.current === request;
+    if (!options?.silent) {
+      setLoading(true);
+      setListError(null);
+    }
+    try {
+      const result = await novelDraftInboxList(projectId, true);
+      if (current()) applyListResult(result, options?.preferred);
+    } catch (cause) {
+      if (current() && !options?.silent) setListError(errorMessage(cause));
+    } finally {
+      if (current()) {
+        listPendingRef.current = null;
+        setLoading(false);
       }
-      try {
-        const result = await novelDraftInboxList(projectId, true);
-        applyListResult(result, options?.preferred);
-      } catch (cause) {
-        if (!options?.silent) setListError(errorMessage(cause));
-      } finally {
-        if (!options?.silent) setLoading(false);
-      }
-    },
-    [applyListResult, projectId],
-  );
+    }
+  }, [applyListResult, isCurrentScope, projectId, scope]);
 
   // 打开收件箱：重置状态并读取当前项目列表。
   useEffect(() => {
     if (!open) return;
+    ++listRequestRef.current;
+    listPendingRef.current = null;
+    actionOwnerRef.current = null;
+    setListOwner(scope);
+    setItems([]);
+    setPairedDevices(0);
+    setBusyAction(null);
     setDetail(null);
+    setDetailLoading(false);
     setDetailError(null);
     setActionError(null);
-    setConfirm(null);
+    setConfirmation(null);
     setRejectReason("");
     setRejectNote("");
     setTab("pending");
     tabRef.current = "pending";
+    selectedRef.current = null;
     setSelectedId(null);
     void refreshList({ preferred: null });
-  }, [open, projectId, refreshList]);
+    return () => { ++listRequestRef.current; ++detailRequestRef.current; };
+  }, [open, refreshList, scope]);
 
   // 收件箱打开期间自动刷新：手机自动同步来的新草稿无需手动刷新即可出现。
   useEffect(() => {
     if (!open) return;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "hidden" || busyAction) return;
+      if (document.visibilityState === "hidden" || actionOwnerRef.current?.scope === scope) return;
       void refreshList({ silent: true });
     }, AUTO_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [busyAction, open, refreshList]);
+  }, [open, refreshList, scope]);
 
-  // 选中条目变化时读取完整正文与当前原稿。
-  useEffect(() => {
-    if (!open || !selectedId) {
-      setDetail(null);
+  const reloadSelectedDetail = useCallback(async (id: string, preservePreview = false) => {
+    if (!isCurrentScope() || selectedRef.current !== id) return;
+    const request = ++detailRequestRef.current;
+    const current = () => isCurrentScope() && selectedRef.current === id && detailRequestRef.current === request;
+    if (!preservePreview) {
+      setDetailLoading(true);
       setDetailError(null);
-      setDetailLoading(false);
-      return;
     }
-    let active = true;
-    setDetailLoading(true);
-    setDetailError(null);
-    setActionError(null);
-    novelDraftInboxGet(selectedId)
-      .then((result) => {
-        if (!active) return;
-        setDetail(result);
-      })
-      .catch((cause) => {
-        if (!active) return;
+    try {
+      const fresh = await novelDraftInboxGet(id);
+      if (!current()) return;
+      if (fresh.id !== id || fresh.projectId !== projectId) throw new Error("草稿详情与当前项目或记录不一致");
+      setDetail(fresh);
+      setDetailError(null);
+    } catch (cause) {
+      if (current() && !preservePreview) {
         setDetail(null);
         setDetailError(errorMessage(cause));
-      })
-      .finally(() => {
-        if (active) setDetailLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [open, selectedId]);
+      }
+    } finally {
+      if (current()) setDetailLoading(false);
+    }
+  }, [isCurrentScope, projectId]);
+
+  // 选中条目变化时读取完整正文与当前原稿；旧详情在选中不一致时立即消失。
+  useEffect(() => {
+    if (!open || !selectedId) return;
+    void reloadSelectedDetail(selectedId);
+    return () => { ++detailRequestRef.current; };
+  }, [open, reloadSelectedDetail, selectedId]);
 
   const pendingItems = items.filter((item) => item.status === "pending");
   const historyItems = items.filter((item) => item.status !== "pending");
   const visibleItems = tab === "pending" ? pendingItems : historyItems;
 
   function changeTab(next: InboxTab) {
-    if (next === tab) return;
+    if (next === tab || !isCurrentScope() || actionOwnerRef.current?.scope === scope) return;
     setTab(next);
     tabRef.current = next;
     const nextList = next === "pending" ? pendingItems : historyItems;
-    setSelectedId(nextList[0]?.id ?? null);
-    setActionError(null);
+    selectRecord(nextList[0]?.id ?? null);
   }
 
   function selectItem(id: string) {
-    if (id === selectedId) return;
-    setSelectedId(id);
-    setActionError(null);
+    if (!isCurrentScope() || actionOwnerRef.current?.scope === scope || !visibleItems.some(item => item.id === id)) return;
+    selectRecord(id);
   }
 
-  async function reloadSelectedDetail(id: string) {
-    try {
-      const fresh = await novelDraftInboxGet(id);
-      if (selectedRef.current === id) setDetail(fresh);
-    } catch {
-      // 详情刷新失败时保留原提示，由上层重新选择或刷新列表。
-    }
+  function stillSelected(target: NovelDraftInboxDetail): boolean {
+    return isCurrentScope() && target.projectId === projectId && selectedRef.current === target.id &&
+      detailRef.current?.id === target.id && detailRef.current?.projectId === projectId;
   }
+
+  function beginAction(kind: "apply" | "reject", target: NovelDraftInboxDetail) {
+    if (!stillSelected(target) || actionOwnerRef.current?.scope === scope) return null;
+    const owner = { scope };
+    actionOwnerRef.current = owner;
+    // An in-flight list refresh must not change the selected row during a write.
+    ++listRequestRef.current;
+    listPendingRef.current = null;
+    setLoading(false);
+    setBusyAction(kind);
+    setActionError(null);
+    return owner;
+  }
+
+  const actionCurrent = (owner: { scope: InboxScope }) => isCurrentScope() && actionOwnerRef.current === owner;
+  const endAction = (owner: { scope: InboxScope }) => {
+    if (actionCurrent(owner)) {
+      actionOwnerRef.current = null;
+      setBusyAction(null);
+    }
+  };
 
   async function doApply(confirmConflict: boolean) {
-    const current = detailRef.current;
-    if (!current || busyAction) return;
-    setBusyAction("apply");
-    setActionError(null);
+    const current = confirmation?.target;
+    if (!current) return;
+    const owner = beginAction("apply", current);
+    if (!owner) return;
     try {
       if (beforeApply) {
         const ready = await beforeApply();
         if (!ready) {
-          setConfirm(null);
-          setBusyAction(null);
+          if (actionCurrent(owner)) setConfirmation(null);
           return;
         }
       }
-      const result = await novelDraftInboxApply(current.id, confirmConflict);
-      setConfirm(null);
+      if (!actionCurrent(owner) || !stillSelected(current)) return;
+      const result = await novelDraftInboxApply(current.id, confirmConflict, current.originalRevision);
+      if (!actionCurrent(owner)) return;
+      setConfirmation(null);
       onNotice?.("ok", `已将「${current.proposedTitle}」套用到电脑原稿`);
       setTab("pending");
       tabRef.current = "pending";
       await refreshList({ preferred: null });
-      await onApplied?.(result.chapterId);
+      if (actionCurrent(owner)) await onApplied?.(result.chapterId);
     } catch (cause) {
+      if (!actionCurrent(owner)) return;
       const message = errorMessage(cause);
-      setConfirm(null);
+      setConfirmation(null);
       if (message.startsWith("draft_conflict")) {
         setActionError("电脑端原稿刚刚有更新，请重新核对后再确认覆盖。");
-        await reloadSelectedDetail(current.id);
-        await refreshList({ silent: true });
+        await reloadSelectedDetail(current.id, true);
+        if (actionCurrent(owner)) await refreshList({ silent: true });
       } else {
         setActionError(message);
       }
-      onNotice?.("error", `套用草稿失败：${message}`);
+      if (actionCurrent(owner)) onNotice?.("error", `套用草稿失败：${message}`);
     } finally {
-      setBusyAction(null);
+      endAction(owner);
     }
   }
 
-  async function doApplyMerged(title: string, content: string): Promise<boolean> {
-    const current = detailRef.current;
-    if (!current || busyAction) return false;
-    setBusyAction("apply");
-    setActionError(null);
+  async function doApplyMerged(current: NovelDraftInboxDetail, title: string, content: string): Promise<boolean> {
+    const owner = beginAction("apply", current);
+    if (!owner) return false;
     try {
       if (beforeApply) {
         const ready = await beforeApply();
-        if (!ready) {
-          setBusyAction(null);
-          return false;
-        }
+        if (!ready) return false;
       }
-      const result = await novelDraftInboxApplyMerged(current.id, title, content);
-      setConfirm(null);
+      if (!actionCurrent(owner) || !stillSelected(current)) return false;
+      const result = await novelDraftInboxApplyMerged(current.id, title, content, current.originalRevision);
+      if (!actionCurrent(owner)) return false;
+      setConfirmation(null);
       onNotice?.("ok", `已按段落合并套用「${title || current.proposedTitle}」`);
       setTab("history");
       tabRef.current = "history";
       await refreshList({ preferred: current.id });
-      await onApplied?.(result.chapterId);
-      return true;
+      if (actionCurrent(owner)) await onApplied?.(result.chapterId);
+      return actionCurrent(owner);
     } catch (cause) {
+      if (!actionCurrent(owner)) return false;
       const message = errorMessage(cause);
-      setActionError(message);
-      onNotice?.("error", `合并套用失败：${message}`);
+      if (message.startsWith("draft_conflict")) {
+        setActionError("原稿刚刚有更新；当前合并预览未写入，请返回重新核对。");
+        await reloadSelectedDetail(current.id, true);
+      } else {
+        setActionError(message);
+      }
+      if (actionCurrent(owner)) onNotice?.("error", `合并套用失败：${message}`);
       return false;
     } finally {
-      setBusyAction(null);
+      endAction(owner);
     }
   }
 
   async function doReject() {
-    const current = detailRef.current;
-    if (!current || busyAction) return;
-    setBusyAction("reject");
-    setActionError(null);
+    const current = confirmation?.target;
+    if (!current) return;
+    const owner = beginAction("reject", current);
+    if (!owner) return;
     try {
       const reason = rejectReason.trim();
       const note = rejectNote.trim();
@@ -307,18 +393,20 @@ export function NovelDraftInboxDialog({
       } else {
         await novelDraftInboxReject(current.id);
       }
-      setConfirm(null);
+      if (!actionCurrent(owner)) return;
+      setConfirmation(null);
       onNotice?.("info", `已退回「${current.proposedTitle}」，电脑原稿未改动`);
       setTab("pending");
       tabRef.current = "pending";
       await refreshList({ preferred: null });
     } catch (cause) {
+      if (!actionCurrent(owner)) return;
       const message = errorMessage(cause);
-      setConfirm(null);
+      setConfirmation(null);
       setActionError(message);
       onNotice?.("error", `退回草稿失败：${message}`);
     } finally {
-      setBusyAction(null);
+      endAction(owner);
     }
   }
 
@@ -329,6 +417,7 @@ export function NovelDraftInboxDialog({
   // 冲突且有手机基线正文快照时走三栏合并；hasBaseline 显式为 false 或正文为空时降级。
   const mergeAvailable =
     detail?.status === "pending" &&
+    detail.originalExists && !archived &&
     conflict &&
     detail.hasBaseline !== false &&
     Boolean(detail.baseContent?.trim());
@@ -368,6 +457,7 @@ export function NovelDraftInboxDialog({
                 role="tab"
                 aria-selected={tab === "pending"}
                 className={`novel-inbox-tab ${tab === "pending" ? "is-active" : ""}`}
+                disabled={busyAction !== null}
                 onClick={() => changeTab("pending")}
               >
                 待接收 <span>{pendingItems.length}</span>
@@ -377,6 +467,7 @@ export function NovelDraftInboxDialog({
                 role="tab"
                 aria-selected={tab === "history"}
                 className={`novel-inbox-tab ${tab === "history" ? "is-active" : ""}`}
+                disabled={busyAction !== null}
                 onClick={() => changeTab("history")}
               >
                 已处理 <span>{historyItems.length}</span>
@@ -386,7 +477,7 @@ export function NovelDraftInboxDialog({
                 className="ws-btn ws-btn-quiet novel-inbox-refresh"
                 aria-label="刷新待接收草稿"
                 data-tip="刷新"
-                disabled={loading}
+                disabled={loading || busyAction !== null}
                 onClick={() => void refreshList({ preferred: undefined })}
               >
                 <RefreshCw size={14} aria-hidden="true" />
@@ -422,6 +513,7 @@ export function NovelDraftInboxDialog({
                       key={item.id}
                       className={`novel-inbox-item ${active ? "is-active" : ""}`}
                       aria-current={active ? "true" : undefined}
+                      disabled={busyAction !== null}
                       onClick={() => selectItem(item.id)}
                     >
                       <span className="novel-inbox-item-top">
@@ -437,7 +529,7 @@ export function NovelDraftInboxDialog({
                           <span className="is-conflict">原稿已更新</span>
                         )}
                         {item.status === "pending" && !item.originalExists && (
-                          <span className="is-conflict">原章节已删除</span>
+                          <span className="is-conflict">{unavailableOriginalLabel(item)}</span>
                         )}
                         {item.status !== "pending" && (
                           <span className={`is-${item.status}`}>{statusText(item)}</span>
@@ -456,7 +548,7 @@ export function NovelDraftInboxDialog({
                 <Inbox size={28} aria-hidden="true" />
                 <p>{emptySelection(tab)}</p>
               </div>
-            ) : detailLoading && !detail ? (
+            ) : !detail && (detailLoading || !detailError) ? (
               <p className="novel-inbox-main-state" role="status">
                 <Spinner size={14} aria-hidden="true" /> 正在读取草稿与原稿…
               </p>
@@ -469,7 +561,8 @@ export function NovelDraftInboxDialog({
               </div>
             ) : detail ? (
               <div className={`novel-inbox-detail ${mergeAvailable ? "is-merge" : ""}`}>
-                <header className="novel-inbox-detail-head">
+                <header className="novel-inbox-review-head">
+                <div className="novel-inbox-detail-head">
                   <div className="novel-inbox-detail-title">
                     <span className="novel-inbox-kicker">
                       {detail.projectName} · {detail.chapterTitle}
@@ -479,7 +572,7 @@ export function NovelDraftInboxDialog({
                   <span className={`novel-inbox-status is-${detail.status}`}>
                     {statusText(detail)}
                   </span>
-                </header>
+                </div>
 
                 <div className="novel-inbox-meta-row">
                   <span>手机保存于 {formatInboxTime(detail.draftSavedAt)}</span>
@@ -488,7 +581,9 @@ export function NovelDraftInboxDialog({
                     <span>处理于 {formatInboxTime(detail.resolvedAt)}</span>
                   ) : null}
                 </div>
+                </header>
 
+                <div className="novel-inbox-document">
                 {detail.status === "pending" && conflict && mergeAvailable && (
                   <div className="novel-inbox-banner is-info" role="status">
                     <GitMerge size={15} aria-hidden="true" />
@@ -501,7 +596,7 @@ export function NovelDraftInboxDialog({
                     </div>
                   </div>
                 )}
-                {detail.status === "pending" && conflict && !mergeAvailable && (
+                {detail.status === "pending" && detail.originalExists && conflict && !mergeAvailable && (
                   <div className="novel-inbox-banner is-warning" role="alert">
                     <AlertTriangle size={15} aria-hidden="true" />
                     <div>
@@ -515,16 +610,16 @@ export function NovelDraftInboxDialog({
                     </div>
                   </div>
                 )}
-                {detail.status === "pending" && !detail.originalExists && (
+                {detail.status === "pending" && !detail.originalExists && detail.originalAvailability !== "archived" && (
                   <div className="novel-inbox-banner is-warning" role="alert">
                     <AlertTriangle size={15} aria-hidden="true" />
                     <div>
-                      <strong>原章节已删除</strong>
+                      <strong>{unavailableOriginalLabel(detail)}</strong>
                       <span>无法套用到原稿，只能退回这条草稿。</span>
                     </div>
                   </div>
                 )}
-                {detail.status === "pending" && archived && (
+                {detail.status === "pending" && (archived || detail.originalAvailability === "archived") && (
                   <div className="novel-inbox-banner is-info" role="status">
                     <div>
                       <strong>项目已归档</strong>
@@ -555,7 +650,10 @@ export function NovelDraftInboxDialog({
                       </strong>
                       <span>
                         {detail.status === "applied"
-                          ? "此记录保留为只读历史；手机再次保存会产生新的待接收快照。"
+                          ? detail.originalSource === "pre_apply_snapshot"
+                            ? "套用前原稿已留存为只读历史；删除修订快照不会删除这份历史原稿。"
+                            : "此记录为只读历史；旧记录未留存套用前原稿。"
+
                           : "电脑原稿未改动；手机再次修改并保存后才会生成新的快照。"}
                       </span>
                     </div>
@@ -587,33 +685,34 @@ export function NovelDraftInboxDialog({
                   <NovelDraftInboxMerge
                     key={detail.id}
                     detail={detail}
-                    busy={busyAction === "apply"}
+                    busy={busyAction !== null}
                     overrideDisabled={!canApply}
                     rejectDisabled={!canReject}
                     blockedHint={
                       archived
                         ? "项目已归档，不能套用或合并草稿；恢复为进行中后再处理。"
                         : !detail.originalExists
-                          ? "原章节已删除，无法套用或合并，只能退回这条草稿。"
+                          ? `${unavailableOriginalLabel(detail)}，无法套用或合并。`
                           : undefined
                     }
                     onApplyMerged={doApplyMerged}
                     onOverride={() => {
                       setActionError(null);
-                      setConfirm("conflict");
+                      setConfirmation({ kind: "conflict", target: detail });
                     }}
                     onReject={() => {
                       setActionError(null);
                       setRejectReason("");
                       setRejectNote("");
-                      setConfirm("reject");
+                      setConfirmation({ kind: "reject", target: detail });
                     }}
                   />
                 ) : (
-                  <>
-                    <NovelDraftInboxCompare detail={detail} />
+                  <NovelDraftInboxCompare detail={detail} />
+                )}
+                </div>
 
-                    {detail.status === "pending" && (
+                {!mergeAvailable && detail.status === "pending" && (
                       <footer className="novel-inbox-detail-actions">
                         <span className="novel-inbox-action-hint">
                           {conflict && !detail.baseContent?.trim()
@@ -629,12 +728,12 @@ export function NovelDraftInboxDialog({
                               archived
                                 ? "归档项目不能套用"
                                 : !detail.originalExists
-                                  ? "原章节已删除"
+                                  ? unavailableOriginalLabel(detail)
                                   : undefined
                             }
                             onClick={() => {
                               setActionError(null);
-                              setConfirm(conflict ? "conflict" : "apply");
+                              setConfirmation({ kind: conflict ? "conflict" : "apply", target: detail });
                             }}
                           >
                             {busyAction === "apply" ? <Spinner size={13} aria-hidden="true" /> : null}
@@ -648,15 +747,13 @@ export function NovelDraftInboxDialog({
                               setActionError(null);
                               setRejectReason("");
                               setRejectNote("");
-                              setConfirm("reject");
+                              setConfirmation({ kind: "reject", target: detail });
                             }}
                           >
                             退回草稿…
                           </button>
                         </div>
                       </footer>
-                    )}
-                  </>
                 )}
               </div>
             ) : null}
@@ -712,11 +809,11 @@ export function NovelDraftInboxDialog({
             </div>
           ) : (
             <p>
-              将把《{detail?.projectName}》「{detail?.chapterTitle}」的标题和正文替换为手机草稿（
-              {detail?.wordCount ?? 0} 字）。
+              将把《{confirmation?.target.projectName}》「{confirmation?.target.chapterTitle}」的标题和正文替换为手机草稿（
+              {confirmation?.target.wordCount ?? 0} 字）。
               {confirm === "conflict"
                 ? "电脑端原稿在手机编辑后已更新，继续套用会覆盖电脑端的新改动。"
-                : "原稿内容会保留在修订历史中，可在需要时恢复。"}
+                : "成功套用时会先保护当前原稿，再写入手机草稿。若保护失败，不会覆盖正文。"}
             </p>
           )
         }
@@ -730,7 +827,7 @@ export function NovelDraftInboxDialog({
           else void doApply(false);
         }}
         onCancel={() => {
-          if (!busyAction) setConfirm(null);
+          if (!busyAction) setConfirmation(null);
         }}
       />
     </>

@@ -5,6 +5,7 @@ import type { DesktopShellApp } from "../lib/bridge";
 import type { GlobalSearchGroup, GlobalSearchResult } from "../lib/globalSearchBridge";
 import type { useLocale } from "../hooks/useLocale";
 import ShellAppIcon from "./ShellAppIcon";
+import InstalledAppsNotice from "./InstalledAppsNotice";
 import {
   availableSearchCategories,
   contentBusyKey,
@@ -25,6 +26,8 @@ interface StartMenuSearchResultsProps {
   contentLoading: boolean;
   contentError: string | null;
   installedLoading: boolean;
+  installedError: string | null;
+  onRetryInstalled: () => void;
   listRef: RefObject<HTMLDivElement | null>;
   onSelect: (index: number) => void;
   onFilterChange: (filter: string) => void;
@@ -44,6 +47,8 @@ export default function StartMenuSearchResults({
   contentLoading,
   contentError,
   installedLoading,
+  installedError,
+  onRetryInstalled,
   listRef,
   onSelect,
   onFilterChange,
@@ -55,7 +60,9 @@ export default function StartMenuSearchResults({
   const resultCount = rowIndexByKey.size;
   const filterCategories = availableSearchCategories(contentGroups);
   const visibleGroups = filterContentGroups(contentGroups, activeFilter);
-  const visibleApps = activeFilter === SEARCH_FILTER_ALL ? results : [];
+  const showApps = activeFilter === SEARCH_FILTER_ALL;
+  const visibleApps = showApps ? results : [];
+  const appIndexPending = showApps && (installedLoading || Boolean(installedError));
 
   return (
     <div className="ds-search-view">
@@ -91,6 +98,7 @@ export default function StartMenuSearchResults({
           })}
         </div>
       ) : null}
+      {showApps ? <InstalledAppsNotice loading={installedLoading} error={installedError} onRetry={onRetryInstalled} showLoading /> : null}
       <div
         ref={listRef}
         className="ds-search-scroll"
@@ -191,14 +199,10 @@ export default function StartMenuSearchResults({
           </div>
         ) : null}
       </div>
-      {resultCount === 0 && !contentLoading && !contentError ? (
+      {resultCount === 0 && !contentLoading && !contentError && !appIndexPending ? (
         <div className="ds-empty">
           <strong>{t("desktopShell.noResults")}</strong>
-          <span>
-            {installedLoading
-              ? t("desktopShell.appsIndexing")
-              : t("desktopShell.noResultsHint")}
-          </span>
+          <span>{t("desktopShell.noResultsHint")}</span>
           <span>{t("desktopShell.searchEmptyHint")}</span>
         </div>
       ) : null}

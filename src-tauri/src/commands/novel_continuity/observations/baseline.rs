@@ -64,7 +64,7 @@ pub(super) fn chapter_baselines(
         let row = conn
             .query_row(
                 "SELECT content_sha256, CASE WHEN content_sha256 IS NULL THEN content ELSE '' END,
-             updated_at FROM novel_chapters WHERE project_id=?1 AND id=?2",
+             updated_at FROM novel_active_chapters WHERE project_id=?1 AND id=?2",
                 params![project, id],
                 |row| {
                     Ok((
@@ -142,6 +142,15 @@ pub(super) fn observed_chapters(
         for evidence in &finding.evidence {
             if evidence.ref_type == "chapter" {
                 ids.insert(evidence.ref_id.clone());
+            }
+        }
+        if event_scope_rule(&finding.rule_id) {
+            let events=std::iter::once(finding.target_id.as_str()).chain(
+                finding.evidence.iter().filter(|e| e.ref_type=="timeline_event").map(|e| e.ref_id.as_str()));
+            for event_id in events {
+                if let Some(positions)=data.event_positions.get(event_id) {
+                    ids.extend(positions.iter().map(|(chapter,_)| chapter.clone()));
+                }
             }
         }
     }

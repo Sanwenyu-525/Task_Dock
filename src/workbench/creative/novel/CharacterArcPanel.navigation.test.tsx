@@ -139,3 +139,29 @@ it("返回读取期间切项目，即使两边记录标识相同也不会在新�
   expect(base.onNavigationConsumed).not.toHaveBeenCalled();
   expect(base.onNotice).not.toHaveBeenCalled();
 });
+
+it("退役章节仍显示原名称，但不提供正文跳转；返回也不能把历史标题当活动目录", async () => {
+  api.novelChapterList.mockResolvedValue({ chapters: [chapter], volumes });
+  const base = props({ navigationRequest: request() });
+  render(<CharacterArcPanel {...base} />);
+  await waitFor(() => expect(base.onNotice).toHaveBeenCalledWith("info", "原弧光节点关联的章节已不可用。"));
+  expect(screen.queryByText("已从正文返回此节点")).toBeNull();
+  // 在历史节点所属弧光查看原关联，而不是跳到同名第一卷。
+  fireEvent.click(await screen.findByRole("button", { name: "选择人物「苏明」" }));
+  expect(await screen.findByText("原章节已不可用")).toBeTruthy();
+  expect(screen.getByText("章节 · 渡口")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /打开正文/ })).toBeNull();
+  expect(base.navigateTo).not.toHaveBeenCalled();
+});
+
+it("正文核验前章节刚退役且节点标题仍存在，阻止跳转并重读活动目录", async () => {
+  const base = props();
+  render(<CharacterArcPanel {...base} />);
+  const open = await screen.findByRole("button", { name: "打开正文 · 第一卷 / 渡口" });
+  api.novelChapterList.mockResolvedValue({ chapters: [{ ...chapter, id: origin.fromChapterId, volumeId: "v2" }], volumes });
+  fireEvent.click(open);
+  await waitFor(() => expect(base.onNotice).toHaveBeenCalledWith("error", "无法打开正文：原弧光节点关联的章节已不可用。"));
+  expect(base.navigateTo).not.toHaveBeenCalled();
+  await screen.findByText("原章节已不可用");
+  expect(screen.queryByRole("button", { name: "打开正文 · 第一卷 / 渡口" })).toBeNull();
+});

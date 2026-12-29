@@ -33,6 +33,7 @@ pub(crate) const FEATURE_PRIORITIES: &[&str] = &["P0", "P1", "P2"];
 
 mod integrity;
 mod maintenance;
+mod plan_delete_impact;
 mod plan_ops;
 mod plans;
 mod projects;
@@ -42,6 +43,7 @@ mod validation;
 
 pub use integrity::*;
 pub use maintenance::*;
+pub use plan_delete_impact::{PlanDeleteConfirmation, PlanDeleteImpactCount, PlanDeletePreview, PlanDeleteResult};
 pub use plan_ops::*;
 pub use plans::*;
 pub use projects::*;
