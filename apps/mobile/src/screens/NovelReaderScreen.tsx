@@ -2465,7 +2465,7 @@ function NovelReaderSourceView({
         const permit=currentSource.permit;
         if (existing?.id && (!permit || existing.sourceBinding!==annotationPermitBinding(permit))) throw new Error("批注来源已变化");
         const scopedSave = Boolean(permit && (target.createScopedBinding || existing?.id));
-        const savedAt = Math.max(Date.now(),(existing?.savedAt ?? 0)+1);
+        const savedAt = Math.max(Date.now(), (initial?.savedAt ?? existing?.savedAt ?? 0) + 1);
         let savedId: string | undefined;
         if (permit && scopedSave) {
           savedId = await saveScopedAnnotation(permit,{projectId:target.projectId,chapterId:target.chapterId,
