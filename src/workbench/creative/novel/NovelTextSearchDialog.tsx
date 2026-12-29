@@ -7,6 +7,7 @@ import { novelTextSearch, novelTextSearchSource, type NovelTextSearchHit, type N
   type NovelTextSearchManuscriptFilter, type NovelTextSearchScope, type NovelTextSearchSource } from "./NovelTextSearchIpc";
 import { manuscriptFilterAvailable, NovelTextSearchManuscriptFilter as ManuscriptFilter } from "./NovelTextSearchManuscriptFilter";
 import { NovelTextSearchExternalFilter, useNovelTextSearchRoots } from "./NovelTextSearchExternalFilter";
+import { NovelTextSearchIndexPanel } from "./NovelTextSearchIndexPanel";
 import { externalSearchLocation, NovelTextSearchPreview } from "./NovelTextSearchPreview";
 import { errorText } from "./shared";
 import "./NovelTextSearch.css";
@@ -51,6 +52,9 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
   const queryId = useId();
   const scopeId = useId();
   const hintId = useId();
+  const indexPanelId = useId();
+  const [indexOpen, setIndexOpen] = useState(false);
+  const [indexRebuilding, setIndexRebuilding] = useState(false);
   const [query, setQuery] = useState(resume?.query ?? "");
   const [scope, setScope] = useState<NovelTextSearchScope>(resume?.page.scope ?? initialScope);
   const [manuscriptFilter, setManuscriptFilter] = useState(resume?.manuscriptFilter);
@@ -192,28 +196,38 @@ function TextSearchDialog({ projectId, onClose, resume, onLocated, onOpenTextSea
       <p className="novel-meta" id={hintId}>{lastHit !== undefined
         ? `上次搜索结果 · 第 ${lastHit + 1} 处，正文有变化时请重新搜索。`
         : "“全部”搜索已保存的正文、关联笔记和知识文档；选择“外部文件”可直接搜索本书启用目录中的 TXT / Markdown 原文。"}</p>
+      <div className="novel-text-search-index-entry">
+        <button type="button" className="ws-btn ws-btn-ghost" aria-expanded={indexOpen} aria-controls={indexPanelId}
+          disabled={indexRebuilding} onClick={() => setIndexOpen(open => !open)}>
+          {indexRebuilding ? "索引重建中…" : indexOpen ? "收起索引管理" : "索引管理"}
+        </button>
+      </div>
+      {indexOpen && <div id={indexPanelId}>
+        <NovelTextSearchIndexPanel projectId={projectId} active={scope !== "external"}
+          disabled={opening || busy || indexRebuilding} onRebuildingChange={setIndexRebuilding} />
+      </div>}
       <form className="novel-text-search-form" role="search" aria-label="本书全文搜索" onSubmit={submit}>
         <div className="novel-text-search-query">
           <label htmlFor={queryId}>搜索词</label>
           <input id={queryId} className="ws-input" type="search" value={query} autoComplete="off"
             aria-describedby={hintId} placeholder="输入要查找的原文" data-autofocus={lastHit === undefined || undefined}
-            disabled={opening} onChange={(event) => { resetResults(); setQuery(event.target.value); }} />
+            disabled={opening || indexRebuilding} onChange={(event) => { resetResults(); setQuery(event.target.value); }} />
         </div>
         <div className="novel-text-search-scope">
           <label htmlFor={scopeId}>搜索范围</label>
           <Select<NovelTextSearchScope> id={scopeId} value={scope} options={SCOPES} ariaLabel="搜索范围"
-            disabled={opening} onChange={(value) => {
+            disabled={opening || indexRebuilding} onChange={(value) => {
               resetResults(); setScope(value); setManuscriptFilter(undefined); setExternalRootId(undefined);
             }} />
         </div>
-        <button type="submit" className="ws-btn ws-btn-primary" disabled={!query.trim() || busy || opening || filterInvalid}>
+        <button type="submit" className="ws-btn ws-btn-primary" disabled={!query.trim() || busy || opening || indexRebuilding || filterInvalid}>
           <Search size={14} aria-hidden="true" />{busy ? "正在搜索…" : lastHit !== undefined || cursorInvalid ? "重新搜索" : "搜索"}
         </button>
         {scope === "manuscript" && (manuscriptDirectory || manuscriptFilter) && <ManuscriptFilter
-          projectId={projectId} directory={manuscriptDirectory} value={manuscriptFilter} disabled={opening}
+          projectId={projectId} directory={manuscriptDirectory} value={manuscriptFilter} disabled={opening || indexRebuilding}
           invalid={filterInvalid} onChange={(value) => { resetResults(); setManuscriptFilter(value); }} />}
         {scope === "external" && <NovelTextSearchExternalFilter state={externalRoots} value={externalRootId}
-          disabled={opening} onChange={(value) => { resetResults(); setExternalRootId(value); }}
+          disabled={opening || indexRebuilding} onChange={(value) => { resetResults(); setExternalRootId(value); }}
           onOpenSources={onOpenExternalSources} />}
       </form>
       {error && <p role="alert" className="novel-text-search-error">{error}</p>}

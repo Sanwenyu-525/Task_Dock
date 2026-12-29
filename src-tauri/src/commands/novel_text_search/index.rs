@@ -1,20 +1,33 @@
 //! Disposable, contentless FTS database tied to the actual Db path.
-use super::{source::Source, tokens, SearchScope};
+use super::{
+    source::Source,
+    tokens,
+    types::{SearchIndexState, SearchIndexStatus},
+    SearchScope,
+};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::time::Duration;
 
+fn location(db: &Db) -> AppResult<Option<(PathBuf, String)>> {
+    let Some(path) = db.path() else {
+        return Ok(None);
+    };
+    let canonical = std::fs::canonicalize(path)?;
+    let parent = canonical
+        .parent()
+        .ok_or_else(|| AppError::Unavailable("无法确定全文索引的数据目录".into()))?;
+    let identity =
+        crate::commands::project_workspace::content_sha256(&canonical.to_string_lossy());
+    Ok(Some((parent.join("novel_index.db"), identity)))
+}
+
 pub(super) fn open(db: &Db) -> AppResult<(Connection, String)> {
-    let (conn, identity) = if let Some(path) = db.path() {
-        let canonical = std::fs::canonicalize(path)?;
-        let parent = canonical
-            .parent()
-            .ok_or_else(|| AppError::Unavailable("无法确定全文索引的数据目录".into()))?;
-        let identity =
-            crate::commands::project_workspace::content_sha256(&canonical.to_string_lossy());
-        (Connection::open(parent.join("novel_index.db"))?, identity)
+    let (conn, identity) = if let Some((path, identity)) = location(db)? {
+        (Connection::open(path)?, identity)
     } else {
         (Connection::open_in_memory()?, "memory".into())
     };
@@ -63,6 +76,87 @@ pub(super) fn bind_source(conn: &Connection, identity: &str) -> AppResult<()> {
         )?;
     }
     Ok(())
+}
+
+pub(super) fn inspect(
+    db: &Db,
+    project: &str,
+    sources: &[Source],
+) -> AppResult<SearchIndexStatus> {
+    let mut status = SearchIndexStatus {
+        project_id: project.into(),
+        state: SearchIndexState::NotBuilt,
+        indexed_documents: 0,
+        current_documents: sources.len(),
+        up_to_date_documents: 0,
+        stale_documents: 0,
+        missing_documents: sources.len(),
+        removed_documents: 0,
+        pending_documents: sources.len(),
+        indexed_chapters: 0,
+        indexed_notes: 0,
+        indexed_knowledge_documents: 0,
+    };
+    let Some((path, identity)) = location(db)? else {
+        return Ok(status);
+    };
+    if !path.is_file() {
+        return Ok(status);
+    }
+    let (conn, _) = open(db)?;
+    let bound: Option<String> = conn
+        .query_row("SELECT value FROM state WHERE key='source'", [], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    if bound.as_deref() != Some(identity.as_str()) {
+        return Ok(status);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT source_key,source_stamp FROM documents WHERE project_id=?1 ORDER BY source_key",
+    )?;
+    let rows = stmt
+        .query_map([project], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let current: HashMap<&str, &str> = sources
+        .iter()
+        .map(|source| (source.key.as_str(), source.stamp.as_str()))
+        .collect();
+    let mut indexed = HashSet::with_capacity(rows.len());
+    status.missing_documents = 0;
+    status.pending_documents = 0;
+    for (key, stamp) in rows {
+        status.indexed_documents += 1;
+        if key.starts_with("chapter:") {
+            status.indexed_chapters += 1;
+        } else if key.starts_with("note:") {
+            status.indexed_notes += 1;
+        } else if key.starts_with("document:") {
+            status.indexed_knowledge_documents += 1;
+        }
+        match current.get(key.as_str()) {
+            None => status.removed_documents += 1,
+            Some(expected) if *expected == stamp => status.up_to_date_documents += 1,
+            Some(_) => status.stale_documents += 1,
+        }
+        indexed.insert(key);
+    }
+    for source in sources {
+        if !indexed.contains(&source.key) {
+            status.missing_documents += 1;
+        }
+    }
+    status.pending_documents = status.stale_documents
+        + status.missing_documents
+        + status.removed_documents;
+    status.state = if status.pending_documents == 0 {
+        SearchIndexState::Current
+    } else {
+        SearchIndexState::Stale
+    };
+    Ok(status)
 }
 
 pub(super) fn remove(conn: &Connection, rowid: i64) -> AppResult<()> {

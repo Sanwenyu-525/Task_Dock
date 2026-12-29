@@ -72,18 +72,26 @@ fn emit_test_manifest() {
     }
     let out_dir =
         PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR is set by cargo for build scripts"));
-    let built = out_dir.join("tests-manifest.lib");
+    // embed-resource 在 MSVC 工具链产出 tests-manifest.lib，在 GNU windres 下产出
+    // libtests-manifest.a；两者都能作为 rustc-link-arg 直接传给链接器。
+    let built = ["tests-manifest.lib", "libtests-manifest.a"]
+        .into_iter()
+        .map(|name| out_dir.join(name))
+        .find(|path| path.is_file());
     let stable = out_dir
         .ancestors()
         .nth(3)
         .unwrap_or(out_dir.as_path())
         .join("tests-manifest.lib");
-    match std::fs::copy(&built, &stable) {
-        Ok(_) => println!("cargo:rustc-link-arg={}", stable.display()),
-        Err(err) => eprintln!(
-            "copy test manifest lib to {} failed: {err:?}",
-            stable.display()
-        ),
+    match built {
+        Some(built) => match std::fs::copy(&built, &stable) {
+            Ok(_) => println!("cargo:rustc-link-arg={}", stable.display()),
+            Err(err) => eprintln!(
+                "copy test manifest lib to {} failed: {err:?}",
+                stable.display()
+            ),
+        },
+        None => eprintln!("test manifest resource not found under {}", out_dir.display()),
     }
 }
 

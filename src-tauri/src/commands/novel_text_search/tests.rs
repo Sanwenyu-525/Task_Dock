@@ -6,6 +6,7 @@ use rusqlite::{params, Connection};
 
 mod external;
 mod filter;
+mod index_status;
 
 static SEARCH_TEST_GATE: Mutex<()> = Mutex::new(());
 

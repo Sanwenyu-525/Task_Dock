@@ -42,6 +42,8 @@ macro_rules! with_production_workspace_commands {
             commands::novel_sources::novel_import_conflict_list,
             commands::novel_sources::novel_import_conflict_resolve,
             commands::novel_text_search::ipc::novel_text_search,
+            commands::novel_text_search::ipc::novel_text_search_index_status,
+            commands::novel_text_search::ipc::novel_text_search_rebuild_index,
             commands::novel_text_search::ipc::novel_text_search_source,
             commands::novel_exports_ipc::novel_export_create,
             commands::novel_exports_ipc::novel_export_list,

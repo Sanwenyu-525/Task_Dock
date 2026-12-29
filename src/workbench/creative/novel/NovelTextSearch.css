@@ -128,6 +128,59 @@
   color: var(--color-error);
 }
 
+.novel-text-search-index-entry {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: calc(var(--space-1) * -1);
+}
+
+.novel-text-search-index-panel {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle, var(--color-bg-surface));
+}
+
+.novel-text-search-index-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.novel-text-search-index-head h3 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold);
+}
+
+.novel-text-search-index-badge {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-default);
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.novel-text-search-index-badge.is-current {
+  border-color: currentColor;
+  color: var(--color-success);
+}
+
+.novel-text-search-index-badge.is-stale {
+  border-color: currentColor;
+  color: var(--color-warning);
+}
+
+.novel-text-search-index-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .novel-text-search-preview {
   border-top: 1px solid var(--color-border-default);
   padding-top: var(--space-3);
