@@ -38,12 +38,12 @@ function entry(overrides:Partial<NovelAnnotationListEntry>={}):NovelAnnotationLi
 function mount(initial:NovelAnnotationListEntry[], sourceSignal?:AbortSignal){
   const host=document.createElement("div");document.body.appendChild(host);const root=createRoot(host);
   roots.push({root,host});
-  const jump=vi.fn(),remove=vi.fn(),onExport=vi.fn(),edit=vi.fn(async()=>true),resolve=vi.fn(async()=>true);
+  const jump=vi.fn(),remove=vi.fn(),onExport=vi.fn(),edit=vi.fn(async()=>true),resolve=vi.fn(async()=>true),send=vi.fn();
   const render=(entries=initial,signal=sourceSignal,ready=true)=>act(()=>root.render(React.createElement(NovelNotesList,{
-    entries,sourceSignal:signal,ready,now:11,onJump:jump,onAskDelete:remove,onEditNote:edit,onResolveConflict:resolve,onExport,
+    entries,sourceSignal:signal,ready,now:11,onJump:jump,onAskDelete:remove,onEditNote:edit,onResolveConflict:resolve,onExport,onSendToComputer:send,
   })));
   render();
-  return {root,host,render,jump,remove,onExport,edit,resolve};
+  return {root,host,render,jump,remove,onExport,edit,resolve,send};
 }
 const btn=(host:HTMLElement,label:string,index=0)=>host.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`)[index];
 const span=(host:HTMLElement,value:string)=>Array.from(host.querySelectorAll("span")).find(el=>el.textContent===value);
@@ -158,4 +158,11 @@ it("legacy list editing sends no kind unless author chooses, and keeps exact ver
   await click(Array.from(host.querySelectorAll("button")).find(el=>el.textContent==="保存想法")!);
   expect(edit).toHaveBeenLastCalledWith(record,"原始历史附记","excerpt");
   expect(record.kind).toBeUndefined();
+});
+it("saved excerpt exposes an explicit send-to-computer action that hands the exact row to the owner",async()=>{
+  const record=entry();
+  const {host,send}=mount([record],new AbortController().signal);
+  await click(btn(host,"发送这条摘录到电脑手机批注收件箱"));
+  expect(send).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledWith(record);
 });

@@ -46,7 +46,7 @@ import { NovelSettingSheet } from "../components/NovelSettingSheet";
 import { ReadAloudBar, ReadAloudEntryGlyph } from "../components/ReadAloudBar";
 import { AppIcon } from "../components/icons/AppIcon";
 import { captureNovelProgressPermit, reportNovelProgress, type NovelProgressPermit } from "../db/novelProgress";
-import { submitNovelIntakeToComputer } from "../lib/novelIntakeFlow";
+import { sendExistingAnnotationToComputer, submitNovelIntakeToComputer } from "../lib/novelIntakeFlow";
 import { novelProgressFailureLabel, novelProgressOutcomeLabel } from "../lib/novelProgressFeedback";
 import { loadNovelMirrorDestination } from "../db/sync";
 import { connectionSignal, loadConnection } from "../db/syncConnection";
@@ -2630,6 +2630,26 @@ function NovelReaderSourceView({
     } finally { annotationWriteRef.current=false; }
   },[projectId,version,showToast]);
 
+  const sendAnnotationFromList = useCallback(async (entry: NovelAnnotationListEntry): Promise<void> => {
+    const source = currentSourceRef.current;
+    if (!requireAnnotations() || !source || source.projectId !== projectId || annotationWriteRef.current) return;
+    annotationWriteRef.current = true;
+    try {
+      const result = await sendExistingAnnotationToComputer({
+        projectId, chapterId: entry.chapterId, paragraphIndex: entry.paraIndex,
+        excerpt: entry.excerpt, idea: entry.note, savedAt: entry.savedAt,
+      }, source.permit ?? null);
+      if (result.status === "unpaired") showToast("请先连接已配对的电脑，再发送到手机批注收件箱", "warn", "top");
+      else if (result.status === "queued") showToast("已加入电脑手机批注收件箱发送队列");
+      else if (result.status === "already") {
+        if (result.receiptStatus === "materialized") showToast("电脑已收入资料");
+        else if (result.receiptStatus === "ignored") showToast("电脑已忽略这条批注");
+        else if (result.receiptStatus === "unavailable") showToast("电脑端版本较旧，未提供这条批注的处理状态", "warn", "top");
+        else showToast("已发送，等待电脑端在手机批注收件箱处理");
+      } else showToast(`发送到电脑手机批注收件箱未完成：${result.message}`, "warn", "top");
+    } finally { annotationWriteRef.current = false; }
+  }, [projectId, requireAnnotations, showToast]);
+
   const cancelDeleteAnnotation = useCallback(() => {
     if (annotationDeleting || annotationWriteRef.current) return;
     setAnnotationDelete(null);
@@ -3894,6 +3914,7 @@ function NovelReaderSourceView({
                 onAskDelete={entry=>{if(requireCurrentNotes())askDeleteAnnotationFromList(entry)}}
                 onEditNote={(entry,note,kind)=>requireCurrentNotes()?updateAnnotationFromList(entry,note,kind):Promise.resolve(false)}
                 onResolveConflict={(entry,choice)=>requireCurrentNotes()?resolveAnnotationFromList(entry,choice):Promise.resolve(false)}
+                onSendToComputer={entry=>{if(requireCurrentNotes())void sendAnnotationFromList(entry)}}
                 onExport={()=>{if(requireCurrentNotes())openExport()}}
               />
               <NovelAnnotationRecoveryPanel projectId={projectId} sourceSignal={readingContextRef.current?.signal} version={version} />

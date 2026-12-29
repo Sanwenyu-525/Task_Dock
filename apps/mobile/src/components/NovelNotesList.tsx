@@ -51,6 +51,7 @@ export function NovelNotesList({
   onExport,
   onEditNote,
   onResolveConflict,
+  onSendToComputer,
 }: {
   entries: NovelAnnotationListEntry[];
   /** 时间格式化的「现在」（页面统一取一次，避免每行各自取时） */
@@ -68,6 +69,8 @@ export function NovelNotesList({
   onExport?: () => void;
   onEditNote?: (entry:NovelAnnotationListEntry,note:string,kind?:NovelAnnotationKind)=>Promise<boolean>;
   onResolveConflict?: (entry:NovelAnnotationListEntry,choice:"local"|"remote")=>Promise<boolean>;
+  /** 显式把这条摘录 / 想法送入电脑「手机批注」收件箱（离线保存的旧记录也可补发）。 */
+  onSendToComputer?: (entry: NovelAnnotationListEntry) => void;
 }) {
   const { tokens: baseTokens, scheme } = useTheme();
   const { showToast } = useToast();
@@ -75,8 +78,8 @@ export function NovelNotesList({
   useLayoutEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
-  const latestActions = useRef({ sourceSignal, onJump, onAskDelete, onExport, onEditNote, onResolveConflict });
-  latestActions.current = { sourceSignal, onJump, onAskDelete, onExport, onEditNote, onResolveConflict };
+  const latestActions = useRef({ sourceSignal, onJump, onAskDelete, onExport, onEditNote, onResolveConflict, onSendToComputer });
+  latestActions.current = { sourceSignal, onJump, onAskDelete, onExport, onEditNote, onResolveConflict, onSendToComputer };
   const [expandedRow, setExpandedRow] = useState<{ version: string; signal?: AbortSignal } | null>(null);
   const [copying, setCopying] = useState<NovelAnnotationListEntry | null>(null);
   const copyingRef = useRef<NovelAnnotationListEntry | null>(null);
@@ -308,6 +311,13 @@ export function NovelNotesList({
               style={[styles.editAction, { opacity: actionDisabled || copying !== null ? 0.5 : 1 }]}>
               <Text style={[styles.meta, { color: tokens.accentText }]}>{copying === entry ? "复制中…" : "复制"}</Text>
             </Pressable>
+            {(entry.id || entry.localRecordVersion) && onSendToComputer && !isEditing ? <Pressable accessibilityRole="button"
+              accessibilityLabel="发送这条摘录到电脑手机批注收件箱" disabled={actionDisabled}
+              accessibilityState={{ disabled: actionDisabled }}
+              onPress={() => { if (canWrite(entry)) latestActions.current.onSendToComputer?.(entry); }}
+              style={[styles.editAction, { opacity: actionDisabled ? 0.5 : 1 }]}>
+              <Text style={[styles.meta, { color: tokens.accentText }]}>发到电脑</Text>
+            </Pressable> : null}
             {(entry.id || entry.localRecordVersion) && onEditNote && !isEditing ? <Pressable accessibilityRole="button"
               accessibilityLabel={`编辑这条${actionNoun}`} disabled={editDisabled}
               accessibilityState={{ disabled: editDisabled }}
