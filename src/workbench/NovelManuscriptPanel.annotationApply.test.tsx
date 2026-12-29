@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
   handlers: null as { onApply?: AnnotationApplyHandler; onCheckApplyReceipt?: AnnotationApplyReceiptHandler } | null,
   childRow: null as AnnotationRow | null,
 }));
-vi.mock("../lib/bridge", () => ({ ...api, novelDraftInboxList: vi.fn(async () => ({items:[]})),
+vi.mock("../lib/bridge", () => ({ ...api, novelDraftInboxList: vi.fn(async () => ({items:[]})), novelMobileIntakeList: vi.fn(async () => ({ items: [], nextCursor: null })),
   novelMobileCompanionGet: vi.fn(async () => null), novelMobileCompanionPush: vi.fn(),
   novelMobileReviewResolve: vi.fn(), novelReviewIssueMobileDrafts: vi.fn(async () => []) }));
 vi.mock("./creative/novel/ipc", () => api);

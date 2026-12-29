@@ -40,6 +40,7 @@ import { deleteManuscriptStructure, readManuscriptStructureDeletePreview, type M
 import { ManuscriptDirectoryHeader } from "./creative/novel/ManuscriptDirectoryHeader";
 import { NovelDraftInboxDialog } from "./creative/novel/NovelDraftInboxDialog";
 import { NovelMobileCompanionDialog } from "./creative/novel/NovelMobileCompanionDialog";
+import { NovelMobileIntakeDialog } from "./creative/novel/NovelMobileIntakeDialog";
 import { NovelDirectoryChapterLine, NovelDirectoryVolumeBadge, NovelDirectoryWordCount } from "./creative/novel/NovelDirectoryLabels";
 import { ManuscriptDirectoryActionDialog, type ManuscriptDirectoryAction } from "./creative/novel/ManuscriptDirectoryActionDialog";
 import { manuscriptChapterDirectoryMenu } from "./creative/novel/manuscriptChapterDirectoryMenu";
@@ -86,6 +87,7 @@ import {
   novelDailyGoalGet,
   novelDailyGoalSet,
   novelDraftInboxList,
+  novelMobileIntakeList,
   novelHandoffGet,
   novelHandoffSaveComputer,
   novelVolumeList,
@@ -367,9 +369,21 @@ const [findNonce, setFindNonce] = useState(0);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxCount, setInboxCount] = useState(0);
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [intakeCount, setIntakeCount] = useState(0);
   const [companionOpen, setCompanionOpen] = useState(false);
 
-  // 待接收草稿数量：面板可见时轻量轮询收件箱；手机自动同步来的新草稿无需刷新页面即可显示角标。
+  const refreshIntakeCount = () => {
+    void novelMobileIntakeList(projectId, "pending", null, 100)
+      .then((result) => {
+        setIntakeCount(result.items.length);
+      })
+      .catch(() => {
+        // 手机批注读取失败不打断正文编辑，打开收件箱时会给出明确错误与重试。
+      });
+  };
+
+  // 待接收草稿与手机批注数量：面板可见时轻量轮询；手机自动同步来的新内容无需刷新页面即可显示角标。
   useEffect(() => {
     let active = true;
     const refreshInboxCount = () => {
@@ -381,6 +395,14 @@ const [findNonce, setFindNonce] = useState(0);
         })
         .catch(() => {
           // 收件箱读取失败不打断正文编辑，打开收件箱时会给出明确错误与重试。
+        });
+      void novelMobileIntakeList(projectId, "pending", null, 100)
+        .then((result) => {
+          if (!active) return;
+          setIntakeCount(result.items.length);
+        })
+        .catch(() => {
+          // 手机批注读取失败不打断正文编辑。
         });
     };
     refreshInboxCount();
@@ -3130,6 +3152,8 @@ const [findNonce, setFindNonce] = useState(0);
               inboxCount={inboxCount}
               onOpenInbox={() => setInboxOpen(true)}
               onOpenCompanion={() => setCompanionOpen(true)}
+              intakeCount={intakeCount}
+              onOpenIntake={() => setIntakeOpen(true)}
             />
             <div className="manuscript-toolbar"><ChapterResearchHistory projectId={projectId} chapterId={null} chapters={chapters} volumes={volumes} onNotice={onNotice} onOpenChapter={openResearchRecord} /></div>
             {!loading && !error && hasContent && (
@@ -3849,6 +3873,14 @@ const [findNonce, setFindNonce] = useState(0);
           setCompanionOpen(false);
           setInboxOpen(true);
         }}
+      />
+
+      <NovelMobileIntakeDialog
+        open={intakeOpen}
+        projectId={projectId}
+        onClose={() => setIntakeOpen(false)}
+        onNotice={onNotice}
+        onChanged={refreshIntakeCount}
       />
 
       <NovelDailyGoalDialog

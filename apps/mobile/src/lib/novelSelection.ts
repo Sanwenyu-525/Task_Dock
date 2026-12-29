@@ -138,6 +138,23 @@ export function selectionMenuBox(
   return { left, top: end.bottom + 6, placement: "below" };
 }
 
+/**
+ * 选区菜单贴合正文时可能超出段落内容底边。Android 按父视图边界裁剪触摸事件，
+ * 超出部分即使视觉可见也点不到；这里返回需要在段落末尾追加的普通流占位高度，
+ * 让容器（及其父级）真正包住菜单，同时不改变菜单位置与正文排版。
+ */
+export function selectionMenuReserveHeight(
+  menuBox: Pick<SelectionMenuBox, "top"> | null | undefined,
+  contentHeight: number,
+  menuHeight = 44,
+  trailingHeight = 0,
+  safetyGap = 4,
+): number {
+  if (!menuBox || !Number.isFinite(contentHeight) || contentHeight <= 0) return 0;
+  const menuBottom = menuBox.top + menuHeight + Math.max(0, trailingHeight);
+  return Math.max(0, Math.ceil(menuBottom + safetyGap - contentHeight));
+}
+
 export interface CaretBox {
   left: number;
   top: number;

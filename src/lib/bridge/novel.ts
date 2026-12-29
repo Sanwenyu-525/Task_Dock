@@ -396,3 +396,76 @@ export function novelDailyGoalRecordDesktop(
     deltaWords,
   });
 }
+
+/** 手机端划词批注同步到桌面后的收件条目（只读快照，不改原稿）。 */
+export interface NovelMobileIntakeItem {
+  id: string;
+  projectId: string;
+  projectName: string | null;
+  chapterId: string;
+  chapterTitle: string | null;
+  paragraphIndex: number;
+  excerpt: string;
+  idea: string;
+  clientSavedAt: number;
+  clientSentAt: number;
+  receivedAt: string;
+  status: "pending" | "materialized" | "ignored" | string;
+  revision: number;
+  resolvedAt: string | null;
+  resolutionReason: string;
+  resolutionNote: string;
+  targetKind: string;
+  targetId: string | null;
+  targetProjectId: string | null;
+  chapterUpdatedAt: string | null;
+  chapterHash: string | null;
+  sourceAvailable: boolean;
+  sourceChanged: boolean;
+}
+
+export interface NovelMobileIntakeList {
+  items: NovelMobileIntakeItem[];
+  nextCursor: string | null;
+}
+
+export interface NovelMobileIntakeProcessResult {
+  id: string;
+  status: string;
+  revision: number;
+  resolvedAt: string | null;
+  targetKind: string;
+  targetId: string | null;
+  targetProjectId: string | null;
+  changed: boolean;
+}
+
+export type NovelMobileIntakeAction = "materialize_note" | "ignore" | "reopen";
+
+export const novelMobileIntakeList = (
+  projectId?: string | null,
+  status?: string | null,
+  cursor?: string | null,
+  limit?: number | null,
+) =>
+  invoke<NovelMobileIntakeList>("novel_mobile_intake_list", {
+    projectId: projectId ?? null,
+    status: status ?? null,
+    cursor: cursor ?? null,
+    limit: limit ?? null,
+  });
+
+export const novelMobileIntakeProcess = (
+  id: string,
+  expectedRevision: number,
+  action: NovelMobileIntakeAction,
+  targetProjectId?: string | null,
+  reason?: string | null,
+) =>
+  invoke<NovelMobileIntakeProcessResult>("novel_mobile_intake_process", {
+    id,
+    expectedRevision,
+    action,
+    targetProjectId: targetProjectId ?? null,
+    reason: reason ?? null,
+  });

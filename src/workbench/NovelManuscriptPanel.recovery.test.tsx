@@ -9,6 +9,7 @@ const storage = vi.hoisted(() => ({ listManuscriptRecoveries: vi.fn(), getManusc
 vi.mock("../lib/bridge", () => {
   Object.assign(api, {
     novelDraftInboxList: vi.fn(async () => ({ items: [] })),
+    novelMobileIntakeList: vi.fn(async () => ({ items: [], nextCursor: null })),
     novelMobileCompanionGet: vi.fn(async () => null),
     novelMobileCompanionPush: vi.fn(async () => ({
       generatedAt: 0,

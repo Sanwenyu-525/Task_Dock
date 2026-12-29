@@ -30,6 +30,7 @@ import {
   offsetAtPointInLayout,
   rawRangeToDisplay,
   selectionMenuBox,
+  selectionMenuReserveHeight,
   snapParagraphOffset,
   type CaretBox,
   type TextLineBox,
@@ -125,6 +126,8 @@ export function NovelSelectableParagraph({
   const rawLength = paragraph.length;
   const [lines, setLines] = useState<TextLineBox[]>([]);
   const [layoutWidth, setLayoutWidth] = useState(0);
+  const [layoutHeight, setLayoutHeight] = useState(0);
+  const [noteBarHeight, setNoteBarHeight] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [caretOffsetDisplay, setCaretOffsetDisplay] = useState<number | null>(null);
 
@@ -379,6 +382,7 @@ export function NovelSelectableParagraph({
   const handleLayout = useCallback(
     (event: LayoutChangeEvent) => {
       setLayoutWidth(event.nativeEvent.layout.width);
+      setLayoutHeight(event.nativeEvent.layout.height);
       measureBox();
     },
     [measureBox],
@@ -427,6 +431,14 @@ export function NovelSelectableParagraph({
       MENU_HEIGHT,
     );
   }, [activeSelection, layoutWidth, lines, rawLength, showMenu,startOffset,endOffset]);
+  const menuReserveHeight = useMemo(() => {
+    if (!showMenu || !menuBox) return 0;
+    // 段落基础高度 = 正文 Pressable 高度 + 摘录/批注条（marginTop 8 + 自身高度）。
+    const baseHeight = layoutHeight + (note ? 8 + noteBarHeight : 0);
+    // 非精确模式还有一行「近似选字」提示，紧贴菜单下方，给它的可见高度留余量。
+    const trailingHeight = selectionExact ? 0 : 22;
+    return selectionMenuReserveHeight(menuBox, baseHeight, MENU_HEIGHT, trailingHeight);
+  }, [layoutHeight, menuBox, note, noteBarHeight, selectionExact, showMenu]);
   const caretBox = useMemo(
     () => (dragging && caretOffsetDisplay !== null ? caretBoxAtOffset(lines, caretOffsetDisplay) : null),
     [caretOffsetDisplay, dragging, lines],
@@ -580,6 +592,7 @@ export function NovelSelectableParagraph({
           accessibilityRole="button"
           accessibilityLabel={singleLocatedNote ? `编辑这段的批注：${note}` : `查看这段的摘录与批注：${note}`}
           onPress={onPressParagraph}
+          onLayout={(event) => setNoteBarHeight(event.nativeEvent.layout.height)}
           style={({ pressed }) => [
             styles.noteBar,
             {
@@ -594,6 +607,11 @@ export function NovelSelectableParagraph({
             {note}
           </Text>
         </Pressable>
+      ) : null}
+
+      {menuReserveHeight > 0 ? (
+        // 透明占位撑开段落容器：Android 触摸分发不会命中父视图边界外的绝对定位菜单。
+        <View pointerEvents="none" style={{ height: menuReserveHeight }} />
       ) : null}
     </View>
   );

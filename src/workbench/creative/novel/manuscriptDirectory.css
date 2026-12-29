@@ -36,7 +36,8 @@
 
 
 /* 待接收草稿入口：目录头部图标按钮 + 未处理数量角标。 */
-.novel-inbox-entry {
+.novel-inbox-entry,
+.novel-intake-entry {
   position: relative;
 }
 

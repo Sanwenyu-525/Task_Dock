@@ -8,6 +8,7 @@ import {
   rawOffsetToDisplay,
   rawRangeToDisplay,
   selectionMenuBox,
+  selectionMenuReserveHeight,
   paragraphGraphemeBoundaries,snapParagraphOffset,moveChapterSelectionPoint,chapterSelectionRange,selectionRangeForParagraph,exactChapterSelectionText,selectionEdgeScrollStep,
   type TextLineBox,
 } from "../novelSelection";
@@ -82,6 +83,19 @@ describe("selectionMenuBox", () => {
     const rightEdge = selectionMenuBox(lines, 7, 7, 200, 140, 34);
     expect(rightEdge.left).toBe(56);
     expect(selectionMenuBox([], 0, 1, 320)).toEqual({ left: 4, top: 0, placement: "below" });
+  });
+
+  it("菜单超出段落底边时为容器预留占位高度，包住触摸区域；未超出不占位", () => {
+    // 两行正文高 48，首行选区菜单落在下方：top = 24 + 6 = 30，菜单高 44，底边 74。
+    const box = selectionMenuBox(lines, 2, 4, 320, 216, 44);
+    expect(box).toMatchObject({ placement: "below", top: 30 });
+    expect(selectionMenuReserveHeight(box, 48, 44)).toBe(30);
+    expect(selectionMenuReserveHeight({ top: 30 }, 48, 44, 22)).toBe(52);
+    // 菜单底边仍位于内容高度内（如后方还有摘录条）时不额外占位。
+    expect(selectionMenuReserveHeight(box, 120, 44)).toBe(0);
+    // 尚未测量的空高度不贸然撑开，避免首帧跳动。
+    expect(selectionMenuReserveHeight(box, 0, 44)).toBe(0);
+    expect(selectionMenuReserveHeight(null, 48, 44)).toBe(0);
   });
 });
 

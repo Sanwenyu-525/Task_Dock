@@ -17,12 +17,13 @@ vi.mock("../icons/AppIcon",()=>({AppIcon:()=>null}));
 vi.mock("react-native",async()=>{
   const React=await import("react");
   const geometry={measureInWindow:(cb:(x:number,y:number,w:number,h:number)=>void)=>cb(0,0,320,80)};
+  const flatten=(style:any):Record<string,unknown>=>Array.isArray(style)?Object.assign({},...style.map(flatten)):style??{};
   const View=React.forwardRef((props:Record<string,unknown>,ref)=>{
     React.useImperativeHandle(ref,()=>geometry);
     if(typeof props.accessibilityLabel==="string")fixture.gestures.set(props.accessibilityLabel,props);
-    return React.createElement("div",{"aria-label":props.accessibilityLabel,"data-pointer-events":props.pointerEvents},props.children as React.ReactNode);
+    const height=flatten(props.style).height;
+    return React.createElement("div",{"aria-label":props.accessibilityLabel,"data-pointer-events":props.pointerEvents,"data-height":typeof height==="number"?String(height):undefined},props.children as React.ReactNode);
   });
-  const flatten=(style:any):Record<string,unknown>=>Array.isArray(style)?Object.assign({},...style.map(flatten)):style??{};
   const Text=React.forwardRef((props:Record<string,unknown>,ref)=>{
     React.useImperativeHandle(ref,()=>geometry);
     React.useEffect(()=>{
@@ -36,6 +37,9 @@ vi.mock("react-native",async()=>{
   return {View,Text,findNodeHandle:()=>1,StyleSheet:{create:(v:unknown)=>v,hairlineWidth:1},
     Pressable:(props:Record<string,unknown>)=>{
       if(typeof props.accessibilityLabel==="string")fixture.gestures.set(props.accessibilityLabel,props);
+      React.useEffect(()=>{
+        (props.onLayout as ((e:unknown)=>void)|undefined)?.({nativeEvent:{layout:{width:320,height:48}}});
+      },[]);
       return React.createElement("button",{"aria-label":props.accessibilityLabel,onClick:props.onPress as ()=>void},props.children as React.ReactNode);
     }};
 });
@@ -105,6 +109,25 @@ it("keeps the re-rendering text wrapper out of native hit testing so selection c
   await longPress();
   expect(host!.querySelector('button[aria-label^="第 1 段，"] div[data-pointer-events="none"]')).not.toBeNull();
   expect(button("复制选中文字")).not.toBeNull();
+});
+
+it("reserves in-flow height so the selection menu stays inside the paragraph touch bounds on Android",async()=>{
+  await mount();
+  // 菜单只在选区出现后才渲染；未选中时不应有占位撑开段落。
+  expect(host!.querySelector('div[data-height="30"]')).toBeNull();
+  await longPress();
+  expect(button("复制选中文字")).not.toBeNull();
+  // 两行正文高 48，菜单 top=30、高 44，底边 74；占位 74 + 4 - 48 = 30，撑到菜单底部。
+  const reserve=host!.querySelector('div[data-height="30"]');
+  expect(reserve).not.toBeNull();
+  expect(reserve?.getAttribute("data-pointer-events")).toBe("none");
+  // 清除选区后占位移除，段落恢复原高度。
+  const selectedParagraph=fixture.gestures.get("第 1 段，已选中 4 字，点按清除选区");
+  expect(selectedParagraph).toBeDefined();
+  await act(async()=>{(selectedParagraph!.onPressIn as ()=>void)();(selectedParagraph!.onPress as ()=>void)();});
+  await flush();
+  expect(button("复制选中文字")).toBeNull();
+  expect(host!.querySelector('div[data-height="30"]')).toBeNull();
 });
 
 it("available bridge refuses missing or stale native geometry instead of pretending exact selection",async()=>{

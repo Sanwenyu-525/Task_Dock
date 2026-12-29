@@ -1,4 +1,4 @@
-import { BookOpenCheck, FolderOpen, Inbox, Search, SearchCheck } from "lucide-react";
+import { BookOpenCheck, FolderOpen, Inbox, MessageSquareQuote, Search, SearchCheck } from "lucide-react";
 import { useMemo, useState, type Ref } from "react";
 import type { NovelChapterSummary, NovelVolume } from "../../../lib/bridge";
 import { NovelSourcesDialog, type NovelSourcesDialogProps } from "./NovelSourcesDialog";
@@ -26,6 +26,9 @@ interface Props {
   onOpenInbox?: () => void;
   /** 手机设定快照 / 手机审校伴侣弹窗入口（由正文面板提供）。 */
   onOpenCompanion?: () => void;
+  /** 手机批注收件箱：待处理数量与打开回调（由正文面板提供）。 */
+  intakeCount?: number;
+  onOpenIntake?: () => void;
 }
 
 /** 卷章目录标题、统计和操作。 */
@@ -48,6 +51,8 @@ function DirectoryHeader({
   inboxCount = 0,
   onOpenInbox,
   onOpenCompanion,
+  intakeCount = 0,
+  onOpenIntake,
 }: Props) {
   const [dialog, setDialog] = useState<"sources" | "search" | "external-search" | null>(null);
   const [lastSearch, setLastSearch] = useState<NovelTextSearchDialogProps["resume"]>();
@@ -88,6 +93,22 @@ function DirectoryHeader({
             onClick={onOpenCompanion}
           >
             <BookOpenCheck size={15} aria-hidden="true" />
+          </button>
+        )}
+        {onOpenIntake && (
+          <button
+            type="button"
+            className="ws-btn ws-btn-quiet novel-intake-entry"
+            aria-label={intakeCount > 0 ? `手机批注，${intakeCount} 条待处理` : "手机批注"}
+            data-tip={intakeCount > 0 ? `手机批注（${intakeCount}）` : "手机批注"}
+            onClick={onOpenIntake}
+          >
+            <MessageSquareQuote size={15} aria-hidden="true" />
+            {intakeCount > 0 && (
+              <span className="novel-inbox-entry-count" aria-hidden="true">
+                {intakeCount > 99 ? "99+" : intakeCount}
+              </span>
+            )}
           </button>
         )}
         <button type="button" className="ws-btn ws-btn-quiet" aria-label="全文搜索"
