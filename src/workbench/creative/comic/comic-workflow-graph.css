@@ -1,0 +1,139 @@
+.comic-flow-graph {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 20rem;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.comic-flow-graph-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+.comic-flow-graph-toolbar output {
+  min-inline-size: 3rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-flow-graph-button {
+  min-block-size: 2rem;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.comic-flow-graph-button:disabled {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+
+.comic-flow-graph-button:hover:not(:disabled) { background: var(--accent-soft); }
+
+.comic-flow-graph-hint {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.comic-flow-graph-viewport {
+  flex: 1 1 auto;
+  min-block-size: clamp(17rem, 55dvh, 36rem);
+}
+
+.comic-flow-graph-edges {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.comic-flow-graph-edge {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.6px;
+  vector-effect: non-scaling-stroke;
+}
+
+.comic-flow-graph-edge[data-active] { stroke: var(--accent); }
+.comic-flow-graph-arrow { fill: var(--text-secondary); }
+
+.comic-flow-graph-node {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 3px solid var(--text-secondary);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+.comic-flow-graph-node[data-draggable] { cursor: grab; }
+.comic-flow-graph-node[data-dragging] { z-index: 3; cursor: grabbing; }
+
+.comic-flow-graph-node[aria-pressed="true"],
+.comic-flow-graph-node[data-origin],
+.comic-flow-graph-node[data-connectable]:hover {
+  z-index: 2;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.comic-flow-graph-node[aria-pressed="true"][data-dragging] { z-index: 3; }
+.comic-flow-graph-node[data-origin] { border-style: dashed; }
+
+.comic-flow-graph-button:focus-visible,
+.comic-flow-graph-node:focus-visible,
+.comic-flow-graph-viewport:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.comic-flow-graph-node:focus-visible { z-index: 3; }
+
+.comic-flow-graph-node > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comic-flow-graph-node-kind,
+.comic-flow-graph-node-meta {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+
+.comic-flow-graph-empty {
+  position: absolute;
+  z-index: 1;
+  inset: 50% var(--space-4) auto;
+  margin: 0;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  text-align: center;
+  pointer-events: none;
+}

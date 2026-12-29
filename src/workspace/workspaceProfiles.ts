@@ -73,6 +73,7 @@ export type WorkspaceModuleId =
   | "assets"
   | "builds"
   // 漫剧 C1
+  | "comicWorkflow"
   | "episodes"
   | "shots"
   // 漫剧 C3（v96）：提示词模板与 Skill 快照
@@ -664,6 +665,7 @@ const DEV_MODULES: WorkspaceModule[] = [
 ];
 
 const COMIC_MODULES: WorkspaceModule[] = [
+  { id: "comicWorkflow", label: "工作流画布" },
   { id: "overview", label: "概览" },
   { id: "projectManagement", label: "项目管理" },
   { id: "visuals", label: "可视化" },
@@ -785,7 +787,7 @@ export const WORKSPACE_PROFILES: Record<WorkspaceKind, WorkspaceProfile> = {
     label: "AI 漫剧",
     icon: "clapperboard",
     modules: COMIC_MODULES,
-    defaultModule: "overview",
+    defaultModule: "comicWorkflow",
     homeCards: [
       { id: "comic-project", title: "漫剧项目", body: "project", capability: "core.project" },
       { id: "comic-progress", title: "制作进度", body: "progress", capability: "comic.shots" },
@@ -1016,6 +1018,7 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "gameLifecycle" ||
     value === "assets" ||
     value === "builds" ||
+    value === "comicWorkflow" ||
     value === "episodes" ||
     value === "shots" ||
     value === "prompts" ||

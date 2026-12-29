@@ -11,8 +11,10 @@ import { ShotsPanel } from "./ShotsPanel";
 import { CharactersPanel } from "./CharactersPanel";
 import { AssetsPanel } from "./AssetsPanel";
 import { PromptsPanel } from "./PromptsPanel";
+import { ComicWorkflowPanel } from "./ComicWorkflowPanel";
 
 export const COMIC_CREATIVE_MODULES: CreativeModuleMap = {
+  comicWorkflow: ComicWorkflowPanel,
   overview: ComicOverviewPanel,
   episodes: EpisodesPanel,
   shots: ShotsPanel,

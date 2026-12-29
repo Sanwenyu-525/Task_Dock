@@ -203,7 +203,7 @@ impl MigrationTable {
                 table.push((161, include_str!("../commands/game_content/test_execution/schema_case_history.sql")));
                 table.push((162, include_str!("migrations/novel_scene_preconditions.sql")));
                 table.push((163, include_str!("migrations/novel_scene_worldview_links.sql")));
-                table.push((164, crate::project_hub::schema::MIGRATION_164.1));
+table.push((164, crate::project_hub::schema::MIGRATION_164.1));
                 table.push((165, crate::project_hub::schema::MIGRATION_165.1));
                 table.push((
                     166,
@@ -241,6 +241,8 @@ impl MigrationTable {
                 table.push(crate::mobile_sync::sync::MIGRATION_185);
                 table.push((186, include_str!("migrations/novel_pending_operations.sql")));
                 table.push((187, include_str!("migrations/novel_pending_retain.sql")));
+                // v188：漫剧工作流画布（comic_workflows；仅本地项目元数据，不触发生产或素材变更）。
+                table.push((188, include_str!("migrations/comic_workflows.sql")));
                 table
             });
         TABLE.as_slice()

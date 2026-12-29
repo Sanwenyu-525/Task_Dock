@@ -108,6 +108,8 @@ macro_rules! with_production_workspace_commands {
             commands::game_workspace::quality_ipc::game_test_execution_request,
             commands::game_workspace::quality_ipc::game_test_execution_run,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
+            commands::comic_workspace::workflows::comic_workflow_list,
+            commands::comic_workspace::workflows::comic_workflow_save,
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,
             commands::comic_workspace::comic_episode_production_check,

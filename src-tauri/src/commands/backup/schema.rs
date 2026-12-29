@@ -283,6 +283,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "comic_shots",
     "comic_generation_runs",
     "comic_media_versions",
+    "comic_workflows",
     // 通用 U1（v62）：里程碑、项目资料关联。
     "general_milestones",
     "general_materials",
@@ -1678,6 +1679,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         ],
         true
     ),
+    rule!("comic_workflows", "core", "all", 661, &["workspace_projects"], true),
     // 漫剧第三阶段（v96）：每集形象覆盖、提示词版本、Skill 快照、外部生成记录。
     // 顺序满足外键依赖：模板 → 版本；剧集/角色 → 覆盖；镜头/版本/快照 → 生成记录 → 素材。
     rule!(

@@ -39,6 +39,7 @@ mod skills;
 mod store;
 mod types;
 mod validate;
+pub mod workflows;
 
 pub use characters::*;
 pub use episodes::*;

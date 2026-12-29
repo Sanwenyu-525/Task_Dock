@@ -604,6 +604,9 @@ export function ComicOverviewPanel({
         <button type="button" className="ws-btn ws-btn-quiet" onClick={() => switchModule("prompts")}>
           <BookOpen size={13} aria-hidden="true" /> 提示词模板
         </button>
+        <button type="button" className="ws-btn ws-btn-quiet" onClick={() => switchModule("comicWorkflow")}>
+          <Layers3 size={13} aria-hidden="true" /> 工作流画布
+        </button>
         <button type="button" className="ws-btn ws-btn-quiet" onClick={() => switchModule("prompts")}>
           <History size={13} aria-hidden="true" /> Skill 快照
         </button>

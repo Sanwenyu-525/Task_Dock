@@ -849,7 +849,7 @@ describe("创作工作台五线模块注册（2026-11-16）", () => {
     // 任何类型都不得缺少「概览」落点，否则没有可打开的默认页
     for (const profile of Object.values(WORKSPACE_PROFILES)) {
       expect(profile.modules.map((m) => m.id)).toContain("overview");
-      expect(profile.defaultModule).toBe("overview");
+      expect(profile.defaultModule).toBe(profile.kind === "ai_comic" ? "comicWorkflow" : "overview");
       // 同一类型内模块 ID 不得重复（重复会让 tab key 冲突、布局解析去重后丢项）
       expect(new Set(profile.modules.map((m) => m.id)).size).toBe(profile.modules.length);
     }
