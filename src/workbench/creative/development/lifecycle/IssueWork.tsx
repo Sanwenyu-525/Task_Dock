@@ -3,6 +3,7 @@ import { Dialog } from "../../../../components/ui";
 import type { WorkItem, EntityRef } from "../../../../lib/developmentLifecycle";
 import { invokeCommand, errorMessage } from "../../../../lib/errors";
 import { useLifecycleMutation, useLifecycleResource } from "./useLifecycleResource";
+import { isRecord, isRevision, issueDraftKey, useDraftSlot } from "./issueDraftStorage";
 
 interface Overview {
   progress: { features:number; completedFeatures:number; tasks:number; completedTasks:number; bugs:number };
@@ -30,6 +31,9 @@ export function IssueWork({item,readOnly,onChanged,onSelect}:{
   const [picking,setPicking]=useState(false);
   const [pickError,setPickError]=useState("");
   const mutation=useLifecycleMutation();
+  const fix = useDraftSlot(issueDraftKey(item.ref,"fixRequest"), (value): value is {revision:number;operationId:string} =>
+    isRecord(value) && isRevision(value.revision) && typeof value.operationId === "string" &&
+    !!value.operationId.trim() && value.operationId.length <= 128);
   const { workspaceProjectId, planningProjectId:planId,id:issueId }=item.ref;
   const args={workspaceProjectId,planId,issueId};
   const key=JSON.stringify([args,item.nativeRevision,refresh]);
@@ -42,15 +46,22 @@ export function IssueWork({item,readOnly,onChanged,onSelect}:{
     && !item.actions.some(a=>a.reasonCode==="DUPLICATE");
   const busy=mutation.busy || picking;
   function submit(operation:Operation) {
-    if (!writable || mutation.busy) return;
+    if (!fix.active() || !writable || mutation.busy || typeof item.nativeRevision !== "number") return;
     setNotice("");setPickError("");
-    const request={planId,issueId,expectedRevision:item.nativeRevision,operation};
-    void mutation.run(request, async operationId=>{
+    const previous = operation.kind==="fix" ? fix.saved : null;
+    const request={planId,issueId,expectedRevision:previous?.revision ?? item.nativeRevision,operation};
+    void mutation.run(request, async generated=>{
+      const operationId = previous?.operationId ?? generated;
+      if (operation.kind==="fix" && !fix.write({operationId,revision:request.expectedRevision})) {
+        throw new Error("原请求未能保存，未发送创建操作。");
+      }
+      const clear = fix.receipt();
       const result=await invokeCommand<{revision?:number;taskId?:string;linkId?:string;evidenceId?:string}>(
         "development_issue_execute",{workspaceProjectId,request:{...request,operationId}});
       if (operation.kind==="fix" ? !result.taskId || !result.linkId :
         operation.kind==="attach" ? !result.evidenceId : result.revision!==Number(item.nativeRevision)+1)
         throw new Error("操作回执不完整，请刷新后核对。");
+      if (operation.kind==="fix") clear();
       return result;
     },result=>{
       if (result.taskId) setTask(result.taskId);
@@ -80,7 +91,15 @@ export function IssueWork({item,readOnly,onChanged,onSelect}:{
       {!bug && <span>待处理或验证 Bug {p.bugs}</span>}
     </div>}
     <div className="lifecycle-actions">
-      {writable && canFix && !task && <button type="button" className="btn small" disabled={busy} onClick={()=>submit({kind:"fix"})}>创建修复任务</button>}
+      {writable && canFix && !task && !fix.saved && <button type="button" className="btn small" disabled={busy} onClick={()=>submit({kind:"fix"})}>创建修复任务</button>}
+      {fix.saved && <span>上次创建修复任务的结果待核对，请先查看关联任务。</span>}
+      {writable && fix.saved && (canFix || fix.saved.revision !== item.nativeRevision) &&
+        <button type="button" className="btn small" disabled={busy} onClick={()=>submit({kind:"fix"})}>
+          {fix.saved.revision === item.nativeRevision ? "核对并重试原修复任务" : "核对原修复任务"}
+        </button>}
+      {fix.error && <span role="alert">{fix.error}</span>}
+      {(fix.saved || fix.error) && <button type="button" className="btn small" disabled={busy}
+        onClick={()=>fix.write(null)}>已核对，移除本机请求记录</button>}
       {task && <button type="button" className="btn small" onClick={e=>onSelect({workspaceProjectId,kind:"task",id:task,planningProjectId:null},e.currentTarget)}>打开修复任务</button>}
       {writable && bug && <button type="button" className="btn small" disabled={busy} onClick={()=>void attach()}>添加截图、日志或附件</button>}
       {!!overview.data?.versions?.length && <button type="button" className="btn small" disabled={busy} onClick={()=>setVersion(overview.data!.versions[0])}>对比历史正文</button>}

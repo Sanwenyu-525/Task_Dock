@@ -25,6 +25,7 @@ function detail(action:string) {
   return {item, description:"",relations:[],relationsTruncated:false};
 }
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks(); api.collabIssueGet.mockResolvedValue({issue:issue(),evidence:[],links:[],plans:[]});
   api.writeLifecycleIssue.mockResolvedValue(issue());
   api.checkRequirementClose.mockResolvedValue({issueId:"issue-a",revision:3,version:"clear",blocked:false,features:[]});

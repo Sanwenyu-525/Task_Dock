@@ -60,6 +60,7 @@ async function fillTriage(dialog: HTMLElement) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks();
   api.collabIssueGet.mockResolvedValue(issueDetail());
   api.writeLifecycleIssue.mockResolvedValue(issue({ status: "triaged", revision: 4 }));
